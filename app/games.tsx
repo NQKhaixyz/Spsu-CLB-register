@@ -13,6 +13,7 @@ import {
 import { MemberName, useMemberIdentity } from "./member-identity";
 import BlackjackGame from "./blackjack";
 import BlackjackRooms, { blackjackRoomFrames } from "./blackjack-rooms";
+import { useGameRoomFocus } from "./game-room-focus";
 import { Avatar, Button, Dialog, Field } from "./ui";
 import XoBoard from "./xo-board";
 
@@ -42,7 +43,9 @@ function angleFor(factor: WheelFactor | undefined) {
   return factor === undefined ? 0 : (360 - WHEEL_FACTORS.indexOf(factor) * wheelSectorAngle) % 360;
 }
 
-export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLabels; memberId: string }) {
+export default function GamesPage({ tab, memberId, focusRoomId }: {
+  tab: keyof typeof gameLabels; memberId: string; focusRoomId?: string;
+}) {
   const [view, setView] = useState<GamesView>();
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -222,13 +225,16 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
     {!view && !loadError && <p className="games-loading" role="status"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Đang tải trò chơi</p>}
     {view && tab === "coinflip" && <CoinFlipGame view={view} moving={coinMoving} disabled={busy || !!retry} onSubmit={submit} />}
     {view && tab === "blackjack" && <>
-      {view.blackjack.active || blackjackMoving ? <BlackjackGame view={blackjackMoving?.before.blackjack ?? view.blackjack}
+      {view.blackjack.active || blackjackMoving ? <>
+        {focusRoomId && <p className="games-note" role="status">Hoàn tất ván Blackjack riêng đang mở để vào phòng đã chọn</p>}
+        <BlackjackGame view={blackjackMoving?.before.blackjack ?? view.blackjack}
           animation={blackjackMoving && { id: blackjackMoving.id, frame: blackjackMoving.frames[blackjackMoving.index] }}
-          walletVersion={view.wallet.version} disabled={busy || !!retry || !!blackjackMoving} onSubmit={submit} /> :
+          walletVersion={view.wallet.version} disabled={busy || !!retry || !!blackjackMoving} onSubmit={submit} />
+      </> :
         <BlackjackRooms view={view.blackjackRooms} memberId={memberId} walletVersion={view.wallet.version}
-          frame={roomMoving?.frames[roomMoving.index]} disabled={busy || !!retry} onSubmit={submit} />}
+          frame={roomMoving?.frames[roomMoving.index]} disabled={busy || !!retry} focusRoomId={focusRoomId} onSubmit={submit} />}
     </>}
-    {view && tab === "xo" && <XoGame view={view} memberId={memberId} disabled={busy || !!retry} onSubmit={submit} />}
+    {view && tab === "xo" && <XoGame view={view} memberId={memberId} focusRoomId={focusRoomId} disabled={busy || !!retry} onSubmit={submit} />}
     {view && tab === "wheel" && <WheelGame view={view} motion={motion} disabled={busy || !!retry} onSubmit={submit} />}
   </div>;
 }
@@ -324,8 +330,8 @@ function GamePlayer({ memberId, mark }: { memberId: string; mark?: "X" | "O" }) 
   </div>;
 }
 
-function XoGame({ view, memberId, disabled, onSubmit }: {
-  view: GamesView; memberId: string; disabled: boolean; onSubmit: (command: GameCommand) => Promise<void>;
+function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
+  view: GamesView; memberId: string; focusRoomId?: string; disabled: boolean; onSubmit: (command: GameCommand) => Promise<void>;
 }) {
   const [wager, setWager] = useState("10");
   const [confirmation, setConfirmation] = useState<
@@ -337,6 +343,8 @@ function XoGame({ view, memberId, disabled, onSubmit }: {
   const maxStake = Math.floor(balanceCents / 100);
   const stake = checkedStake(wager, maxStake);
   const availableRooms = view.openRooms.filter(room => room.hostId !== memberId);
+  const roomAnchor = useGameRoomFocus(focusRoomId);
+  const focusedRoomAvailable = !focusRoomId || current?.id === focusRoomId || availableRooms.some(room => room.id === focusRoomId);
   const history = view.ownRooms.slice(1).filter(room => !isLiveRoom(room));
   const create = (event: FormEvent) => {
     event.preventDefault();
@@ -347,7 +355,7 @@ function XoGame({ view, memberId, disabled, onSubmit }: {
 
   const largeMatch = current && xoSize(current) === XO_BOARD_SIZE && current.status !== "waiting" && current.status !== "cancelled";
   return <div className="games-xo-layout" data-has-match={!!current} data-large-board={largeMatch || undefined}>
-    {current && <div className="games-xo-own">
+    {current && <div className="games-xo-own" {...roomAnchor(current.id)}>
       <XoMatch room={current} memberId={memberId} disabled={disabled} onSubmit={onSubmit}
         onSurrender={() => setConfirmation({ kind: "surrender", room: current })} />
       {history.length > 0 && <details className="games-card games-history">
@@ -374,10 +382,12 @@ function XoGame({ view, memberId, disabled, onSubmit }: {
       </section>
       <section className="games-card">
         <header className="games-card-heading"><Users size={19} aria-hidden="true" /><h2>Phòng đang chờ</h2></header>
+        {!focusedRoomAvailable && <p className="games-note" role="status">Phòng XO đã chọn vừa đóng hoặc bắt đầu ván</p>}
         {availableRooms.length ? <ul className="games-room-list">
-          {availableRooms.map(room => <li key={room.id}>
+          {availableRooms.map(room => <li key={room.id} {...roomAnchor(room.id)}>
             <div className="games-room-label"><GamePlayer memberId={room.hostId} />
               <span className="games-caption">{room.size} × {room.size} · {creditNumber.format(room.stake)} credits mỗi người</span>
+              {active && focusRoomId === room.id && <span className="games-caption">Kết thúc ván của bạn để vào phòng này</span>}
             </div>
             <Button variant="secondary" disabled={disabled || !!active || room.stake > maxStake}
               onClick={() => setConfirmation({ kind: "join", room })}>{room.stake > maxStake ? "Thiếu credits" : "Tham gia"}</Button>

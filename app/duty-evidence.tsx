@@ -19,8 +19,15 @@ const statusLabels = {
   rejected: { badge: "absent", label: "Từ chối" },
 };
 const evidenceTime = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
 });
+
+export function EvidenceSubmittedTime({ submittedAt }: { submittedAt: number }) {
+  const date = new Date(submittedAt);
+  if (!Number.isFinite(date.getTime())) return null;
+  return <time className="evidence-submitted-time" dateTime={date.toISOString()}>Gửi lúc {evidenceTime.format(date)}</time>;
+}
 
 async function evidenceRequest(url: string, options?: RequestInit) {
   const response = await fetch(url, options);
@@ -104,7 +111,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
       }
       setDraft(null);
       setLinkDraft(null);
-      setData(current => current && { ...current, expired: true, canUpload: false, canReview: false });
+      setData(current => current && { ...current, evidence: null, expired: true, canUpload: false, canReview: false });
     };
     timer = window.setTimeout(expire, Math.max(0, Math.min(expiresAt - Date.now(), 2_147_000_000)));
     return () => window.clearTimeout(timer);
@@ -192,7 +199,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         <>
           <div className="duty-evidence-meta">
             <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>
-            <span>Gửi lúc {evidenceTime.format(evidence.submittedAt)}</span>
+            <EvidenceSubmittedTime submittedAt={evidence.submittedAt} />
           </div>
           {evidence.reviewNote && <p className="duty-evidence-note">{evidence.reviewNote}</p>}
         </>

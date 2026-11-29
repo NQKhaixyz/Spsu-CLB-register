@@ -1,7 +1,7 @@
 "use client";
 import { CalendarDays, ChevronDown, MapPin, Paperclip, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDays, dateLabel, today, uid, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
+import { addDays, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
@@ -12,7 +12,7 @@ import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, mem
 import { eventEvidenceView } from "../lib/event-evidence";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
-import { EvidencePanel } from "./duty-evidence";
+import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
 import { Avatar, Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
@@ -25,6 +25,15 @@ type Act = (action: string, data: Record<string, unknown>, message: string, clos
 type EventChange = "cancel" | "restore" | "delete";
 type EventDialog = { mode: "create" } | { mode: "edit"; event: ClubEvent } | { mode: "participant"; eventId: string } | { mode: EventChange; event: ClubEvent };
 const formData = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)); };
+const shortWeekdays = ["CN", "Th 2", "Th 3", "Th 4", "Th 5", "Th 6", "Th 7"];
+
+function EventEndDate({ date }: { date: string }) {
+  return <time className="event-end-date" dateTime={date} title={`Kết thúc ngày ${dateLabel(date, true)}`}>
+    <span>Kết thúc</span>
+    <b>{dateLabel(date)}</b>
+    <span>{shortWeekdays[weekday(date)]}</span>
+  </time>;
+}
 
 function eventPointsLabel(event: ClubEvent) {
   if (event.scoringMode === "contribution") return "BĐH chấm điểm theo đóng góp từng thành viên";
@@ -173,6 +182,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         return <details className="activity-item event-card" key={event.id} name="team-events" id={"event-card-" + event.id}
           onToggle={change => { if (change.currentTarget.open) onViewEvent?.(event.id); }}>
           <summary className="event-card-summary">
+            <EventEndDate date={event.endDate} />
             <span className="event-card-title">
               <strong>{event.name}</strong>
               <span><CalendarDays size={16} aria-hidden="true" /> {eventScheduleLabel(event)}</span>
@@ -227,6 +237,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               {own && !multiple && !cancelled && <Badge status={own.status === "confirmed" ? "attending" : own.status === "pending" ? "pending" : "neutral"}>
                 {eventRegistrationLabel(own, evidence)}
               </Badge>}
+              {!cancelled && !multiple && evidence?.evidence && <EvidenceSubmittedTime submittedAt={evidence.evidence.submittedAt} />}
               {multiple && ownRows.length > 0 && !cancelled && <span>{ownRows.length} lượt của bạn</span>}
               {perRound && !isAdmin && !cancelled && own?.status === "confirmed" &&
                 <span>{recordedEventQuantity(ownRows)} lượt đã ghi nhận</span>}
@@ -246,11 +257,13 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         const participant = club.members.find(m => m.id === r.memberId);
         const points = cancelled || r.status !== "confirmed" ? 0
           : perRound ? eventQuantityPoints(event.points, recorded) : activityPointsFor(club, r);
-        const proofButton = ({ row, view }: (typeof proofs)[number], index?: number) => <Button
-          key={row.id} variant={view.canReview || (view.canUpload && (!view.evidence || row.status === "declined")) ? "primary" : "secondary"}
-          disabled={busy} onClick={() => setProof({ row, event })}>
-          {eventEvidenceButton(row, view)}{index !== undefined && ` · ${index + 1}`}
-        </Button>;
+        const proofButton = ({ row, view }: (typeof proofs)[number], index?: number) => <div className="event-proof-entry" key={row.id}>
+          <Button variant={view.canReview || (view.canUpload && (!view.evidence || row.status === "declined")) ? "primary" : "secondary"}
+            disabled={busy} onClick={() => setProof({ row, event })}>
+            {eventEvidenceButton(row, view)}{index !== undefined && ` · ${index + 1}`}
+          </Button>
+          {view.evidence && <EvidenceSubmittedTime submittedAt={view.evidence.submittedAt} />}
+        </div>;
         return <article className="activity-item" key={r.id}>
         <div><strong>{activityName(club,r)}{allowsMultipleEventRounds(event) && ` · Lượt ${roundNumber(r)}`}</strong>
         <p className="event-participant">
@@ -486,6 +499,7 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const [deducting,setDeducting]=useState(false);
   const [search,setSearch]=useState("");
   const close=useCallback(()=>{setMember(null);setDeducting(false);},[]);
+  const canEditPoints = isAdmin && week === weekId();
   const scoresByMember = new Map(weeklyScores.map(score => [score.memberId, score]));
   const roster = club.members.filter(m => scoresByMember.has(m.id) && (isAdmin || m.id === me.id) && matchesCommittee(m, committeeFilter));
   const rosterIds = new Set(roster.map(m => m.id));
@@ -494,14 +508,14 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const members = roster.filter(m => (m.name+" "+m.studentId).toLocaleLowerCase("vi").includes(query));
   const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
   return <div className="activity-sections">
-    <section className="panel"><PanelHead title={isAdmin?"Ghi nhận điểm trong tuần":"Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}, sáng kiến, đồng đẳng viên và sự kiện hiển thị số lượt, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
-      {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên nhập điểm" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
+    <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}, sáng kiến, đồng đẳng viên và sự kiện hiển thị số lượt, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
+      {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
       <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{visibleActivityKinds.map(k=><th key={k}>{activityLabels[k]}</th>)}
         {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
         {members.map(m => {
           const score = scoresByMember.get(m.id);
           return <tr key={m.id}>
-            <td><MemberName as="strong" memberId={m.id} /><small className="score-committee">{memberCommitteeNames(m)}</small>{isAdmin ? <div className="member-point-actions">
+            <td><MemberName as="strong" memberId={m.id} /><small className="score-committee">{memberCommitteeNames(m)}</small>{canEditPoints ? <div className="member-point-actions">
               <Button variant="secondary" aria-label={`Nhập điểm · ${m.name}`} disabled={busy} onClick={() => {setDeducting(false); setMember(m);}}>Nhập điểm</Button>
               <Button variant="secondary" aria-label={`Trừ điểm · ${m.name}`} disabled={busy} onClick={() => {setDeducting(true); setMember(m);}}>Trừ điểm</Button>
             </div> : null}</td>
@@ -514,9 +528,9 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
       {isAdmin && !members.length && <p className="activity-search" role="status">Không có thành viên phù hợp trong tuần này</p>}
     </section>
     {deductions.length ? <section className="panel"><PanelHead title={isAdmin?"Các khoản trừ điểm trong tuần":"Các khoản trừ điểm của tôi"} description="Điểm được trừ trực tiếp, lý do chỉ hiển thị cho BĐH và thành viên liên quan" />
-      <div className="activity-list">{deductions.map(r=><article className="activity-item" key={r.id}><div><strong><MemberName memberId={r.memberId} /> · {r.cancelledAt?"Đã hủy khoản trừ":`−${formatScore(r.points)} điểm`}</strong><p>{dateLabel(r.date,true)} · {r.reason}</p>{r.cancelReason?<p className="hint">Lý do hủy: {r.cancelReason}</p>:null}</div></article>)}</div>
+      <div className="activity-list">{deductions.map(r=><article className="activity-item" key={r.id}><div><strong><MemberName memberId={r.memberId} /> · {r.cancelledAt?"Đã hủy khoản trừ":`−${formatScore(-activityPointsFor(club, { ...r, kind: "deduction", quantity: r.points }))} điểm`}</strong><p>{dateLabel(r.date,true)} · {r.reason}</p>{r.cancelReason?<p className="hint">Lý do hủy: {r.cancelReason}</p>:null}</div></article>)}</div>
     </section> : null}
-    {member?<Dialog title={<>{deducting ? "Trừ điểm" : "Điểm BĐH nhập"} · <MemberName memberId={member.id} /></>}
+    {canEditPoints && member ? <Dialog title={<>{deducting ? "Trừ điểm" : "Điểm BĐH nhập"} · <MemberName memberId={member.id} /></>}
       description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}`} onClose={close} busy={busy}>
       {deducting ? <DeductionForm club={club} member={member} week={week} busy={busy} onAction={onAction} onClose={close}/> :
         <ManualForm club={club} member={member} committeeFilter={committeeFilter} week={week} busy={busy} onAction={onAction}
@@ -603,12 +617,15 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
       <section className="event-compose-preview" aria-label="Xem trước sự kiện">
         <h3>Xem trước sự kiện</h3>
         <article className="event-compose-card">
-          <div className="event-card-title">
-            <strong>{name.trim() || "Tên sự kiện"}</strong>
-            <span><CalendarDays size={16} aria-hidden="true" />
-              {startDate && endDate ? eventScheduleLabel({ startDate, startTime, endDate, endTime }) : "Chưa chọn đủ ngày"}
-            </span>
-            <span><MapPin size={16} aria-hidden="true" /> {location.trim() || "Chưa cập nhật địa điểm"}</span>
+          <div className="event-compose-card-header">
+            {endDate && <EventEndDate date={endDate} />}
+            <div className="event-card-title">
+              <strong>{name.trim() || "Tên sự kiện"}</strong>
+              <span><CalendarDays size={16} aria-hidden="true" />
+                {startDate && endDate ? eventScheduleLabel({ startDate, startTime, endDate, endTime }) : "Chưa chọn đủ ngày"}
+              </span>
+              <span><MapPin size={16} aria-hidden="true" /> {location.trim() || "Chưa cập nhật địa điểm"}</span>
+            </div>
           </div>
           <div className="event-card-details">
             {draft.content.trim() ? <EventDescription {...draft} /> :
@@ -693,15 +710,15 @@ function DeductionForm({club,member,week,busy,onAction,onClose}:{club:Club;membe
   const rows = (club.pointDeductions ?? []).filter(r=>r.memberId===member.id && r.week===week);
   return <>
     <form onSubmit={async e=>{const f=formData(e);const form=e.currentTarget;if(await onAction("deductPoints",{...f,id,memberId:member.id,week,points:parseScoreInput(f.points)},"Đã ghi nhận điểm trừ và lý do",false)){setId(uid());form.reset();}}}>
-      <Field label="Số điểm trừ"><ScoreInput name="points" required placeholder="Nhập số điểm cần trừ" /></Field>
+      <Field label="Số điểm trừ cơ bản"><ScoreInput name="points" required placeholder="Nhập số điểm cần trừ" /></Field>
       <Field label="Ngày ghi nhận khoản trừ"><input name="date" type="date" min={week>member.joined?week:member.joined} max={addDays(week,6)} defaultValue={week===weekId()?today():addDays(week,6)} required /></Field>
       <Field label="Giờ thực tế"><input type="time" name="time" /></Field>
       <Field label="Lý do trừ điểm (bắt buộc)"><textarea name="reason" minLength={3} maxLength={500} required placeholder="Ghi rõ lý do trừ điểm" /></Field>
-      <p className="hint">Trừ trực tiếp số điểm đã nhập, không nhân hệ số, mỗi lần lưu tạo một khoản trừ riêng trong tuần đang chọn</p>
+      <p className="hint">Từ 01/12/2026, khoản trừ của thành viên thuộc ban Điều hành được nhân đôi. Mỗi lần lưu tạo một khoản trừ riêng</p>
       <FormFooter label="Trừ điểm" onCancel={onClose} busy={busy}/>
     </form>
     {rows.length ? <div className="deduction-history"><h3>Lịch sử trừ điểm trong tuần</h3>{rows.map(row=><div className="deduction-row" key={row.id}>
-      <strong>{row.cancelledAt?"Đã hủy":`−${formatScore(row.points)} điểm`} · {dateLabel(row.date)}</strong><p>{row.reason}</p>
+      <strong>{row.cancelledAt?"Đã hủy":`−${formatScore(-activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }))} điểm`} · {dateLabel(row.date)}</strong><p>{row.reason}</p>
       {row.cancelledAt ? <p className="hint">Lý do hủy: {row.cancelReason}</p> : cancelId===row.id ? <form onSubmit={async e=>{const f=formData(e);if(await onAction("cancelPointDeduction",{id:row.id,reason:f.reason},"Đã hủy khoản trừ, điểm được tính lại",false))setCancelId(null);}}>
         <Field label="Lý do hủy khoản trừ"><textarea name="reason" minLength={3} maxLength={500} required /></Field>
         <FormFooter label="Xác nhận hủy khoản trừ" onCancel={()=>setCancelId(null)} busy={busy}/>

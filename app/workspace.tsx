@@ -3,7 +3,7 @@ import Activities, { WeeklyActivityPoints } from "./activities";
 import { activityLabels, eventForActivity, isEventOpen, ratedActivityKinds } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
-import { committeeKinds, committeeLabels, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
+import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
 import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
@@ -32,6 +32,7 @@ import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type
 import WorkspaceNotifications, { NotificationDetail, notificationClock, notificationCopy } from "./feedback-notifications";
 import { DirectNoticeComposer } from "./direct-notice-composer";
 import GamesPage from "./games";
+import GameLobby from "./game-lobby";
 import CreditExchange from "./credit-exchange";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
@@ -111,6 +112,7 @@ import {
   monthLabel,
   reportMembers,
   rulesFor,
+  scorePenaltyMultiplier,
   scoreFor,
   shiftCapacity,
   canReplanDutyShift,
@@ -153,6 +155,7 @@ type Tab =
   | "bulletin"
   | "links"
   | "feedback"
+  | "games"
   | "coinflip"
   | "blackjack"
   | "nhip-pho"
@@ -182,7 +185,7 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   members: { icon: Users, sections: ["members"] },
   personal: { icon: UserRound, sections: ["personal"] },
 };
-const gameTabs: readonly Tab[] = ["coinflip", "blackjack", "nhip-pho", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -207,6 +210,7 @@ export default function Workspace() {
   const [auth, setAuth] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  const [focusGameRoom, setFocusGameRoom] = useState<string>();
   const [linkedBulletin, setLinkedBulletin] = useState<string>();
   const [eventFocus, setEventFocus] = useState<{ id: string }>();
   const [dutyFocus, setDutyFocus] = useState<{ id: string }>();
@@ -314,13 +318,13 @@ export default function Workspace() {
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const id = query.get("tin");
+    const game = gameTabs.find(item => item === query.get("game"));
     if (isBulletinId(id)) {
       setLinkedBulletin(id);
       setTab("bulletin");
-    } else if (query.get("game") === "blackjack") {
-      setTab("blackjack");
-    } else if (query.get("game") === "nhip-pho") {
-      setTab("nhip-pho");
+    } else if (game) {
+      setTab(game);
+      setFocusGameRoom(query.get("room") ?? undefined);
     }
   }, []);
   useEffect(() => {
@@ -531,15 +535,18 @@ export default function Workspace() {
     window.history.replaceState(window.history.state, "", url);
     setLinkedBulletin(undefined);
   }
-  const go = (next: Tab) => {
+  const go = (next: Tab, roomId?: string) => {
     if (next !== "bulletin") dismissBulletinLink();
-    if (next !== tab && (next === "blackjack" || next === "nhip-pho" || tab === "blackjack" || tab === "nhip-pho")) {
+    if (gameTabs.includes(next) || gameTabs.includes(tab)) {
       const url = new URL(window.location.href);
-      if (next === "blackjack" || next === "nhip-pho") url.searchParams.set("game", next);
+      if (gameTabs.includes(next)) url.searchParams.set("game", next);
       else url.searchParams.delete("game");
-      if (tab === "nhip-pho") url.searchParams.delete("phong");
+      if (roomId) url.searchParams.set("room", roomId);
+      else url.searchParams.delete("room");
+      if (tab !== next) url.searchParams.delete("phong");
       window.history.replaceState(window.history.state, "", url);
     }
+    setFocusGameRoom(roomId);
     if (next === tab && (sidebarGroups.scoreboard.sections.includes(next) || sidebarGroups.activity.sections.includes(next))) void load();
     setFeedbackTarget(undefined);
     setSharingTarget(undefined);
@@ -744,7 +751,8 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
-  ] : inGames ? [
+  ] : inGames && activeTab !== "games" ? [
+    { id: "games", label: "Sảnh trò chơi" },
     { id: "coinflip", label: "Coinflip" },
     { id: "blackjack", label: "Blackjack" },
     { id: "nhip-pho", label: "Cờ tỷ phú" },
@@ -2182,7 +2190,7 @@ export default function Workspace() {
                         {shifts.map(({ schedule, shift }) => (
                           <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
-                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}`}
+                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${shift.location ? ` · ${shift.location}` : ""}`}
                             title={shift.location}
                             key={shift.id}
                             onClick={() =>
@@ -2360,8 +2368,8 @@ export default function Workspace() {
                                                   <small>
                                                     Không tích = không đến muộn,
                                                     tích ô sẽ trừ{" "}
-                                                    {rulesFor(club, schedule.month).D ??
-                                                      0}{" "}
+                                                    {formatScore((rulesFor(club, schedule.month).D ?? 0) *
+                                                      scorePenaltyMultiplier(m ?? undefined, shift.date))}{" "}
                                                     điểm, lý do hợp lệ thì để
                                                     trống
                                                   </small>
@@ -2482,11 +2490,14 @@ export default function Workspace() {
                             ) : (
                               <Sunset size={12} />
                             )}
-                            <span>
-                              {!isShiftPublished(schedule, shift) ? "Nháp · " : ""}
-                              {shift.cancelled
-                                ? `Ca ${shift.period === "am" ? "sáng" : "chiều"} · Đã hủy`
-                                : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback="Chưa phân công" />}
+                            <span className="calendar-shift-content">
+                              <span>
+                                {!isShiftPublished(schedule, shift) ? "Nháp · " : ""}
+                                {shift.cancelled
+                                  ? `Ca ${shift.period === "am" ? "sáng" : "chiều"} · Đã hủy`
+                                  : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback="Chưa phân công" />}
+                              </span>
+                              {shift.location && <small>{shift.location}</small>}
                             </span>
                             {!shift.cancelled &&
                             shift.assignments.length < shiftCapacity(shift) ? (
@@ -2619,6 +2630,8 @@ export default function Workspace() {
   }
 
   function weeklyScorePage() {
+    const canEditPoints = week.id === currentMonday;
+    const pointsPageLabel = canEditPoints ? "Nhập điểm / trừ điểm" : "Xem chi tiết điểm";
     return (
       <>
         <div className="page-heading score-page-heading">
@@ -2626,10 +2639,13 @@ export default function Workspace() {
           <div className="heading-actions">
             {weekSelect}
             {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
-              {editingWeeklyPoints ? "Xem bảng điểm tuần" : "Nhập điểm / trừ điểm"}
+              {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
             </Button>}
           </div>
         </div>
+        {isAdmin && !canEditPoints && <p className="notice weekly-score-note">
+          Điểm tuần chỉ được sửa trong tuần hiện tại theo giờ Việt Nam
+        </p>}
         {isAdmin && editingWeeklyPoints ? <>
           <div className="member-section-tools">{committeeSelect()}</div>
           <WeeklyActivityPoints key={week.id} club={club} me={me!} isAdmin week={week.id}
@@ -2876,12 +2892,13 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + <i>E</i> × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ − điểm đã đổi credits
+            <i>D</i> × đi muộn + <i>E</i> × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
+          {month >= executivePenaltyStartDate.slice(0, 7) && <span>Từ {dateLabel(executivePenaltyStartDate, true)}, thành viên ban Điều hành bị trừ gấp đôi mỗi lỗi</span>}
           <button className="text-button" onClick={() => go("settings")}>
             Điều chỉnh <Settings2 size={14} />
           </button>
@@ -3538,7 +3555,7 @@ export default function Workspace() {
             <span className="today-label">{dateLabel(today(), true)}</span>
             <MusicPlayer obscured={Boolean(modal || profileMember) || avatarEditing} />
             <button type="button" className="icon-button header-games-button" aria-label="Trò chơi" title="Trò chơi"
-              aria-current={inGames ? "page" : undefined} onClick={() => go(inGames ? activeTab : "coinflip")}>
+              aria-current={inGames ? "page" : undefined} onClick={() => go("games")}>
               <Gamepad2 size={19} aria-hidden="true" />
             </button>
             <button
@@ -3635,11 +3652,13 @@ export default function Workspace() {
               onSubmit={submitFeedback} onEdit={editFeedback} onRecall={recallFeedback} conversationActions={feedbackConversationActions}
               focusId={feedbackTarget?.id} focusPending={feedbackTarget !== loadedFeedbackTarget} focusError={loadError}
               onBack={() => go("feedback")} />
+          ) : activeTab === "games" ? (
+            <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
           ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
-            <GamesPage key={me.id} tab={activeTab} memberId={me.id} />
+            <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
           ) : activeTab === "nhip-pho" ? (
             <Suspense fallback={<p className="games-loading" role="status">Đang mở Nhịp Phố</p>}>
-              <NhipPho key={me.id} memberId={me.id} />
+              <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
             </Suspense>
           ) : activeTab === "exchange" ? (
             <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />

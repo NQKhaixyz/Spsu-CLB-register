@@ -27,6 +27,7 @@ export async function GET(request: Request) {
     const { club, member } = user;
     const evidence = await getDb().select({
       shiftId: dutyEvidence.shiftId, memberId: dutyEvidence.memberId, status: dutyEvidence.status,
+      submittedAt: dutyEvidence.submittedAt,
     }).from(dutyEvidence).where(and(eq(dutyEvidence.expiresAt, expiresAt),
       member.role === "admin" ? eq(dutyEvidence.status, "pending") : eq(dutyEvidence.memberId, member.id))).all();
 

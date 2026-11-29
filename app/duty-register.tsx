@@ -12,6 +12,7 @@ import {
   type Rule,
 } from "../lib/club";
 import { formatScore } from "../lib/score-format";
+import { executivePenaltyStartDate } from "../lib/committees";
 import { Button, PanelHead } from "./ui";
 import { MemberName } from "./member-identity";
 export default function DutyRegister({
@@ -29,14 +30,14 @@ export default function DutyRegister({
 }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(0);
-  const names = new Map(members.map((m) => [m.id, m.name]));
+  const people = new Map(members.map(member => [member.id, member]));
   const rows = schedule.shifts
     .flatMap((shift) =>
       shift.assignments.map((assignment, position) => ({
         shift,
         assignment,
         position,
-        name: names.get(assignment.memberId) ?? "Thành viên",
+        name: people.get(assignment.memberId)?.name ?? "Thành viên",
       })),
     )
     .filter((row) =>
@@ -48,7 +49,7 @@ export default function DutyRegister({
     <section className="panel duty-register">
       <PanelHead
         title="Theo dõi trực và đến muộn"
-        description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt`}
+        description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt${schedule.month >= executivePenaltyStartDate.slice(0, 7) ? " · Điều hành trừ gấp đôi" : ""}`}
       />
       <div className="availability-toolbar">
         <input
@@ -83,6 +84,7 @@ export default function DutyRegister({
             {rows
               .slice(current * 20, (current + 1) * 20)
               .map(({ shift, assignment: a, position, name }) => {
+                const lateDeduction = latePenaltyFor(a, rule, people.get(a.memberId), shift.date);
                 const data = {
                     month: schedule.month,
                     shiftId: shift.id,
@@ -182,8 +184,8 @@ export default function DutyRegister({
                       />
                     </td>
                     <td className="center">
-                      {latePenaltyFor(a, rule) > 0
-                        ? `−${latePenaltyFor(a, rule)}`
+                      {lateDeduction > 0
+                        ? `−${formatScore(lateDeduction)}`
                         : "0"}
                     </td>
                   </tr>

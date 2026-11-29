@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { dateLabel, dutyLocationLabel, dutyNames, isShiftPublished, today, type Club, type Member, type Schedule, type Shift } from "../lib/club";
 import { displayMessage } from "../lib/display-message";
 import { dutyRecapOpen, evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
-import DutyEvidenceAction from "./duty-evidence";
+import DutyEvidenceAction, { EvidenceSubmittedTime } from "./duty-evidence";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import { Badge, Button, Dialog } from "./ui";
 import { MemberName } from "./member-identity";
@@ -106,7 +106,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
       .map(({ schedule, shift, count }) => {
         const assignment = shift.assignments.find(row => row.memberId === me.id);
         const cancelled = shift.cancelled || assignment?.result === "cancelled";
-        const status = proofRows.find(row => row.shiftId === shift.id && row.month === schedule.month && row.memberId === me.id)?.status;
+        const evidence = proofRows.find(row => row.shiftId === shift.id && row.month === schedule.month && row.memberId === me.id);
+        const status = evidence?.status;
         const canSend = !!loaded && !isAdmin && !!assignment && !cancelled && status !== "approved" && evidenceSubmissionOpen(shift, now);
         const showEvidence = !isAdmin && !cancelled && (!!status || canSend);
         const label = status === "rejected" && canSend ? "Gửi lại minh chứng"
@@ -117,6 +118,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             <div className="activity-meta">
               <span><CalendarDays size={15} aria-hidden="true" /> {shiftTime(shift)}</span>
               <span><MapPin size={15} aria-hidden="true" /> {dutyLocationLabel(shift)}</span>
+              {!cancelled && evidence && <EvidenceSubmittedTime submittedAt={evidence.submittedAt} />}
             </div>
           </div>
           {isAdmin ? <Button onClick={() => setReview({ schedule, shift })}>
@@ -145,6 +147,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
           const recap = ordered.find(({ shift }) => shift.id === row.shiftId)?.shift.assignments.find(a => a.memberId === row.memberId)?.recap;
           return <div key={row.memberId} className="duty-review-person">
           <h3><MemberName memberId={row.memberId} /></h3>
+          <EvidenceSubmittedTime submittedAt={row.submittedAt} />
           {recap && <div><strong>Recap</strong><p className="duty-recap-text">{recap.text}</p></div>}
           <DutyEvidenceAction target={{ month: row.month, shiftId: row.shiftId, memberId: row.memberId }}
             canSend={false} isAdmin label="Xem ảnh chờ duyệt"

@@ -776,10 +776,7 @@ test("Cancelling an event preserves registrations and removes its count and poin
   await book.xlsx.load(buffer as any);
   const detail = book.getWorksheet("Chi tiết hoạt động")!;
   assert.ok(!warnings.some(w => w.includes("đăng ký hoạt động")));
-  for (const row of [4, 5]) {
-    assert.equal(detail.getCell(row, 8).value, 0);
-    assert.equal(detail.getCell(row, 9).value, "Sự kiện đã hủy");
-  }
+  assert.equal(detail.rowCount, 3);
 });
 
 test("Restoring an event reinstates approved points and unexpired evidence without changing the end date", () => {
@@ -838,7 +835,43 @@ test("Initiative counts replace the same week value and clear independently from
  applyAction(c,admin,"saveManualActivity",{...data,quantity:0});assert.equal(activityScoreFor(c,"a1",weekId(),true).activityTotal,3);
  assert.throws(()=>applyAction(c,admin,"saveManualActivity",{...data,quantity:1.2}),/số nguyên/);
 });
-test("Weekly public totals cover both months without double counting and do not expose private activity notes",()=>{
+test("Manual weekly points lock at Vietnam Monday midnight while historical scores and event review remain available", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T16:59:59Z") });
+  const c = fixture();
+  const previousWeek = "2026-11-23";
+  const manual = { memberId: "a1", week: previousWeek, date: today(), kind: "special",
+    entryId: "test-week-lock", points: 2.25 };
+  const deduction = { memberId: "a1", week: previousWeek, date: today(), id: "lock-old-deduction",
+    points: 0.5, reason: "Điều chỉnh tuần" };
+  const event = eventData("lock-ended-event", 1);
+  createEvent(c, event);
+  const registration = register(c, event.id);
+  applyAction(c, admin, "saveManualActivity", manual);
+  applyAction(c, admin, "deductPoints", deduction);
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 1.75);
+
+  t.mock.timers.tick(1000);
+  syncWeeks(c);
+  const change = /chỉ được sửa trong tuần hiện tại/;
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", manual), change);
+  assert.throws(() => applyAction(c, admin, "deductPoints", { ...deduction, id: "lock-new-old" }), change);
+  assert.throws(() => applyAction(c, admin, "cancelPointDeduction", { id: deduction.id, reason: "Nhập nhầm" }), change);
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...manual, week: weekId() }), /Ngày hoạt động phải nằm trong tuần/);
+  const next = { ...manual, week: weekId(), date: today() };
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...next, date: next.date + "T12:00Z" }), /Ngày hoạt động phải nằm trong tuần/);
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", next), /Khoản điểm đã được lưu với nội dung khác/);
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...next,
+    entryId: "lock-move-old-entry", previousEntryId: manual.entryId }), /Khoản điểm vừa thay đổi/);
+  assert.equal(workspaceView(c, user, 1).weeklyScores.find(row => row.memberId === "a1" &&
+    row.week === previousWeek)?.points, 1.75);
+  assert.equal(c.pointDeductions?.[0].cancelledAt, undefined);
+  applyAction(c, admin, "saveManualActivity", { ...next, entryId: "lock-new-entry" });
+  assert.equal(weeklyScoreFor(c, "a1", weekId()).points, 2.25);
+  applyAction(c, admin, "reviewActivity", { id: registration.id, confirmed: true });
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2.75);
+});
+test("Weekly public totals cover both months without double counting and do not expose private activity notes", t => {
+ t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-01T05:00:00Z") });
  const c=fixture();const old="2026-10-26";syncWeeks(c,old);if(!c.weeks.some(w=>w.id===old))c.weeks.push({...c.weeks[0],id:old,meetingDate:"",entries:[]});
  c.rules.push({month:"2026-11",A:10,B:10,C:5,D:5,activities:{initiative:10,special:20}});
  applyAction(c,admin,"saveManualActivity",{week:old,date:"2026-10-31",memberId:"a2",kind:"initiative",quantity:2,note:"private note"});
@@ -863,16 +896,20 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  applyAction(c,admin,"saveManualActivity",{...data,kind:"initiative",quantity:3});
  applyAction(c,admin,"saveManualActivity",{...data,kind:"ddv",quantity:2});
  applyAction(c,admin,"saveManualActivity",{...data,kind:"committee",committee:"cm",points:3.25});
+ applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:9.5,note:"Bản cũ"});
  applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:2.5});
  applyAction(c,admin,"deductPoints",{...data,id:"excel-all-kinds",points:1.5,reason:"Điều chỉnh điểm"});
  const {buffer,warnings}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);
  assert.equal(book.worksheets.length,5);assert.ok(warnings.some(w=>w.includes("hoạt động")));
- const sheet=book.getWorksheet("Chi tiết hoạt động")!;assert.equal(sheet.rowCount,10);
- const points=[4,5,6,7,8,9,10].map(r=>Number(sheet.getCell(r,8).value));assert.equal(points.reduce((n,v)=>n+v,0),41.25);assert.ok(points.includes(0));
+ const sheet=book.getWorksheet("Chi tiết hoạt động")!;assert.equal(sheet.rowCount,9);
+ const points=[4,5,6,7,8,9].map(r=>Number(sheet.getCell(r,8).value));assert.equal(points.reduce((n,v)=>n+v,0),41.25);
+ assert.ok(!JSON.stringify(sheet.getSheetValues()).includes("Bản cũ"));
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Tổng hợp tháng")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-6),["Sáng kiến (lượt)","Đồng đẳng viên (lượt)","Sự kiện (lượt)","Điểm theo ban","Điểm riêng","Điểm trừ"]);
+ assert.deepEqual(headers.slice(-9),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]);
+ assert.deepEqual(["Điểm phiếu điểm danh","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
+   .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  assert.equal(summary.getCell("H4").value,1);
  assert.equal(summary.getCell("I4").value,44);
  assert.equal(weeklyScoreFor(c,"a1",weekId()).points,44);
@@ -915,11 +952,42 @@ test("Deduction reason is visible only to BĐH and involved member; aggregate we
  const v=workspaceView(c,user,1);assert.equal(v.club.pointDeductions?.length,0);assert.ok(!JSON.stringify(v).includes('private deduction reason'));assert.equal(v.weeklyScores.find(r=>r.memberId==='a2'&&r.week===weekId())?.points,-7);
  assert.equal(workspaceView(c,{...user,userId:'other-activity'},1).club.pointDeductions?.[0].reason,'private deduction reason');assert.equal(workspaceView(c,admin,1).club.pointDeductions?.length,1);
 });
-test("Monthly Excel exports negative deductions with reasons, cancelled zero, and net total",async()=>{
+test("Monthly Excel exports final effective deductions with reasons and net total",async()=>{
  const c=fixture();const data={id:'deduction-excel-1',memberId:'a1',week:weekId(),date:today(),points:4,reason:'Lý do xuất Excel'};
  applyAction(c,admin,'deductPoints',data);applyAction(c,admin,'deductPoints',{...data,id:'deduction-excel-2',points:2});applyAction(c,admin,'cancelPointDeduction',{id:'deduction-excel-2',reason:'Điều chỉnh nhập nhầm'});
  const {buffer}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);const detail=book.getWorksheet('Chi tiết hoạt động')!;
- assert.equal(detail.getCell('H4').value,-4);assert.equal(detail.getCell('J4').value,data.reason);assert.equal(detail.getCell('H5').value,0);assert.equal(detail.getCell('L5').value,'Điều chỉnh nhập nhầm');assert.equal(book.getWorksheet('Tổng hợp tháng')!.getCell('I4').value,-4);
+ assert.equal(detail.getCell('H4').value,-4);assert.equal(detail.getCell('J4').value,data.reason);assert.equal(detail.rowCount,4);
+ assert.ok(!JSON.stringify(detail.getSheetValues()).includes('Điều chỉnh nhập nhầm'));
+ assert.equal(book.getWorksheet('Tổng hợp tháng')!.getCell('I4').value,-4);
+});
+
+test("Monthly Excel separates each doubled December penalty and agrees with the canonical total", async () => {
+  const club = fixture();
+  const month = "2026-12", date = "2026-12-01", week = "2026-11-30";
+  const member = club.members[1];
+  member.committee = "cs";
+  club.schedules = [{ month, published: true, shifts: [
+    { id: "dec-absent", date, period: "am", assignments: [{ memberId: member.id, result: "unexcused" }] },
+    { id: "dec-late", date, period: "pm", assignments: [{ memberId: member.id, result: "completed", late: true }] },
+  ] }];
+  club.weeks = [{ id: week, meetingDate: date, time: "18:00", location: "", closed: true, cancelled: false,
+    entries: [{ memberId: member.id, status: "absent", absent: true, excused: false, reason: "", passed: false }] }];
+  club.pointDeductions = [{ id: "dec-penalty", memberId: member.id, date, week, points: 1.25,
+    reason: "Vi phạm quy định", createdAt: "", createdBy: club.members[0].id }];
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, month, "2026-12-06")).buffer);
+  const values = (sheet: string, row: number, ...labels: string[]) => {
+    const report = book.getWorksheet(sheet)!;
+    const headers = report.getRow(3).values as string[];
+    return labels.map(label => report.getCell(row, headers.indexOf(label)).value);
+  };
+  assert.deepEqual(values("Tổng hợp tháng", 4, "Điểm trực đủ", "Điểm trừ vắng trực", "Điểm trừ đi muộn",
+    "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 20, 10, 10, 2.5, -32.5]);
+  assert.equal(scoreFor(club, member.id, month).points, -32.5);
+  assert.deepEqual(values("Chi tiết trực", 4, "Điểm trừ vắng trực", "Điểm"), [20, -20]);
+  assert.deepEqual(values("Chi tiết trực", 5, "Điểm trực đủ", "Điểm trừ đi muộn", "Điểm"), [10, 10, 0]);
+  assert.deepEqual(values("Chi tiết họp", 4, "Điểm trừ vắng họp"), [10]);
+  assert.deepEqual(values("Chi tiết hoạt động", 4, "Số lượt", "Điểm cuối cùng"), ["", -2.5]);
 });
 
 test("Direct special points ignore quantities and historical rate, replace on retry, clear at zero, and reject invalid inputs",()=>{
@@ -978,7 +1046,8 @@ test("BĐH saves equal points independently per committee and edits only the sel
  assert.equal(c.manualActivities?.find(row=>row.id===second.entryId)?.points,12.75);
  const before=structuredClone(c.manualActivities);syncWeeks(c,addDays(old,7));assert.deepEqual(c.manualActivities,before);assert.equal(activityScoreFor(c,"a1",addDays(old,7),true).activityTotal,0);
 });
-test("Legacy committee scores keep their original monthly rates until explicitly updated",()=>{
+test("Legacy committee scores keep their original monthly rates until explicitly updated", t => {
+ t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-01T05:00:00Z") });
  const c=fixture(),week="2026-10-26";syncWeeks(c,week);if(!c.weeks.some(w=>w.id===week))c.weeks.push({...c.weeks[0],id:week,meetingDate:"",entries:[]});
  c.rules[0].committees={cm:3};c.rules.push({month:"2026-11",A:10,B:10,C:5,D:5,committees:{cm:9}});
  const note="private committee note";
@@ -994,7 +1063,8 @@ test("Legacy committee scores keep their original monthly rates until explicitly
  assert.equal(scoreFor(c,"a2","2026-11").activityTotal,5.5);
  const v=workspaceView(c,user,1);assert.ok(!JSON.stringify(v).includes("old-november"));assert.equal(v.weeklyScores.find(s=>s.week===week&&s.memberId==="a2")?.points,5.5);
 });
-test("Equal committee scores across a month boundary keep their own dates and count in the semester", () => {
+test("Equal committee scores across a month boundary keep their own dates and count in the semester", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-01T05:00:00Z") });
   const c = fixture(), week = "2026-10-26";
   if (!c.weeks.some(row => row.id === week)) c.weeks.push({ ...c.weeks[0], id: week, meetingDate: "", entries: [] });
   c.rules[0].committees = { dh: 2.25 };

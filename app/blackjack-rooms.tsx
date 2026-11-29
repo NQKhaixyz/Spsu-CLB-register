@@ -7,6 +7,7 @@ import { BLACKJACK_ROOM_CAPACITY, BLACKJACK_ROOM_TURN_MS, type BlackjackRoomComm
 import type { BlackjackFrame } from "../lib/blackjack-presentation";
 import { formatCredits } from "../lib/games";
 import { BlackjackCards } from "./blackjack";
+import { useGameRoomFocus } from "./game-room-focus";
 import { useGameSound } from "./game-sound";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { Avatar, Button, Dialog, Field } from "./ui";
@@ -167,13 +168,15 @@ function RoomRoster({ room, memberId, finished, frame }: { room: Room; memberId:
   </section>;
 }
 
-export default function BlackjackRooms({ view, memberId, walletVersion, frame, disabled, onSubmit }: {
-  view: BlackjackRoomView; memberId: string; walletVersion: number; frame?: BlackjackFrame; disabled: boolean;
+export default function BlackjackRooms({ view, memberId, walletVersion, frame, disabled, focusRoomId, onSubmit }: {
+  view: BlackjackRoomView; memberId: string; walletVersion: number; frame?: BlackjackFrame; disabled: boolean; focusRoomId?: string;
   onSubmit: (command: BlackjackRoomCommand) => Promise<void>;
 }) {
   const [leaving, setLeaving] = useState(false);
   const { enabled: soundEnabled, toggle: toggleSound, play, unlock } = useGameSound();
   const { own: room, open, maxStake, stakeLimit } = view;
+  const roomAnchor = useGameRoomFocus(focusRoomId ? room?.id ?? focusRoomId : undefined);
+  const chosenRoomUnavailable = !!focusRoomId && !open.some(item => item.id === focusRoomId);
   const seat = room?.seats.find(item => item.memberId === memberId);
   const finishing = room?.state === "finished" && !frame;
   const host = room?.hostId === memberId;
@@ -248,12 +251,15 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
     </div>
     {room && <div className="blackjack-layout blackjack-room-layout">
       <div className="blackjack-play">
-        <div className="blackjack-room-heading">
+        <div className="blackjack-room-heading" {...roomAnchor(room.id)}>
           <h2>Phòng của <MemberName memberId={room.hostId} /></h2>
           <span aria-label={`${betCount}/${BLACKJACK_ROOM_CAPACITY} người cược, ván ${room.round}`}>
             {betCount}/{BLACKJACK_ROOM_CAPACITY} cược · Ván {room.round}
           </span>
         </div>
+        {focusRoomId && room.id !== focusRoomId && <p className="games-note" role="status">
+          {chosenRoomUnavailable ? "Phòng đã chọn vừa đóng. Bạn đang ở phòng của mình" : "Bạn đang ở phòng khác. Rời phòng này để vào phòng đã chọn"}
+        </p>}
         <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Blackjack chung">
           <div className="blackjack-dealer">
             <div className="blackjack-seat">
@@ -350,9 +356,10 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
       </section>
       <section className="games-card" aria-label="Phòng đang mở">
         <h2>Phòng đang mở</h2>
+        {chosenRoomUnavailable && <p className="games-note" role="status">Phòng Blackjack đã chọn vừa đóng</p>}
         {open.length === 0 ? <p className="games-caption">Chưa có phòng nào đang mở</p> :
           <ul className="games-room-list">
-            {open.map(item => <li key={item.id}>
+            {open.map(item => <li key={item.id} {...roomAnchor(item.id)}>
               <div className="games-room-label"><MemberName memberId={item.hostId} as="strong" />
                 <span className="games-caption">{item.count} người · {item.state === "playing" ? "Đang chơi" : item.state === "finished" ? "Chờ ván mới" : "Đang nhận cược"}</span></div>
               <Button variant="secondary" disabled={locked} onClick={() => void onSubmit({ kind: "blackjackRoomJoin", id: item.id })}>

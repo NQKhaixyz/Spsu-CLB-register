@@ -1,5 +1,5 @@
 import { activityPointsFor, creditedActivities, eventForActivity } from "./activity";
-import { dutyPointsFor, isChargeableLate, isDutyReportShift, isMemberOnDate, meetingAbsence, meetingPass, rulesFor, weekId, type Club } from "./club";
+import { dutyPointsFor, isChargeableLate, isDutyReportShift, isMemberOnDate, meetingAbsence, meetingPass, rulesFor, scorePenaltyMultiplier, weekId, type Club } from "./club";
 import { activeSharingPeriod, sharingSourceKey, type LockedShare, type SharingAdjustment, type SharingAmounts, type SharingGroup, type SharingKind, type SharingPeriod } from "./sharing-types";
 
 type PointSource = {
@@ -58,7 +58,7 @@ function pointSources(club: Club, relevant: ReadonlySet<string>): PointSource[] 
             (assignment.result !== "completed" && assignment.result !== "unexcused" && !isChargeableLate(assignment))) continue;
         sources.push({ key: sharingSourceKey("duty", shift.id, assignment.memberId), type: "duty",
           memberId: assignment.memberId, date: shift.date, time: shift.startTime, month: schedule.month,
-          week: weekId(shift.date), points: dutyPointsFor(assignment, rule) });
+          week: weekId(shift.date), points: dutyPointsFor(assignment, rule, members.get(assignment.memberId), shift.date) });
       }
     }
   }
@@ -77,7 +77,8 @@ function pointSources(club: Club, relevant: ReadonlySet<string>): PointSource[] 
       if (!absent && !passed) continue;
       sources.push({ key: sharingSourceKey("meeting", meeting.id, entry.memberId), type: "meeting",
         memberId: entry.memberId, date: meeting.meetingDate, time: meeting.time, month,
-        week: weekId(meeting.meetingDate), points: (passed ? rule.E : 0) - (absent ? rule.C : 0) });
+        week: weekId(meeting.meetingDate),
+        points: (passed ? rule.E : 0) - (absent ? rule.C * scorePenaltyMultiplier(member, meeting.meetingDate) : 0) });
     }
   }
   for (const row of creditedActivities(club)) {

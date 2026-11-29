@@ -51,7 +51,7 @@ import { saveMonthlyScoreImport } from "./monthly-score-import";
 import { bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
-import { committeeKinds, isCommitteeKind, memberCommittees } from "./committees";
+import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
 import { isFontId } from "./interface-fonts";
 import { isMemberPosition } from "./member-positions";
 import { sidebarTabs, teamSidebarOrder } from "./workspace-navigation";
@@ -944,6 +944,7 @@ function applyClubAction(
     else if (isMemberPosition(position)) m.position = position;
     if (selection !== undefined) {
       const selected = committeeKinds.filter(kind => selection.includes(kind));
+      recordExecutiveCommitteeChange(m, selected, today());
       delete m.committee;
       delete m.committees;
       if (selected.length === 1) m.committee = selected[0];

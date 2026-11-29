@@ -12,6 +12,7 @@ import "./feedback.test";
 import "./sharing.test";
 import "./workspace-notifications.test";
 import "./games.test";
+import "./game-lobby.test";
 import "./blackjack.test";
 import "./blackjack-room.test";
 import "./credit-exchange.test";
@@ -20,6 +21,7 @@ import "./credit-items.test";
 import "./monthly-import-recap.test";
 import "./nhip-pho.test";
 import "./nhip-pho-motion.test";
+import "./executive-penalties.test";
 import assert from "node:assert/strict";
 import {
   addDays,

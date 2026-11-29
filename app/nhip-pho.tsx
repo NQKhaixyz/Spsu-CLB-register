@@ -6,6 +6,7 @@ import { cityBoard, cityCards, cityDistricts, cityIsProperty, cityRounds, citySa
 import { cityAuctionMin, cityOwned, cityRank, cityRent, citySellPrice, type CityPlayer, type CityView } from "../lib/nhip-pho";
 import { cityMotion, type CityMotion } from "../lib/nhip-pho-motion";
 import { useGameSound } from "./game-sound";
+import { useGameRoomFocus } from "./game-room-focus";
 import { MemberName } from "./member-identity";
 import { Button, Dialog, Empty, Field, FormFooter } from "./ui";
 
@@ -382,7 +383,7 @@ function Guide({ close }: { close: () => void }) {
   </Dialog>;
 }
 
-export default function NhipPho({ memberId }: { memberId: string }) {
+export default function NhipPho({ memberId, focusRoomId }: { memberId: string; focusRoomId?: string }) {
   const { enabled: soundEnabled, toggle: toggleSound, play, unlock } = useGameSound();
   const [view, setView] = useState<CityView>();
   const [stage, setStage] = useState<Stage>();
@@ -401,6 +402,9 @@ export default function NhipPho({ memberId }: { memberId: string }) {
   const inFlight = useRef(false);
   const read = useRef(0);
   const room = view?.room;
+  const requestedRoomId = focusRoomId?.toUpperCase();
+  const roomAnchor = useGameRoomFocus(requestedRoomId ? room?.id ?? requestedRoomId : undefined);
+  const chosenRoomUnavailable = !!requestedRoomId && !!view && !view.open.some(item => item.id === requestedRoomId);
   const viewerSeat = room?.players.findIndex(player => player.id === memberId);
   const animating = !!stage && stage.phase !== "cash";
   useEffect(() => {
@@ -478,8 +482,10 @@ export default function NhipPho({ memberId }: { memberId: string }) {
     }
   }, [accept]);
   useEffect(() => {
-    const invite = new URLSearchParams(window.location.search).get("phong")?.toUpperCase();
+    const invite = requestedRoomId ?? new URLSearchParams(window.location.search).get("phong")?.toUpperCase();
     if (invite && invitePattern.test(invite)) setCode(invite);
+  }, [requestedRoomId]);
+  useEffect(() => {
     const controller = new AbortController();
     void reload(controller.signal, true);
     return () => controller.abort();
@@ -558,7 +564,8 @@ export default function NhipPho({ memberId }: { memberId: string }) {
       {error && <p className="city-error" role="alert">{error} {!view && <button type="button" onClick={() => reload(undefined, true)}>Thử lại</button>}</p>}
       <section className="city-panel city-lobby">
         <div><h2>Phòng đang mở</h2>
-          {view?.open.length ? <ul>{view.open.map(item => <li key={item.id}>
+          {chosenRoomUnavailable && <p className="games-note" role="status">Phòng đã chọn vừa đóng hoặc bắt đầu ván</p>}
+          {view?.open.length ? <ul>{view.open.map(item => <li key={item.id} {...roomAnchor(item.id)}>
             <span><strong><MapPin size={15} /> Bàn của {item.host}</strong><small>{item.id} · {item.count}/{item.seats} người</small></span>
             <Button variant="secondary" disabled={busy} onClick={() => send("join", { id: item.id })}>Vào phòng</Button>
           </li>)}</ul> : <Empty title={view ? "Chưa có phòng đang mở" : "Đang tải danh sách phòng"} />}
@@ -572,7 +579,7 @@ export default function NhipPho({ memberId }: { memberId: string }) {
         </form>
       </section>
     </> : <>
-      <header className="city-table-header">
+      <header className="city-table-header" {...roomAnchor(room.id)}>
         <div><p><Landmark size={15} /> CỜ TỶ PHÚ</p><h1>Nhịp Phố</h1></div>
         <div className="city-buttons">
           <Button variant="secondary" onClick={() => setGuide(true)}><BookOpen size={16} /> Luật chơi</Button>
@@ -582,6 +589,9 @@ export default function NhipPho({ memberId }: { memberId: string }) {
           </Button>
         </div>
       </header>
+      {requestedRoomId && room.id !== requestedRoomId && <p className="games-note" role="status">
+        {chosenRoomUnavailable ? "Phòng đã chọn vừa đóng hoặc bắt đầu ván. Bạn đang ở bàn của mình" : "Bạn đang ở phòng khác. Rời phòng này để vào phòng đã chọn"}
+      </p>}
       {error && <p className="city-error" role="alert">{error}</p>}
       {room.phase.kind === "waiting" && <div className="city-room-key">
         <div><small>Mã phòng</small><strong>{room.id}</strong></div>

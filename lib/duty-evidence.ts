@@ -6,7 +6,7 @@ export type EvidenceAssignment = { month: string; shiftId: string; memberId: str
 export const dutyRecapLimit = 1200;
 export type DutyEvidenceSummary = {
   week: string;
-  rows: (EvidenceAssignment & { status: PhotoEvidence["status"] })[];
+  rows: (EvidenceAssignment & Pick<PhotoEvidence, "status" | "submittedAt">)[];
 };
 export function evidenceExpiry(date: string) {
   return Date.parse(addDays(weekId(date), 7) + "T00:00:00+07:00");

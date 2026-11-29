@@ -1,4 +1,4 @@
-import { addDays, dateLabel, isMemberOnDate, rulesFor, today, uid, weekId, type Club, type Member } from "./club";
+import { addDays, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
 import { sharingSourceKey } from "./sharing-types";
 
@@ -219,13 +219,14 @@ function checkEventPointsFit(event: Pick<ClubEvent, "points" | "participationMul
 }
 
 export function activityUnitPoints(club: Club, row: ActivityPointRow) {
-  if (row.memberId && club.members.some(member => member.id === row.memberId && member.role === "admin")) return 0;
+  const member = row.memberId ? club.members.find(member => member.id === row.memberId) : undefined;
+  if (member?.role === "admin") return 0;
   if (row.kind === "committee") {
     // Older records store only the selected ban and use its historical rate.
     return row.points ?? (row.committee ? committeeRate(club, row.committee, row.date) : 0);
   }
   if (row.kind === "special" && row.points !== undefined) return row.points;
-  if (row.kind === "deduction") return -1;
+  if (row.kind === "deduction") return -scorePenaltyMultiplier(member, row.date);
   if (row.kind === "event") {
     const event = eventForActivity(club, row);
     if (!event || event.cancelledAt) return 0;
@@ -276,7 +277,8 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);
-    counts[row.kind] = Number((counts[row.kind] + (["special", "committee"].includes(row.kind) ? value : row.quantity)).toFixed(10));
+    const count = row.kind === "deduction" ? -value : row.kind === "special" || row.kind === "committee" ? value : row.quantity;
+    counts[row.kind] = Number((counts[row.kind] + count).toFixed(10));
     points[row.kind] = Number((points[row.kind] + value).toFixed(10));
   }
   if (!admin && !weekly && !weekFilter) {
@@ -314,10 +316,15 @@ function pointAmount(value: unknown, message: string) {
   return value;
 }
 export const eventContributionError = "Nhập điểm đóng góp từ 0 đến 100.000, tối đa 2 chữ số thập phân.";
+function requireCurrentPointsWeek(week: string) {
+  requireValue(week === weekId(), "Điểm tuần chỉ được sửa trong tuần hiện tại theo giờ Việt Nam.");
+}
 function datedWeek(club: Club, member: Member, data: Record<string, unknown>) {
-  const week = text(data.week, 10), date = text(data.date, 10);
-  requireValue(club.weeks.some((w) => w.id === week) && week <= weekId(), "Tuần hoạt động không hợp lệ.");
-  requireValue(validDate(date) && date >= week && date <= addDays(week, 6), "Ngày hoạt động phải nằm trong tuần đang chọn.");
+  const { week, date } = data;
+  requireValue(typeof week === "string" && club.weeks.some((w) => w.id === week), "Tuần hoạt động không hợp lệ.");
+  requireCurrentPointsWeek(week);
+  requireValue(typeof date === "string" && validDate(date) && date >= week && date <= addDays(week, 6),
+    "Ngày hoạt động phải nằm trong tuần đang chọn.");
   requireValue(isMemberOnDate(member, date), "Thành viên chưa hoạt động tại ngày này.");
   return { week, date };
 }
@@ -671,19 +678,21 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     }
     (club.pointDeductions ??= []).push({ id, memberId: member.id, week, date, time, individual, points: data.points, reason,
       createdAt: new Date().toISOString(), createdBy: me.id });
-    log(`Trừ ${data.points} điểm: ${member.name}, ngày ${date}. Lý do: ${reason}`);
+    log(`Trừ ${data.points * scorePenaltyMultiplier(member, date)} điểm: ${member.name}, ngày ${date}. Lý do: ${reason}`);
     return true;
   }
   if (action === "cancelPointDeduction") {
     const row = club.pointDeductions?.find(r => r.id === data.id);
     requireValue(row, "Không tìm thấy khoản trừ điểm.");
+    requireCurrentPointsWeek(row.week);
     if (row.cancelledAt) return true;
     const reason = text(data.reason);
     requireValue(reason.length >= 3, "Nhập lý do hủy khoản trừ từ 3 ký tự.");
     row.cancelledAt = new Date().toISOString();
     row.cancelledBy = me.id;
     row.cancelReason = reason;
-    log(`Hủy khoản trừ ${row.points} điểm: ${club.members.find(m => m.id === row.memberId)?.name ?? "Thành viên"}, ngày ${row.date}. Lý do hủy: ${reason}`);
+    const member = club.members.find(m => m.id === row.memberId);
+    log(`Hủy khoản trừ ${row.points * scorePenaltyMultiplier(member, row.date)} điểm: ${member?.name ?? "Thành viên"}, ngày ${row.date}. Lý do hủy: ${reason}`);
     return true;
   }
   if (action === "reviewActivity") {

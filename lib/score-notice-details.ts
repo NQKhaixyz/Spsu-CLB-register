@@ -20,7 +20,8 @@ export function captureScoreItems(club: Club, memberId: string): Snapshot {
   for (const row of club.pointDeductions ?? []) {
     if (row.memberId !== memberId) continue;
     items.set(JSON.stringify(["deduction", row.week, row.id]), {
-      memberId, week: row.week, category: activityLabels.deduction, points: row.cancelledAt ? 0 : -row.points,
+      memberId, week: row.week, category: activityLabels.deduction,
+      points: row.cancelledAt ? 0 : activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }),
       reason: (row.cancelledAt ? row.cancelReason : row.reason)?.trim() || undefined,
     });
   }

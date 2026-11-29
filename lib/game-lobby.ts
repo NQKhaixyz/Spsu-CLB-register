@@ -1,0 +1,66 @@
+import { BLACKJACK_ROOM_CAPACITY } from "./blackjack-room";
+import type { Club } from "./club";
+import { gamesView } from "./games";
+import { cityView } from "./nhip-pho";
+
+export type GameLobbyRoom = {
+  id: string;
+  game: "nhip-pho" | "blackjack" | "xo";
+  name: string;
+  count: number;
+  capacity: number;
+  status: "waiting" | "playing";
+  member: boolean;
+};
+
+export type GameLobbyView = { balanceCents: number; rooms: GameLobbyRoom[] };
+
+export function gameLobbyView(club: Club, memberId: string, revision: number, now = Date.now()): GameLobbyView {
+  const games = gamesView(club, memberId, revision);
+  const city = cityView(club.cityGame, memberId, now);
+  const memberNames = new Map(club.members.map(member => [member.id, member.name]));
+  const nameFor = (id: string) => memberNames.get(id) ?? "Thành viên";
+  const rooms: GameLobbyRoom[] = [];
+
+  const cityRoom = city.room;
+  if (cityRoom && cityRoom.phase.kind !== "finished") {
+    rooms.push({ id: cityRoom.id, game: "nhip-pho", name: nameFor(cityRoom.host),
+      count: cityRoom.players.filter(player => !player.out).length, capacity: cityRoom.seats,
+      status: cityRoom.phase.kind === "waiting" ? "waiting" : "playing", member: true });
+  }
+  for (const room of city.open) {
+    if (room.id === cityRoom?.id) continue;
+    rooms.push({ id: room.id, game: "nhip-pho", name: room.host || "Thành viên", count: room.count,
+      capacity: room.seats, status: "waiting", member: false });
+  }
+
+  const blackjackMembership = new Set((club.games?.blackjackRooms ?? [])
+    .filter(room => room.seats.some(seat => seat.memberId === memberId && !seat.left)).map(room => room.id));
+  const blackjackRoom = games.blackjackRooms.own;
+  if (blackjackRoom) {
+    const seats = blackjackRoom.seats.filter(seat => !seat.left);
+    if (seats.length) {
+      rooms.push({ id: blackjackRoom.id, game: "blackjack", name: nameFor(blackjackRoom.hostId),
+        count: seats.length, capacity: BLACKJACK_ROOM_CAPACITY,
+        status: blackjackRoom.state === "playing" ? "playing" : "waiting",
+        member: blackjackMembership.has(blackjackRoom.id) });
+    }
+  }
+  for (const room of games.blackjackRooms.open) {
+    rooms.push({ id: room.id, game: "blackjack", name: nameFor(room.hostId), count: room.count,
+      capacity: BLACKJACK_ROOM_CAPACITY, status: room.state === "playing" ? "playing" : "waiting",
+      member: blackjackMembership.has(room.id) });
+  }
+
+  for (const room of games.ownRooms) {
+    if (room.status !== "playing") continue;
+    rooms.push({ id: room.id, game: "xo", name: nameFor(room.hostId), count: room.guestId ? 2 : 1, capacity: 2,
+      status: "playing", member: true });
+  }
+  for (const room of games.openRooms) {
+    rooms.push({ id: room.id, game: "xo", name: nameFor(room.hostId), count: 1, capacity: 2,
+      status: "waiting", member: room.hostId === memberId });
+  }
+
+  return { balanceCents: games.wallet.balanceCents, rooms };
+}

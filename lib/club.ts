@@ -6,7 +6,7 @@ import type { MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
 import type { SharedLink } from "./shared-links";
 import type { BulletinPost, BulletinPostView } from "./bulletin";
 import type { BulletinUpload } from "./bulletin-media";
-import type { CommitteeMembership } from "./committees";
+import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembership } from "./committees";
 import type { FontId } from "./interface-fonts";
 import type { SidebarTab } from "./workspace-navigation";
 import type { MemberPosition } from "./member-positions";
@@ -488,11 +488,13 @@ export function canEditDutyDraft(shift: Shift, now = new Date(), adminIds?: Read
 }
 export const isChargeableLate = (a: Assignment) =>
   !!a.late && !["unexcused", "excused", "cancelled"].includes(a.result);
-export const latePenaltyFor = (a: Assignment, rule: Rule) =>
-  isChargeableLate(a) ? (rule.D ?? 0) : 0;
-export const dutyPointsFor = (a: Assignment, rule: Rule) =>
-  (a.result === "completed" ? rule.A : a.result === "unexcused" ? -rule.B : 0) -
-  latePenaltyFor(a, rule);
+export const scorePenaltyMultiplier = (member: Member | undefined, date: string) =>
+  date >= executivePenaltyStartDate && member?.role === "member" && wasOnExecutiveCommittee(member, date) ? 2 : 1;
+export const latePenaltyFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
+  isChargeableLate(a) ? (rule.D ?? 0) * scorePenaltyMultiplier(member, date) : 0;
+export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
+  (a.result === "completed" ? rule.A : a.result === "unexcused" ? -rule.B * scorePenaltyMultiplier(member, date) : 0) -
+  latePenaltyFor(a, rule, member, date);
 
 type AttendancePoints = Record<"completed" | "dutyMissed" | "meetingMissed" | "lateCount" | "passed", number>;
 
@@ -507,7 +509,8 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     .flatMap((s) =>
       s.shifts
         .filter((t) => isDutyReportShift(s, t) && !t.cancelled && (!onlyWeek || weekId(t.date) === onlyWeek))
-        .flatMap((t) => t.assignments.filter((a) => a.memberId === memberId)),
+        .flatMap((t) => t.assignments.filter((a) => a.memberId === memberId)
+          .map(assignment => ({ assignment, date: t.date }))),
     );
   const weeks = club.weeks.filter(
     (w) =>
@@ -521,16 +524,19 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const entries = weeks
     .map((w) => ({
       closed: w.closed,
+      date: w.meetingDate,
       e: w.entries.find((e) => e.memberId === memberId),
     }))
     .filter((x) => x.e);
-  const completed = duties.filter((a) => a.result === "completed").length;
-  const dutyMissed = duties.filter((a) => a.result === "unexcused").length;
-  const lateCount = duties.filter(isChargeableLate).length;
-  const lateDeduction = duties.reduce((n, a) => n + latePenaltyFor(a, rule), 0);
-  const meetingMissed = entries.filter(
+  const completed = duties.filter(({ assignment }) => assignment.result === "completed").length;
+  const missedDuties = duties.filter(({ assignment }) => assignment.result === "unexcused");
+  const dutyMissed = missedDuties.length;
+  const lateCount = duties.filter(({ assignment }) => isChargeableLate(assignment)).length;
+  const lateDeduction = duties.reduce((sum, { assignment, date }) => sum + latePenaltyFor(assignment, rule, member, date), 0);
+  const missedMeetings = entries.filter(
     ({ closed, e }) => meetingAbsence(closed, e),
-  ).length;
+  );
+  const meetingMissed = missedMeetings.length;
   const attended = entries.filter(
     ({ closed, e }) => closed && e?.status === "attending" && !e.absent,
   ).length;
@@ -538,8 +544,8 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const activities = activityScoreFor(club, memberId, month, false, onlyWeek);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
-    dutyMissed: -(dutyMissed * rule.B) || 0,
-    meetingMissed: -(meetingMissed * rule.C) || 0,
+    dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
+    meetingMissed: missedMeetings.reduce((sum, { date }) => sum - rule.C * scorePenaltyMultiplier(member, date), 0),
     lateCount: -lateDeduction || 0,
     passed: passed * rule.E,
   };

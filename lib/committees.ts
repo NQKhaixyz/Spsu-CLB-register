@@ -15,11 +15,32 @@ export type CommitteeFilter = CommitteeKind | "all" | "unassigned";
 export type CommitteeMembership = {
   committee?: CommitteeKind;
   committees?: CommitteeKind[];
+  executiveCommitteeHistory?: { date: string; included: boolean }[];
 };
+
+export const executivePenaltyStartDate = "2026-12-01";
 
 export function memberCommittees({ committees, committee }: CommitteeMembership): CommitteeKind[] {
   if (Array.isArray(committees)) return committeeKinds.filter(kind => committees.includes(kind));
   return isCommitteeKind(committee) ? [committee] : [];
+}
+
+export function wasOnExecutiveCommittee(member: CommitteeMembership, date: string) {
+  return member.executiveCommitteeHistory?.findLast(entry => entry.date <= date)?.included ??
+    memberCommittees(member).includes("cs");
+}
+
+export function recordExecutiveCommitteeChange(member: CommitteeMembership, selection: readonly CommitteeKind[], date: string) {
+  if (date < executivePenaltyStartDate) return;
+  const previous = memberCommittees(member).includes("cs");
+  const included = selection.includes("cs");
+  if (previous === included) return;
+  // A roster change takes effect on its Vietnamese calendar day. Keep earlier
+  // dates intact even when the current committee is edited or cleared.
+  const history = member.executiveCommitteeHistory ?? [{ date: executivePenaltyStartDate, included: previous }];
+  if (history.at(-1)?.date === date) history.pop();
+  if (history.at(-1)?.included !== included) history.push({ date, included });
+  member.executiveCommitteeHistory = history;
 }
 
 export function matchesCommittee(member: CommitteeMembership, filter: CommitteeFilter) {

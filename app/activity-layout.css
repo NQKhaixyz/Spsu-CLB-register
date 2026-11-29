@@ -107,7 +107,7 @@
 .duty-action-controls > .duty-evidence { margin: 0; }
 .duty-action-controls > .duty-evidence:has([aria-expanded="true"]) { flex-basis: 100%; }
 .duty-recap-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.dialog.wide.duty-recap-dialog { width: min(740px, 100%); }
+.dialog.wide.duty-recap-dialog { width: min(820px, 100%); }
 .duty-recap-dialog .dialog-heading { margin-block-end: 18px; }
 .duty-recap-dialog .dialog-heading p { overflow-wrap: anywhere; }
 .duty-recap-dialog .duty-recap-text {
@@ -120,7 +120,7 @@
   line-height: 1.65;
 }
 .duty-recap-form .field { margin-block-end: 8px; }
-.duty-recap-form .field textarea { min-height: clamp(155px, 31vh, 300px); resize: vertical; line-height: 1.65; }
+.duty-recap-form .field textarea { min-height: clamp(155px, 32dvh, 320px); resize: vertical; line-height: 1.65; }
 .duty-recap-meta {
   display: flex;
   flex-wrap: wrap;
@@ -133,6 +133,14 @@
 .duty-recap-meta p { margin: 0; }
 .duty-recap-meta span { font-variant-numeric: tabular-nums; }
 .duty-shift-location { overflow-wrap: anywhere; }
+.calendar-shift .calendar-shift-content { display: grid; min-width: 0; gap: 2px; }
+.calendar-shift-content small {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8125rem;
+}
 .duty-location-form {
   display: flex;
   align-items: flex-end;
@@ -149,6 +157,7 @@
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) .duty-evidence { flex-basis: 100%; }
 .duty-review-list { display: grid; gap: 12px; }
 .duty-review-person + .duty-review-person { padding-top: 12px; border-top: 1px solid var(--line); }
+.duty-review-person > .evidence-submitted-time { display: inline-block; margin-bottom: 6px; }
 
 .event-sections { gap: 14px; }
 .event-index.panel { overflow: visible; }
@@ -168,7 +177,7 @@
 }
 .event-card-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 13px 4px;
@@ -179,6 +188,24 @@
 .event-card-summary:hover { background: var(--surface-warm); }
 .event-card-summary:focus-visible { outline-offset: -2px; border-radius: 8px; }
 .event-card-title { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.event-end-date {
+  display: grid;
+  flex: none;
+  align-content: center;
+  justify-items: center;
+  min-width: clamp(3.75rem, 13vw, 4.5rem);
+  min-height: 4rem;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #edf3e9;
+  color: var(--green-dark);
+  font-size: .75rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.event-end-date b { font-size: 1.125rem; }
 .event-card-title strong { color: var(--ink); font-size: 1.0625rem; }
 .event-card-title > span {
   display: flex;
@@ -241,6 +268,7 @@
   background: var(--surface-warm);
 }
 .event-compose-card .event-card-details { margin-top: 13px; padding: 12px 0 0; }
+.event-compose-card-header { display: flex; align-items: flex-start; gap: 10px; }
 .event-compose-card .hint { margin: 0; }
 @media (min-width: 740px) {
   .event-compose-layout {
@@ -260,6 +288,8 @@
   .event-compose-details .event-schedule-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .event-proof-form { display: grid; gap: 8px; }
+.event-proof-entry { display: grid; gap: 4px; justify-items: start; }
+.evidence-submitted-time { color: var(--muted); font-size: .8125rem; line-height: 1.4; }
 .event-proof-form .field { margin: 0; }
 .event-proof-link {
   display: grid;

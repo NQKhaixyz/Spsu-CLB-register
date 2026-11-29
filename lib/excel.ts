@@ -1,26 +1,41 @@
-import { visibleActivityKinds, ratedActivityKinds, activityLabels, activityName, activityPointsFor, activityUnitPoints, registrationStatusLabel, eventForActivity, isManualActivityKind } from "./activity";
+import {
+  activityLabels,
+  activityName,
+  activityPointsFor,
+  activityUnitPoints,
+  creditedActivities,
+  eventForActivity,
+  ratedActivityKinds,
+  registrationStatusLabel,
+} from "./activity";
 import {
   addDays,
   dateLabel,
   dutyNames,
+  isDutyReportShift,
+  isMemberOnDate,
+  meetingAbsence,
+  meetingPass,
   monthLabel,
   monthlyReportRoster,
   rulesFor,
   scoreFor,
+  scorePenaltyMultiplier,
   dutyPointsFor,
   latePenaltyFor,
   statusNames,
-  isDutyReportShift,
   today,
   type Club,
   type AvailabilityDetail,
 } from "./club";
-import { memberCommitteeNames } from "./committees";
+import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
+
+const countedActivities = [...ratedActivityKinds, "event"] as const;
 
 export async function makeReport(club: Club, month: string, asOf = today(),
   sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
@@ -28,6 +43,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const book = new ExcelJS.Workbook();
   book.creator = "Nhịp Đội";
   book.created = new Date();
+  const rule = rulesFor(club, month);
   const { hidden, members: participants } = monthlyReportRoster(club, month, asOf);
   const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex));
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
@@ -41,9 +57,12 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     (s) => s.month === month,
   ).map(s => ({ ...s, shifts: s.shifts.filter(shift => isDutyReportShift(s, shift))
     .map(shift => ({ ...shift, assignments: shift.assignments.filter(a => !hidden.has(a.memberId)) })) }));
-  const eventIds = new Set((club.events ?? []).map(event => event.id));
-  const activityRegistrations = (club.activityRegistrations ?? [])
-    .filter(r => !r.supersededBy && !hidden.has(r.memberId) && r.kind === "event" && eventIds.has(r.eventId ?? "") && r.date.slice(0, 7) === month);
+  const pendingActivity = (club.activityRegistrations ?? []).some(row => {
+    if (row.kind !== "event" || row.status !== "pending" || row.supersededBy ||
+        hidden.has(row.memberId) || row.date.slice(0, 7) !== month) return false;
+    const event = eventForActivity(club, row);
+    return !!event && !event.cancelledAt;
+  });
   const pendingDuties = schedules
     .flatMap((s) => s.shifts.flatMap((t) => t.assignments))
     .filter((a) => a.result === "unverified").length;
@@ -58,7 +77,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     )
       ? "Có tuần chưa đặt ngày họp; chưa tính vào điểm"
       : "",
-    activityRegistrations.some(r => r.status === "pending" && !eventForActivity(club, r)?.cancelledAt) ? "Có đăng ký hoạt động chưa xác nhận" : "",
+    pendingActivity ? "Có đăng ký hoạt động chưa xác nhận" : "",
     club.demo ? "DỮ LIỆU MẪU" : "",
   ].filter(Boolean);
   const addSheet = (
@@ -131,7 +150,17 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Lượt đi muộn trừ điểm",
       "Điểm trừ đi muộn",
       "Ban trực thuộc",
-      ...visibleActivityKinds.map(k => activityLabels[k] + (["deduction", "special", "committee"].includes(k) ? "" : " (lượt)")),
+      "Điểm trực đủ",
+      "Điểm trừ vắng trực",
+      "Điểm trừ vắng họp",
+      "Điểm phiếu điểm danh",
+      ...countedActivities.flatMap(kind => {
+        const label = activityLabels[kind];
+        return [`${label} (lượt)`, `Điểm ${label.toLocaleLowerCase("vi")}`];
+      }),
+      activityLabels.committee,
+      activityLabels.special,
+      activityLabels.deduction,
       ...sharingColumns.map(kind => sharingScoreLabels[kind]),
       ...(imported ? [monthlyAdjustmentLabel] : []),
     ],
@@ -150,7 +179,14 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.lateCount,
         s.lateDeduction,
         memberCommitteeNames(m),
-        ...visibleActivityKinds.map(k => s.activityCounts[k]),
+        s.attendancePoints.completed,
+        -s.attendancePoints.dutyMissed || 0,
+        -s.attendancePoints.meetingMissed || 0,
+        s.attendancePoints.passed,
+        ...countedActivities.flatMap(kind => [s.activityCounts[kind], s.activityPoints[kind]]),
+        s.activityPoints.committee,
+        s.activityPoints.special,
+        -s.activityPoints.deduction || 0,
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
         ...(imported ? [s.monthlyAdjustment ?? ""] : []),
       ];
@@ -170,25 +206,33 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Đạt phiếu điểm danh",
       "Đã chốt",
       "Ban trực thuộc",
+      "Điểm phiếu điểm danh",
+      "Điểm trừ vắng họp",
     ],
     weeks.flatMap((w) =>
-      w.entries.map((e) => [
-        dateLabel(w.meetingDate, true),
-        w.id,
-        member(e.memberId)?.studentId ?? "",
-        member(e.memberId)?.name ?? "",
-        statusNames[e.status],
-        e.absent
-          ? "Vắng"
-          : e.status === "attending"
-            ? "Có mặt"
-            : "Chưa ghi nhận",
-        e.excused ? "Có" : "Không",
-        e.reason,
-        e.passed ? "Có" : "Không",
-        w.closed ? "Có" : "Không",
-        memberCommitteeNames(member(e.memberId)),
-      ]),
+      w.entries.map((e) => {
+        const person = member(e.memberId);
+        const eligible = person && isMemberOnDate(person, w.meetingDate);
+        return [
+          dateLabel(w.meetingDate, true),
+          w.id,
+          person?.studentId ?? "",
+          person?.name ?? "",
+          statusNames[e.status],
+          e.absent
+            ? "Vắng"
+            : e.status === "attending"
+              ? "Có mặt"
+              : "Chưa ghi nhận",
+          e.excused ? "Có" : "Không",
+          e.reason,
+          e.passed ? "Có" : "Không",
+          w.closed ? "Có" : "Không",
+          memberCommitteeNames(person),
+          eligible && meetingPass(e) ? rule.E : 0,
+          eligible && meetingAbsence(w.closed, e) ? rule.C * scorePenaltyMultiplier(person, w.meetingDate) : 0,
+        ];
+      }),
     ),
   );
   addSheet(
@@ -211,57 +255,61 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Ban của người được phân ban đầu",
       "Ban của người thực tế phụ trách",
       "Địa điểm trực",
+      "Điểm trực đủ",
+      "Điểm trừ vắng trực",
     ],
     schedules.flatMap((s) =>
       s.shifts.flatMap((t) =>
-        t.assignments.map((a) => [
-          dateLabel(t.date, true),
-          t.period === "am" ? "Sáng" : "Chiều",
-          member(a.memberId)?.studentId ?? "",
-          member(a.originalId ?? a.memberId)?.name ?? "",
-          member(a.memberId)?.name ?? "",
-          dutyNames[a.result],
-          t.cancelled ? 0 : dutyPointsFor(a, rulesFor(club, month)),
-          t.startTime ? `${t.startTime}–${t.endTime}` : "",
-          dutyAcademicWeek(club, t) ?? "",
-          [a.availabilityNote, a.note].filter(Boolean).join(" · "),
-          a.late ? "Có" : "Không",
-          t.cancelled ? 0 : latePenaltyFor(a, rulesFor(club, month)),
-          t.cancelled ? "Đã hủy" : "Hoạt động",
-          t.cancelReason ?? "",
-          memberCommitteeNames(member(a.originalId ?? a.memberId)),
-          memberCommitteeNames(member(a.memberId)),
-          t.location ?? "",
-        ]),
+        t.assignments.map((a) => {
+          const person = member(a.memberId);
+          const original = member(a.originalId ?? a.memberId);
+          const points = t.cancelled ? 0 : dutyPointsFor(a, rule, person, t.date);
+          return [
+            dateLabel(t.date, true),
+            t.period === "am" ? "Sáng" : "Chiều",
+            person?.studentId ?? "",
+            original?.name ?? "",
+            person?.name ?? "",
+            dutyNames[a.result],
+            points,
+            t.startTime ? `${t.startTime}–${t.endTime}` : "",
+            dutyAcademicWeek(club, t) ?? "",
+            [a.availabilityNote, a.note].filter(Boolean).join(" · "),
+            a.late ? "Có" : "Không",
+            t.cancelled ? 0 : latePenaltyFor(a, rule, person, t.date),
+            t.cancelled ? "Đã hủy" : "Hoạt động",
+            t.cancelReason ?? "",
+            memberCommitteeNames(original),
+            memberCommitteeNames(person),
+            t.location ?? "",
+            !t.cancelled && a.result === "completed" ? rule.A : 0,
+            a.result === "unexcused" ? -points || 0 : 0,
+          ];
+        }),
       ),
     ),
   );
-  const activityRows = [
-    ...activityRegistrations.map(r => {
-      const cancelled = !!eventForActivity(club, r)?.cancelledAt;
-      return {
-        ...r,
-        state: cancelled ? "Sự kiện đã hủy" : registrationStatusLabel(r),
-        credited: !cancelled && r.status === "confirmed",
-        actor: r.reviewedBy ?? "",
-        decision: r.decision ?? "",
-      };
-    }),
-    ...(club.manualActivities ?? [])
-      .filter(r => isManualActivityKind(r.kind) && r.date.slice(0, 7) === month)
-      .map(r => ({ ...r, state: "BĐH nhập", credited: true, actor: r.updatedBy, decision: "" })),
-    ...(club.pointDeductions ?? []).filter(r => r.date.slice(0, 7) === month).map(r => ({ ...r, kind: "deduction" as const, quantity: r.points, note: r.reason, state: r.cancelledAt ? "Đã hủy khoản trừ" : "BĐH trừ điểm", credited: !r.cancelledAt, actor: r.createdBy, decision: r.cancelReason ?? "" })),
-  ].filter(r => !hidden.has(r.memberId)).sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
+  const activityRows = creditedActivities(club)
+    .filter(row => row.date.slice(0, 7) === month && !hidden.has(row.memberId))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
   addSheet("Chi tiết hoạt động",
-    ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt / số điểm trừ", "Điểm/lượt", "Điểm", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc"],
+    ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt", "Điểm/lượt", "Điểm cuối cùng", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh kết quả", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc"],
     activityRows.map(r => {
       const event = eventForActivity(club, r);
-      const count = r.kind === "committee" ? "" : r.quantity;
-      const rate = r.kind === "committee" || event?.scoringMode === "contribution" ? "" : activityUnitPoints(club, r);
-      return [r.week, dateLabel(r.date, true), member(r.memberId)?.studentId ?? "", member(r.memberId)?.name ?? "", activityName(club, r), count, rate, r.credited ? activityPointsFor(club, r) : 0, r.state, r.note, member(r.actor)?.name ?? "", r.decision, event?.startDate ?? "", event?.endDate ?? "", memberCommitteeNames(member(r.memberId))];
+      const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
+        (r.kind === "special" && r.points !== undefined);
+      const state = r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
+      const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
+      return [
+        r.week, dateLabel(r.date, true), member(r.memberId)?.studentId ?? "", member(r.memberId)?.name ?? "",
+        activityName(club, r), fixedPoints ? "" : r.quantity,
+        fixedPoints || event?.scoringMode === "contribution" ? "" : activityUnitPoints(club, r),
+        activityPointsFor(club, r), state, "reason" in r ? r.reason : r.note,
+        actor ? member(actor)?.name ?? "" : "", "decision" in r ? r.decision ?? "" : "",
+        event?.startDate ?? "", event?.endDate ?? "", memberCommitteeNames(member(r.memberId)),
+      ];
     }),
   );
-  const rule = rulesFor(club, month);
   addSheet(
     "Quy tắc điểm",
     ["Mục", "Giá trị", "Diễn giải"],
@@ -275,12 +323,16 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
       ["Điểm theo ban", "Nhập trực tiếp", "BĐH nhập điểm riêng cho từng ban của thành viên trong tuần. Bảng điểm cộng các khoản của tất cả các ban"],
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do; trừ đúng số điểm vào tuần/tháng của ngày ghi nhận, khoản đã hủy không tính điểm"],
+      ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
+      ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
+        "Điều hành", 2,
+        "Nhân đôi mức trừ của thành viên thuộc ban Điều hành khi vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi. Tính từ tháng 12/2026",
+      ]] : []),
       ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),
       [
         "Công thức",
-        "A × trực đủ − B × vắng trực − C × vắng họp − D × đi muộn + E × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ",
-        "BĐH tích đạt để cộng E theo ngày họp",
+        "Tổng điểm cộng và các khoản đối chiếu, trừ các cột Điểm trừ",
+        "BĐH tích đạt để cộng E theo ngày họp. Các cột Điểm trừ trong tổng hợp là độ lớn của khoản trừ",
       ],
       [
         "Lịch trực",
