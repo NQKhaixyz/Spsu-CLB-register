@@ -8,6 +8,7 @@ import { Button } from "./ui";
 
 const titles = {
   "nhip-pho": "Cờ tỷ phú",
+  "mystery-box": "Russian Roulette 3D",
   blackjack: "Blackjack",
   xo: "XO",
   coinflip: "Coinflip",
@@ -19,16 +20,17 @@ export type GameLobbyDestination = Game | "exchange" | "creditLoans" | "creditIt
 
 const captions: Record<Game, string> = {
   "nhip-pho": "2–4 người · Có chơi với máy",
+  "mystery-box": "2–6 người",
   blackjack: "1–6 người",
   xo: "2 người · Bàn 20 × 20",
   coinflip: "1 người",
   wheel: "1 người",
 };
 const categories: { title: string; games: Game[] }[] = [
-  { title: "Nổi bật", games: ["nhip-pho", "blackjack", "xo"] },
+  { title: "Nổi bật", games: ["mystery-box", "nhip-pho", "blackjack"] },
   { title: "Board game", games: ["nhip-pho", "xo"] },
   { title: "Game bài", games: ["blackjack"] },
-  { title: "Khác", games: ["coinflip", "wheel"] },
+  { title: "Khác", games: ["mystery-box", "coinflip", "wheel"] },
 ];
 const creditsLinks = [
   { id: "exchange", label: "Đổi điểm tháng", icon: ArrowRightLeft },
@@ -36,7 +38,7 @@ const creditsLinks = [
   { id: "creditItems", label: "Vật phẩm", icon: Shield },
   { id: "creditsRank", label: "Hạng credits", icon: Trophy },
 ] as const;
-const roomGames: GameLobbyRoom["game"][] = ["nhip-pho", "blackjack", "xo"];
+const roomGames: GameLobbyRoom["game"][] = ["nhip-pho", "blackjack", "xo", "mystery-box"];
 
 function GameArtwork({ game }: { game: Game }) {
   return <span className="game-tile-art" aria-hidden="true">

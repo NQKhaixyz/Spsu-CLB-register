@@ -12,6 +12,10 @@ import {
   activeBlackjackRoom, BLACKJACK_ROOM_CAPACITY, BLACKJACK_ROOM_TURN_MS, currentBlackjackSeat,
   type BlackjackRoom, type BlackjackRoomCommand, type BlackjackRoomView, type BlackjackSeat,
 } from "./blackjack-room";
+import {
+  applyMysteryCommand, mysteryView, removeMysteryMember, tickMysteryRooms,
+  type MysteryCommand, type MysteryDraw, type MysteryFunds, type MysteryRoom,
+} from "./mystery-box";
 
 export const WHEEL_FACTORS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 export type WheelFactor = typeof WHEEL_FACTORS[number];
@@ -155,6 +159,7 @@ export type GamesState = {
   wallets: Record<string, Wallet>;
   rooms: XoRoom[];
   blackjackRooms?: BlackjackRoom[];
+  mysteryRooms?: MysteryRoom[];
   creditHistorySince?: number;
   creditDebtHistorySince?: number;
   exchangeReceipts?: CreditExchangeReceipt[];
@@ -414,6 +419,11 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
   settleBlackjackRoomsBeforeWalletChange(club, one, at);
   settleBlackjackRoomsBeforeWalletChange(club, other, at);
   const total = BigInt(walletFor(games, one).balanceCents) + BigInt(walletFor(games, other).balanceCents);
+  if (reservedMysteryCredits(games, one) > zero || reservedMysteryCredits(games, other) > zero) {
+    const oneReserve = reservedCredits(games, one), otherReserve = reservedCredits(games, other);
+    if (total > (maxCreditBalance - (oneReserve > otherReserve ? oneReserve : otherReserve)) * two)
+      throw new GameRuleError("Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits", 409);
+  }
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
   const shieldExpiresAt = Math.max(walletFor(games, one).creditShieldExpiresAt ?? 0, walletFor(games, other).creditShieldExpiresAt ?? 0);
@@ -689,6 +699,18 @@ function wheelRefundCents(netCredits = 0) {
   return Math.max(0, -netCredits) * (creditCents * WHEEL_REFUND_PERCENT / 100);
 }
 
+function reservedMysteryCredits(games: GamesState | undefined, memberId: string) {
+  let reserve = zero;
+  for (const room of games?.mysteryRooms ?? []) {
+    const seat = room.status === "playing" && room.seats.find(item => item.memberId === memberId);
+    if (seat) {
+      const stake = BigInt(room.stake) * BigInt(creditCents);
+      reserve += seat.status === "live" ? stake * BigInt(room.seats.length) : stake;
+    }
+  }
+  return reserve;
+}
+
 function reservedCredits(games: GamesState | undefined, memberId: string) {
   const room = liveRoomFor(games, memberId);
   const prize = room ? xoPrizeCents(room.stake) : 0;
@@ -698,7 +720,8 @@ function reservedCredits(games: GamesState | undefined, memberId: string) {
   const roomSeat = activeBlackjackRoom(games?.blackjackRooms, memberId)?.seats.find(seat => seat.memberId === memberId);
   const roomPayout = Math.max((roomSeat?.stake ?? 0) * blackjackNaturalCents,
     roomSeat?.player ? blackjackTotalStake(roomSeat.player) * blackjackWinCents : 0);
-  return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) + BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits));
+  return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
+    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + reservedMysteryCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -712,6 +735,83 @@ function creditHeadroom(club: Club, memberId: string) {
   // Each wallet must still be able to settle its own open wagers after a split.
   return two * (maxCreditBalance - (reserve > partnerReserve ? reserve : partnerReserve)) - total;
 }
+
+function mysteryFunds(club: Club, at: number): MysteryFunds {
+  return {
+    start(room) {
+      const participants = new Set(room.seats.map(seat => seat.memberId));
+      const stake = BigInt(room.stake) * BigInt(creditCents);
+      const pot = stake * BigInt(participants.size);
+      if (pot > maxCreditBalance || participants.size !== room.seats.length)
+        throw new GameRuleError("Mức cược vượt giới hạn tính toán", 409);
+      // Validate the whole room, including two seats using the same Cupid
+      // wallet, before making any debit. Both wallets need settlement room
+      // even if the pair separates before the game resolves.
+      for (const memberId of participants) {
+        const pair = creditPair(club, memberId);
+        const total = sharedWalletBalance(club, memberId, pair);
+        const partnerPlays = !!pair && participants.has(pair.partnerId);
+        const due = partnerPlays ? stake * two : stake;
+        // Keep the same per-player spend limit as the other credit games.
+        if (stake > BigInt(creditWalletBalance(club, memberId)) || total < due) {
+          const name = club.members.find(member => member.id === memberId)?.name ?? "Thành viên";
+          throw new GameRuleError(pair
+            ? `Ví Cupid của ${name} không đủ credits cho các chỗ đã xác nhận`
+            : `${name} không đủ credits để bắt đầu`, 409);
+        }
+        const reserved = reservedCredits(club.games, memberId) + pot;
+        const partnerReserved = pair
+          ? reservedCredits(club.games, pair.partnerId) + (partnerPlays ? pot : zero)
+          : zero;
+        const maxReserve = reserved > partnerReserved ? reserved : partnerReserved;
+        if (total - due > (maxCreditBalance - maxReserve) * (pair ? two : BigInt(1)))
+          throw new GameRuleError("Số dư của người chơi có thể vượt giới hạn khi nhận thưởng", 409);
+      }
+      for (const memberId of participants) {
+        updateBalance(club, memberId, at,
+          [{ kind: "mysteryBox", label: "Russian Roulette · Đặt cược", changeCents: -Number(stake) }]);
+      }
+    },
+    finish(room, winnerId) {
+      const stake = room.stake * creditCents;
+      const pot = stake * room.seats.length;
+      if (winnerId) {
+        const partner = cupidCreditPartnerId(club, winnerId);
+        const betsPaid = partner && room.seats.some(seat => seat.memberId === partner) ? 2 : 1;
+        updateCreditIncome(club, winnerId, at,
+          [{ kind: "mysteryBox", label: "Russian Roulette · Nhận thưởng", changeCents: pot }], pot - betsPaid * stake);
+      } else {
+        for (const { memberId } of room.seats) {
+          if (club.members.some(member => member.id === memberId)) {
+            updateBalance(club, memberId, at,
+              [{ kind: "mysteryBox", label: "Russian Roulette · Hoàn cược", changeCents: stake }]);
+          }
+        }
+      }
+    },
+  };
+}
+
+function mysteryOptions(club: Club, now: number, random?: MysteryDraw) {
+  return { now, activeMemberIds: new Set(club.members.filter(member => canReceiveCredits(club, member)).map(member => member.id)),
+    funds: mysteryFunds(club, now), random };
+}
+
+export function applyMysteryBoxCommand(club: Club, memberId: string, command: MysteryCommand, now: number, random?: MysteryDraw) {
+  const games: GamesState = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  applyMysteryCommand(games.mysteryRooms ??= [], memberId, command, mysteryOptions(club, now, random));
+}
+
+export function settleExpiredMysteryTurns(club: Club, now: number) {
+  const rooms = club.games?.mysteryRooms;
+  return !!rooms?.length && tickMysteryRooms(rooms, mysteryOptions(club, now));
+}
+
+export function mysteryBoxView(club: Club, memberId: string, revision: number, serverNow: number) {
+  return { ...mysteryView(club.games?.mysteryRooms, memberId, serverNow),
+    balanceCents: creditWalletBalance(club, memberId), serverNow, revision };
+}
+export type MysteryBoxView = ReturnType<typeof mysteryBoxView>;
 
 function shieldPrice(balance: bigint) {
   return Number((balance + BigInt(4)) / BigInt(5));
@@ -1376,6 +1476,8 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   if (room) finishRoom(club, room, at, "cancelled", undefined, "unavailable");
   if (!erase) settleBlackjack(club, memberId, at, true);
   settleBlackjackRoomsBeforeWalletChange(club, memberId, at);
+  if (games.mysteryRooms?.length)
+    removeMysteryMember(games.mysteryRooms, memberId, mysteryOptions(club, at), erase);
   for (const table of games.blackjackRooms ?? []) {
     const seat = table.seats.find(item => item.memberId === memberId);
     if (!seat) continue;

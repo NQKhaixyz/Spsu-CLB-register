@@ -214,6 +214,11 @@
 .game-tile-label small { color: var(--muted); font-size: .8125rem; }
 .game-tile-art { display: grid; place-items: center; min-height: clamp(82px, 13vw, 126px); overflow: hidden; }
 .game-tile-nhip-pho .game-tile-art { background: #143c34 url("/games/nhip-pho/phong-pho.webp") center 58% / cover; }
+.game-tile-mystery-box .game-tile-art {
+  background: linear-gradient(115deg, #101c2c6b, transparent 55%),
+    url("/games/mystery-box/roulette-hero.webp") right 64% / cover,
+    radial-gradient(ellipse at 70% 70%, #644c34, #172132 64%);
+}
 .game-tile-blackjack .game-tile-art { background: radial-gradient(ellipse at top, #346a56, #17382f); }
 .game-tile-xo .game-tile-art { background: radial-gradient(ellipse at top, #dfe6fc, #a4b6e1); }
 .game-tile-coinflip .game-tile-art { background: radial-gradient(ellipse at top, #f8e6b6, #d3ad59); }

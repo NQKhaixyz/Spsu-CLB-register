@@ -508,7 +508,7 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const members = roster.filter(m => (m.name+" "+m.studentId).toLocaleLowerCase("vi").includes(query));
   const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
   return <div className="activity-sections">
-    <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}, sáng kiến, đồng đẳng viên và sự kiện hiển thị số lượt, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
+    <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. Sáng kiến và đồng đẳng viên hiển thị số lượt. Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
       {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
       <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{visibleActivityKinds.map(k=><th key={k}>{activityLabels[k]}</th>)}
         {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
@@ -520,7 +520,7 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
               <Button variant="secondary" aria-label={`Trừ điểm · ${m.name}`} disabled={busy} onClick={() => {setDeducting(true); setMember(m);}}>Trừ điểm</Button>
             </div> : null}</td>
             <td className="center">{score?.passed ?? 0}</td>
-            {visibleActivityKinds.map(k => <td className="center" key={k}>{formatScore(score?.activityCounts[k] ?? 0)}</td>)}
+            {visibleActivityKinds.map(k => <td className="center" key={k}>{formatScore((k === "event" ? score?.activityPoints.event : score?.activityCounts[k]) ?? 0)}</td>)}
             {sharingColumns.map(kind => <td className="center" key={kind}>{formatScore(score?.sharingAdjustment?.[kind] ?? 0)}</td>)}
           </tr>;
         })}

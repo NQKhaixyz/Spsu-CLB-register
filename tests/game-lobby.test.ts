@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub } from "../lib/club";
 import { gameLobbyView } from "../lib/game-lobby";
+import { applyMysteryCommand, type MysteryRoom } from "../lib/mystery-box";
 import type { CityRoom } from "../lib/nhip-pho";
 
 test("Game lobby shows only joinable, visible live and still-open tables with the viewer's balance", () => {
@@ -47,4 +48,40 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
   const other = gameLobbyView(club, "guest", 5, now);
   assert.ok(other.rooms.some(room => room.id === "PLAY22" && room.member && room.status === "playing"));
   assert.ok(other.rooms.some(room => room.id === "playing-xo" && room.member && room.count === 2));
+});
+
+test("Russian Roulette lobby lists waiting rooms to everyone and live rooms only to their players", () => {
+  const club = createClub("roulette-lobby-owner");
+  const memberIds = ["host", "guest", "viewer"];
+  club.members = memberIds.map(id => ({
+    id, name: id, studentId: id, role: "member", active: true, joined: "2020-01-01",
+    extraDuties: false, availability: [],
+  }));
+  const mysteryRooms: MysteryRoom[] = [];
+  club.games = { wallets: {}, rooms: [], mysteryRooms };
+  const now = 100_000_000;
+  const options = { now, activeMemberIds: new Set(memberIds), funds: { start() {}, finish() {} }, random: () => 0 };
+  applyMysteryCommand(mysteryRooms, "host", { kind: "create", requestId: "create-roulette-test", traps: 2, stake: 20 }, options);
+  const [room] = mysteryRooms;
+  const expected = { id: room.id, game: "mystery-box", count: 1, capacity: 6, name: "host", status: "waiting" };
+  assert.deepEqual(gameLobbyView(club, "viewer", 0, now).rooms, [{ ...expected, member: false }]);
+  assert.deepEqual(gameLobbyView(club, "host", 0, now).rooms, [{ ...expected, member: true }]);
+  assert.deepEqual(gameLobbyView(club, "viewer", 0, now + 31 * 60_000).rooms, []);
+
+  applyMysteryCommand(mysteryRooms, "guest", {
+    kind: "join", requestId: "join-roulette-test", roomId: room.id, version: room.version,
+  }, options);
+  for (const id of ["host", "guest"])
+    applyMysteryCommand(mysteryRooms, id, {
+      kind: "ready", requestId: "ready-roulette-" + id, roomId: room.id, version: room.version, ready: true,
+    }, options);
+  applyMysteryCommand(mysteryRooms, "host", {
+    kind: "start", requestId: "start-roulette-test", roomId: room.id, version: room.version,
+  }, options);
+
+  assert.deepEqual(gameLobbyView(club, "viewer", 0, now).rooms, []);
+  for (const id of ["host", "guest"])
+    assert.deepEqual(gameLobbyView(club, id, 0, now).rooms, [
+      { ...expected, count: 2, status: "playing", member: true },
+    ]);
 });

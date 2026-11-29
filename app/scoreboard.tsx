@@ -115,7 +115,7 @@ function MobileScoreList({ rows, memberId, period }: {
             {metrics.map(key => <ScoreMetric key={key} {...attendanceMetrics[key]}
               count={row[key]} points={key !== "attended" ? row.attendancePoints?.[key] : undefined} />)}
             {visibleActivityKinds.map(kind => <ScoreMetric key={kind} label={activityLabels[kind]}
-              count={kind === "initiative" || kind === "ddv" || kind === "event" ? row.activityCounts[kind] : undefined}
+              count={kind === "initiative" || kind === "ddv" ? row.activityCounts[kind] : undefined}
               unit="lượt" points={row.activityPoints?.[kind]} />)}
             <SharingScoreMetrics amounts={row.sharingAdjustment} />
             {row.monthlyAdjustment !== undefined && <ScoreMetric label={monthlyAdjustmentLabel} points={row.monthlyAdjustment} />}
@@ -147,8 +147,8 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}
         description={adminReport
-          ? "Điểm họp và phiếu điểm danh theo ngày họp, điểm trực theo ngày trực"
-          : "Sáng kiến, đồng đẳng viên và sự kiện hiển thị số lượt, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm"}
+          ? "Điểm họp và phiếu điểm danh theo ngày họp, điểm trực theo ngày trực. Sự kiện hiển thị điểm đã duyệt"
+          : "Sáng kiến và đồng đẳng viên hiển thị số lượt. Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm"}
         action={memberId && (
           <div className="table-tabs score-scope" role="group" aria-label="Phạm vi bảng điểm">
             {scopes.map(item => (
@@ -204,7 +204,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                 </td>)}
                 {visibleActivityKinds.map(kind => <td key={kind}
                   className={`score-numeric${!weekly && (kind === "initiative" || kind === "committee") ? " score-column-group-start" : ""}`}>
-                  {formatScore(row.activityCounts[kind])}
+                  {formatScore(kind === "event" ? row.activityPoints.event : row.activityCounts[kind])}
                 </td>)}
                 {sharingColumns.map(kind => <td key={kind} className="score-numeric">{signedScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
                 {imported && <td className="score-numeric">{row.monthlyAdjustment === undefined ? "—" : signedScore(row.monthlyAdjustment)}</td>}

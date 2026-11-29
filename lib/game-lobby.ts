@@ -1,11 +1,12 @@
 import { BLACKJACK_ROOM_CAPACITY } from "./blackjack-room";
 import type { Club } from "./club";
 import { gamesView } from "./games";
+import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { cityView } from "./nhip-pho";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "blackjack" | "xo";
+  game: "nhip-pho" | "blackjack" | "xo" | "mystery-box";
   name: string;
   count: number;
   capacity: number;
@@ -60,6 +61,18 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
   for (const room of games.openRooms) {
     rooms.push({ id: room.id, game: "xo", name: nameFor(room.hostId), count: 1, capacity: 2,
       status: "waiting", member: room.hostId === memberId });
+  }
+
+  const mystery = mysteryView(club.games?.mysteryRooms, memberId, now);
+  const mysteryRoom = mystery.room;
+  if (mysteryRoom?.status === "waiting" || mysteryRoom?.status === "playing") {
+    rooms.push({ id: mysteryRoom.id, game: "mystery-box", name: nameFor(mysteryRoom.hostId),
+      count: mysteryRoom.seats.length, capacity: MYSTERY_ROOM_CAPACITY, status: mysteryRoom.status, member: true });
+  }
+  for (const room of mystery.open) {
+    if (room.id === mysteryRoom?.id) continue;
+    rooms.push({ id: room.id, game: "mystery-box", name: nameFor(room.hostId),
+      count: room.count, capacity: MYSTERY_ROOM_CAPACITY, status: "waiting", member: false });
   }
 
   return { balanceCents: games.wallet.balanceCents, rooms };

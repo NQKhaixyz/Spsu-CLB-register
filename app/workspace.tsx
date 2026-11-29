@@ -159,6 +159,7 @@ type Tab =
   | "coinflip"
   | "blackjack"
   | "nhip-pho"
+  | "mystery-box"
   | "exchange"
   | "creditLoans"
   | "creditItems"
@@ -185,8 +186,9 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   members: { icon: Users, sections: ["members"] },
   personal: { icon: UserRound, sections: ["personal"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
+const MysteryBox = lazy(() => import("./mystery-box"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -751,11 +753,14 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
+  ] : activeTab === "mystery-box" ? [
+    { id: "games", label: "Sảnh trò chơi" },
   ] : inGames && activeTab !== "games" ? [
     { id: "games", label: "Sảnh trò chơi" },
     { id: "coinflip", label: "Coinflip" },
     { id: "blackjack", label: "Blackjack" },
     { id: "nhip-pho", label: "Cờ tỷ phú" },
+    { id: "mystery-box", label: "Russian Roulette 3D" },
     { id: "xo", label: "XO" },
     { id: "wheel", label: "Vòng quay may mắn" },
     ...(!isAdmin ? [{ id: "exchange" as const, label: "Đổi điểm tháng" }] : []),
@@ -2051,9 +2056,9 @@ export default function Workspace() {
         </div>
         <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
         {isAdmin ? (
-          <div className="notice green">
-            <Sparkles size={19} />
-            <div>
+          <div className="notice green duty-plan-notice">
+            <Sparkles size={19} aria-hidden="true" />
+            <div className="duty-plan-copy">
               <strong>Hai ca là mức ưu tiên, không phải giới hạn</strong>
               <p>
                 Chia lượt đầu cho mọi người, hướng tới hai ca, sau đó ưu tiên
@@ -2062,17 +2067,14 @@ export default function Workspace() {
                   ? `Lịch rảnh cập nhật ${dateLabel(club.availabilityVersion.slice(0, 10))}`
                   : "Hãy nhập lịch rảnh để bắt đầu"}
               </p>
+              {activeDataset?.settings && (
+                <p className="duty-plan-hours">
+                  Ca sáng {activeDataset.settings.amStart}–{activeDataset.settings.amEnd} ·
+                  {" "}Ca chiều {activeDataset.settings.pmStart}–{activeDataset.settings.pmEnd} ·
+                  {" "}Cho phép đến muộn tối đa {activeDataset.settings.allowedLateMinutes} phút khi xếp lịch
+                </p>
+              )}
             </div>
-            {activeDataset?.settings ? (
-              <p className="hint">
-                Ca sáng {activeDataset.settings.amStart}–
-                {activeDataset.settings.amEnd} · Ca chiều{" "}
-                {activeDataset.settings.pmStart}–
-                {activeDataset.settings.pmEnd} · Cho phép đến muộn
-                tối đa {activeDataset.settings.allowedLateMinutes}{" "}
-                phút khi xếp lịch
-              </p>
-            ) : null}
             <Button
               disabled={busy || !canPlan}
               onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}
@@ -3615,7 +3617,7 @@ export default function Workspace() {
           ) : null}
           {loadError ? <div className="notice amber">{loadError}</div> : null}
           {sectionOptions.length > 0 && (
-            <nav className={`workspace-section-nav${activeSidebarTab === "bulletin" ? " bulletin-section-nav" : ""}${inGames ? " games-section-nav" : ""}`}
+            <nav className={`workspace-section-nav${activeSidebarTab === "bulletin" ? " bulletin-section-nav" : ""}${activeTab === "mystery-box" ? " roulette-section-nav" : inGames ? " games-section-nav" : ""}`}
               aria-label={`Mục trong ${headerTitle}`}>
               {sectionOptions.map(({ id, label, pending }) => (
                 <button key={id} type="button" aria-current={activeTab === id ? "page" : undefined} onClick={() => go(id)}>
@@ -3659,6 +3661,10 @@ export default function Workspace() {
           ) : activeTab === "nhip-pho" ? (
             <Suspense fallback={<p className="games-loading" role="status">Đang mở Nhịp Phố</p>}>
               <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+            </Suspense>
+          ) : activeTab === "mystery-box" ? (
+            <Suspense fallback={<p className="games-loading" role="status">Đang mở Russian Roulette 3D</p>}>
+              <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
             </Suspense>
           ) : activeTab === "exchange" ? (
             <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
