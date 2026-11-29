@@ -13,6 +13,7 @@ import "./sharing.test";
 import "./workspace-notifications.test";
 import "./games.test";
 import "./blackjack.test";
+import "./blackjack-room.test";
 import "./credit-exchange.test";
 import "./credit-loans.test";
 import "./credit-items.test";

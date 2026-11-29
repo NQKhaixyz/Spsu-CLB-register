@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, Coins, Dices, Gamepad2, LoaderCircle, Plus, RotateCw, Users } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { blackjackFrames, blackjackPosition, type BlackjackFrame } from "../lib/blackjack-presentation";
 import {
   COIN_SIDES, COIN_WIN_PAYOUT_CENTS, formatCredits, GAME_RULES_VERSION,
@@ -12,6 +12,7 @@ import {
 } from "../lib/games";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import BlackjackGame from "./blackjack";
+import BlackjackRooms, { blackjackRoomFrames } from "./blackjack-rooms";
 import { Avatar, Button, Dialog, Field } from "./ui";
 import XoBoard from "./xo-board";
 
@@ -53,6 +54,11 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
   const [blackjackMotion, setBlackjackMotion] = useState<{
     id: string; destination: string | undefined; before: GamesView; frames: BlackjackFrame[]; index: number;
   }>();
+  const [roomsMode, setRoomsMode] = useState(false);
+  const previousRoomView = useRef<GamesView | undefined>(undefined);
+  const [roomMotion, setRoomMotion] = useState<{
+    id: string; round: number; balance: number; frames: BlackjackFrame[]; index: number;
+  }>();
   const receive = useCallback((incoming: GamesView) => {
     setView(current => current && current.revision >= incoming.revision ? current : incoming);
     setLoadError("");
@@ -71,13 +77,24 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
     }
   }, [receive]);
 
+  useEffect(() => { setRoomsMode(new URL(window.location.href).searchParams.get("ban") === "phong"); }, []);
+
+  function chooseRoomsMode(rooms: boolean) {
+    const url = new URL(window.location.href);
+    if (rooms) url.searchParams.set("ban", "phong");
+    else url.searchParams.delete("ban");
+    window.history.replaceState(window.history.state, "", url);
+    setRoomsMode(rooms);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     const refreshVisible = () => {
       if (!document.hidden && !sending.current) void load(controller.signal);
     };
     refreshVisible();
-    const poll = window.setInterval(refreshVisible, tab === "xo" ? 2_500 : 15_000);
+    const pollMs = tab === "blackjack" && roomsMode ? 1_450 : tab === "xo" ? 2_500 : 15_000;
+    const poll = window.setInterval(refreshVisible, pollMs);
     window.addEventListener("focus", refreshVisible);
     document.addEventListener("visibilitychange", refreshVisible);
     return () => {
@@ -86,7 +103,31 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
       window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [tab, load]);
+  }, [tab, roomsMode, load]);
+
+  useLayoutEffect(() => {
+    if (tab !== "blackjack" || !roomsMode || !view) {
+      previousRoomView.current = undefined;
+      setRoomMotion(undefined);
+      return;
+    }
+    const previous = previousRoomView.current;
+    previousRoomView.current = view;
+    const room = view.blackjackRooms.own;
+    if (!room || !previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const frames = blackjackRoomFrames(previous.blackjackRooms.own, room);
+    if (frames.length) setRoomMotion({ id: room.id, round: room.round, balance: previous.wallet.balanceCents, frames, index: 0 });
+  }, [view, tab, roomsMode]);
+
+  useEffect(() => {
+    if (!roomMotion) return;
+    const { frames, index } = roomMotion;
+    const timer = window.setTimeout(() => setRoomMotion(current => {
+      if (current !== roomMotion) return current;
+      return index + 1 < frames.length ? { ...roomMotion, index: index + 1 } : undefined;
+    }), frames[index].duration);
+    return () => window.clearTimeout(timer);
+  }, [roomMotion]);
 
   const moving = motion?.moving;
   useEffect(() => {
@@ -163,9 +204,13 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
   }
 
   const coinMoving = tab === "coinflip" && !!coinMotion && view?.flips[0]?.id === coinMotion.id;
-  const blackjackMoving = tab === "blackjack" && view && blackjackMotion &&
+  const blackjackMoving = tab === "blackjack" && !roomsMode && view && blackjackMotion &&
     blackjackPosition(view.blackjack) === blackjackMotion.destination ? blackjackMotion : undefined;
-  const visibleBalance = coinMoving ? coinMotion.previousBalance : (blackjackMoving?.before ?? view)?.wallet.balanceCents;
+  const ownRoom = view?.blackjackRooms.own;
+  const roomMoving = tab === "blackjack" && roomsMode && roomMotion && ownRoom?.id === roomMotion.id &&
+    ownRoom.round === roomMotion.round ? roomMotion : undefined;
+  const visibleBalance = coinMoving ? coinMotion.previousBalance
+    : roomMoving?.balance ?? (blackjackMoving?.before ?? view)?.wallet.balanceCents;
   return <div className="games-page" aria-label="Trò chơi của Đội">
     <div className="games-heading">
       <div>
@@ -187,9 +232,22 @@ export default function GamesPage({ tab, memberId }: { tab: keyof typeof gameLab
     </div>}
     {!view && !loadError && <p className="games-loading" role="status"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Đang tải trò chơi</p>}
     {view && tab === "coinflip" && <CoinFlipGame view={view} moving={coinMoving} disabled={busy || !!retry} onSubmit={submit} />}
-    {view && tab === "blackjack" && <BlackjackGame view={blackjackMoving?.before.blackjack ?? view.blackjack}
-      animation={blackjackMoving && { id: blackjackMoving.id, frame: blackjackMoving.frames[blackjackMoving.index] }}
-      walletVersion={view.wallet.version} disabled={busy || !!retry || !!blackjackMoving} onSubmit={submit} />}
+    {view && tab === "blackjack" && <>
+      <nav className="blackjack-mode" aria-label="Chế độ Blackjack">
+        <button type="button" className={roomsMode ? "btn secondary" : "btn primary"}
+          aria-current={!roomsMode ? "page" : undefined} onClick={() => chooseRoomsMode(false)}>Chơi nhanh</button>
+        <button type="button" className={roomsMode ? "btn primary" : "btn secondary"}
+          aria-current={roomsMode ? "page" : undefined} onClick={() => chooseRoomsMode(true)}>Phòng chơi</button>
+      </nav>
+      {roomsMode ? <BlackjackRooms view={view.blackjackRooms} memberId={memberId} walletVersion={view.wallet.version}
+        frame={roomMoving?.frames[roomMoving.index]} disabled={busy || !!retry} hasSolo={!!view.blackjack.active} onSubmit={submit} /> :
+        ownRoom && ownRoom.state !== "finished" ? <section className="games-card" aria-label="Phòng Blackjack đang chơi">
+          <h2>Bạn đang có mặt trong một phòng Blackjack</h2>
+          <div><Button onClick={() => chooseRoomsMode(true)}>Về phòng</Button></div>
+        </section> : <BlackjackGame view={blackjackMoving?.before.blackjack ?? view.blackjack}
+          animation={blackjackMoving && { id: blackjackMoving.id, frame: blackjackMoving.frames[blackjackMoving.index] }}
+          walletVersion={view.wallet.version} disabled={busy || !!retry || !!blackjackMoving} onSubmit={submit} />}
+    </>}
     {view && tab === "xo" && <XoGame view={view} memberId={memberId} disabled={busy || !!retry} onSubmit={submit} />}
     {view && tab === "wheel" && <WheelGame view={view} motion={motion} disabled={busy || !!retry} onSubmit={submit} />}
   </div>;

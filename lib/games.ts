@@ -4,9 +4,14 @@ import { activeSharingPeriod, type SharingPeriod } from "./sharing-types";
 import type { CreditExchangeReceipt } from "./credit-exchange";
 import {
   BLACKJACK_MOVES, BLACKJACK_NATURAL_RETURN, BLACKJACK_WIN_RETURN, blackjackHandIndex, blackjackOptions,
-  blackjackTotalStake, dealBlackjack, playBlackjack, resolveBlackjack, shuffleBlackjackDeck,
-  type BlackjackCard, type BlackjackCommand, type BlackjackMove, type BlackjackResult, type BlackjackRound, type BlackjackView,
+  blackjackResult, blackjackTotalStake, completeBlackjackDealer, dealBlackjack, dealBlackjackTable, playBlackjack,
+  resolveBlackjack, shuffleBlackjackDeck, type BlackjackCard, type BlackjackCommand, type BlackjackMove,
+  type BlackjackPlayer, type BlackjackResult, type BlackjackRound, type BlackjackView,
 } from "./blackjack";
+import {
+  activeBlackjackRoom, BLACKJACK_ROOM_CAPACITY, BLACKJACK_ROOM_TURN_MS, currentBlackjackSeat,
+  type BlackjackRoom, type BlackjackRoomCommand, type BlackjackRoomView, type BlackjackSeat,
+} from "./blackjack-room";
 
 export const WHEEL_FACTORS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 export type WheelFactor = typeof WHEEL_FACTORS[number];
@@ -149,6 +154,7 @@ export type OpenXoRoom = Pick<XoRoom, "id" | "hostId" | "stake"> & { size: XoSiz
 export type GamesState = {
   wallets: Record<string, Wallet>;
   rooms: XoRoom[];
+  blackjackRooms?: BlackjackRoom[];
   creditHistorySince?: number;
   creditDebtHistorySince?: number;
   exchangeReceipts?: CreditExchangeReceipt[];
@@ -162,6 +168,7 @@ export type GamesView = {
   spins: WheelSpin[];
   flips: CoinFlip[];
   blackjack: BlackjackView;
+  blackjackRooms: BlackjackRoomView;
   cupidPartnerId?: string;
   wheelProgress: { spins: number; pendingRefundCents: number };
 };
@@ -178,7 +185,7 @@ export type GameCommand =
   | { kind: "move"; id: string; cell: number; turn: number }
   | { kind: "cancel" | "surrender"; id: string };
 
-export type GamesCommand = GameCommand | CoinFlipCommand | BlackjackCommand;
+export type GamesCommand = GameCommand | CoinFlipCommand | BlackjackCommand | BlackjackRoomCommand;
 
 export class GameRuleError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -235,7 +242,7 @@ export function parseCreditItemCommand(input: unknown): CreditItemCommand {
 export function parseGameCommand(body: unknown): GamesCommand {
   const invalid = () => new GameRuleError("Thao tác trò chơi không hợp lệ");
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
-  const { kind, id, stake, walletVersion, cell, turn, pick, move } = body as Record<string, unknown>;
+  const { kind, id, stake, walletVersion, cell, turn, pick, move, round } = body as Record<string, unknown>;
   if (typeof id !== "string" || !requestIdFormat.test(id)) throw invalid();
   if (kind === "blackjackStart") {
     if (!integerBetween(stake, 1, maxBlackjackWager)) throw new GameRuleError("Mức cược phải là số nguyên dương");
@@ -246,6 +253,20 @@ export function parseGameCommand(body: unknown): GamesCommand {
     if (!integerBetween(turn, 0, 52) || !integerBetween(walletVersion, 0, maxBalance) ||
         !BLACKJACK_MOVES.some(option => option === move)) throw invalid();
     return { kind, id, turn, move: move as BlackjackMove, walletVersion };
+  }
+  if (kind === "blackjackRoomCreate" || kind === "blackjackRoomJoin" || kind === "blackjackRoomBet") {
+    if (!integerBetween(stake, 1, maxBlackjackWager)) throw new GameRuleError("Mức cược phải là số nguyên dương");
+    if (!integerBetween(walletVersion, 0, maxBalance)) throw invalid();
+    if (kind === "blackjackRoomCreate") return { kind, id, stake, walletVersion };
+    if (!integerBetween(round, 1, maxBalance)) throw invalid();
+    return { kind, id, round, stake, walletVersion };
+  }
+  if (kind === "blackjackRoomStart" || kind === "blackjackRoomLeave" || kind === "blackjackRoomNext" || kind === "blackjackRoomMove") {
+    if (!integerBetween(round, 1, maxBalance)) throw invalid();
+    if (kind !== "blackjackRoomMove") return { kind, id, round };
+    if (!integerBetween(turn, 0, maxBalance) || !integerBetween(walletVersion, 0, maxBalance) ||
+        !BLACKJACK_MOVES.some(option => option === move)) throw invalid();
+    return { kind, id, round, turn, move: move as BlackjackMove, walletVersion };
   }
   if (kind === "create" || kind === "join" || kind === "spin" || kind === "flip") {
     if (!integerBetween(stake, 1, Math.floor(maxBalance / (5 * creditCents))))
@@ -390,6 +411,8 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
   if (!one || !other) return;
   settleBlackjack(club, one, at, true);
   settleBlackjack(club, other, at, true);
+  settleBlackjackRoomsBeforeWalletChange(club, one, at);
+  settleBlackjackRoomsBeforeWalletChange(club, other, at);
   const total = BigInt(walletFor(games, one).balanceCents) + BigInt(walletFor(games, other).balanceCents);
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
@@ -409,6 +432,8 @@ export function separateCupidCredits(club: Club, period: SharingPeriod, at: numb
   if (!games || !one || !other) return;
   settleBlackjack(club, one, at, true);
   settleBlackjack(club, other, at, true);
+  settleBlackjackRoomsBeforeWalletChange(club, one, at);
+  settleBlackjackRoomsBeforeWalletChange(club, other, at);
   const balance = walletFor(games, one).balanceCents;
   period.endingCreditBalance = balance;
   const remainder = period.creditRemainder ?? 0;
@@ -670,7 +695,10 @@ function reservedCredits(games: GamesState | undefined, memberId: string) {
   const wallet = walletFor(games, memberId);
   const hand = wallet.blackjack?.active;
   const blackjackPayout = hand ? blackjackTotalStake(hand) * blackjackWinCents : 0;
-  return BigInt(prize) + BigInt(blackjackPayout) + BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits));
+  const roomSeat = activeBlackjackRoom(games?.blackjackRooms, memberId)?.seats.find(seat => seat.memberId === memberId);
+  const roomPayout = Math.max((roomSeat?.stake ?? 0) * blackjackNaturalCents,
+    roomSeat?.player ? blackjackTotalStake(roomSeat.player) * blackjackWinCents : 0);
+  return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) + BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits));
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -918,8 +946,8 @@ export function drawHammerPercent() {
   return drawUniformIndex(hammerMaxPercent + 1);
 }
 
-export function drawBlackjackDeck() {
-  return shuffleBlackjackDeck(drawUniformIndex);
+export function drawBlackjackDeck(decks = 1) {
+  return shuffleBlackjackDeck(drawUniformIndex, decks);
 }
 
 function blackjackHeadroomPerCredit(club: Club, memberId: string, payout: number) {
@@ -935,7 +963,7 @@ function maxBlackjackStake(club: Club, memberId: string) {
   ));
 }
 
-function canAddBlackjackStake(club: Club, memberId: string, round: BlackjackRound, stake: number) {
+function canAddBlackjackStake(club: Club, memberId: string, round: BlackjackPlayer, stake: number) {
   return stake * creditCents <= creditWalletBalance(club, memberId) &&
     BigInt(blackjackTotalStake(round) + stake) * BigInt(blackjackWinCents) <= maxCreditBalance &&
     BigInt(stake) * blackjackHeadroomPerCredit(club, memberId, blackjackWinCents) <= creditHeadroom(club, memberId);
@@ -961,22 +989,47 @@ function settleBlackjack(club: Club, memberId: string, at: number, autoStood = f
   const table = wallet.blackjack;
   const round = table?.active;
   if (!round) return;
-  const result = resolveBlackjack(round, at, creditCents);
+  const result = payBlackjackPlayer(club, memberId, round, resolveBlackjack(round, at, creditCents), at, autoStood);
+  delete table.active;
+  table.recent = [{ ...result, moves: round.moves }, ...table.recent].slice(0, gameResultHistoryLimit);
+}
+
+function payBlackjackPlayer(club: Club, memberId: string, player: BlackjackPlayer,
+  result: Omit<BlackjackResult, "walletChangeCents" | "loanRepaymentCents">, at: number, autoStood: boolean, room = false): BlackjackResult {
+  const wallet = walletFor(club.games, memberId);
   let balance = wallet.balanceCents;
   let repaidCents = 0;
   if (result.payoutCents) {
     const label = result.netCents === 0 ? "Hoàn cược" : "Trả thưởng";
     const income = updateCreditIncome(club, memberId, at,
-      [{ kind: "blackjack", label: "Blackjack · " + label, changeCents: result.payoutCents }], result.netCents);
+      [{ kind: "blackjack", label: (room ? "Blackjack phòng · " : "Blackjack · ") + label, changeCents: result.payoutCents }], result.netCents);
     balance = income.wallet.balanceCents;
     repaidCents = income.repaidCents;
   }
-  delete table.active;
-  table.recent = [{
-    ...result, moves: round.moves, walletChangeCents: round.walletChangeCents + (balance - wallet.balanceCents),
+  return {
+    ...result, walletChangeCents: player.walletChangeCents + (balance - wallet.balanceCents),
     ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
     ...(autoStood ? { autoStood: true as const } : {}),
-  }, ...table.recent].slice(0, gameResultHistoryLimit);
+  };
+}
+
+function moveBlackjackPlayer(club: Club, memberId: string, player: BlackjackPlayer, deck: BlackjackCard[],
+  { move, walletVersion }: { move: BlackjackMove; walletVersion: number }, at: number, labelPrefix = "Blackjack") {
+  if (move === "double" || move === "split") {
+    const { canDouble, canSplit } = blackjackOptions(player);
+    if (!(move === "double" ? canDouble : canSplit))
+      throw new GameRuleError("Tay bài hiện tại chưa thể thực hiện thao tác này", 409);
+    const wallet = walletFor(club.games, memberId);
+    if (walletVersion !== wallet.version)
+      throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
+    const stake = player.hands[blackjackHandIndex(player)].stake;
+    if (!canAddBlackjackStake(club, memberId, player, stake))
+      throw new GameRuleError("Bạn không đủ credits để thêm cược");
+    const label = labelPrefix + (move === "double" ? " · Gấp đôi" : " · Tách bài");
+    const next = updateBalance(club, memberId, at, [{ kind: "blackjack", label, changeCents: -stake * creditCents }]);
+    player.walletChangeCents += next.balanceCents - wallet.balanceCents;
+  }
+  playBlackjack(player, move, deck);
 }
 
 export function applyBlackjackCommand(club: Club, memberId: string, command: BlackjackCommand, at: number, deck?: BlackjackCard[]) {
@@ -995,6 +1048,8 @@ export function applyBlackjackCommand(club: Club, memberId: string, command: Bla
       return;
     }
     if (active) throw new GameRuleError("Hãy hoàn tất ván Blackjack đang chơi", 409);
+    if (activeBlackjackRoom(club.games.blackjackRooms, memberId))
+      throw new GameRuleError("Bạn đang có mặt trong phòng Blackjack", 409);
     if (command.walletVersion !== wallet.version)
       throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
     if (!integerBetween(command.stake, 1, maxBlackjackStake(club, memberId)))
@@ -1013,22 +1068,217 @@ export function applyBlackjackCommand(club: Club, memberId: string, command: Bla
   if (played === command.move) return;
   if (!round || round.moves.length !== command.turn)
     throw new GameRuleError("Ván đã đổi lượt hoặc đã kết thúc", 409);
-  if (command.move === "double" || command.move === "split") {
-    const { canDouble, canSplit } = blackjackOptions(round);
-    if (!(command.move === "double" ? canDouble : canSplit))
-      throw new GameRuleError("Tay bài hiện tại chưa thể thực hiện thao tác này", 409);
-    if (command.walletVersion !== wallet.version)
-      throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
-    const stake = round.hands[blackjackHandIndex(round)].stake;
-    if (!canAddBlackjackStake(club, memberId, round, stake))
-      throw new GameRuleError("Bạn không đủ credits để thêm cược");
-    const label = command.move === "double" ? "Gấp đôi" : "Tách bài";
-    const next = updateBalance(club, memberId, at,
-      [{ kind: "blackjack", label: "Blackjack · " + label, changeCents: -stake * creditCents }]);
-    round.walletChangeCents += next.balanceCents - wallet.balanceCents;
-  }
-  playBlackjack(round, command.move);
+  moveBlackjackPlayer(club, memberId, round, round.deck, command, at);
   if (blackjackHandIndex(round) < 0) settleBlackjack(club, memberId, at);
+}
+
+function blackjackRoomsView(club: Club, memberId: string): BlackjackRoomView {
+  const rooms = club.games?.blackjackRooms ?? [];
+  const room = activeBlackjackRoom(rooms, memberId) ?? rooms.filter(item =>
+    item.state === "finished" && item.seats.some(seat => seat.memberId === memberId && !seat.left))
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const view: BlackjackRoomView = {
+    maxStake: maxBlackjackStake(club, memberId),
+    open: rooms.filter(item => item.state === "waiting").map(({ id, hostId, round, seats }) => ({ id, hostId, round, count: seats.length })),
+  };
+  if (!room) return view;
+  const current = room.state === "playing" ? currentBlackjackSeat(room) : undefined;
+  const player = current?.memberId === memberId ? current.player : undefined;
+  const handIndex = player && blackjackHandIndex(player);
+  const options = player && blackjackOptions(player);
+  const canAdd = player && handIndex !== undefined && options?.canDouble &&
+    canAddBlackjackStake(club, memberId, player, player.hands[handIndex].stake);
+  view.own = {
+    id: room.id, hostId: room.hostId, round: room.round, turn: room.turn, state: room.state, deadline: room.deadline,
+    dealer: room.state === "playing" ? (room.dealer ?? []).slice(0, 1) : room.dealer ?? [],
+    activeMemberId: current?.memberId, handIndex,
+    canDouble: !!canAdd, canSplit: !!canAdd && !!options?.canSplit,
+    seats: room.seats.map(seat => ({ memberId: seat.memberId, stake: seat.stake, left: seat.left,
+      hands: (seat.player?.hands ?? seat.result?.hands ?? []).map(({ cards, stake }) => ({ cards, stake })),
+      netCents: seat.result?.netCents })),
+    result: room.seats.find(seat => seat.memberId === memberId)?.result,
+  };
+  return view;
+}
+
+function trimBlackjackRooms(games: GamesState) {
+  if (!games.blackjackRooms) return;
+  const finished = games.blackjackRooms.filter(room => room.state === "finished" && room.seats.some(seat => !seat.left))
+    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 24);
+  games.blackjackRooms = [...games.blackjackRooms.filter(room => room.state !== "finished" && room.seats.length), ...finished];
+}
+
+function settleBlackjackRoom(club: Club, room: BlackjackRoom, at: number) {
+  const dealer = room.dealer!;
+  const players = room.seats.flatMap(seat => seat.player ? [seat.player] : []);
+  completeBlackjackDealer(dealer, room.deck!, players);
+  for (const seat of room.seats) {
+    if (!seat.player) continue;
+    const result = blackjackResult(seat.player, dealer, at, creditCents);
+    seat.result = payBlackjackPlayer(club, seat.memberId, seat.player, result, at, !!seat.autoStood, true);
+    delete seat.player;
+  }
+  room.state = "finished";
+  room.updatedAt = at;
+  delete room.deck;
+  delete room.deadline;
+  trimBlackjackRooms(club.games!);
+}
+
+function advanceBlackjackRoom(club: Club, room: BlackjackRoom, at: number) {
+  if (currentBlackjackSeat(room)) room.deadline = at + BLACKJACK_ROOM_TURN_MS;
+  else settleBlackjackRoom(club, room, at);
+}
+
+function standBlackjackSeat(seat: BlackjackSeat) {
+  if (!seat.player || blackjackHandIndex(seat.player) < 0) return;
+  for (const hand of seat.player.hands) hand.complete = true;
+  seat.autoStood = true;
+}
+
+export function settleExpiredBlackjackTurns(club: Club, now: number) {
+  let changed = false;
+  for (const room of club.games?.blackjackRooms ?? []) {
+    while (room.state === "playing" && room.deadline !== undefined && room.deadline <= now) {
+      const expiredAt = room.deadline;
+      const current = currentBlackjackSeat(room);
+      if (current) standBlackjackSeat(current);
+      room.turn++;
+      room.updatedAt = expiredAt;
+      advanceBlackjackRoom(club, room, expiredAt);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function removeBlackjackSeat(club: Club, room: BlackjackRoom, seat: BlackjackSeat, at: number) {
+  if (room.state === "playing") {
+    const wasPlaying = currentBlackjackSeat(room) === seat;
+    standBlackjackSeat(seat);
+    seat.left = true;
+    if (wasPlaying) advanceBlackjackRoom(club, room, at);
+  } else {
+    if (room.state === "waiting" && seat.stake) updateBalance(club, seat.memberId, at,
+      [{ kind: "blackjack", label: "Blackjack phòng · Hoàn cược", changeCents: seat.stake * creditCents }]);
+    room.seats = room.seats.filter(item => item !== seat);
+  }
+  if (room.hostId === seat.memberId) room.hostId = room.seats.find(item => !item.left)?.memberId ?? room.hostId;
+  room.turn++;
+  room.updatedAt = at;
+  trimBlackjackRooms(club.games!);
+}
+
+function settleBlackjackRoomsBeforeWalletChange(club: Club, memberId: string, at: number) {
+  const room = activeBlackjackRoom(club.games?.blackjackRooms, memberId);
+  if (!room) return;
+  if (room.state === "waiting") {
+    removeBlackjackSeat(club, room, room.seats.find(seat => seat.memberId === memberId)!, at);
+    return;
+  }
+  for (const seat of room.seats) standBlackjackSeat(seat);
+  settleBlackjackRoom(club, room, at);
+}
+
+function canSitAtBlackjackTable(club: Club, memberId: string) {
+  return !walletFor(club.games, memberId).blackjack?.active && !activeBlackjackRoom(club.games?.blackjackRooms, memberId);
+}
+
+function placeBlackjackRoomBet(club: Club, seat: BlackjackSeat, stake: number, walletVersion: number, at: number) {
+  const wallet = walletFor(club.games, seat.memberId);
+  if (walletVersion !== wallet.version) throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
+  if (!integerBetween(stake, 1, maxBlackjackStake(club, seat.memberId)))
+    throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+  const next = updateBalance(club, seat.memberId, at,
+    [{ kind: "blackjack", label: "Blackjack phòng · Đặt cược", changeCents: -stake * creditCents }]);
+  seat.stake = stake;
+  seat.walletChangeCents = next.balanceCents - wallet.balanceCents;
+}
+
+export function applyBlackjackRoomCommand(club: Club, memberId: string, command: BlackjackRoomCommand, at: number, deck?: BlackjackCard[]) {
+  if (!club.members.some(member => member.id === memberId && member.active))
+    throw new GameRuleError("Tài khoản đang tạm nghỉ", 403);
+  const games: GamesState = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  const rooms = games.blackjackRooms ??= [];
+  const room = rooms.find(item => item.id === command.id);
+  if (command.kind === "blackjackRoomCreate") {
+    if (room?.creatorId === memberId) return;
+    if (room) throw new GameRuleError("Mã phòng đã được sử dụng", 409);
+    if (!canSitAtBlackjackTable(club, memberId)) throw new GameRuleError("Hãy hoàn tất bàn Blackjack hiện tại trước", 409);
+    const seat = { memberId };
+    placeBlackjackRoomBet(club, seat, command.stake, command.walletVersion, at);
+    rooms.unshift({ id: command.id, creatorId: memberId, hostId: memberId, round: 1,
+      state: "waiting", seats: [seat], updatedAt: at, turn: 0 });
+    return;
+  }
+  if (!room) {
+    if (command.kind === "blackjackRoomLeave") return;
+    throw new GameRuleError("Phòng Blackjack đã đóng", 404);
+  }
+  if (command.kind === "blackjackRoomNext" && room.round === command.round + 1 && room.hostId === memberId) return;
+  if (room.round !== command.round) throw new GameRuleError("Phòng đã chuyển sang ván mới", 409);
+  const seat = room.seats.find(item => item.memberId === memberId);
+  if (command.kind === "blackjackRoomJoin" || command.kind === "blackjackRoomBet") {
+    if (seat?.stake === command.stake) return;
+    if (room.state !== "waiting") throw new GameRuleError("Ván đã bắt đầu", 409);
+    if (seat?.stake !== undefined) throw new GameRuleError("Bạn đã đặt cược cho ván này", 409);
+    if (!seat && command.kind === "blackjackRoomBet") throw new GameRuleError("Hãy vào phòng trước khi đặt cược", 403);
+    if (!seat && room.seats.length >= BLACKJACK_ROOM_CAPACITY) throw new GameRuleError("Phòng đã đủ 6 người", 409);
+    if (!seat && !canSitAtBlackjackTable(club, memberId)) throw new GameRuleError("Hãy hoàn tất bàn Blackjack hiện tại trước", 409);
+    const next = seat ?? { memberId };
+    placeBlackjackRoomBet(club, next, command.stake, command.walletVersion, at);
+    if (!seat) room.seats.push(next);
+    room.updatedAt = at;
+    return;
+  }
+  if (command.kind === "blackjackRoomLeave") {
+    if (seat && !seat.left) removeBlackjackSeat(club, room, seat, at);
+    return;
+  }
+  if (!seat || seat.left) throw new GameRuleError("Bạn chưa có mặt trong phòng", 403);
+  if (command.kind === "blackjackRoomStart" || command.kind === "blackjackRoomNext") {
+    if (memberId !== room.hostId) throw new GameRuleError("Chỉ chủ phòng có thể chia bài hoặc mở ván mới", 403);
+    if (command.kind === "blackjackRoomNext") {
+      if (room.state !== "finished") throw new GameRuleError("Ván hiện tại chưa kết thúc", 409);
+      if (!canSitAtBlackjackTable(club, memberId)) throw new GameRuleError("Hãy hoàn tất bàn Blackjack hiện tại trước", 409);
+      room.seats = room.seats.filter(item => !item.left && canSitAtBlackjackTable(club, item.memberId) &&
+        club.members.some(member => member.id === item.memberId && member.active)).map(({ memberId }) => ({ memberId }));
+      room.round++;
+      room.state = "waiting";
+      room.turn = 0;
+      room.updatedAt = at;
+      delete room.dealer;
+      delete room.lastMove;
+      return;
+    }
+    if (room.state !== "waiting") return;
+    if (!seat.stake) throw new GameRuleError("Chủ phòng cần đặt cược trước khi chia bài");
+    if (!deck) throw new Error("Máy chủ chưa xáo bộ bài Blackjack");
+    room.seats = room.seats.filter(item => item.stake !== undefined);
+    const table = dealBlackjackTable(room.id + ":" + room.round, room.seats.map(item => item.stake!), deck);
+    room.deck = table.deck;
+    room.dealer = table.dealer;
+    room.seats.forEach((item, index) => {
+      item.player = table.players[index];
+      item.player.walletChangeCents = item.walletChangeCents ?? 0;
+    });
+    room.state = "playing";
+    room.turn++;
+    room.updatedAt = at;
+    advanceBlackjackRoom(club, room, at);
+    return;
+  }
+  if (command.kind !== "blackjackRoomMove") throw new GameRuleError("Thao tác phòng không hợp lệ");
+  const { turn, move } = command;
+  if (room.lastMove?.turn === turn && room.lastMove.memberId === memberId && room.lastMove.move === move) return;
+  if (room.state !== "playing" || room.turn !== turn || currentBlackjackSeat(room) !== seat ||
+      (room.deadline !== undefined && room.deadline <= at))
+    throw new GameRuleError("Đã đổi lượt hoặc ván đã kết thúc", 409);
+  moveBlackjackPlayer(club, memberId, seat.player!, room.deck!, command, at, "Blackjack phòng");
+  room.lastMove = { turn, move, memberId };
+  room.turn++;
+  room.updatedAt = at;
+  advanceBlackjackRoom(club, room, at);
 }
 
 function trimFinishedRooms(games: GamesState) {
@@ -1075,6 +1325,16 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   const room = liveRoomFor(games, memberId);
   if (room) finishRoom(club, room, at, "cancelled", undefined, "unavailable");
   if (!erase) settleBlackjack(club, memberId, at, true);
+  settleBlackjackRoomsBeforeWalletChange(club, memberId, at);
+  for (const table of games.blackjackRooms ?? []) {
+    const seat = table.seats.find(item => item.memberId === memberId);
+    if (!seat) continue;
+    if (erase) table.seats = table.seats.filter(item => item !== seat);
+    else seat.left = true;
+    if (table.hostId === memberId) table.hostId = table.seats.find(item => !item.left)?.memberId ?? table.hostId;
+    if (erase && table.creatorId === memberId) table.creatorId = table.hostId;
+  }
+  trimBlackjackRooms(games);
   if (erase) {
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
@@ -1102,6 +1362,7 @@ export function gamesView(club: Club, memberId: string, revision: number, legacy
     spins,
     flips: wallet.flips ?? [],
     blackjack: blackjackView(club, memberId),
+    blackjackRooms: blackjackRoomsView(club, memberId),
     cupidPartnerId: cupidCreditPartnerId(club, memberId),
     wheelProgress: { spins: wheelProgress?.spins ?? 0, pendingRefundCents: wheelRefundCents(wheelProgress?.netCredits) },
   };

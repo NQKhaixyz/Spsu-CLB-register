@@ -14,15 +14,14 @@ export const BLACKJACK_NATURAL_RETURN = 2.5;
 type Hand = { cards: BlackjackCard[]; stake: number };
 type PlayingHand = Hand & { complete?: true };
 type HandOutcome = "blackjack" | "win" | "push" | "loss" | "bust";
-export type BlackjackRound = {
+export type BlackjackPlayer = {
   id: string;
   stake: number;
-  deck: BlackjackCard[];
-  dealer: BlackjackCard[];
   hands: PlayingHand[];
   moves: BlackjackMove[];
   walletChangeCents: number;
 };
+export type BlackjackRound = BlackjackPlayer & { deck: BlackjackCard[]; dealer: BlackjackCard[] };
 export type BlackjackResult = {
   id: string;
   stake: number;
@@ -49,8 +48,8 @@ export type BlackjackView = {
   recent: BlackjackResult[];
 };
 
-export function shuffleBlackjackDeck(drawIndex: (count: number) => number): BlackjackCard[] {
-  const deck = suits.flatMap(suit => ranks.map(rank => ({ rank, suit })));
+export function shuffleBlackjackDeck(drawIndex: (count: number) => number, decks = 1): BlackjackCard[] {
+  const deck = Array.from({ length: decks }, () => suits.flatMap(suit => ranks.map(rank => ({ rank, suit })))).flat();
   for (let index = deck.length - 1; index > 0; index--) {
     const other = drawIndex(index + 1);
     [deck[index], deck[other]] = [deck[other], deck[index]];
@@ -77,61 +76,85 @@ function natural(cards: readonly BlackjackCard[]) {
   return cards.length === 2 && blackjackValue(cards).total === 21;
 }
 
-function takeCard(round: BlackjackRound) {
-  const card = round.deck.shift();
+function takeCard(deck: BlackjackCard[]) {
+  const card = deck.shift();
   if (!card) throw new Error("Bộ bài Blackjack không còn lá để chia");
   return card;
 }
 
 export function dealBlackjack(id: string, stake: number, deck: BlackjackCard[]): BlackjackRound {
-  const round: BlackjackRound = { id, stake, deck: [...deck], dealer: [], hands: [], moves: [], walletChangeCents: 0 };
-  const playerFirst = takeCard(round);
-  const dealerFirst = takeCard(round);
-  const cards = [playerFirst, takeCard(round)];
-  round.dealer = [dealerFirst, takeCard(round)];
-  round.hands = [{ cards, stake, complete: natural(cards) || natural(round.dealer) ? true : undefined }];
-  return round;
+  const table = dealBlackjackTable(id, [stake], deck);
+  return { ...table.players[0], deck: table.deck, dealer: table.dealer };
 }
 
-export function blackjackHandIndex(round: BlackjackRound) {
+export function dealBlackjackTable(id: string, stakes: number[], cards: BlackjackCard[]) {
+  const deck = [...cards];
+  const first = stakes.map(() => takeCard(deck));
+  const dealer = [takeCard(deck)];
+  const hands = first.map(card => [card, takeCard(deck)]);
+  dealer.push(takeCard(deck));
+  const dealerNatural = natural(dealer);
+  const players: BlackjackPlayer[] = hands.map((cards, index) => {
+    const stake = stakes[index];
+    return { id, stake, hands: [{ stake, cards, complete: dealerNatural || natural(cards) ? true : undefined }],
+      moves: [], walletChangeCents: 0 };
+  });
+  return { deck, dealer, players };
+}
+
+export function blackjackHandIndex(round: BlackjackPlayer) {
   return round.hands.findIndex(hand => !hand.complete);
 }
 
-export function blackjackOptions(round: BlackjackRound) {
+export function blackjackOptions(round: BlackjackPlayer) {
   const hand = round.hands[blackjackHandIndex(round)];
   const canDouble = hand?.cards.length === 2;
   return { canDouble, canSplit: canDouble && round.hands.length === 1 && hand.cards[0].rank === hand.cards[1].rank };
 }
 
-export function playBlackjack(round: BlackjackRound, move: BlackjackMove) {
+export function playBlackjack(round: BlackjackPlayer, move: BlackjackMove, deck: BlackjackCard[]) {
   const hand = round.hands[blackjackHandIndex(round)];
   if (move === "split") {
     const splitAces = hand.cards[0].rank === "A";
     round.hands = hand.cards.map(card => {
-      const cards = [card, takeCard(round)];
+      const cards = [card, takeCard(deck)];
       return { cards, stake: hand.stake, complete: splitAces || blackjackValue(cards).total === 21 ? true : undefined };
     });
   } else {
     if (move === "double") hand.stake *= 2;
-    if (move !== "stand") hand.cards.push(takeCard(round));
+    if (move !== "stand") hand.cards.push(takeCard(deck));
     if (move !== "hit" || blackjackValue(hand.cards).total >= 21) hand.complete = true;
   }
   round.moves.push(move);
 }
 
-export function blackjackTotalStake(round: BlackjackRound) {
+export function blackjackTotalStake(round: BlackjackPlayer) {
   return round.hands.reduce((total, hand) => total + hand.stake, 0);
 }
 
 export function resolveBlackjack(
   round: BlackjackRound, at: number, centsPerCredit: number,
 ): Omit<BlackjackResult, "walletChangeCents" | "loanRepaymentCents"> {
-  const playerNatural = round.hands.length === 1 && natural(round.hands[0].cards);
-  const dealerNatural = natural(round.dealer);
-  if (!playerNatural && !dealerNatural && round.hands.some(hand => blackjackValue(hand.cards).total <= 21)) {
-    while (blackjackValue(round.dealer).total < 17) round.dealer.push(takeCard(round));
-  }
-  const dealerValue = blackjackValue(round.dealer).total;
+  completeBlackjackDealer(round.dealer, round.deck, [round]);
+  return blackjackResult(round, round.dealer, at, centsPerCredit);
+}
+
+export function completeBlackjackDealer(dealer: BlackjackCard[], deck: BlackjackCard[], players: readonly BlackjackPlayer[]) {
+  if (natural(dealer) || !players.some(player => !playerHasNatural(player) &&
+      player.hands.some(hand => blackjackValue(hand.cards).total <= 21))) return;
+  while (blackjackValue(dealer).total < 17) dealer.push(takeCard(deck));
+}
+
+function playerHasNatural(player: BlackjackPlayer) {
+  return player.hands.length === 1 && natural(player.hands[0].cards);
+}
+
+export function blackjackResult(
+  round: BlackjackPlayer, dealer: BlackjackCard[], at: number, centsPerCredit: number,
+): Omit<BlackjackResult, "walletChangeCents" | "loanRepaymentCents"> {
+  const playerNatural = playerHasNatural(round);
+  const dealerNatural = natural(dealer);
+  const dealerValue = blackjackValue(dealer).total;
   const hands = round.hands.map(({ cards, stake }) => {
     const total = blackjackValue(cards).total;
     let outcome: HandOutcome;
@@ -144,6 +167,6 @@ export function resolveBlackjack(
     return { cards, stake, outcome, payoutCents: stake * (returned * centsPerCredit) };
   });
   const payoutCents = hands.reduce((total, hand) => total + hand.payoutCents, 0);
-  return { id: round.id, stake: round.stake, at, dealer: round.dealer, hands,
+  return { id: round.id, stake: round.stake, at, dealer, hands,
     payoutCents, netCents: payoutCents - blackjackTotalStake(round) * centsPerCredit };
 }

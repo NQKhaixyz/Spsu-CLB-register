@@ -17,7 +17,7 @@ const outcomeLabels = { blackjack: "Blackjack", win: "Thắng", push: "Hòa", lo
 const historyTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const signedCredits = (cents: number) => (cents > 0 ? "+" : "") + formatCredits(cents);
 
-function CardRow({ cards, hole = false, frame, seat }: {
+export function BlackjackCards({ cards, hole = false, frame, seat }: {
   cards: BlackjackCard[]; hole?: boolean; frame?: BlackjackFrame; seat?: BlackjackFrame["motion"]["seat"];
 }) {
   const motion = frame && frame.motion.seat === seat ? frame.motion : undefined;
@@ -92,7 +92,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
             <h2><Spade size={16} aria-hidden="true" /> Nhà cái</h2>
             {dealer.length > 0 && <span className="blackjack-score">{blackjackValue(dealer).total}{hole ? " + ?" : ""} điểm</span>}
           </div>
-          <CardRow cards={dealer} hole={hole} frame={frame} seat="dealer" />
+          <BlackjackCards cards={dealer} hole={hole} frame={frame} seat="dealer" />
         </div>
 
         <div className="blackjack-table-line" role="status" data-outcome={resultTone}>
@@ -107,7 +107,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
             <h2>Bài của bạn</h2>
             {hands.length === 1 && <span className="blackjack-score">{blackjackValue(hands[0].cards).total} điểm</span>}
           </div>
-          {hands.length === 0 ? <CardRow cards={[]} /> :
+          {hands.length === 0 ? <BlackjackCards cards={[]} /> :
             <div className="blackjack-hands" data-split={hands.length === 2 ? "true" : undefined}>
               {hands.map((item, index) => {
                 const result = settled?.hands[index];
@@ -116,7 +116,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
                     <strong>Tay {index + 1}</strong>
                     <span>{blackjackValue(item.cards).total} điểm</span>
                   </div>}
-                  <CardRow cards={item.cards} frame={frame} seat={index} />
+                  <BlackjackCards cards={item.cards} frame={frame} seat={index} />
                   {hands.length > 1 && result && <div className="blackjack-hand-result" data-result={result.outcome}>
                     {outcomeLabels[result.outcome]} · {signedCredits(result.payoutCents - item.stake * 100)} credits
                   </div>}
