@@ -5,8 +5,8 @@ export const BLACKJACK_ROOM_TURN_MS = 45_000;
 export const BLACKJACK_ROOM_DECKS = 2;
 
 export type BlackjackRoomCommand =
-  | { kind: "blackjackRoomCreate"; id: string; stake: number; walletVersion: number }
-  | { kind: "blackjackRoomJoin" | "blackjackRoomBet"; id: string; round: number; stake: number; walletVersion: number }
+  | { kind: "blackjackRoomCreate" | "blackjackRoomJoin"; id: string }
+  | { kind: "blackjackRoomBet"; id: string; round: number; stake: number; walletVersion: number }
   | { kind: "blackjackRoomStart" | "blackjackRoomLeave" | "blackjackRoomNext"; id: string; round: number }
   | { kind: "blackjackRoomMove"; id: string; round: number; turn: number; move: BlackjackMove; walletVersion: number };
 
@@ -39,7 +39,7 @@ export type BlackjackRoom = {
   lastMove?: { turn: number; memberId: string; move: BlackjackMove };
 };
 
-type LobbyRoom = Pick<BlackjackRoom, "id" | "hostId" | "round"> & { count: number };
+type LobbyRoom = Pick<BlackjackRoom, "id" | "hostId" | "round" | "state"> & { count: number; betting: number };
 export type BlackjackRoomView = {
   maxStake: number;
   open: LobbyRoom[];

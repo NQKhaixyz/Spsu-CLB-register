@@ -5,6 +5,7 @@ import { bulletinAuthorId } from "./bulletin";
 import { eraseFeedbackMembers } from "./feedback";
 import { eraseSharingMembers } from "./sharing";
 import { dropMemberFromGames } from "./games";
+import { eraseCityMember } from "./nhip-pho";
 import type { LockedShare } from "./sharing-types";
 
 export function canDeleteMember(club: Club, admin: Member, target: Member) {
@@ -105,8 +106,10 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
   const eventPhotos = new Set<string>();
   eraseSharingMembers(club, new Set([member.id]));
   dropMemberFromGames(club, member.id, true);
+  eraseCityMember(club.cityGame, member.id);
   if (club.monthlyCreditUses) club.monthlyCreditUses = club.monthlyCreditUses.filter(use => use.memberId !== member.id);
   if (club.monthlyCreditAwards) club.monthlyCreditAwards = club.monthlyCreditAwards.filter(award => award.memberId !== member.id);
+  if (club.monthlyScoreAdjustments) club.monthlyScoreAdjustments = club.monthlyScoreAdjustments.filter(row => row.memberId !== member.id);
   removeFromHistory(club, member.id, eventPhotos);
   eraseFeedbackMembers(club, new Set([member.id]));
   if (club.dismissedNoticeIds) delete club.dismissedNoticeIds[member.id];

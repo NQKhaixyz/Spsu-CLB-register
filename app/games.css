@@ -277,9 +277,9 @@
 .blackjack-history li div { display: grid; min-width: 0; }
 .blackjack-history li > strong { text-align: end; font-variant-numeric: tabular-nums; }
 .blackjack-history li > strong span { color: var(--muted); font-size: .77rem; font-weight: 500; }
-.blackjack-mode, .blackjack-room-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.blackjack-mode { margin-bottom: 14px; }
-.blackjack-mode .btn, .blackjack-room-actions .btn, .blackjack-room-lobby .btn { min-height: 44px; }
+.blackjack-room-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.blackjack-room-actions .btn, .blackjack-room-lobby .btn { min-height: 44px; }
+.blackjack-room-table .member-name[data-weekly-rank] { filter: brightness(1.55); }
 .blackjack-rooms, .blackjack-room-lobby { display: grid; gap: 14px; min-width: 0; }
 .blackjack-room-lobby { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .blackjack-room-lobby .games-room-label .games-caption { margin-inline-start: 0; }
@@ -334,7 +334,6 @@
   .blackjack-card-suit { font-size: 1.75rem; }
   .blackjack-card-corner { left: 4px; }
   .games-page:has(.blackjack-rooms) .games-heading { padding-block-end: 10px; }
-  .games-page:has(.blackjack-rooms) .blackjack-mode { margin-bottom: 9px; }
   .blackjack-room-layout .blackjack-play { gap: 10px; }
   .blackjack-room-heading h2 { font-size: 1.02rem; }
   .blackjack-room-heading > span { font-size: .78rem; }

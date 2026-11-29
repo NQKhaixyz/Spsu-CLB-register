@@ -39,6 +39,8 @@ export async function POST(request: Request) {
       return json({ error: "Thao tác trò chơi không hợp lệ" }, 400);
     }
     const command = parseGameCommand(body);
+    if (command.kind === "blackjackStart")
+      throw new GameRuleError("Blackjack hiện chơi theo phòng. Tải lại để vào phòng", 409);
     const rules = new URL(request.url).searchParams.get("rules");
     const largeBoard = supportsLargeBoard(rules);
     if (command.kind === "spin" && rules !== GAME_RULES_VERSION)
@@ -49,14 +51,13 @@ export async function POST(request: Request) {
       throw new GameRuleError("Tải bản mới của Nhịp Đội để tạo phòng XO 20 × 20", 409);
     const factor = command.kind === "spin" ? drawWheelFactor() : undefined;
     const side = command.kind === "flip" ? drawCoinSide() : undefined;
-    const deck = command.kind === "blackjackStart" ? drawBlackjackDeck() :
-      command.kind === "blackjackRoomStart" ? drawBlackjackDeck(BLACKJACK_ROOM_DECKS) : undefined;
+    const deck = command.kind === "blackjackRoomStart" ? drawBlackjackDeck(BLACKJACK_ROOM_DECKS) : undefined;
     const at = Date.now();
     const { club, revision, result } = await mutate(user.userId, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để chơi", 401);
-      if (command.kind === "blackjackStart" || command.kind === "blackjackMove") {
-        applyBlackjackCommand(current, user.member.id, command, at, deck);
+      if (command.kind === "blackjackMove") {
+        applyBlackjackCommand(current, user.member.id, command, at);
         return {};
       }
       if (isBlackjackRoomCommand(command)) {

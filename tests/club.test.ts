@@ -17,6 +17,8 @@ import "./blackjack-room.test";
 import "./credit-exchange.test";
 import "./credit-loans.test";
 import "./credit-items.test";
+import "./monthly-import-recap.test";
+import "./nhip-pho.test";
 import assert from "node:assert/strict";
 import {
   addDays,

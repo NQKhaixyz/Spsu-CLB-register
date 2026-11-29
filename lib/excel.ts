@@ -16,6 +16,7 @@ import {
   type AvailabilityDetail,
 } from "./club";
 import { memberCommitteeNames } from "./committees";
+import { monthlyAdjustmentLabel } from "./monthly-score-import";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
@@ -30,6 +31,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const { hidden, members: participants } = monthlyReportRoster(club, month, asOf);
   const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex));
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
+  const imported = scores.some(score => score.monthlyAdjustment !== undefined);
   const membersById = new Map(club.members.filter(m => !hidden.has(m.id)).map(m => [m.id, m]));
   const member = (id: string) => membersById.get(id);
   const weeks = club.weeks.filter(
@@ -131,6 +133,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Ban trực thuộc",
       ...visibleActivityKinds.map(k => activityLabels[k] + (["deduction", "special", "committee"].includes(k) ? "" : " (lượt)")),
       ...sharingColumns.map(kind => sharingScoreLabels[kind]),
+      ...(imported ? [monthlyAdjustmentLabel] : []),
     ],
     participants.map((m, i) => {
       const s = scores[i];
@@ -149,6 +152,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         memberCommitteeNames(m),
         ...visibleActivityKinds.map(k => s.activityCounts[k]),
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
+        ...(imported ? [s.monthlyAdjustment ?? ""] : []),
       ];
     }),
   );
@@ -270,6 +274,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["Điểm theo ban", "Nhập trực tiếp", "BĐH nhập điểm riêng cho từng ban của thành viên trong tuần. Bảng điểm cộng các khoản của tất cả các ban"],
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do; trừ đúng số điểm vào tuần/tháng của ngày ghi nhận, khoản đã hủy không tính điểm"],
+      ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),
       [
         "Công thức",
         "A × trực đủ − B × vắng trực − C × vắng họp − D × đi muộn + E × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ",

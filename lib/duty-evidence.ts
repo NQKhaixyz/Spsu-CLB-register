@@ -3,6 +3,7 @@ import type { PhotoEvidence } from "./photo-evidence";
 export { maxPhotoBytes as maxDutyPhotoBytes, type PhotoEvidence as DutyEvidence, type PhotoEvidenceView as DutyEvidenceView } from "./photo-evidence";
 
 export type EvidenceAssignment = { month: string; shiftId: string; memberId: string };
+export const dutyRecapLimit = 1200;
 export type DutyEvidenceSummary = {
   week: string;
   rows: (EvidenceAssignment & { status: PhotoEvidence["status"] })[];
@@ -16,6 +17,11 @@ export function evidenceSubmissionOpen(shift: Shift, now = new Date()) {
   if (shift.cancelled || shift.date > date || now.getTime() >= evidenceExpiry(shift.date)) return false;
   const startsAt = shift.startTime && Date.parse(`${shift.date}T${shift.startTime}:00+07:00`);
   return !startsAt || now.getTime() >= startsAt;
+}
+
+export function dutyRecapOpen(shift: Shift, now = new Date()) {
+  const startsAt = Date.parse(`${shift.date}T${shift.startTime || "00:00"}:00+07:00`);
+  return !shift.cancelled && now.getTime() >= startsAt;
 }
 
 export function findEvidenceAssignment(club: Club, viewer: Member, target: EvidenceAssignment) {

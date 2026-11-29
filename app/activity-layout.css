@@ -105,6 +105,9 @@
 }
 .duty-action-row h3, .duty-review-person h3 { margin: 0 0 4px; color: var(--ink); font-size: 1rem; }
 .duty-action-controls > .duty-evidence { margin: 0; }
+.duty-action-controls > .duty-evidence:has([aria-expanded="true"]) { flex-basis: 100%; }
+.duty-recap-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.month-import-result ul { max-height: 12rem; overflow: auto; padding-inline-start: 1.4rem; }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) .duty-evidence { flex-basis: 100%; }
 .duty-review-list { display: grid; gap: 12px; }
@@ -180,10 +183,12 @@
 }
 .event-description :is(strong, em) { font-synthesis: weight style; }
 .event-description > hr { border: 0; border-block-start: 1px solid var(--line); margin-block: .7em; }
-.dialog.wide.event-composer-dialog { width: min(66rem, 100%); }
+.dialog.wide.event-composer-dialog { width: min(75rem, 100%); }
 .event-compose-layout { display: grid; row-gap: 14px; }
 .event-compose-layout > * { min-width: 0; }
+.event-compose-writing { display: grid; align-content: start; gap: 20px; }
 .event-compose-description > .field { margin-bottom: 10px; }
+.event-compose-description textarea.bulletin-grow-editor { min-height: 16rem; }
 .event-compose-preview { align-self: start; }
 .event-compose-preview h3 {
   margin: 0 0 10px;
@@ -202,11 +207,11 @@
 .event-compose-card .hint { margin: 0; }
 @media (min-width: 740px) {
   .event-compose-layout {
-    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
-    grid-template-areas: "details details" "description preview" "settings preview";
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     column-gap: 24px;
+    align-items: start;
   }
-  .event-compose-details { grid-area: details; }
+  .event-compose-details { grid-column: 1 / -1; }
   .event-compose-overview {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -216,9 +221,6 @@
   }
   .event-compose-overview > :is(.editor-title-field, .field) { margin-bottom: 0; min-width: 0; }
   .event-compose-details .event-schedule-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .event-compose-description { grid-area: description; }
-  .event-compose-settings { grid-area: settings; }
-  .event-compose-preview { grid-area: preview; }
 }
 .event-proof-form { display: grid; gap: 8px; }
 .event-proof-form .field { margin: 0; }

@@ -11,6 +11,7 @@ import "./score-ranks.css";
 import "./feedback.css";
 import "./sharing.css";
 import "./games.css";
+import "./nhip-pho.css";
 import { ScreenCat } from "../components/screen-cat";
 import { SiteUpdateNotice } from "./site-update";
 

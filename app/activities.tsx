@@ -3,7 +3,7 @@ import { CalendarDays, ChevronDown, MapPin, Paperclip, Plus } from "lucide-react
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, dateLabel, today, uid, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
 import {
-  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, defaultEventPoints,
+  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, isEventOpen, manualKinds, recordedEventQuantity, registrationStatusLabel, visibleActivityKinds,
   type ActivityRegistration, type ClubEvent, type ManualActivity, type ManualActivityKind,
@@ -67,8 +67,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const close = useCallback(() => { setReview(null); setEventDialog(null); setProof(null); setContributionId(undefined); setRoundEdit(undefined); }, []);
   const now = Date.now();
   const currentDay = today(new Date(now));
-  const events = [...(club.events ?? [])].sort((a, b) => a.startDate.localeCompare(b.startDate) ||
-    (a.startTime ?? "").localeCompare(b.startTime ?? "") || a.name.localeCompare(b.name));
+  const events = [...(club.events ?? [])].sort(compareEventEnd);
   const visibleEvents = events.filter(event => showHistory || isEventOpen(event, currentDay));
   const visibleEventIds = new Set(visibleEvents.map(event => event.id));
   const focusExists = !!focusEvent && events.some(event => event.id === focusEvent.id);
@@ -101,9 +100,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     const awaitingRegistration = isAdmin && !event.cancelledAt && !event.requiresEvidence
       ? groups.filter(group => group.some(row => !row.supersededBy && row.status === "pending")).length : 0;
     return { event, eventRows, groups, ownRows, proofRows, awaitingRegistration };
-  }).sort((a, b) => Number(!!b.proofRows.length) - Number(!!a.proofRows.length) ||
-    Number(!!b.awaitingRegistration) - Number(!!a.awaitingRegistration) ||
-    Number(isEventOpen(b.event, currentDay)) - Number(isEventOpen(a.event, currentDay)));
+  });
   const rows = cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent)
     .flatMap(({ event, groups }) => groups.flatMap(group => {
       const perRound = event.scoringMode === "perRound";
@@ -119,7 +116,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
       const ready = !!pending && !event.cancelledAt && (!event.requiresEvidence || proofs.some(item => item.view.canReview));
       return [{ row, event, group, evidence, proofs, pending, ready }];
     }))
-    .sort((a, b) => Number(!!b.ready) - Number(!!a.ready) ||
+    .sort((a, b) => compareEventEnd(a.event, b.event) || Number(!!b.ready) - Number(!!a.ready) ||
       b.row.submittedAt.localeCompare(a.row.submittedAt));
   const editingEvent = eventDialog?.mode === "edit" ? eventDialog.event : undefined;
   const contributionRow = registrations.find(row => row.id === contributionId && row.status === "confirmed");
@@ -567,28 +564,13 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         </div>
         <p className="hint event-schedule-hint">Giờ Việt Nam · Có thể để trống</p>
       </div>
+      <div className="event-compose-writing">
       <div className="event-compose-description">
         <TextEmphasisEditor label="Mô tả sự kiện (không bắt buộc)" name="description" formatName="descriptionFormat"
-          rows={5} maxLength={eventDescriptionLimit} initialText={event?.description} initialFormat={event?.descriptionFormat} busy={busy}
-          autoFormatPaste
+          rows={10} maxLength={eventDescriptionLimit} initialText={event?.description} initialFormat={event?.descriptionFormat} busy={busy}
+          autoFormatPaste autoGrow
           onDraftChange={(content, contentFormat) => setDraft({ content, contentFormat })} />
       </div>
-      <section className="event-compose-preview" aria-label="Xem trước sự kiện">
-        <h3>Xem trước sự kiện</h3>
-        <article className="event-compose-card">
-          <div className="event-card-title">
-            <strong>{name.trim() || "Tên sự kiện"}</strong>
-            <span><CalendarDays size={16} aria-hidden="true" />
-              {startDate && endDate ? eventScheduleLabel({ startDate, startTime, endDate, endTime }) : "Chưa chọn đủ ngày"}
-            </span>
-            <span><MapPin size={16} aria-hidden="true" /> {location.trim() || "Chưa cập nhật địa điểm"}</span>
-          </div>
-          <div className="event-card-details">
-            {draft.content.trim() ? <EventDescription {...draft} /> :
-              <p className="hint">Mô tả sẽ hiện ở đây</p>}
-          </div>
-        </article>
-      </section>
       <div className="event-compose-settings">
         <Field label="Cách nhập điểm">
           <select value={scoreSource} onChange={e => setScoreSource(e.target.value as typeof scoreSource)}>
@@ -617,6 +599,23 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         <p className="hint">Thành viên có thể gửi ảnh hoặc link. Hạn gửi và duyệt là hết 2 ngày sau ngày kết thúc, theo giờ Việt Nam</p>
         <p className="hint">Các lượt đã duyệt được tính vào tuần kết thúc sự kiện</p>
       </div>
+      </div>
+      <section className="event-compose-preview" aria-label="Xem trước sự kiện">
+        <h3>Xem trước sự kiện</h3>
+        <article className="event-compose-card">
+          <div className="event-card-title">
+            <strong>{name.trim() || "Tên sự kiện"}</strong>
+            <span><CalendarDays size={16} aria-hidden="true" />
+              {startDate && endDate ? eventScheduleLabel({ startDate, startTime, endDate, endTime }) : "Chưa chọn đủ ngày"}
+            </span>
+            <span><MapPin size={16} aria-hidden="true" /> {location.trim() || "Chưa cập nhật địa điểm"}</span>
+          </div>
+          <div className="event-card-details">
+            {draft.content.trim() ? <EventDescription {...draft} /> :
+              <p className="hint">Mô tả sẽ hiện ở đây</p>}
+          </div>
+        </article>
+      </section>
     </div>
     <FormFooter label={event ? "Lưu thay đổi" : "Tạo và mở đăng ký"} onCancel={onClose} busy={busy} />
   </form>;

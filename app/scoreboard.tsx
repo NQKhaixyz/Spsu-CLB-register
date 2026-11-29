@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { activityLabels, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow } from "../lib/club";
 import { formatScore } from "../lib/score-format";
+import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { Avatar, Button, Empty, PanelHead } from "./ui";
 import { displayMessage } from "../lib/display-message";
@@ -117,6 +118,7 @@ function MobileScoreList({ rows, memberId, period }: {
               count={kind === "initiative" || kind === "ddv" || kind === "event" ? row.activityCounts[kind] : undefined}
               unit="lượt" points={row.activityPoints?.[kind]} />)}
             <SharingScoreMetrics amounts={row.sharingAdjustment} />
+            {row.monthlyAdjustment !== undefined && <ScoreMetric label={monthlyAdjustmentLabel} points={row.monthlyAdjustment} />}
           </dl>
         </details>
       </li>
@@ -139,6 +141,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
   });
   const visible = onlyMine ? ranked.filter(row => row.memberId === memberId) : ranked;
   const sharingColumns = sharingKinds.filter(kind => visible.some(row => row.sharingAdjustment?.[kind]));
+  const imported = visible.some(row => row.monthlyAdjustment !== undefined);
   const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
   return (
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
@@ -180,6 +183,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                 {activityLabels[kind]}
               </th>)}
               {sharingColumns.map(kind => <th scope="col" key={kind} className="score-numeric">{sharingScoreLabels[kind]}</th>)}
+              {imported && <th scope="col" className="score-numeric">{monthlyAdjustmentLabel}</th>}
             </tr></thead>
             <tbody>{visible.map((row, index) => {
               const name = <span className="score-name">
@@ -203,6 +207,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                   {formatScore(row.activityCounts[kind])}
                 </td>)}
                 {sharingColumns.map(kind => <td key={kind} className="score-numeric">{signedScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
+                {imported && <td className="score-numeric">{row.monthlyAdjustment === undefined ? "—" : signedScore(row.monthlyAdjustment)}</td>}
               </tr>;
             })}</tbody>
           </table>

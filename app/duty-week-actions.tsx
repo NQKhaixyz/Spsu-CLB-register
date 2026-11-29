@@ -4,8 +4,9 @@ import { CalendarDays, ImageIcon, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dateLabel, dutyNames, isShiftPublished, today, type Club, type Member, type Schedule, type Shift } from "../lib/club";
 import { displayMessage } from "../lib/display-message";
-import { evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
+import { dutyRecapOpen, evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
 import DutyEvidenceAction from "./duty-evidence";
+import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import { Badge, Button, Dialog } from "./ui";
 import { MemberName } from "./member-identity";
 
@@ -18,9 +19,10 @@ function shiftTime(shift: Shift) {
   return `${period} · ${shift.startTime}${shift.endTime ? ` – ${shift.endTime}` : ""}`;
 }
 
-export default function DutyWeekActions({ week, entries, club, me, focusShift }: {
+export default function DutyWeekActions({ week, entries, club, me, focusShift, saveRecap }: {
   week: string; entries: DutyEntry[]; club: Club; me: Member;
   focusShift?: { id: string };
+  saveRecap: SaveDutyRecap;
 }) {
   const [result, setResult] = useState<DutyEvidenceResult>();
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +131,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift }:
             {showEvidence && <DutyEvidenceAction target={{ month: schedule.month, shiftId: shift.id, memberId: me.id }}
               canSend={canSend} isAdmin={false} label={label} variant={label === "Xem minh chứng" ? "secondary" : "primary"}
               onSaved={refresh} />}
+            {!cancelled && assignment && <DutyRecap month={schedule.month} shiftId={shift.id} recap={assignment.recap}
+              save={dutyRecapOpen(shift, now) ? saveRecap : undefined} />}
           </div>}
         </div>;
       })}
@@ -136,12 +140,15 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift }:
       description={`${dateLabel(review.shift.date, true)} · ${shiftTime(review.shift)} · Cơ sở C1`}
       onClose={() => setReview(undefined)}>
       {reviewRows.length ? <div className="duty-review-list">
-        {reviewRows.map((row, index) => <div key={row.memberId} className="duty-review-person">
+        {reviewRows.map((row, index) => {
+          const recap = ordered.find(({ shift }) => shift.id === row.shiftId)?.shift.assignments.find(a => a.memberId === row.memberId)?.recap;
+          return <div key={row.memberId} className="duty-review-person">
           <h3><MemberName memberId={row.memberId} /></h3>
+          {recap && <div><strong>Recap</strong><p className="duty-recap-text">{recap.text}</p></div>}
           <DutyEvidenceAction target={{ month: row.month, shiftId: row.shiftId, memberId: row.memberId }}
             canSend={false} isAdmin label="Xem ảnh chờ duyệt"
             defaultExpanded={index === 0} onSaved={refresh} />
-        </div>)}
+        </div>})}
       </div> : <p role="status">Ca này đã xử lý hết ảnh chờ duyệt</p>}
     </Dialog>}
   </section>;

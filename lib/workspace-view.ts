@@ -37,12 +37,13 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, attendancePoints, sharingAdjustment,
+      activityCounts, activityPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, attendancePoints,
+      ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
   });
@@ -94,7 +95,8 @@ export function workspaceView(
   const personalMonthlyScores = !isAdmin && me
     ? Object.fromEntries([...new Set([currentMonth, ...club.schedules.map(schedule => schedule.month),
         ...club.weeks.map(week => week.meetingDate.slice(0, 7)),
-        ...book.adjustments.filter(row => row.memberId === me.id).map(row => row.month)])]
+        ...book.adjustments.filter(row => row.memberId === me.id).map(row => row.month),
+        ...(club.monthlyScoreAdjustments ?? []).filter(row => row.memberId === me.id).map(row => row.month)])]
         .map(month => [month, scoreFor(club, me.id, month, undefined, book.index)]))
     : undefined;
   const directoryAvailability: View["directoryAvailability"] = !isAdmin && me?.active ? {} : undefined;
@@ -130,10 +132,11 @@ export function workspaceView(
     delete club.semesterScoreDraft;
     delete club.monthlyCreditUses;
     delete club.monthlyCreditAwards;
+    delete club.monthlyScoreAdjustments;
   }
   const { memberFeedback: _privateFeedback, feedbackResetReceipt: _feedbackResetReceipt, sharing: _sharing,
     activityNotices: _activityNotices, directNotices: _directNotices, eventAnnouncements: _eventAnnouncements,
-    games: _games, roundEventNoticesSince: _roundNoticesSince,
+    games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
     dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,

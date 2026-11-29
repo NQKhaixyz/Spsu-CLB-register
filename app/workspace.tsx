@@ -15,6 +15,7 @@ import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabe
 import { FontSettings } from "./font-settings";
 import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
+import MonthlyScoreImport from "./monthly-score-import";
 import { ScoreInput } from "./score-input";
 import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scoreboard";
 import CreditsLeaderboard from "./credits-leaderboard";
@@ -24,6 +25,7 @@ import AvailabilityPage, { AvailabilityPreview } from "./availability";
 import DutyRegister from "./duty-register";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
+import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
 import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type RecallFeedback, type SubmitFeedback } from "./feedback";
@@ -41,9 +43,11 @@ import SharingPanel from "./sharing-panel";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
-import { evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { activeAvailabilityDatasetFor, availabilityForDuty, profileAvailability, profileAvailabilityRows } from "../lib/availability";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -149,6 +153,7 @@ type Tab =
   | "feedback"
   | "coinflip"
   | "blackjack"
+  | "nhip-pho"
   | "exchange"
   | "creditLoans"
   | "creditItems"
@@ -175,7 +180,8 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   members: { icon: Users, sections: ["members"] },
   personal: { icon: UserRound, sections: ["personal"] },
 };
-const gameTabs: readonly Tab[] = ["coinflip", "blackjack", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["coinflip", "blackjack", "nhip-pho", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const NhipPho = lazy(() => import("./nhip-pho"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -311,6 +317,8 @@ export default function Workspace() {
       setTab("bulletin");
     } else if (query.get("game") === "blackjack") {
       setTab("blackjack");
+    } else if (query.get("game") === "nhip-pho") {
+      setTab("nhip-pho");
     }
   }, []);
   useEffect(() => {
@@ -487,6 +495,7 @@ export default function Workspace() {
     }
   }
   const submitFeedback: SubmitFeedback = (draft, onError) => act("sendFeedback", draft, "Đã gửi feedback", false, onError);
+  const saveDutyRecap: SaveDutyRecap = (data, onError) => act("saveDutyRecap", data, "Đã lưu recap ca trực", false, onError);
   const editFeedback: EditFeedback = (draft, onError) => act("editFeedback", draft, "Đã chỉnh sửa feedback", false, onError);
   const recallFeedback: RecallFeedback = (id, onError) => act("recallFeedback", { id }, "Đã xóa feedback", false, onError);
   const feedbackConversationActions: FeedbackConversationActions = {
@@ -522,10 +531,11 @@ export default function Workspace() {
   }
   const go = (next: Tab) => {
     if (next !== "bulletin") dismissBulletinLink();
-    if (next !== tab && (next === "blackjack" || tab === "blackjack")) {
+    if (next !== tab && (next === "blackjack" || next === "nhip-pho" || tab === "blackjack" || tab === "nhip-pho")) {
       const url = new URL(window.location.href);
-      if (next === "blackjack") url.searchParams.set("game", "blackjack");
+      if (next === "blackjack" || next === "nhip-pho") url.searchParams.set("game", next);
       else url.searchParams.delete("game");
+      if (tab === "nhip-pho") url.searchParams.delete("phong");
       window.history.replaceState(window.history.state, "", url);
     }
     if (next === tab && (sidebarGroups.scoreboard.sections.includes(next) || sidebarGroups.activity.sections.includes(next))) void load();
@@ -735,6 +745,7 @@ export default function Workspace() {
   ] : inGames ? [
     { id: "coinflip", label: "Coinflip" },
     { id: "blackjack", label: "Blackjack" },
+    { id: "nhip-pho", label: "Cờ tỷ phú" },
     { id: "xo", label: "XO" },
     { id: "wheel", label: "Vòng quay may mắn" },
     ...(!isAdmin ? [{ id: "exchange" as const, label: "Đổi điểm tháng" }] : []),
@@ -1456,6 +1467,7 @@ export default function Workspace() {
     ...(club.manualActivities ?? []).map(row => row.date.slice(0, 7)),
     ...(club.activityRegistrations ?? []).map(row => row.date.slice(0, 7)),
     ...(club.pointDeductions ?? []).map(row => row.date.slice(0, 7)),
+    ...(club.monthlyScoreAdjustments ?? []).map(row => row.month),
     month,
   ])].filter(value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)).sort().reverse();
   const monthSelect = (
@@ -2026,7 +2038,7 @@ export default function Workspace() {
             ) : null}
           </div>
         </div>
-        <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} />
+        <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
         {isAdmin ? (
           <div className="notice green">
             <Sparkles size={19} />
@@ -2224,13 +2236,16 @@ export default function Workspace() {
                                           ) : null}
                                           {a && !shift.cancelled && a.result !== "cancelled" &&
                                            isShiftPublished(schedule, shift) && (isAdmin || a.memberId === me!.id) ? (
-                                            <DutyEvidenceAction
-                                              key={a.memberId}
-                                              target={{ month: schedule.month, shiftId: shift.id, memberId: a.memberId }}
-                                              canSend={a.memberId === me!.id && evidenceSubmissionOpen(shift)}
-                                              isAdmin={isAdmin}
-                                              onSaved={() => { void load(); }}
-                                            />
+                                            <div className="duty-action-controls" key={a.memberId}>
+                                              <DutyEvidenceAction
+                                                target={{ month: schedule.month, shiftId: shift.id, memberId: a.memberId }}
+                                                canSend={a.memberId === me!.id && evidenceSubmissionOpen(shift)}
+                                                isAdmin={isAdmin}
+                                                onSaved={() => { void load(); }}
+                                              />
+                                              <DutyRecap month={schedule.month} shiftId={shift.id} recap={a.recap}
+                                                save={!isAdmin && dutyRecapOpen(shift) ? saveDutyRecap : undefined} />
+                                            </div>
                                           ) : null}
                                           {isAdmin ? (
                                             <>
@@ -2840,6 +2855,7 @@ export default function Workspace() {
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
             <i>D</i> × đi muộn + <i>E</i> × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ − điểm đã đổi credits
+            {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
@@ -2856,6 +2872,8 @@ export default function Workspace() {
           <h1>Điểm tháng</h1>
           <div className="heading-actions">
             {monthSelect}
+            {month < currentDay.slice(0, 7) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
+              onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
             <Button disabled={busy} onClick={exportReport}>
               <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
             </Button>
@@ -3596,6 +3614,10 @@ export default function Workspace() {
               onBack={() => go("feedback")} />
           ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
             <GamesPage key={me.id} tab={activeTab} memberId={me.id} />
+          ) : activeTab === "nhip-pho" ? (
+            <Suspense fallback={<p className="games-loading" role="status">Đang mở Nhịp Phố</p>}>
+              <NhipPho key={me.id} memberId={me.id} />
+            </Suspense>
           ) : activeTab === "exchange" ? (
             <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
           ) : activeTab === "creditLoans" ? (

@@ -29,14 +29,18 @@ function fixture() {
   const view = (member = host) => gamesView(club, member.id, 1);
   const run = (member: Member, command: BlackjackRoomCommand, deck?: BlackjackCard[]) =>
     applyBlackjackRoomCommand(club, member.id, command, now++, deck);
+  const bet = (member: Member, stake: number, round = 1) =>
+    run(member, { kind: "blackjackRoomBet", id, round, stake, walletVersion: view(member).wallet.version });
   const create = (stake = 100) => {
-    const command = { kind: "blackjackRoomCreate", id, stake, walletVersion: view().wallet.version } as const;
+    const command = { kind: "blackjackRoomCreate", id } as const;
     run(host, command);
+    if (stake) bet(host, stake);
     return command;
   };
   const join = (member = guest, stake = 200) => {
-    const command = { kind: "blackjackRoomJoin", id, round: 1, stake, walletVersion: view(member).wallet.version } as const;
+    const command = { kind: "blackjackRoomJoin", id } as const;
     run(member, command);
+    if (stake) bet(member, stake);
     return command;
   };
   const start = (deck: BlackjackCard[], round = 1) => run(host, { kind: "blackjackRoomStart", id, round }, deck);
@@ -47,30 +51,36 @@ function fixture() {
     run(member, command);
     return command;
   };
-  return { club, host, guest, members, id, view, run, create, join, start, stand };
+  return { club, host, guest, members, id, view, run, create, join, start, stand, bet };
 }
 
-test("Blackjack rooms hold 1–6 seats and repeated creates, joins and refunds charge each wager once", () => {
-  const { club, host, guest, members, id, view, run, create, join } = fixture();
-  const created = create();
+test("Blackjack rooms are free to enter, limit per-round bets to six and refund each reservation once", () => {
+  const { club, host, guest, members, id, view, run, create, join, bet } = fixture();
+  const created = create(0);
   assert.deepEqual(parseGameCommand(created), created);
   run(host, created);
+  assert.equal(view().wallet.balanceCents, 1_000_000);
+  bet(host, 100);
   assert.equal(view().wallet.balanceCents, 990_000);
   assert.equal(view(guest).blackjackRooms.open[0].count, 1);
   assert.equal(view(guest).blackjackRooms.own, undefined);
-  const joined = join();
+  const joined = join(guest, 0);
   run(guest, joined);
+  assert.equal(view(guest).wallet.balanceCents, 1_000_000);
+  bet(guest, 200);
   assert.equal(view(guest).wallet.balanceCents, 980_000);
   for (const member of members.slice(2, BLACKJACK_ROOM_CAPACITY)) join(member, 1);
   assert.equal(view().blackjackRooms.own?.seats.length, BLACKJACK_ROOM_CAPACITY);
-  assert.throws(() => join(members[6]), /đủ 6 người/);
+  join(members[6], 0);
+  assert.equal(view(members[6]).blackjackRooms.own?.seats.length, 7);
+  assert.throws(() => bet(members[6], 100), /đủ 6 người/);
   assert.equal(view(members[6]).wallet.balanceCents, 1_000_000);
   const leave = { kind: "blackjackRoomLeave", id, round: 1 } as const;
   run(host, leave);
   run(host, leave);
   assert.equal(view().wallet.balanceCents, 1_000_000);
   assert.equal(view().blackjackRooms.open[0].hostId, guest.id);
-  join(members[6]);
+  bet(members[6], 100);
   assert.equal(view(guest).blackjackRooms.own?.seats.length, 6);
   assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.memberId === host.id).length, 2);
 });
@@ -81,7 +91,7 @@ test("A room can start solo and a new round keeps its ID while requiring a new w
   assert.throws(() => run(guest, { kind: "blackjackRoomStart", id, round: 1 }, ordered("10", "9", "10", "8")), /chưa có mặt/);
   start(ordered("10", "9", "10", "8"));
   assert.equal(view().blackjackRooms.own?.activeMemberId, host.id);
-  assert.equal(view(guest).blackjackRooms.open.length, 0);
+  assert.equal(view(guest).blackjackRooms.open[0].state, "playing");
   stand(host);
   assert.equal(view().blackjackRooms.own?.result?.netCents, 10_000);
   assert.equal(view().wallet.balanceCents, 1_010_000);
@@ -89,11 +99,37 @@ test("A room can start solo and a new round keeps its ID while requiring a new w
   assert.equal(view().blackjackRooms.own?.round, 2);
   assert.equal(view().blackjackRooms.own?.state, "waiting");
   assert.equal(view().blackjackRooms.own?.seats[0].stake, undefined);
-  assert.throws(() => start(ordered("10", "9", "10", "8"), 2), /cần đặt cược/);
+  assert.throws(() => start(ordered("10", "9", "10", "8"), 2), /Cần ít nhất một người đặt cược/);
   run(host, { kind: "blackjackRoomBet", id, round: 2, stake: 15, walletVersion: view().wallet.version });
   start(ordered("10", "9", "10", "8"), 2);
   assert.equal(view().blackjackRooms.own?.seats[0].stake, 15);
   assert.equal(view().wallet.balanceCents, 1_008_500);
+});
+
+test("Late watchers see only the up-card, keep their balance intact, and can bet for the next round", () => {
+  const { host, guest, members, id, view, run, create, join, start, stand, bet } = fixture();
+  const watcher = members[2];
+  create(0);
+  join();
+  start(ordered("10", "9", "10", "8"));
+  const turn = view(guest).blackjackRooms.own!.turn;
+  join(watcher, 0);
+  const table = view(watcher).blackjackRooms.own!;
+  assert.equal(table.turn, turn);
+  assert.equal(table.state, "playing");
+  assert.deepEqual(table.dealer, ordered("9"));
+  assert.equal(table.seats.find(seat => seat.memberId === watcher.id)?.hands.length, 0);
+  assert.throws(() => bet(watcher, 1), /Ván đã bắt đầu/);
+  assert.throws(() => stand(watcher), /Đã đổi lượt/);
+  stand(guest);
+  assert.equal(view(watcher).blackjackRooms.own?.result, undefined);
+  assert.equal(view(watcher).wallet.balanceCents, 1_000_000);
+  run(host, { kind: "blackjackRoomNext", id, round: 1 });
+  bet(watcher, 35, 2);
+  assert.equal(view(watcher).wallet.balanceCents, 996_500);
+  assert.equal(view(watcher).blackjackRooms.own?.state, "waiting");
+  start(ordered("10", "9", "10", "8"), 2);
+  assert.equal(view(watcher).blackjackRooms.own?.activeMemberId, watcher.id);
 });
 
 test("A shared dealer keeps the deck private, enforces turns and pays independent stakes against one outcome", () => {

@@ -129,6 +129,12 @@ const committeeRate = (club: Club, committee: StoredCommitteeKind, date: string)
 export const eventForActivity = (club: Club, row: { kind: ActivityKind; eventId?: string }) =>
   row.kind === "event" ? club.events?.find(event => event.id === row.eventId) : undefined;
 export const isEventOpen = (event: ClubEvent, date: string) => !event.cancelledAt && event.endDate >= date;
+
+export function compareEventEnd(a: ClubEvent, b: ClubEvent) {
+  return a.endDate.localeCompare(b.endDate) ||
+    (a.endTime || "23:59").localeCompare(b.endTime || "23:59") ||
+    a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id);
+}
 export function eventScheduleLabel(
   { startDate, startTime, endDate, endTime }: Pick<ClubEvent, "startDate" | "startTime" | "endDate" | "endTime">,
 ) {

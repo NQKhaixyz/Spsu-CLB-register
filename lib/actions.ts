@@ -46,6 +46,7 @@ import { sharedLinkUrl } from "./shared-links";
 import { editMemberFeedback, eraseFeedbackMembers, recallMemberFeedback, replyToFeedback, sendMemberFeedback, setFeedbackConsent } from "./feedback";
 import { applySharingAction, endSharingForMember, eraseSharingMembers } from "./sharing";
 import { semesterMonthLimit, validSemesterScoreRange } from "./semester-scores";
+import { saveMonthlyScoreImport } from "./monthly-score-import";
 import { bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
@@ -54,6 +55,7 @@ import { isFontId } from "./interface-fonts";
 import { isMemberPosition } from "./member-positions";
 import { sidebarTabs, teamSidebarOrder } from "./workspace-navigation";
 import { planDutyWeek } from "./duty-week-plan";
+import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import type { AvailabilitySettings } from "./club";
@@ -365,8 +367,30 @@ function applyClubAction(
     note(`${post ? "Cập nhật" : "Đăng"} bản tin ${title}`);
     return;
   }
+  if (action === "saveDutyRecap") {
+    check(me?.active && isRosterMember(me), "Chỉ người được phân công mới sửa được recap.");
+    const { month, shiftId, text, expected } = data;
+    check(typeof month === "string" && typeof shiftId === "string" &&
+      typeof text === "string" && text.length <= dutyRecapLimit &&
+      (expected === null || typeof expected === "string"), "Nội dung recap không hợp lệ.");
+    const shift = findEvidenceAssignment(club, me, { month, shiftId, memberId: me.id });
+    const assignment = shift?.assignments.find(row => row.memberId === me.id && row.result !== "cancelled");
+    const now = new Date();
+    check(shift && assignment && dutyRecapOpen(shift, now), "Bạn chỉ có thể thêm recap cho ca đã đến giờ và còn được phân công.");
+    const content = text.trim();
+    if ((assignment.recap?.text ?? "") === content) return;
+    check((assignment.recap?.updatedAt ?? null) === expected, "Recap vừa thay đổi. Tải lại ca trực để xem bản mới.");
+    if (content) assignment.recap = { text: content, updatedAt: now.toISOString() };
+    else delete assignment.recap;
+    return;
+  }
   if (applyActivityAction(club, me, action, data, note)) return;
   check(admin, "Chỉ BĐH được thực hiện thao tác này.");
+  if (action === "reconcileMonthlyScores") {
+    const count = saveMonthlyScoreImport(club, data.month, data.rows);
+    if (count) note(`Đối chiếu bảng điểm tháng ${data.month} cho ${count} thành viên`);
+    return;
+  }
   if (action === "setTeamSidebarOrder") {
     check(Array.isArray(data.order) && data.order.length === sidebarTabs.length &&
       new Set(data.order).size === sidebarTabs.length && data.order.every((tab: unknown) => sidebarTabs.includes(tab as typeof sidebarTabs[number])),
@@ -751,6 +775,7 @@ function applyClubAction(
         "Thành viên không rảnh trong ca này theo dữ liệu hiện tại.",
       );
       if (a) {
+        if (a.memberId !== replacement.id) delete a.recap;
         a.originalId ??= a.memberId;
         a.memberId = replacement.id;
         a.result = "unverified";
