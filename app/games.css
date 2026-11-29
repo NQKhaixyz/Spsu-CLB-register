@@ -283,6 +283,263 @@
 .blackjack-next-wager { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .blackjack-next-wager summary { cursor: pointer; color: var(--green-dark); font-weight: 750; }
 .blackjack-next-wager > .btn { margin-top: 8px; }
+.blackjack-audio-tools { display: flex; justify-content: flex-end; margin-block-end: -4px; }
+.blackjack-audio-tools .btn { min-height: 42px; gap: 7px; }
+.games-page:has(.blackjack-rooms) .games-wallet {
+  background: linear-gradient(145deg, #fff9e6, #f3e5b9);
+  border-color: #dcc995;
+  color: #4d391c;
+}
+.games-page:has(.blackjack-rooms) .games-wallet svg {
+  padding: 4px;
+  box-sizing: content-box;
+  border: 1px solid #b99458;
+  border-radius: 50%;
+  background: #e9c987;
+}
+.blackjack-room-table {
+  gap: clamp(12px, 2vw, 20px);
+  border: 3px solid #56372b;
+  border-radius: 24px 24px 36px 36px;
+  padding: clamp(15px, 2.8vw, 28px);
+  background:
+    radial-gradient(ellipse at 50% 7%, #416a52b8, transparent 74%),
+    repeating-linear-gradient(123deg, #f8f5d20a 0 1px, transparent 1px 4px),
+    #12392f;
+  box-shadow: 0 14px 24px #20181025, 0 0 0 1px #be925740, inset 0 0 46px #0615117d;
+}
+.blackjack-room-table::before {
+  inset: 5px;
+  border-color: #e8c48273;
+  border-radius: 18px 18px 29px 29px;
+}
+.blackjack-room-table::after {
+  content: "";
+  position: absolute;
+  inset: 30% -16% -21%;
+  z-index: -1;
+  border: 1px solid #e8c48220;
+  border-radius: 50% 50% 0 0;
+  pointer-events: none;
+}
+.blackjack-room-table .blackjack-card-back {
+  background:
+    radial-gradient(circle at center, #113a33 13%, transparent 16%),
+    repeating-linear-gradient(30deg, #fbe5ae2b 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-30deg, #fbe5ae2b 0 1px, transparent 1px 8px),
+    #1e5248;
+}
+.blackjack-room-table .blackjack-card:not(.blackjack-card-back, .blackjack-card-empty) {
+  box-shadow: 0 5px 7px #071f2466, inset 0 0 0 1px #fdf5df;
+}
+.blackjack-table-betting { width: min(100%, 28rem); min-width: 0; margin-inline: auto; }
+.blackjack-table-betting > p { margin: 0 0 10px; color: #f6e5bd; font-size: .85rem; text-align: center; }
+.blackjack-chip-bet {
+  --chip-heading: #3e392d;
+  --chip-ink: #1d3c30;
+  --chip-tool-border: #bbab84;
+  --chip-tool-hover: #e8debf;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: start;
+  min-width: 0;
+  row-gap: 11px;
+}
+.blackjack-table-betting .blackjack-chip-bet {
+  --chip-heading: #f5e4b9;
+  --chip-ink: #fff4da;
+  --chip-tool-border: #f2cf908a;
+  --chip-tool-hover: #f6daa329;
+}
+.blackjack-next-wager .blackjack-chip-bet {
+  padding: 13px 10px;
+  margin-top: 10px;
+  border: 1px solid #dfd2af;
+  border-radius: 16px;
+  background: #fcf7e8;
+}
+.blackjack-bet-spot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 13px;
+  padding: 5px 12px 7px;
+  border: 1px dashed var(--chip-tool-border);
+  border-radius: 24px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.blackjack-bet-spot > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  color: var(--chip-heading);
+  font-size: .73rem;
+  font-weight: 650;
+}
+.blackjack-bet-spot output {
+  font-size: clamp(1.07rem, 2.7vw, 1.55rem);
+  line-height: 1.2;
+  color: var(--chip-ink);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.blackjack-bet-spot output small { font-size: .68em; font-weight: 600; }
+.blackjack-token-stack {
+  position: relative;
+  flex: 0 0 42px;
+  height: 35px;
+  isolation: isolate;
+}
+.blackjack-token-stack > span:not(.blackjack-chip-flight) {
+  position: absolute;
+  inset: auto 0 0;
+  width: 40px;
+  height: 20px;
+  border: 1px dashed var(--chip-tool-border);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.blackjack-token-stack > span:nth-child(2) { transform: translateY(-5px); }
+.blackjack-token-stack > span:nth-child(3) { transform: translateY(-10px); }
+.blackjack-token-stack[data-filled] > span:not(.blackjack-chip-flight) {
+  border: 2px dashed #f7dda9;
+  background: radial-gradient(ellipse at 50% 38%, #f5d598, #b78746);
+  box-shadow: 0 2px 0 #342313, inset 0 0 0 2px #674b28;
+}
+.blackjack-chip-rack {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  justify-items: center;
+  align-items: center;
+  gap: clamp(4px, 1.3vw, 12px);
+  width: min(100%, 22rem);
+}
+.blackjack-chip[data-chip], .blackjack-chip-flight[data-chip] {
+  --chip-edge: #27694c;
+  --chip-core: #19563d;
+  --chip-rim: #bde1c7;
+  --chip-text: #f4fff5;
+}
+.blackjack-chip[data-chip="red"], .blackjack-chip-flight[data-chip="red"] {
+  --chip-edge: #a64237; --chip-core: #8e342b; --chip-rim: #ffcec0; --chip-text: #fff8f5;
+}
+.blackjack-chip[data-chip="blue"], .blackjack-chip-flight[data-chip="blue"] {
+  --chip-edge: #386a92; --chip-core: #285878; --chip-rim: #c4e3fa; --chip-text: #f7fcff;
+}
+.blackjack-chip[data-chip="violet"], .blackjack-chip-flight[data-chip="violet"] {
+  --chip-edge: #705b9a; --chip-core: #624e89; --chip-rim: #decdfa; --chip-text: #fff8ff;
+}
+.blackjack-chip[data-chip="gold"], .blackjack-chip-flight[data-chip="gold"] {
+  --chip-edge: #a37736; --chip-core: #edd09a; --chip-rim: #fff2c5; --chip-text: #402807;
+}
+.blackjack-chip {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: min(100%, 3.85rem);
+  aspect-ratio: 1;
+  padding: 3px;
+  border: 1px solid var(--chip-rim);
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 15deg, var(--chip-edge) 0 37deg, var(--chip-rim) 37deg 60deg);
+  box-shadow: 0 3px 0 #090d0b, 0 7px 9px #101d1960, inset 0 0 0 1px #171511b5;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 130ms ease, filter 130ms ease, box-shadow 130ms ease;
+}
+.blackjack-chip > span, .blackjack-chip-flight {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--chip-rim);
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: var(--chip-core);
+  box-shadow: inset 0 0 0 2px #0e160e4f;
+  color: var(--chip-text);
+  font-size: clamp(.66rem, 2.4vw, .95rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.blackjack-chip:hover:not(:disabled) { filter: brightness(1.13); transform: translateY(-3px); }
+.blackjack-chip:active:not(:disabled) { transform: translateY(2px) scale(.94); box-shadow: 0 1px 0 #090d0b; }
+.blackjack-chip:focus-visible, .blackjack-chip-tools button:focus-visible {
+  outline: 2px solid var(--chip-heading);
+  outline-offset: 4px;
+}
+.blackjack-chip:disabled { opacity: .43; cursor: default; }
+.blackjack-chip-flight {
+  position: absolute;
+  inset: 0 auto auto 6px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  font-size: .64rem;
+  animation: blackjack-chip-drop 320ms cubic-bezier(.2,.67,.25,1) both;
+}
+@keyframes blackjack-chip-drop {
+  0% { opacity: 0; transform: translate(16px, -20px) rotate(-145deg) scale(.55); }
+  55% { opacity: 1; transform: translate(0, 3px) rotate(8deg) scale(1); }
+  75% { opacity: 1; transform: translate(0, -1px) scale(.94); }
+  100% { opacity: 0; transform: translateY(8px) scale(.8); }
+}
+.blackjack-chip-tools { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 9px; }
+.blackjack-chip-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 4px 9px;
+  border: 1px solid var(--chip-tool-border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--chip-heading);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.blackjack-chip-tools button:hover:not(:disabled) { background: var(--chip-tool-hover); }
+.blackjack-chip-tools button:disabled { opacity: .48; cursor: default; }
+.blackjack-chip-entry {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.blackjack-table-betting .blackjack-chip-entry .field { color: var(--chip-heading); }
+.blackjack-table-betting .blackjack-chip-entry .btn {
+  min-height: 44px;
+  border-color: #e8c07c;
+  background: #ecd19b;
+  color: #362710;
+}
+.blackjack-table-betting .blackjack-chip-entry .btn:hover:not(:disabled) { background: #fae2af; }
+.blackjack-hand-chip { display: flex; align-items: center; gap: 5px; line-height: 1.45; }
+.blackjack-hand-chip > span {
+  flex: 0 0 14px;
+  height: 14px;
+  border: 2px dashed #f9e6bc;
+  border-radius: 50%;
+  background: #b58d4d;
+  box-sizing: border-box;
+}
+@media (max-width: 450px) {
+  .blackjack-next-wager .blackjack-chip-entry { grid-template-columns: minmax(0, 1fr); }
+  .blackjack-chip { padding: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blackjack-chip { transition: none; }
+  .blackjack-chip:hover:not(:disabled), .blackjack-chip:active:not(:disabled) { transform: none; }
+  .blackjack-chip-flight { display: none; }
+}
 .blackjack-rooms, .blackjack-room-lobby { display: grid; gap: 14px; min-width: 0; }
 .blackjack-room-lobby { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .blackjack-room-lobby .games-room-label .games-caption { margin-inline-start: 0; }

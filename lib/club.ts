@@ -93,6 +93,7 @@ export type Shift = {
   wasPublished?: true;
   startTime?: string;
   endTime?: string;
+  location?: string;
   academicWeek?: number;
   cancelled?: boolean;
   cancelReason?: string;
@@ -108,6 +109,8 @@ export type Schedule = {
   availabilityVersion?: string;
   sourceFilename?: string;
 };
+export const dutyLocationLimit = 160;
+export const dutyLocationLabel = (shift: Pick<Shift, "location">) => shift.location || "Chưa cập nhật địa điểm";
 export type Rule = {
   activities?: ActivityRates;
   committees?: CommitteeRates;
@@ -609,7 +612,9 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
   const shifts = createDutyShiftSlots(club, month, peoplePerShift).map((shift) => {
     const cancelledShift = cancelled.get(shift.id);
     if (cancelledShift) return structuredClone(cancelledShift);
-    shift.assignments = structuredClone(previous.get(shift.id)?.assignments.filter(a => a.manual) ?? []);
+    const prior = previous.get(shift.id);
+    shift.assignments = structuredClone(prior?.assignments.filter(a => a.manual) ?? []);
+    if (prior?.location) shift.location = prior.location;
     return shift;
   });
   fillDutyShifts(club, month, shifts);

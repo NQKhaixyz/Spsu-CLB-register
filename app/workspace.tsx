@@ -105,6 +105,8 @@ import {
 import {
   addDays,
   dateLabel,
+  dutyLocationLabel,
+  dutyLocationLimit,
   dutyNames,
   monthLabel,
   reportMembers,
@@ -740,7 +742,7 @@ export default function Workspace() {
     { id: "semesterScores", label: "Học kỳ" },
   ] : activeSidebarTab === "activity" ? [
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
-    { id: "duties", label: "Lịch trực C1" },
+    { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
   ] : inGames ? [
     { id: "coinflip", label: "Coinflip" },
@@ -895,7 +897,7 @@ export default function Workspace() {
       description: `Tuần ${dateLabel(dutyWeek, true)} – ${dateLabel(addDays(dutyWeek, 6), true)}`,
       content: (
         <form onSubmit={(e) => act("schedule", { ...getForm(e), week: dutyWeek }, "Đã xếp lịch nháp trong tuần")}>
-          <Field label="Số người / 1 buổi trực C1">
+          <Field label="Số người mỗi ca trực">
             <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={capacity ?? club.peoplePerShift ?? 2} />
           </Field>
           <p className="hint">
@@ -1927,8 +1929,9 @@ export default function Workspace() {
                   </div>
                   <div>
                     <strong>
-                      Trực C1 · Ca {shift.period === "am" ? "sáng" : "chiều"}
+                      Ca trực {shift.period === "am" ? "sáng" : "chiều"}
                     </strong>
+                    <span className="duty-shift-location">{dutyLocationLabel(shift)}</span>
                     <span>
                       <MemberNames memberIds={shift.assignments.map(a => a.memberId)} separator=" · " fallback="Chưa phân công" />
                     </span>
@@ -2019,7 +2022,7 @@ export default function Workspace() {
     return (
       <>
         <div className="page-heading activity-page-heading">
-          <h1>Lịch trực C1</h1>
+          <h1>Lịch trực</h1>
           <div className="heading-actions">
             <div className="duty-week-nav">
               <Button variant="secondary" aria-label="Tuần trực trước" onClick={() => setDutyWeek(addDays(dutyWeek, -7))}><ChevronLeft size={16} /></Button>
@@ -2180,13 +2183,31 @@ export default function Workspace() {
                           <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
                             aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}`}
+                            title={shift.location}
                             key={shift.id}
                             onClick={() =>
                               setModal({
-                                title: `Trực C1 · ${dateLabel(date, true)}`,
+                                title: `Ca trực · ${dateLabel(date, true)}`,
                                 description: `Ca ${shift.period === "am" ? "sáng" : "chiều"}${shift.startTime ? ` ${shift.startTime}–${shift.endTime}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
                                 content: (
                                   <div className="shift-detail">
+                                    {isAdmin && !shift.cancelled ? (
+                                      <form className="duty-location-form" onSubmit={(event) => act(
+                                        "setDutyLocation",
+                                        { ...getForm(event), month: schedule.month, shiftId: shift.id, expectedLocation: shift.location ?? "" },
+                                        "Đã lưu địa điểm trực",
+                                      )}>
+                                        <Field label="Địa điểm trực">
+                                          <input name="location" maxLength={dutyLocationLimit} defaultValue={shift.location ?? ""}
+                                            placeholder="Chưa cập nhật địa điểm" />
+                                        </Field>
+                                        <Button type="submit" variant="secondary" disabled={busy}>Lưu địa điểm</Button>
+                                      </form>
+                                    ) : (
+                                      <div className="activity-meta duty-shift-location">
+                                        <span><MapPin size={16} aria-hidden="true" /> {dutyLocationLabel(shift)}</span>
+                                      </div>
+                                    )}
                                     {shift.cancelled ? (
                                       <div className="notice neutral">
                                         Ca này đã hủy cho tất cả người được phân công, không
@@ -2244,6 +2265,7 @@ export default function Workspace() {
                                                 onSaved={() => { void load(); }}
                                               />
                                               <DutyRecap month={schedule.month} shiftId={shift.id} recap={a.recap}
+                                                description={`${dateLabel(date, true)} · ${dutyLocationLabel(shift)}`}
                                                 save={!isAdmin && dutyRecapOpen(shift) ? saveDutyRecap : undefined} />
                                             </div>
                                           ) : null}
@@ -2670,7 +2692,7 @@ export default function Workspace() {
           {(!isAdmin || memberSection === "profiles") && committeeSelect()}
         </div>
         {isAdmin && memberSection === "availability" ? <>
-          <p className="notice neutral">Sửa các ô lịch rảnh của từng người trong <button className="text-button" onClick={()=>setMemberSection("profiles")}>Hồ sơ → Chỉnh sửa</button>, nhập file Excel tại Hoạt động → Lịch trực C1</p>
+          <p className="notice neutral">Sửa các ô lịch rảnh của từng người trong <button className="text-button" onClick={()=>setMemberSection("profiles")}>Hồ sơ → Chỉnh sửa</button>, nhập file Excel tại Hoạt động → Lịch trực</p>
           {memberAvailability()}
         </> : <section className="panel">
           <div className="members-toolbar">
@@ -3254,8 +3276,9 @@ export default function Workspace() {
                 </div>
                 <div>
                   <strong>
-                    Trực C1 · Ca {shift.period === "am" ? "sáng" : "chiều"}
+                    Ca trực {shift.period === "am" ? "sáng" : "chiều"}
                   </strong>
+                  <span className="duty-shift-location">{dutyLocationLabel(shift)}</span>
                   <span>
                     Cùng{" "}
                     <MemberNames memberIds={shift.assignments.filter(a => a.memberId !== me!.id).map(a => a.memberId)}

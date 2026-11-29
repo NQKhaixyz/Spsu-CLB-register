@@ -12,10 +12,10 @@ import { appendActivityNotices } from "./workspace-notifications";
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
 const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant"]);
-const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift"]);
+const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift", "setDutyLocation"]);
 
 function dutyHours(shift: Shift): DutyHours {
-  return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime };
+  return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: shift.location };
 }
 
 function eventContext(club: Club, action: string, data: Record<string, unknown>) {

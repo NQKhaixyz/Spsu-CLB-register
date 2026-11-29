@@ -10,7 +10,7 @@ export type ScoreNoticeChange = {
   change: number;
 };
 type ScoreUpdate = { kind: "score"; week: string; change: number; changes?: ScoreNoticeChange[] };
-export type DutyHours = Pick<Shift, "date" | "period" | "startTime" | "endTime">;
+export type DutyHours = Pick<Shift, "date" | "period" | "startTime" | "endTime" | "location">;
 export type DutyChange = "assigned" | "updated" | "removed" | "cancelled" | "withdrawn";
 export type ActivityNoticeTarget =
   | { area: "event"; eventId: string; deleted?: true }

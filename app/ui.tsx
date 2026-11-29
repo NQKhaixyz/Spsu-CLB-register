@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -112,6 +113,7 @@ export function Button({
   className = "",
   title,
   "aria-label": ariaLabel,
+  "aria-pressed": ariaPressed,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -121,11 +123,13 @@ export function Button({
   className?: string;
   title?: string;
   "aria-label"?: string;
+  "aria-pressed"?: boolean;
 }) {
   return (
     <button
       title={title}
       aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
       type={type}
       onClick={onClick}
       disabled={disabled}
@@ -249,6 +253,7 @@ export function Dialog({
   busy = false,
   focusDialog = false,
   className,
+  portal = false,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -258,8 +263,11 @@ export function Dialog({
   busy?: boolean;
   focusDialog?: boolean;
   className?: string;
+  portal?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const bodyOverflow = document.body.style.overflow;
@@ -278,6 +286,8 @@ export function Dialog({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.key === "Escape" || e.key === "Tab") && document.querySelector("dialog[open]")) return;
+      const active = document.querySelectorAll('.dialog[aria-modal="true"]');
+      if (active[active.length - 1] !== ref.current) return;
       if (e.key === "Escape" && !busy) onClose();
       if (e.key === "Tab") {
         const list = dialogControls(ref.current);
@@ -294,7 +304,7 @@ export function Dialog({
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [onClose, busy]);
-  return (
+  const overlay = (
     <div
       className="dialog-overlay"
       onMouseDown={(e) => {
@@ -306,13 +316,14 @@ export function Dialog({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="dialog-title"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         className={["dialog", wide && "wide", className].filter(Boolean).join(" ")}
       >
         <div className="dialog-heading">
           <div>
-            <h2 id="dialog-title">{title}</h2>
-            {description ? <p>{description}</p> : null}
+            <h2 id={titleId}>{title}</h2>
+            {description ? <p id={descriptionId}>{description}</p> : null}
           </div>
           <button
             className="icon-button"
@@ -327,6 +338,7 @@ export function Dialog({
       </div>
     </div>
   );
+  return portal && typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay;
 }
 export function Field({
   label,

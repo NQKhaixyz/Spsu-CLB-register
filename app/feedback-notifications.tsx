@@ -56,12 +56,12 @@ export function notificationCopy(notice: InboxNotification) {
       };
     }
     case "duty": {
-      const title = notice.dutyChange === "cancelled" ? "Ca trực C1 đã hủy"
-        : notice.dutyChange === "removed" ? "Bạn đã được gỡ khỏi ca trực C1"
-        : notice.dutyChange === "withdrawn" ? "Ca trực C1 đã hủy công bố"
-        : notice.dutyChange === "updated" ? "Lịch trực C1 đã thay đổi" : "Bạn có lịch trực C1";
+      const title = notice.dutyChange === "cancelled" ? "Ca trực đã hủy"
+        : notice.dutyChange === "removed" ? "Bạn đã được gỡ khỏi ca trực"
+        : notice.dutyChange === "withdrawn" ? "Ca trực đã hủy công bố"
+        : notice.dutyChange === "updated" ? "Lịch trực đã thay đổi" : "Bạn có lịch trực";
       const hours = [notice.startTime, notice.endTime].filter(Boolean).join(" – ");
-      return { title, body: [notice.period === "am" ? "Ca sáng" : "Ca chiều", dateLabel(notice.date, true), hours].filter(Boolean).join(" · "), icon: CalendarDays };
+      return { title, body: [notice.period === "am" ? "Ca sáng" : "Ca chiều", dateLabel(notice.date, true), hours, notice.location].filter(Boolean).join(" · "), icon: CalendarDays };
     }
   }
 }

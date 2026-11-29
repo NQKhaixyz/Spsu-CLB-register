@@ -2,7 +2,7 @@
 
 import { CalendarDays, ImageIcon, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { dateLabel, dutyNames, isShiftPublished, today, type Club, type Member, type Schedule, type Shift } from "../lib/club";
+import { dateLabel, dutyLocationLabel, dutyNames, isShiftPublished, today, type Club, type Member, type Schedule, type Shift } from "../lib/club";
 import { displayMessage } from "../lib/display-message";
 import { dutyRecapOpen, evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
 import DutyEvidenceAction from "./duty-evidence";
@@ -116,7 +116,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             <h3>{shift.date === day ? "Hôm nay · " : ""}{dateLabel(shift.date, true)}</h3>
             <div className="activity-meta">
               <span><CalendarDays size={15} aria-hidden="true" /> {shiftTime(shift)}</span>
-              <span><MapPin size={15} aria-hidden="true" /> Cơ sở C1</span>
+              <span><MapPin size={15} aria-hidden="true" /> {dutyLocationLabel(shift)}</span>
             </div>
           </div>
           {isAdmin ? <Button onClick={() => setReview({ schedule, shift })}>
@@ -132,12 +132,13 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
               canSend={canSend} isAdmin={false} label={label} variant={label === "Xem minh chứng" ? "secondary" : "primary"}
               onSaved={refresh} />}
             {!cancelled && assignment && <DutyRecap month={schedule.month} shiftId={shift.id} recap={assignment.recap}
+              description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${dutyLocationLabel(shift)}`}
               save={dutyRecapOpen(shift, now) ? saveRecap : undefined} />}
           </div>}
         </div>;
       })}
     {review && <Dialog title="Duyệt minh chứng ca trực"
-      description={`${dateLabel(review.shift.date, true)} · ${shiftTime(review.shift)} · Cơ sở C1`}
+      description={`${dateLabel(review.shift.date, true)} · ${shiftTime(review.shift)} · ${dutyLocationLabel(review.shift)}`}
       onClose={() => setReview(undefined)}>
       {reviewRows.length ? <div className="duty-review-list">
         {reviewRows.map((row, index) => {

@@ -122,13 +122,13 @@ export default function AvailabilityPage({
           <p>Đối chiếu khung giờ, tuần học và ghi chú từ file Excel của Đội</p>
         </div>
         <Button variant="secondary" onClick={onDuty}>
-          <CalendarDays size={16} /> Lịch trực C1
+          <CalendarDays size={16} /> Lịch trực
         </Button>
       </div>
       {!dataset ? (
         <section className="panel">
           <Empty title="Chưa có bản lịch rảnh chi tiết" icon={CalendarDays}>
-            Vào Lịch trực C1 để nhập file có các cột Họ và tên, Thứ, Buổi, Tuần học; cột ghi chú có
+            Vào Lịch trực để nhập file có các cột Họ và tên, Thứ, Buổi, Tuần học; cột ghi chú có
             thể để trống
           </Empty>
         </section>
@@ -298,7 +298,7 @@ export default function AvailabilityPage({
                     defaultValue={dataset.settings?.allowedLateMinutes ?? 30}
                   />
                 </Field>
-                <Field label="Số người / 1 buổi trực C1">
+                <Field label="Số người mỗi ca trực">
                   <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={peoplePerShift} />
                 </Field>
               </div>

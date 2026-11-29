@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { compareEventEnd, type ClubEvent } from "../lib/activity";
-import { addDays, createClub, scoreFor, today, weeklyScoreFor, weekId, type Member, type Shift } from "../lib/club";
+import { addDays, createClub, dutyLocationLabel, makeSchedule, scoreFor, today, weeklyScoreFor, weekId, type Member, type Shift } from "../lib/club";
+import { makeReport } from "../lib/excel";
 import { previewMonthlyScoreImport } from "../lib/monthly-score-import";
 import { semesterScores } from "../lib/semester-scores";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
+import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 
 function fixture() {
   const club = createClub("operator");
@@ -59,6 +61,50 @@ test("Recap can be saved by a past shift's owner, is visible only to the owner a
   assert.equal(readRecap(admin), readRecap(owner));
   assert.equal(readRecap(peer), undefined);
   assert.equal(weeklyScoreFor(club, owner.id, weekId(date)).completed, 1);
+});
+
+test("BĐH can update a published or draft shift location without modifying the assignment", async () => {
+  const { club, admin, owner, peer, identity } = fixture();
+  const date = addDays(today(), -2);
+  const month = date.slice(0, 7);
+  const shift: Shift = {
+    id: "duty-place", date, period: "am", assignments: [{ memberId: owner.id, result: "completed" }],
+  };
+  club.schedules = [{ month, shifts: [shift], published: true }];
+  const location = "Nhà văn hóa · Tầng 2";
+  const draft = { month, shiftId: shift.id, expectedLocation: "", location: " " + location + " " };
+  assert.equal(dutyLocationLabel(shift), "Chưa cập nhật địa điểm");
+  assert.throws(() => applyAction(club, identity(owner), "setDutyLocation", draft), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, identity(admin), "setDutyLocation", { ...draft, location: "Nơi\ntrực" }), /một dòng/);
+  applyAction(club, identity(admin), "setDutyLocation", draft);
+  applyAction(club, identity(admin), "setDutyLocation", draft);
+  assert.equal(shift.location, location);
+  assert.deepEqual(shift.assignments, [{ memberId: owner.id, result: "completed" }]);
+  const findNotice = (member: Member) => workspaceNotificationsFor(club, member.id)
+    .filter(notice => notice.kind === "duty" && notice.shiftId === shift.id);
+  const [notice] = findNotice(owner);
+  assert.equal(findNotice(owner).length, 1);
+  assert.equal(notice?.kind === "duty" && notice.dutyChange, "updated");
+  assert.equal(notice?.kind === "duty" && notice.location, location);
+  assert.equal(findNotice(peer).length, 0);
+  assert.equal(workspaceView(club, identity(owner), 0).club.schedules[0].shifts[0].location, location);
+  assert.throws(() => applyAction(club, identity(admin), "setDutyLocation", { ...draft, location: "Phòng khác" }), /vừa thay đổi/);
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
+  await workbook.xlsx.load((await makeReport(club, month)).buffer);
+  const details = workbook.getWorksheet("Chi tiết trực")!;
+  const column = details.getRow(3).values as unknown[];
+  assert.equal(details.getRow(4).getCell(column.indexOf("Địa điểm trực")).value, location);
+
+  const draftSchedule = makeSchedule(club, month);
+  const draftShift = draftSchedule.shifts[0];
+  club.schedules = [draftSchedule];
+  applyAction(club, identity(admin), "setDutyLocation", {
+    ...draft, shiftId: draftShift.id,
+  });
+  assert.equal(makeSchedule(club, month).shifts.find(item => item.id === draftShift.id)?.location, location);
+  applyAction(club, identity(admin), "setDutyLocation", { ...draft, shiftId: draftShift.id, location: "", expectedLocation: location });
+  assert.equal(draftShift.location, undefined);
 });
 
 test("Events are ordered by end date and end time, with untimed events last on their day", () => {

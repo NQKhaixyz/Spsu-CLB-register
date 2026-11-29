@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowRight, BookOpen, Building2, Copy, Dice5, Flag, Gavel, Landmark, MapPin, Newspaper, Sparkles, TrainFront, Trees, Trophy, Users } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { ArrowRight, BookOpen, Building2, Coins, Copy, Dice5, Flag, Gavel, Landmark, MapPin, Newspaper, Sparkles, TrainFront, Trees, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { cityBoard, cityCards, cityDistricts, cityIsProperty, cityRounds, citySalary, cityStartingCash, cityUpgradeCap, type CitySpace } from "../lib/nhip-pho-board";
 import { cityAuctionMin, cityOwned, cityRank, cityRent, citySellPrice, type CityPlayer, type CityView } from "../lib/nhip-pho";
+import { cityMotion, type CityMotion } from "../lib/nhip-pho-motion";
+import { useGameSound } from "./game-sound";
 import { MemberName } from "./member-identity";
 import { Button, Dialog, Empty, Field, FormFooter } from "./ui";
 
@@ -16,6 +18,11 @@ const amounts = new Intl.NumberFormat("vi-VN");
 const money = (value: number) => amounts.format(value);
 type Room = NonNullable<CityView["room"]>;
 type Send = (kind: string, data?: Record<string, unknown>) => Promise<boolean>;
+type Stage = {
+  version: number;
+  motion: CityMotion; origin: number; before: Room; step: number;
+  phase: "roll" | "walk" | "card" | "cash"; confirm: boolean; reduced: boolean;
+};
 
 const tileIcon = {
   start: Flag, lot: Building2, transit: TrainFront, news: Newspaper, neighbors: Sparkles, park: Trees, fee: Landmark,
@@ -45,22 +52,72 @@ function Dice({ dice, pulse }: { dice: readonly number[]; pulse: string }) {
   </div>;
 }
 
-function CityBoard({ room, selected, onSelect }: { room: Room; selected: number; onSelect: (tile: number) => void }) {
+function TableToss({ roll }: { roll: () => void }) {
+  const origin = useRef<{ x: number; y: number; id: number }>(undefined);
+  const clear = (button: HTMLButtonElement) => {
+    origin.current = undefined;
+    button.style.removeProperty("--toss-x");
+    button.style.removeProperty("--toss-y");
+    delete button.dataset.pulled;
+  };
+  return <button type="button" className="city-toss" aria-label="Tung ngay trên bàn" title="Bấm hoặc kéo rồi thả để tung"
+    onClick={roll}
+    onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      origin.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={event => {
+      const start = origin.current, button = event.currentTarget;
+      if (!start || start.id !== event.pointerId) return;
+      const bound = (value: number) => Math.max(-24, Math.min(24, value));
+      button.dataset.pulled = "true";
+      button.style.setProperty("--toss-x", `${bound(event.clientX - start.x)}px`);
+      button.style.setProperty("--toss-y", `${bound(event.clientY - start.y)}px`);
+    }}
+    onPointerUp={event => {
+      const start = origin.current, button = event.currentTarget;
+      if (start?.id !== event.pointerId) return;
+      clear(button);
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) roll();
+    }}
+    onLostPointerCapture={event => clear(event.currentTarget)}>
+    <Dice5 size={19} aria-hidden="true" /> Tung trên bàn
+  </button>;
+}
+
+function CityBoard({ room, selected, onSelect, stage, reveal, roll, dismiss }: {
+  room: Room; selected: number; onSelect: (tile: number) => void; stage?: Stage; reveal?: () => void; roll?: () => void;
+  dismiss: () => void;
+}) {
   const active = room.players[room.turn];
+  const traveling = stage?.phase === "walk";
+  const stagingPosition = stage?.phase === "roll" || stage?.phase === "card" || traveling;
+  const stepTile = traveling ? stage.motion.steps[stage.step] : stage?.origin;
+  const focusTile = stagingPosition ? stepTile : active?.position;
+  const readyDeck = room.phase.kind === "card" && reveal ? room.phase.deck : undefined;
   return <div className="city-board" aria-label="Bàn Nhịp Phố gồm 24 ô">
     <div className="city-map" aria-hidden="true">
       <img src={art} width={1000} height={1000} alt="" />
       <div className="city-map-name"><span>NHỊP ĐỘI</span><strong>Nhịp Phố</strong></div>
     </div>
+    {readyDeck && <button type="button" className="city-card-stack" data-deck={readyDeck} onClick={reveal}
+      aria-label={`Mở bộ thẻ ${deckTitles[readyDeck]}`}>
+      <Sparkles size={16} aria-hidden="true" /> {deckTitles[readyDeck]}
+    </button>}
+    {room.phase.kind === "roll" && roll && <TableToss roll={roll} />}
     {cityBoard.map((tile, index) => {
       const [row, column] = position(index);
       const Icon = tileIcon[tile.kind];
       const holding = room.holdings[index];
       const owner = holding ? room.players.findIndex(player => player.id === holding.owner) : -1;
-      const seats = room.players.map((player, seat) => ({ player, seat })).filter(({ player }) => !player.out && player.position === index);
+      const seats = room.players.map((player, seat) => ({ player, seat }))
+        .filter(({ player, seat }) => !player.out && (stagingPosition && seat === stage?.motion.seat ? stepTile : player.position) === index);
       const colors = districtFor(tile);
       return <button key={index} type="button"
-        className="city-tile" data-corner={index % 6 === 0 || undefined} data-current={room.phase.kind !== "finished" && active?.position === index || undefined}
+        className="city-tile" data-corner={index % 6 === 0 || undefined} data-current={room.phase.kind !== "finished" && focusTile === index || undefined}
+        data-kind={tile.kind} data-owned={owner >= 0 || undefined}
+        data-arrival={stage?.phase === "cash" && stage.motion.destination === index || undefined}
         style={{ gridRow: row, gridColumn: column, "--tile-color": colors.color, "--tile-soft": colors.soft,
           "--tile-owner": owner >= 0 ? seatColors[owner] : colors.color } as CSSProperties}
         aria-pressed={selected === index} aria-label={`Ô ${index + 1} · ${tile.name}`} title={tile.name} onClick={() => onSelect(index)}>
@@ -68,18 +125,84 @@ function CityBoard({ room, selected, onSelect }: { room: Room; selected: number;
         <span className="city-tile-name">{tile.name}</span>
         {cityIsProperty(tile) && <span className="city-tile-price">{money(holding ? cityRent(room, index) : tile.price)}</span>}
         {seats.length > 0 && <span className="city-tile-tokens" aria-hidden="true">
-          {seats.map(({ seat }) => <NumberedToken key={seat} seat={seat} />)}
+          {seats.map(({ seat }) => traveling && stage?.motion.seat === seat ?
+            <span className="city-step-token" key={seat} data-seat={seat + 1} data-tile={index}>
+              <NumberedToken seat={seat} />
+            </span> : <NumberedToken key={seat} seat={seat} />)}
         </span>}
       </button>;
     })}
+    {stage?.phase === "roll" && stage.motion.dice && <div className="city-stage-overlay" aria-hidden="true">
+      <div className="city-rolling-dice"><Dice dice={stage.motion.dice} pulse={String(stage.version)} /></div>
+    </div>}
+    {stage?.phase === "cash" && stage.motion.money.length > 0 && <div className="city-stage-overlay city-pulse-layer" aria-hidden="true">
+      {stage.motion.money.map(({ amount, seat }, index) => <span className="city-money-pulse" key={seat} data-positive={amount > 0}
+        style={{ "--pulse-lane": index, "--pulse-seat": seatColors[seat] } as CSSProperties}>
+        <NumberedToken seat={seat} /><Coins size={16} /> {amount > 0 ? "+" : "−"}{money(Math.abs(amount))}
+      </span>)}
+    </div>}
+    {stage?.phase === "card" && <CardOverlay key={stage.version} stage={stage} dismiss={dismiss} />}
   </div>;
+}
+
+function CardOverlay({ stage, dismiss }: { stage: Stage; dismiss: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    node.showModal();
+    const anchor = node.closest(".city-board");
+    const place = () => {
+      const board = anchor?.getBoundingClientRect(), bounds = node.getBoundingClientRect();
+      const fit = (center: number, size: number, viewport: number) => {
+        const inset = Math.min((size / 2) + 8, viewport / 2);
+        return Math.min(viewport - inset, Math.max(inset, center));
+      };
+      if (!board) return;
+      node.style.setProperty("--city-card-x", `${fit(board.left + board.width / 2, bounds.width, window.innerWidth)}px`);
+      node.style.setProperty("--city-card-y", `${fit(board.top + board.height / 2, bounds.height, window.innerHeight)}px`);
+    };
+    place();
+    node.querySelector("button")?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      if (node.open) node.close();
+    };
+  }, []);
+  const drawn = stage.motion.drawn;
+  if (!drawn) return null;
+  const card = cityCards[drawn.deck][drawn.index];
+  const details = <article className="city-reveal-card" data-deck={drawn.deck}>
+    <div className="city-card-art" aria-hidden="true" />
+    <div className="city-card-copy">
+      <p className="city-card-kicker"><Sparkles size={15} aria-hidden="true" /> {deckTitles[drawn.deck]}</p>
+      <h2>{card.title}</h2>
+      <p>{card.description}</p>
+      {stage.confirm && <Button onClick={dismiss}>Tiếp tục <ArrowRight size={16} aria-hidden="true" /></Button>}
+    </div>
+  </article>;
+  return stage.confirm ? <dialog className="city-card-overlay" data-confirm="true" ref={dialog} aria-label={card.title}
+    onCancel={event => { event.preventDefault(); dismiss(); }}>{details}</dialog> :
+    <div className="city-stage-overlay city-card-overlay" role="status">{details}</div>;
+}
+
+function afterCard(stage: Stage): Stage {
+  return { ...stage, phase: !stage.reduced && stage.motion.steps.length ? "walk" : "cash", confirm: false };
+}
+
+function stageDelay(stage: Stage) {
+  if (stage.phase === "roll") return 650;
+  if (stage.phase === "walk") return stage.step === stage.motion.steps.length - 1 ? 145 : 95;
+  if (stage.phase === "card") return 1_420;
+  return stage.reduced ? 680 : 1_350;
 }
 
 function PlayerName({ player }: { player: CityPlayer }) {
   return player.bot ? <span>{player.name}</span> : <MemberName memberId={player.id} name={player.name} />;
 }
 
-function RoomPlayers({ room, memberId }: { room: Room; memberId: string }) {
+function RoomPlayers({ room, memberId, stage }: { room: Room; memberId: string; stage?: Stage }) {
   const finished = room.phase.kind === "finished";
   const players = finished ? cityRank(room) : room.players.map(item => ({ ...item, total: undefined }));
   return <section className="city-panel city-players">
@@ -87,13 +210,16 @@ function RoomPlayers({ room, memberId }: { room: Room; memberId: string }) {
     <ul>
       {players.map((player, index) => {
         const seat = room.players.findIndex(item => item.id === player.id);
-        return <li key={player.id} data-current={!finished && !player.out && room.phase.kind !== "waiting" && seat === room.turn || undefined}>
+        const oldCash = stage?.phase !== "cash" ? stage?.before.players.find(item => item.id === player.id)?.cash : undefined;
+        const change = stage?.phase === "cash" ? stage.motion.money.find(item => item.seat === seat)?.amount : undefined;
+        return <li key={player.id} data-current={!finished && !player.out && room.phase.kind !== "waiting" && seat === room.turn || undefined}
+          data-balance-change={change === undefined ? undefined : change > 0 ? "gain" : "loss"}>
           <NumberedToken seat={seat} />
           <span><strong><PlayerName player={player} /></strong>
             <small>{player.out ? "Đã rời ván" : player.bot ? "Máy" : player.id === memberId ? "Bạn" : player.id === room.host ? "Chủ phòng" : `${cityOwned(room, player.id).length} tài sản`}</small>
           </span>
           <span className="city-player-money">
-            <strong>{money(player.total ?? player.cash)}</strong>
+            <strong>{money(player.total ?? oldCash ?? player.cash)}</strong>
             <small>{finished ? `Hạng ${index + 1}` : "tiền mặt"}</small>
           </span>
         </li>;
@@ -158,8 +284,8 @@ function TileDetails({ tile, room, memberId, busy, send }: {
   </section>;
 }
 
-function TurnControls({ room, memberId, busy, send, onSelect }: {
-  room: Room; memberId: string; busy: boolean; send: Send; onSelect: (tile: number) => void;
+function TurnControls({ room, memberId, busy, animating, send, onSelect }: {
+  room: Room; memberId: string; busy: boolean; animating: boolean; send: Send; onSelect: (tile: number) => void;
 }) {
   const phase = room.phase, current = room.players[room.turn];
   const me = room.players.find(player => player.id === memberId);
@@ -175,14 +301,18 @@ function TurnControls({ room, memberId, busy, send, onSelect }: {
   const headline = phase.kind === "waiting" ? "Chuẩn bị vào bàn" : phase.kind === "finished" ? "Ván đã kết thúc" :
     phase.kind === "auction" ? `Đấu giá ${property?.name}` : phase.kind === "offer" ? "Đề nghị giao dịch" :
       own ? "Lượt của bạn" : `Lượt của ${current?.name ?? "người chơi"}`;
-  const available = !busy && remaining > 0;
+  const available = !busy && !animating && remaining > 0;
   return <section className="city-panel city-turn">
     <div className="city-turn-heading">
       <div><p>VÒNG {Math.min(room.round, cityRounds)} / {cityRounds}</p><h2>{headline}</h2></div>
       {room.deadline > 0 && <span className="city-time" aria-label={`Còn ${remaining} giây`}>{remaining}s</span>}
     </div>
-    {room.dice && <Dice dice={room.dice} pulse={`${room.round}:${room.turn}:${room.dice.join("")}`} />}
-    {room.drawn && <article className="city-card-drawn" data-deck={room.drawn.deck}>
+    {room.deadline > 0 && <div className="city-time-meter" aria-hidden="true">
+      <i style={{ width: `${Math.min(100, remaining * 100 / (phase.kind === "auction" || phase.kind === "offer" ? 20 : current?.bot ? 1 : 65))}%` }} />
+    </div>}
+    {animating && <p className="city-motion-status" role="status">Đang diễn ra trên bàn</p>}
+    {room.dice && !animating && <Dice dice={room.dice} pulse={`${room.round}:${room.turn}:${room.dice.join("")}`} />}
+    {room.drawn && !animating && <article className="city-card-drawn" data-deck={room.drawn.deck}>
       <small>{deckTitles[room.drawn.deck]}</small>
       <strong>{cityCards[room.drawn.deck][room.drawn.index].title}</strong>
       <p>{cityCards[room.drawn.deck][room.drawn.index].description}</p>
@@ -253,7 +383,9 @@ function Guide({ close }: { close: () => void }) {
 }
 
 export default function NhipPho({ memberId }: { memberId: string }) {
+  const { enabled: soundEnabled, toggle: toggleSound, play, unlock } = useGameSound();
   const [view, setView] = useState<CityView>();
+  const [stage, setStage] = useState<Stage>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
@@ -263,9 +395,74 @@ export default function NhipPho({ memberId }: { memberId: string }) {
   const [leaving, setLeaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tile, setTile] = useState<number>();
+  const scene = useRef<HTMLDivElement>(null);
+  const returnToTurn = useRef(false);
+  const latest = useRef<CityView>(undefined);
   const inFlight = useRef(false);
   const read = useRef(0);
   const room = view?.room;
+  const viewerSeat = room?.players.findIndex(player => player.id === memberId);
+  const animating = !!stage && stage.phase !== "cash";
+  useEffect(() => {
+    if (!stage) return;
+    if (stage.phase === "roll") play("dice");
+    else if (stage.phase === "walk") play("step");
+    else if (stage.phase === "card") play("card");
+    else if (stage.motion.money.length) {
+      const delta = stage.motion.money.find(item => item.seat === viewerSeat) ??
+        stage.motion.money.find(item => item.seat === stage.motion.seat) ?? stage.motion.money[0];
+      play(delta.amount > 0 ? "gain" : "loss");
+    } else if (stage.reduced && stage.motion.kind === "roll") play("dice");
+  }, [stage, play, viewerSeat]);
+  const accept = useCallback((incoming: CityView, action?: string) => {
+    const before = latest.current?.room, after = incoming.room;
+    if (before && after?.id === before.id && after.version < before.version) return;
+    latest.current = incoming;
+    setView(incoming);
+    if (!before || !after || before.id !== after.id) {
+      setStage(undefined);
+      return;
+    }
+    if (before.version === after.version) return;
+    const motion = cityMotion(before, after);
+    if (!motion) {
+      if (before.turn !== after.turn || before.round !== after.round || after.phase.kind === "finished") setStage(undefined);
+      return;
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const actor = after.players[motion.seat];
+    const origin = before.players.find(player => player.id === actor?.id)?.position ?? motion.destination;
+    const phase = motion.kind === "card" ? "card" : reduced ? "cash" :
+      motion.kind === "roll" ? "roll" : motion.steps.length ? "walk" : "cash";
+    if (motion.kind !== "change") setTile(undefined);
+    setStage({
+      version: after.version,
+      motion, origin, before, step: 0, phase, reduced,
+      confirm: phase === "card" && action === "reveal" && actor?.id === memberId,
+    });
+  }, [memberId]);
+  useEffect(() => {
+    if (!stage || stage.phase === "card" && stage.confirm) return;
+    const timer = window.setTimeout(() => setStage(current => {
+      if (current !== stage) return current;
+      if (stage.phase === "card") return afterCard(stage);
+      if (stage.phase === "roll") return { ...stage, phase: stage.motion.steps.length ? "walk" : "cash" };
+      if (stage.phase === "walk") return stage.step + 1 < stage.motion.steps.length
+        ? { ...stage, step: stage.step + 1 }
+        : { ...stage, phase: "cash" };
+      return undefined;
+    }), stageDelay(stage));
+    return () => window.clearTimeout(timer);
+  }, [stage]);
+  const dismissCard = () => {
+    returnToTurn.current = !!stage?.confirm;
+    setStage(current => current?.phase === "card" ? afterCard(current) : current);
+  };
+  useEffect(() => {
+    if (animating || !returnToTurn.current) return;
+    returnToTurn.current = false;
+    scene.current?.parentElement?.querySelector<HTMLButtonElement>(".city-turn button:not([disabled])")?.focus({ preventScroll: true });
+  }, [animating]);
   const reload = useCallback(async (signal?: AbortSignal, interactive = false) => {
     const version = ++read.current;
     try {
@@ -273,13 +470,13 @@ export default function NhipPho({ memberId }: { memberId: string }) {
       const data = await response.json() as CityView & { error?: string };
       if (!response.ok) throw new Error(data.error || "Chưa tải được bàn cờ");
       if (!inFlight.current && !signal?.aborted && version === read.current) {
-        setView(data as CityView);
+        accept(data);
         if (interactive) setError("");
       }
     } catch (failure) {
       if (interactive && !signal?.aborted) setError(failure instanceof Error ? failure.message : "Chưa tải được bàn cờ");
     }
-  }, []);
+  }, [accept]);
   useEffect(() => {
     const invite = new URLSearchParams(window.location.search).get("phong")?.toUpperCase();
     if (invite && invitePattern.test(invite)) setCode(invite);
@@ -287,16 +484,19 @@ export default function NhipPho({ memberId }: { memberId: string }) {
     void reload(controller.signal, true);
     return () => controller.abort();
   }, [reload]);
+  const holdPolling = animating && !stage?.confirm;
   useEffect(() => {
+    if (holdPolling) return;
     const interval = window.setInterval(() => {
       if (!document.hidden && !inFlight.current) void reload();
     }, room?.deadline ? 1_300 : 4_000);
     const focus = () => { if (!inFlight.current) void reload(); };
     window.addEventListener("focus", focus);
     return () => { window.clearInterval(interval); window.removeEventListener("focus", focus); };
-  }, [reload, !!room?.deadline]);
+  }, [reload, !!room?.deadline, holdPolling]);
   const send: Send = async (kind, args) => {
-    if (inFlight.current) return false;
+    if (inFlight.current || (animating && kind !== "leave")) return false;
+    unlock();
     inFlight.current = true;
     read.current++;
     setBusy(true);
@@ -312,8 +512,15 @@ export default function NhipPho({ memberId }: { memberId: string }) {
         retry = response.status === 409;
         throw new Error(data.error || "Chưa lưu được lượt chơi");
       }
-      setView(data as CityView);
+      accept(data, kind);
       if (kind === "roll" || kind === "reveal" || kind === "create" || kind === "join") setTile(undefined);
+      if (kind === "roll" && scene.current) {
+        const rect = scene.current.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          scene.current.scrollIntoView({ block: "nearest", behavior: reduce ? "instant" : "smooth" });
+        }
+      }
       return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Chưa lưu được lượt chơi");
@@ -329,7 +536,9 @@ export default function NhipPho({ memberId }: { memberId: string }) {
     if (invitePattern.test(code)) void send("join", { id: code });
   };
   const chosen = tile ?? room?.players[room.turn]?.position ?? 0;
+  const canUseBoard = room?.players[room.turn]?.id === memberId && !animating && !busy && room.deadline > Date.now();
   const leave = async () => { if (await send("leave")) setLeaving(false); };
+  const SoundIcon = soundEnabled ? Volume2 : VolumeX;
   return <section className="city-game" aria-label="Nhịp Phố">
     {!room ? <>
       <header className="city-hero">
@@ -342,6 +551,7 @@ export default function NhipPho({ memberId }: { memberId: string }) {
             <Button disabled={busy || !view} onClick={() => send("create", { seats: 2, solo: true })}><Dice5 size={17} /> Chơi với máy</Button>
             <Button variant="secondary" disabled={busy || !view} onClick={() => setCreate(true)}><Users size={17} /> Tạo phòng</Button>
             <button className="city-guide-link" type="button" onClick={() => setGuide(true)}><BookOpen size={17} /> Luật chơi</button>
+            <button className="city-guide-link" type="button" onClick={toggleSound} aria-pressed={soundEnabled}><SoundIcon size={17} /> Âm thanh</button>
           </div>
         </div>
       </header>
@@ -366,6 +576,7 @@ export default function NhipPho({ memberId }: { memberId: string }) {
         <div><p><Landmark size={15} /> CỜ TỶ PHÚ</p><h1>Nhịp Phố</h1></div>
         <div className="city-buttons">
           <Button variant="secondary" onClick={() => setGuide(true)}><BookOpen size={16} /> Luật chơi</Button>
+          <Button variant="secondary" onClick={toggleSound} aria-pressed={soundEnabled}><SoundIcon size={17} /> Âm thanh</Button>
           <Button variant="secondary" disabled={busy} onClick={() => room.phase.kind === "finished" ? leave() : setLeaving(true)}>
             {room.phase.kind === "finished" ? "Về sảnh" : "Rời phòng"}
           </Button>
@@ -383,10 +594,14 @@ export default function NhipPho({ memberId }: { memberId: string }) {
         }}><Copy size={16} /> {copied ? "Đã chép link" : "Mời qua link"}</Button>
       </div>}
       <div className="city-table">
-        <CityBoard room={room} selected={chosen} onSelect={setTile} />
-        <TurnControls room={room} memberId={memberId} busy={busy} send={send} onSelect={setTile} />
-        <TileDetails key={chosen} tile={chosen} room={room} memberId={memberId} busy={busy} send={send} />
-        <RoomPlayers room={room} memberId={memberId} />
+        <div className="city-scene" ref={scene} data-motion={stage?.phase} aria-busy={animating}>
+          <CityBoard room={room} selected={chosen} onSelect={setTile} stage={stage} dismiss={dismissCard}
+            reveal={canUseBoard ? () => { void send("reveal"); } : undefined}
+            roll={canUseBoard ? () => { void send("roll"); } : undefined} />
+        </div>
+        <TurnControls room={room} memberId={memberId} busy={busy} animating={animating} send={send} onSelect={setTile} />
+        <TileDetails key={chosen} tile={chosen} room={room} memberId={memberId} busy={busy || animating} send={send} />
+        <RoomPlayers room={room} memberId={memberId} stage={stage} />
         <details className="city-panel city-log" open>
           <summary>Diễn biến ván</summary>
           {room.log.length ? <ol>{room.log.map((line, index) => <li key={index}>{line}</li>)}</ol> : <p>Ván chưa bắt đầu</p>}

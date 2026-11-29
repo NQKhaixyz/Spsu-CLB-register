@@ -10,8 +10,8 @@ export type SaveDutyRecap = (data: {
   month: string; shiftId: string; text: string; expected: string | null;
 }, onError: (message: string) => void) => Promise<boolean>;
 
-export default function DutyRecap({ month, shiftId, recap, save }: {
-  month: string; shiftId: string; recap?: Assignment["recap"]; save?: SaveDutyRecap;
+export default function DutyRecap({ month, shiftId, recap, save, description }: {
+  month: string; shiftId: string; recap?: Assignment["recap"]; save?: SaveDutyRecap; description?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -28,8 +28,9 @@ export default function DutyRecap({ month, shiftId, recap, save }: {
     }}>
       <NotebookPen size={16} aria-hidden="true" /> {save && !recap ? "Viết recap" : "Xem recap"}
     </Button>
-    {open && <Dialog title="Recap ca trực C1" onClose={() => setOpen(false)} busy={busy}>
-      {save ? <form onSubmit={async event => {
+    {open && <Dialog title="Recap ca trực" description={description} wide portal focusDialog={!save}
+      className="duty-recap-dialog" onClose={() => setOpen(false)} busy={busy}>
+      {save ? <form className="duty-recap-form" onSubmit={async event => {
         event.preventDefault();
         setBusy(true);
         setError("");
@@ -40,11 +41,14 @@ export default function DutyRecap({ month, shiftId, recap, save }: {
         }
       }}>
         <Field label="Hôm nay bạn đã làm và hỗ trợ những gì?">
-          <textarea rows={6} maxLength={dutyRecapLimit} value={draft} disabled={busy}
+          <textarea rows={8} maxLength={dutyRecapLimit} value={draft} disabled={busy}
             placeholder="Ghi ngắn gọn công việc đã làm và việc cần bàn giao"
             onChange={event => setDraft(event.currentTarget.value)} />
         </Field>
-        <p className="hint">Recap hiển thị cho bạn và BĐH</p>
+        <div className="duty-recap-meta">
+          <p>Recap hiển thị cho bạn và BĐH</p>
+          <span>{draft.length}/{dutyRecapLimit}</span>
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <FormFooter label="Lưu recap" busy={busy} onCancel={() => setOpen(false)} />
       </form> : <p className="duty-recap-text">{recap?.text}</p>}

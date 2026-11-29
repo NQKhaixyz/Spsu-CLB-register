@@ -1,0 +1,153 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal";
+type Tone = readonly [offset: number, duration: number, startHz: number, endHz: number, volume: number, wave: OscillatorType];
+type Noise = readonly [offset: number, duration: number, frequency: number, volume: number];
+const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[] }> = {
+  dice: {
+    tones: [[.015, .07, 295, 147, .07, "triangle"], [.092, .065, 350, 171, .06, "triangle"],
+      [.164, .045, 281, 108, .045, "sine"]],
+    noise: [[0, .055, 1400, .22], [.081, .052, 1900, .19], [.15, .04, 1100, .15]],
+  },
+  step: { tones: [[0, .05, 282, 136, .05, "triangle"]] },
+  card: { tones: [[.065, .06, 446, 224, .028, "triangle"]], noise: [[0, .12, 2380, .14]] },
+  chip: { tones: [[0, .044, 1260, 1048, .07, "triangle"], [.014, .09, 1580, 1490, .032, "sine"]],
+    noise: [[0, .039, 3900, .095]] },
+  gain: { tones: [[0, .13, 523.25, 523.25, .058, "sine"], [.069, .16, 659.25, 659.25, .065, "sine"],
+    [.142, .2, 783.99, 783.99, .058, "triangle"]] },
+  loss: { tones: [[0, .14, 347, 277, .053, "triangle"], [.11, .2, 233, 176, .048, "sine"]] },
+  deal: { tones: [[.022, .047, 438, 290, .023, "triangle"]], noise: [[0, .061, 2860, .13]] },
+};
+
+const preferenceKey = "nhip-doi:game-sound";
+const preferenceEvent = "nhip-doi:game-sound-change";
+const defaultEnabled = () => true;
+let memoryPreference = true;
+let audio: AudioContext | undefined;
+let master: GainNode | undefined;
+let paper: AudioBuffer | undefined;
+let resuming: Promise<void> | undefined;
+
+function getEnabled() {
+  try {
+    const value = window.localStorage.getItem(preferenceKey);
+    return value === null ? memoryPreference : value === "on";
+  } catch {
+    return memoryPreference;
+  }
+}
+
+function setOutput() {
+  if (audio && master && audio.state !== "closed") {
+    master.gain.setValueAtTime(getEnabled() ? .7 : 0, audio.currentTime);
+  }
+}
+
+function subscribe(notify: () => void) {
+  function changed(event: Event) {
+    if (event instanceof StorageEvent && event.key !== null && event.key !== preferenceKey) return;
+    setOutput();
+    notify();
+  }
+  window.addEventListener("storage", changed);
+  window.addEventListener(preferenceEvent, changed);
+  return () => {
+    window.removeEventListener("storage", changed);
+    window.removeEventListener(preferenceEvent, changed);
+  };
+}
+
+function unlock() {
+  if (typeof window === "undefined" || !getEnabled() || window.navigator.userActivation?.isActive === false) return;
+  try {
+    const Audio = window.AudioContext ??
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Audio) return;
+    if (!audio || audio.state === "closed") {
+      audio = new Audio();
+      master = audio.createGain();
+      master.connect(audio.destination);
+      paper = undefined;
+      setOutput();
+    }
+    if (audio.state !== "running") {
+      const request = audio.resume().catch(() => {});
+      resuming = request;
+      void request.finally(() => { if (resuming === request) resuming = undefined; });
+    }
+  } catch {
+    // Browsers can refuse sound based on device state or permissions.
+  }
+}
+
+function envelope(context: AudioContext, output: GainNode, from: number, duration: number, volume: number) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(.0001, from);
+  gain.gain.linearRampToValueAtTime(volume, from + .004);
+  gain.gain.exponentialRampToValueAtTime(.0001, from + duration);
+  gain.connect(output);
+  return gain;
+}
+
+function synthesize(context: AudioContext, output: GainNode, cue: GameSound) {
+  const start = context.currentTime + .001;
+  for (const [offset, duration, from, to, volume, wave] of cues[cue].tones ?? []) {
+    const time = start + offset;
+    const tone = context.createOscillator();
+    const gain = envelope(context, output, time, duration, volume);
+    tone.type = wave;
+    tone.frequency.setValueAtTime(from, time);
+    tone.frequency.exponentialRampToValueAtTime(to, time + duration);
+    tone.connect(gain);
+    tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+    tone.start(time);
+    tone.stop(time + duration);
+  }
+  for (const [offset, duration, frequency, volume] of cues[cue].noise ?? []) {
+    if (!paper) {
+      paper = context.createBuffer(1, context.sampleRate / 4, context.sampleRate);
+      const samples = paper.getChannelData(0);
+      for (let index = 0; index < samples.length; index++) samples[index] = 2 * Math.random() - 1;
+    }
+    const time = start + offset;
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = envelope(context, output, time, duration, volume);
+    source.buffer = paper;
+    filter.type = "bandpass";
+    filter.frequency.value = frequency;
+    filter.Q.value = .8;
+    source.connect(filter);
+    filter.connect(gain);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    source.start(time, 0, duration);
+  }
+}
+
+function play(cue: GameSound) {
+  if (typeof document === "undefined" || document.hidden || !getEnabled()) return;
+  const context = audio, output = master;
+  if (!context || !output) return;
+  const now = Date.now();
+  function start() {
+    if (context?.state !== "running" || !output || document.hidden || !getEnabled() || Date.now() - now > 750) return;
+    try { synthesize(context, output, cue); } catch { /* Keep game controls available when audio fails. */ }
+  }
+  if (context.state === "running") start();
+  else if (resuming) void resuming.then(start);
+}
+
+function toggle() {
+  memoryPreference = !getEnabled();
+  try { window.localStorage.setItem(preferenceKey, memoryPreference ? "on" : "off"); } catch { /* In-memory preference is enough. */ }
+  setOutput();
+  window.dispatchEvent(new Event(preferenceEvent));
+  if (memoryPreference) unlock();
+}
+
+export function useGameSound() {
+  const enabled = useSyncExternalStore(subscribe, getEnabled, defaultEnabled);
+  return { enabled, toggle, play, unlock };
+}

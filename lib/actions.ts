@@ -10,6 +10,7 @@ import {
   createClub,
   createDutyShiftSlots,
   demoClub,
+  dutyLocationLimit,
   makeSchedule,
   fillDutyShifts,
   canEditDutyDraft,
@@ -688,6 +689,19 @@ function applyClubAction(
     }
     check(count > 0, "Tuần này không có ca nháp để công bố.");
     note(`Công bố ${count} ca trực tuần ${week}`);
+  } else if (action === "setDutyLocation") {
+    const schedule = club.schedules.find(item => item.month === data.month);
+    const shift = schedule?.shifts.find(item => item.id === data.shiftId);
+    check(shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
+    const location = typeof data.location === "string" ? data.location.trim() : null;
+    check(location !== null && location.length <= dutyLocationLimit && !/[\x00-\x1f\x7f]/.test(location),
+      `Nhập địa điểm trên một dòng, tối đa ${dutyLocationLimit} ký tự.`);
+    const previous = shift.location ?? "";
+    if (location === previous) return;
+    check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại ca để xem bản mới.");
+    if (location) shift.location = location;
+    else delete shift.location;
+    note(`Cập nhật địa điểm ca ${shift.id}`);
   } else if (action === "addDutyMember") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
