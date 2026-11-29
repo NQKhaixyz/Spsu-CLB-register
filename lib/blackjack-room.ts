@@ -6,7 +6,7 @@ export const BLACKJACK_ROOM_DECKS = 2;
 
 export type BlackjackRoomCommand =
   | { kind: "blackjackRoomCreate" | "blackjackRoomJoin"; id: string }
-  | { kind: "blackjackRoomBet"; id: string; round: number; stake: number; walletVersion: number }
+  | { kind: "blackjackRoomBet"; id: string; round: number; stake: number; walletVersion: number; next?: true }
   | { kind: "blackjackRoomStart" | "blackjackRoomLeave" | "blackjackRoomNext"; id: string; round: number }
   | { kind: "blackjackRoomMove"; id: string; round: number; turn: number; move: BlackjackMove; walletVersion: number };
 
@@ -17,6 +17,7 @@ export function isBlackjackRoomCommand(command: { kind: string }): command is Bl
 export type BlackjackSeat = {
   memberId: string;
   stake?: number;
+  nextStake?: number;
   walletChangeCents?: number;
   player?: BlackjackPlayer;
   result?: BlackjackResult;
@@ -42,6 +43,7 @@ export type BlackjackRoom = {
 type LobbyRoom = Pick<BlackjackRoom, "id" | "hostId" | "round" | "state"> & { count: number; betting: number };
 export type BlackjackRoomView = {
   maxStake: number;
+  stakeLimit: number;
   open: LobbyRoom[];
   own?: Pick<BlackjackRoom, "id" | "hostId" | "round" | "state" | "turn" | "deadline"> & {
     seats: { memberId: string; stake?: number; left?: boolean; hands: { stake: number; cards: BlackjackCard[] }[]; netCents?: number }[];
@@ -50,6 +52,7 @@ export type BlackjackRoomView = {
     handIndex?: number;
     canDouble: boolean;
     canSplit: boolean;
+    nextStake?: number;
     result?: BlackjackResult;
   };
 };

@@ -242,7 +242,7 @@ export function parseCreditItemCommand(input: unknown): CreditItemCommand {
 export function parseGameCommand(body: unknown): GamesCommand {
   const invalid = () => new GameRuleError("Thao tác trò chơi không hợp lệ");
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
-  const { kind, id, stake, walletVersion, cell, turn, pick, move, round } = body as Record<string, unknown>;
+  const { kind, id, stake, walletVersion, cell, turn, pick, move, round, next } = body as Record<string, unknown>;
   if (typeof id !== "string" || !requestIdFormat.test(id)) throw invalid();
   if (kind === "blackjackStart") {
     if (!integerBetween(stake, 1, maxBlackjackWager)) throw new GameRuleError("Mức cược phải là số nguyên dương");
@@ -256,10 +256,10 @@ export function parseGameCommand(body: unknown): GamesCommand {
   }
   if (kind === "blackjackRoomCreate" || kind === "blackjackRoomJoin") return { kind, id };
   if (kind === "blackjackRoomBet") {
-    if (!integerBetween(stake, 1, maxBlackjackWager)) throw new GameRuleError("Mức cược phải là số nguyên dương");
-    if (!integerBetween(walletVersion, 0, maxBalance)) throw invalid();
+    if (!integerBetween(stake, 0, maxBlackjackWager)) throw new GameRuleError("Mức cược phải là số nguyên không âm");
+    if (!integerBetween(walletVersion, 0, maxBalance) || next !== undefined && next !== true) throw invalid();
     if (!integerBetween(round, 1, maxBalance)) throw invalid();
-    return { kind, id, round, stake, walletVersion };
+    return { kind, id, round, stake, walletVersion, ...(next ? { next: true as const } : {}) };
   }
   if (kind === "blackjackRoomStart" || kind === "blackjackRoomLeave" || kind === "blackjackRoomNext" || kind === "blackjackRoomMove") {
     if (!integerBetween(round, 1, maxBalance)) throw invalid();
@@ -1077,8 +1077,11 @@ function blackjackRoomsView(club: Club, memberId: string): BlackjackRoomView {
   const room = activeBlackjackRoom(rooms, memberId) ?? rooms.filter(item =>
     item.state === "finished" && item.seats.some(seat => seat.memberId === memberId && !seat.left))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const ownSeat = room?.seats.find(seat => seat.memberId === memberId);
+  const held = room?.state === "waiting" ? ownSeat?.stake ?? 0 : 0;
   const view: BlackjackRoomView = {
-    maxStake: maxBlackjackStake(club, memberId),
+    maxStake: Math.min(maxBlackjackWager, held + maxBlackjackStake(club, memberId)),
+    stakeLimit: maxBlackjackWager,
     open: rooms.filter(item => item.seats.some(seat => !seat.left) && item.id !== room?.id)
       .map(({ id, hostId, round, state, seats }) => ({
         id, hostId, round, state, count: seats.filter(seat => !seat.left).length,
@@ -1100,7 +1103,8 @@ function blackjackRoomsView(club: Club, memberId: string): BlackjackRoomView {
     seats: room.seats.map(seat => ({ memberId: seat.memberId, stake: seat.stake, left: seat.left,
       hands: (seat.player?.hands ?? seat.result?.hands ?? []).map(({ cards, stake }) => ({ cards, stake })),
       netCents: seat.result?.netCents })),
-    result: room.seats.find(seat => seat.memberId === memberId)?.result,
+    nextStake: ownSeat?.nextStake ?? ownSeat?.stake,
+    result: ownSeat?.result,
   };
   return view;
 }
@@ -1192,15 +1196,21 @@ function canSitAtBlackjackTable(club: Club, memberId: string) {
   return !walletFor(club.games, memberId).blackjack?.active && !activeBlackjackRoom(club.games?.blackjackRooms, memberId);
 }
 
-function placeBlackjackRoomBet(club: Club, seat: BlackjackSeat, stake: number, walletVersion: number, at: number) {
+function reserveBlackjackRoomBet(club: Club, seat: BlackjackSeat, stake: number, at: number) {
+  const previous = seat.stake ?? 0;
+  if (stake === previous) return;
   const wallet = walletFor(club.games, seat.memberId);
-  if (walletVersion !== wallet.version) throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
-  if (!integerBetween(stake, 1, maxBlackjackStake(club, seat.memberId)))
-    throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+  const changeCents = (previous - stake) * creditCents;
+  const label = !stake ? "Hoàn cược" : previous ? "Đổi mức cược" : "Đặt cược";
   const next = updateBalance(club, seat.memberId, at,
-    [{ kind: "blackjack", label: "Blackjack phòng · Đặt cược", changeCents: -stake * creditCents }]);
-  seat.stake = stake;
-  seat.walletChangeCents = next.balanceCents - wallet.balanceCents;
+    [{ kind: "blackjack", label: "Blackjack phòng · " + label, changeCents }]);
+  if (stake) {
+    seat.stake = stake;
+    seat.walletChangeCents = (seat.walletChangeCents ?? 0) + next.balanceCents - wallet.balanceCents;
+  } else {
+    delete seat.stake;
+    delete seat.walletChangeCents;
+  }
 }
 
 export function applyBlackjackRoomCommand(club: Club, memberId: string, command: BlackjackRoomCommand, at: number, deck?: BlackjackCard[]) {
@@ -1236,12 +1246,26 @@ export function applyBlackjackRoomCommand(club: Club, memberId: string, command:
   if (!("round" in command) || room.round !== command.round) throw new GameRuleError("Phòng đã chuyển sang ván mới", 409);
   if (command.kind === "blackjackRoomBet") {
     if (!seat || seat.left) throw new GameRuleError("Hãy vào phòng trước khi đặt cược", 403);
-    if (seat.stake === command.stake) return;
+    const { stake, walletVersion, next } = command;
+    if (!integerBetween(stake, 0, maxBlackjackWager)) throw new GameRuleError("Mức cược không hợp lệ");
+    if (next) {
+      if (room.state === "waiting") throw new GameRuleError("Phòng đang nhận cược cho ván sắp chơi", 409);
+      if ((seat.nextStake ?? seat.stake ?? 0) === stake) return;
+      seat.nextStake = stake;
+      room.updatedAt = at;
+      return;
+    }
     if (room.state !== "waiting") throw new GameRuleError("Ván đã bắt đầu", 409);
-    if (seat.stake !== undefined) throw new GameRuleError("Bạn đã đặt cược cho ván này", 409);
-    if (room.seats.filter(item => !!item.stake).length >= BLACKJACK_ROOM_CAPACITY)
+    const held = seat.stake ?? 0;
+    if (stake === held && (seat.nextStake ?? held) === stake) return;
+    if (walletVersion !== walletFor(games, memberId).version)
+      throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
+    if (stake - held > maxBlackjackStake(club, memberId))
+      throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+    if (stake > 0 && !held && room.seats.filter(item => !!item.stake).length >= BLACKJACK_ROOM_CAPACITY)
       throw new GameRuleError("Ván này đã đủ 6 người đặt cược. Bạn có thể xem và chờ ván sau", 409);
-    placeBlackjackRoomBet(club, seat, command.stake, command.walletVersion, at);
+    reserveBlackjackRoomBet(club, seat, stake, at);
+    seat.nextStake = stake;
     room.updatedAt = at;
     return;
   }
@@ -1255,14 +1279,26 @@ export function applyBlackjackRoomCommand(club: Club, memberId: string, command:
     if (command.kind === "blackjackRoomNext") {
       if (room.state !== "finished") throw new GameRuleError("Ván hiện tại chưa kết thúc", 409);
       if (!canSitAtBlackjackTable(club, memberId)) throw new GameRuleError("Hãy hoàn tất bàn Blackjack hiện tại trước", 409);
-      room.seats = room.seats.filter(item => !item.left && canSitAtBlackjackTable(club, item.memberId) &&
-        club.members.some(member => member.id === item.memberId && member.active)).map(({ memberId }) => ({ memberId }));
+      const continuing = room.seats.filter(item => !item.left && canSitAtBlackjackTable(club, item.memberId) &&
+        club.members.some(member => member.id === item.memberId && member.active));
+      room.seats = continuing.map(({ memberId, nextStake, stake }) => ({ memberId, nextStake: nextStake ?? stake }));
       room.round++;
       room.state = "waiting";
       room.turn = 0;
       room.updatedAt = at;
       delete room.dealer;
       delete room.lastMove;
+      const priorBettors = new Set(continuing.filter(item => !!item.stake).map(item => item.memberId));
+      const queue = [...room.seats.filter(item => priorBettors.has(item.memberId)),
+        ...room.seats.filter(item => !priorBettors.has(item.memberId))];
+      let placed = 0;
+      for (const item of queue) {
+        if (placed >= BLACKJACK_ROOM_CAPACITY) break;
+        if (item.nextStake && item.nextStake <= maxBlackjackStake(club, item.memberId)) {
+          reserveBlackjackRoomBet(club, item, item.nextStake, at);
+          placed++;
+        }
+      }
       return;
     }
     if (room.state !== "waiting") return;

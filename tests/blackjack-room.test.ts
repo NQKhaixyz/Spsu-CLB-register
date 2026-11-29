@@ -85,10 +85,12 @@ test("Blackjack rooms are free to enter, limit per-round bets to six and refund 
   assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.memberId === host.id).length, 2);
 });
 
-test("A room can start solo and a new round keeps its ID while requiring a new wager", () => {
-  const { host, guest, id, view, run, create, start, stand } = fixture();
-  create();
+test("A Blackjack solo room keeps its ID and reuses the wager for the next round", () => {
+  const { host, guest, id, view, run, create, start, stand, bet } = fixture();
+  create(0);
   assert.throws(() => run(guest, { kind: "blackjackRoomStart", id, round: 1 }, ordered("10", "9", "10", "8")), /chưa có mặt/);
+  assert.throws(() => start(ordered("10", "9", "10", "8")), /Cần ít nhất một người đặt cược/);
+  bet(host, 100);
   start(ordered("10", "9", "10", "8"));
   assert.equal(view().blackjackRooms.own?.activeMemberId, host.id);
   assert.equal(view(guest).blackjackRooms.open[0].state, "playing");
@@ -98,12 +100,62 @@ test("A room can start solo and a new round keeps its ID while requiring a new w
   run(host, { kind: "blackjackRoomNext", id, round: 1 });
   assert.equal(view().blackjackRooms.own?.round, 2);
   assert.equal(view().blackjackRooms.own?.state, "waiting");
-  assert.equal(view().blackjackRooms.own?.seats[0].stake, undefined);
-  assert.throws(() => start(ordered("10", "9", "10", "8"), 2), /Cần ít nhất một người đặt cược/);
+  assert.equal(view().blackjackRooms.own?.seats[0].stake, 100);
+  assert.equal(view().wallet.balanceCents, 1_000_000);
   run(host, { kind: "blackjackRoomBet", id, round: 2, stake: 15, walletVersion: view().wallet.version });
   start(ordered("10", "9", "10", "8"), 2);
   assert.equal(view().blackjackRooms.own?.seats[0].stake, 15);
   assert.equal(view().wallet.balanceCents, 1_008_500);
+});
+
+test("Room bet changes reserve only the difference and future wagers are applied once after settlement", () => {
+  const { host, guest, id, view, run, create, join, start, stand, bet } = fixture();
+  create();
+  join();
+  const raise = { kind: "blackjackRoomBet", id, round: 1, stake: 150, walletVersion: view().wallet.version } as const;
+  run(host, raise);
+  run(host, raise);
+  assert.equal(view().wallet.balanceCents, 985_000);
+  bet(host, 60);
+  assert.equal(view().wallet.balanceCents, 994_000);
+  start(ordered("A", "9", "8", "K", "7", "8", "2"));
+  const future = { kind: "blackjackRoomBet", id, round: 1, stake: 75, next: true, walletVersion: view().wallet.version } as const;
+  assert.deepEqual(parseGameCommand(future), future);
+  run(host, future);
+  run(host, future);
+  assert.equal(view().wallet.balanceCents, 994_000);
+  assert.equal(view().blackjackRooms.own?.seats[0].stake, 60);
+  assert.equal(view().blackjackRooms.own?.nextStake, 75);
+  assert.equal(view(guest).blackjackRooms.own?.nextStake, 200);
+  stand(guest);
+  assert.equal(view().blackjackRooms.own?.result?.walletChangeCents, 9_000);
+  const open = { kind: "blackjackRoomNext", id, round: 1 } as const;
+  run(host, open);
+  run(host, open);
+  assert.equal(view().wallet.balanceCents, 1_001_500);
+  assert.equal(view(guest).wallet.balanceCents, 960_000);
+  assert.deepEqual(view().blackjackRooms.own?.seats.map(seat => seat.stake), [75, 200]);
+  bet(host, 0, 2);
+  assert.equal(view().wallet.balanceCents, 1_009_000);
+  assert.equal(view().blackjackRooms.own?.nextStake, 0);
+  assert.equal(view().blackjackRooms.own?.seats[0].stake, undefined);
+});
+
+test("An unaffordable carry-over stays selected without charging or blocking the other players", () => {
+  const { host, guest, members, id, view, run, create, join, start, stand } = fixture();
+  const watcher = members[2];
+  create(100);
+  join(guest, 0);
+  start(ordered("10", "9", "10", "8"));
+  join(watcher, 0);
+  run(watcher, { kind: "blackjackRoomBet", id, round: 1, stake: 10_001, next: true, walletVersion: 0 });
+  run(guest, { kind: "blackjackRoomBet", id, round: 1, stake: 50, next: true, walletVersion: 0 });
+  stand(host);
+  run(host, { kind: "blackjackRoomNext", id, round: 1 });
+  assert.deepEqual(view().blackjackRooms.own?.seats.map(seat => seat.stake), [100, 50, undefined]);
+  assert.equal(view(watcher).blackjackRooms.own?.nextStake, 10_001);
+  assert.equal(view(watcher).wallet.balanceCents, 1_000_000);
+  assert.equal(view(guest).wallet.balanceCents, 995_000);
 });
 
 test("Late watchers see only the up-card, keep their balance intact, and can bet for the next round", () => {
@@ -128,7 +180,7 @@ test("Late watchers see only the up-card, keep their balance intact, and can bet
   bet(watcher, 35, 2);
   assert.equal(view(watcher).wallet.balanceCents, 996_500);
   assert.equal(view(watcher).blackjackRooms.own?.state, "waiting");
-  start(ordered("10", "9", "10", "8"), 2);
+  start(ordered("A", "9", "8", "K", "7", "8", "2"), 2);
   assert.equal(view(watcher).blackjackRooms.own?.activeMemberId, watcher.id);
 });
 

@@ -280,6 +280,9 @@
 .blackjack-room-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .blackjack-room-actions .btn, .blackjack-room-lobby .btn { min-height: 44px; }
 .blackjack-room-table .member-name[data-weekly-rank] { filter: brightness(1.55); }
+.blackjack-next-wager { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.blackjack-next-wager summary { cursor: pointer; color: var(--green-dark); font-weight: 750; }
+.blackjack-next-wager > .btn { margin-top: 8px; }
 .blackjack-rooms, .blackjack-room-lobby { display: grid; gap: 14px; min-width: 0; }
 .blackjack-room-lobby { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .blackjack-room-lobby .games-room-label .games-caption { margin-inline-start: 0; }
