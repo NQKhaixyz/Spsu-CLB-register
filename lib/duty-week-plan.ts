@@ -44,6 +44,9 @@ export function planDutyWeek(club: Club, week: string, capacity: number) {
         const prior = previous.get(shift.id)?.find(a => a.memberId === assignment.memberId);
         if (prior?.note) assignment.note = prior.note;
         if (prior?.originalId) assignment.originalId = prior.originalId;
+        if (prior?.firstEvidenceSubmittedAt !== undefined) assignment.firstEvidenceSubmittedAt = prior.firstEvidenceSubmittedAt;
+        if (prior?.lateSetByAdmin) assignment.lateSetByAdmin = true;
+        if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
       }
     }
     if (schedule.pendingDutyWeek === week) delete schedule.pendingDutyWeek;

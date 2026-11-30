@@ -11,12 +11,12 @@ import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
 import type { StoredSidebarTab } from "./workspace-navigation";
 import type { MemberPosition } from "./member-positions";
-import { applyDutyTimes, type DutyWeekTimes } from "./duty-times";
+import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
 import type { SemesterScoreRange } from "./semester-scores";
 import type { MonthlyScoreAdjustment } from "./monthly-score-import";
-import type { ScoreCriterion } from "./score-criteria";
+import type { RatedActivityKind, ScoreCriterion } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeThrough } from "./score-deadlines";
 import { roundSharingScore, sharingAdjustmentFor, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import type { SharingAdjustment, SharingAmounts, SharingState, SharingView } from "./sharing-types";
@@ -83,9 +83,12 @@ export type Assignment = {
   originalId?: string;
   result: DutyResult;
   late?: boolean;
+  lateSetByAdmin?: true;
+  firstEvidenceSubmittedAt?: number;
+  missedDutySubmissions?: "photo" | "recap" | "both";
   availabilityNote?: string;
   note?: string;
-  recap?: { text: string; updatedAt: string };
+  recap?: { text: string; submittedAt?: string; updatedAt: string };
 };
 export type Shift = {
   id: string;
@@ -166,6 +169,9 @@ export type Club = {
   schedules: Schedule[];
   dutyLocations?: Record<string, DutyWeekLocation>;
   dutyTimes?: Record<string, DutyWeekTimes>;
+  dutyTimeInheritanceSince?: string;
+  historicalDutyMorningCorrection?: HistoricalDutyMorningCorrection;
+  dutyPhotoTimestampsMigrated?: true;
   links?: SharedLink[];
   bulletinPosts?: BulletinPost[];
   activityNotices?: StoredActivityNotice[];
@@ -187,6 +193,7 @@ export type Club = {
   pointDeductions?: PointDeduction[];
   manualActivities?: ManualActivity[];
   scoreCriteria?: ScoreCriterion[];
+  retiredRatedActivities?: Partial<Record<RatedActivityKind, string>>;
   monthlyScoreAdjustments?: MonthlyScoreAdjustment[];
   cityGame?: CityState;
   days: number[];
@@ -329,7 +336,7 @@ export function syncWeeks(club: Club, date = today()) {
   const current = weekId(date);
   const members = club.members.filter(isRosterMember);
   const adminIds = adminMemberIds(club);
-  let changed = false;
+  let changed = initializeDutyTimeInheritance(club, current);
   const latest = [...club.weeks].sort((a, b) => b.id.localeCompare(a.id))[0]
     ?.id;
   // Catch up after downtime without losing unregistered members in skipped weeks.
@@ -648,6 +655,12 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
     const prior = previous.get(shift.id);
     shift.assignments = structuredClone(prior?.assignments.filter(a => a.manual) ?? []);
     if (prior?.location) shift.location = prior.location;
+    if (club.historicalDutyMorningCorrection && shift.period === "am" && shift.date < historicalDutyMorningCutoff &&
+        prior?.startTime === "08:00" && !shift.originalTimes) {
+      shift.startTime = prior.startTime;
+      if (prior.endTime === undefined) delete shift.endTime;
+      else shift.endTime = prior.endTime;
+    }
     return shift;
   });
   fillDutyShifts(club, month, shifts);

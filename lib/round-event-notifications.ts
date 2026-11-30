@@ -1,5 +1,5 @@
-import { activityPointsFor, allowsMultipleEventRounds, type ClubEvent } from "./activity";
-import { addDays, isRosterMember, today, type Club } from "./club";
+import { activityPointsFor, allowsMultipleEventRounds, eventEndsAt, type ClubEvent } from "./activity";
+import { isRosterMember, type Club } from "./club";
 import type { EventNoticeScore, StoredActivityNotice } from "./notification-types";
 import { formatScore } from "./score-format";
 import { roundSharingScore } from "./sharing-scores";
@@ -20,11 +20,10 @@ export function settleRoundEventNotices(club: Club, now = Date.now()) {
     return true;
   }
   const events = new Map<string, { event: ClubEvent; closedAt: number }>();
-  const date = today(new Date(now));
   for (const event of club.events ?? []) {
-    if ((event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event)) || event.endDate >= date) continue;
-    const closedAt = Date.parse(addDays(event.endDate, 1) + "T00:00:00+07:00");
-    if (closedAt >= club.roundEventNoticesSince) events.set(event.id, { event, closedAt });
+    if (event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event)) continue;
+    const closedAt = eventEndsAt(event);
+    if (closedAt <= now && closedAt >= club.roundEventNoticesSince) events.set(event.id, { event, closedAt });
   }
   const eligible = new Set(club.members.filter(isRosterMember).map(member => member.id));
   const totals = new Map<string, RoundResult>();

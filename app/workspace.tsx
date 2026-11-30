@@ -1,6 +1,6 @@
 "use client";
 import Activities, { WeeklyActivityPoints } from "./activities";
-import { activityLabels, canChangeEventScores, eventForActivity, ratedActivityKinds } from "../lib/activity";
+import { activityLabels, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -8,7 +8,7 @@ import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
 import { formatScore, parseScoreInput } from "../lib/score-format";
-import { activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
+import { activeRatedActivities, activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
 import { displayMessage } from "../lib/display-message";
 import { resolveFont } from "../lib/interface-fonts";
@@ -25,13 +25,13 @@ import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scorebo
 import CreditsLeaderboard from "./credits-leaderboard";
 import Login from "./login";
 import MusicPlayer from "./music-player";
-import AvailabilityPage, { AvailabilityPreview } from "./availability";
+import AvailabilityPage from "./availability";
 import DutyRegister from "./duty-register";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings from "./duty-time-settings";
-import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
+import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
 import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type RecallFeedback, type SubmitFeedback } from "./feedback";
@@ -51,8 +51,10 @@ import SharingPanel from "./sharing-panel";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
-import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
+import { dutyWeekTimesFor } from "../lib/duty-times";
 import { activeAvailabilityDatasetFor, availabilityForDuty, profileAvailability, profileAvailabilityRows } from "../lib/availability";
 import {
   lazy,
@@ -104,7 +106,6 @@ import {
   UserCheck,
   UserRound,
   Users,
-  WandSparkles,
   X,
   XCircle,
   type LucideIcon,
@@ -760,9 +761,10 @@ export default function Workspace() {
   );
   const currentDay = today();
   const pendingEventKeys = new Set((club.activityRegistrations ?? []).flatMap(row => {
-    if (row.kind !== "event" || row.status !== "pending" || row.supersededBy) return [];
+    if (row.kind !== "event" || row.supersededBy) return [];
     const event = eventForActivity(club, row);
-    if (!event || event.cancelledAt || !(event.requiresEvidence ? eventEvidenceView(row, event, me).canReview : canChangeEventScores(event))) return [];
+    if (!event || event.cancelledAt || !(event.requiresEvidence ? eventEvidenceView(row, event, me).canReview
+      : row.status === "pending" && canChangeEventScores(event))) return [];
     return [event.scoringMode === "perRound" ? `${event.id}:${row.memberId}` : row.id];
   }));
   const activityPending = pendingEventKeys.size;
@@ -1205,16 +1207,10 @@ export default function Workspace() {
       ),
     });
   }
-  function importDialog(kind: "members" | "availability") {
+  function importMembersDialog() {
     setModal({
-      title:
-        kind === "availability"
-          ? "Nhập lịch rảnh từ Excel"
-          : "Nhập danh sách thành viên",
-      description:
-        kind === "availability"
-          ? "Hỗ trợ mẫu MSSV hoặc file chi tiết gồm Họ và tên, Thứ, Buổi, Tuần học"
-          : "Dùng file .xlsx theo mẫu để hệ thống ghép đúng MSSV",
+      title: "Nhập danh sách thành viên",
+      description: "Dùng file .xlsx theo mẫu để hệ thống ghép đúng MSSV",
       content: (
         <form
           onSubmit={async (e) => {
@@ -1224,55 +1220,11 @@ export default function Workspace() {
             ).files?.[0];
             if (!file) return;
             try {
-              const { readImport, readAvailabilityUpload } = await import(
-                "../lib/excel"
-              );
-              let rows;
-              if (kind === "availability") {
-                const upload = await readAvailabilityUpload(file);
-                if (upload.format === "details") {
-                  setModal({
-                    title: "Xem trước lịch rảnh chi tiết",
-                    description: upload.filename.replace(/\bCLB\b/g, "Đội"),
-                    wide: true,
-                    content: (
-                      <>
-                        <AvailabilityPreview rows={upload.rows} />
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (
-                              await act(
-                                "importAvailabilityDetails",
-                                {
-                                  filename: upload.filename,
-                                  rows: upload.rows,
-                                  syncProfiles: !!activeDataset,
-                                },
-                                `Đã lưu ${upload.rows.length} dòng lịch rảnh chi tiết`,
-                              )
-                            ) {
-                              setMemberSection("availability");
-                              go("members");
-                            }
-                          }}
-                        >
-                          <FormFooter
-                            label={activeDataset ? "Lưu và cập nhật lịch rảnh" : `Lưu ${upload.rows.length} dòng lịch rảnh`}
-                            onCancel={closeModal}
-                            busy={busy}
-                          />
-                        </form>
-                      </>
-                    ),
-                  });
-                  return;
-                }
-                rows = upload.rows;
-              } else rows = await readImport(file, kind);
+              const { readImport } = await import("../lib/excel");
+              const rows = await readImport(file, "members");
               await act(
                 "import",
-                { kind, rows },
+                { kind: "members", rows },
                 `Đã nhập ${rows.length} thành viên`,
               );
             } catch (e) {
@@ -1286,11 +1238,7 @@ export default function Workspace() {
           <div className="upload-zone">
             <Upload size={30} />
             <strong>Chọn file Excel của bạn</strong>
-            <span>
-              {kind === "availability"
-                ? "Tối đa 3 MB · 5.000 dòng chi tiết hoặc 1.500 thành viên theo mẫu"
-                : "Tối đa 3 MB · 1.500 thành viên"}
-            </span>
+            <span>Tối đa 3 MB · 1.500 thành viên</span>
             <input
               name="file"
               type="file"
@@ -1304,7 +1252,7 @@ export default function Workspace() {
             onClick={async () => {
               try {
                 const { downloadTemplate } = await import("../lib/excel");
-                await downloadTemplate(kind);
+                await downloadTemplate("members");
               } catch {
                 notify("Chưa tải được file mẫu", true);
               }
@@ -1312,14 +1260,6 @@ export default function Workspace() {
           >
             <ArrowDownToLine size={16} /> Tải file mẫu
           </Button>
-          {kind === "availability" ? (
-            <p className="dialog-copy">
-              Điền 1 hoặc x vào ca rảnh, để trống ca bận, lịch mới áp dụng khi
-              xếp lịch nháp tiếp theo; lịch đã công bố vẫn giữ nguyên, file theo
-              tuần học và khung giờ cụ thể sẽ được lưu tại Thành viên → Lịch rảnh để đối
-              chiếu trước khi áp dụng
-            </p>
-          ) : null}
           <FormFooter label="Nhập dữ liệu" onCancel={closeModal} busy={busy} />
         </form>
       ),
@@ -1845,7 +1785,8 @@ export default function Workspace() {
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
     const weekTimes = club.dutyTimes?.[dutyWeek];
-    const typicalDutyTimes = weekTimes?.default ?? activeDataset?.settings;
+    const effectiveWeekTimes = dutyWeekTimesFor(club, dutyWeek);
+    const inheritedTimes = effectiveWeekTimes?.week !== dutyWeek ? effectiveWeekTimes : undefined;
     const draftEntries = entries.filter(({schedule, shift}) => !isShiftPublished(schedule, shift));
     const canPublish = canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
@@ -1899,14 +1840,10 @@ export default function Workspace() {
               </select>
               <Button variant="secondary" aria-label="Tuần trực sau" onClick={() => setDutyWeek(addDays(dutyWeek, 7))}><ChevronRight size={16} /></Button>
             </div>
-            {isAdmin ? (
-              <Button
-                onClick={() => importDialog("availability")}
-                variant="secondary"
-              >
-                <Upload size={16} /> Nhập lịch rảnh từ Excel
-              </Button>
-            ) : null}
+            {isAdmin && <Button disabled={busy || !canPlan}
+              onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
+              Xếp ca nháp
+            </Button>}
           </div>
         </div>
         {isAdmin && <p className="activity-action-hint">
@@ -1922,43 +1859,15 @@ export default function Workspace() {
               { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
             onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
               { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />
-            : <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes}
+            : <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes} inherited={inheritedTimes}
               shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
               onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
                 { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
               onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
                 { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
         </Dialog>}
-        <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
-        {isAdmin ? (
-          <div className="notice green duty-plan-notice">
-            <Sparkles size={19} aria-hidden="true" />
-            <div className="duty-plan-copy">
-              <strong>Hai ca là mức ưu tiên, không phải giới hạn</strong>
-              <p>
-                Chia lượt đầu cho mọi người, hướng tới hai ca, sau đó ưu tiên
-                người muốn trực thêm{" "}
-                {club.availabilityVersion
-                  ? `Lịch rảnh cập nhật ${dateLabel(club.availabilityVersion.slice(0, 10))}`
-                  : "Hãy nhập lịch rảnh để bắt đầu"}
-              </p>
-              {typicalDutyTimes && (
-                <p className="duty-plan-hours">
-                  Giờ chung · Ca sáng {typicalDutyTimes.amStart}–{typicalDutyTimes.amEnd} ·
-                  {" "}Ca chiều {typicalDutyTimes.pmStart}–{typicalDutyTimes.pmEnd}
-                  {activeDataset?.settings && ` · Cho phép đến muộn tối đa ${activeDataset.settings.allowedLateMinutes} phút khi xếp lịch`}
-                </p>
-              )}
-            </div>
-            <Button
-              disabled={busy || !canPlan}
-              onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}
-            >
-              <WandSparkles size={16} />{" "}
-              {visibleShifts.length ? "Xếp lại ca nháp trong tuần" : "Xếp lịch tuần"}
-            </Button>
-          </div>
-        ) : null}
+        {!isAdmin && <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
+          focusShift={dutyFocus} saveRecap={saveDutyRecap} />}
         {visibleShifts.length ? (
           <>
             <div className="schedule-summary">
@@ -2154,13 +2063,15 @@ export default function Workspace() {
                                                 inline={isAdmin}
                                                 onSaved={() => { void load(); }}
                                               />
-                                              <DutyRecap month={schedule.month} shiftId={shift.id} recap={a.recap}
+                                              <DutyRecap month={schedule.month} shift={shift} memberId={a.memberId}
                                                 description={`${dateLabel(date, true)} · ${dutyLocationLabel(shift, club)}`}
-                                                save={!isAdmin && dutyRecapOpen(shift) ? saveDutyRecap : undefined} />
+                                                save={isAdmin ? undefined : saveDutyRecap} />
                                             </div>
                                           ) : null}
                                           {isAdmin ? (
                                             <>
+                                              {a?.result === "unexcused" && a.missedDutySubmissions &&
+                                                <p className="hint">{missedDutySubmissionLabels[a.missedDutySubmissions]}</p>}
                                               <div className="shift-assignment-actions">
                                                 <Button
                                                   variant="secondary"
@@ -2491,6 +2402,7 @@ export default function Workspace() {
 
   function weekScoreTable() {
     return <WeeklyScoreboard week={week.id} criteria={visibleScoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
+      rated={activeRatedActivities(club)}
       rows={weeklyScores.map(row => {
         const member = findMember(row.memberId);
         return { ...row, name: member?.name ?? "", committeeNames: memberCommitteeNames(member), avatarId: member?.avatarId };
@@ -2575,7 +2487,7 @@ export default function Workspace() {
             ) : null}
           </div>
           {isAdmin && memberSection === "profiles" ? <div className="heading-actions">
-            <Button variant="secondary" onClick={() => importDialog("members")}>
+            <Button variant="secondary" onClick={importMembersDialog}>
               <Upload size={16} /> Nhập danh sách Excel
             </Button>
             <Button onClick={() => editMember()}>
@@ -2593,7 +2505,7 @@ export default function Workspace() {
           {(!isAdmin || memberSection === "profiles") && committeeSelect()}
         </div>
         {isAdmin && memberSection === "availability" ? <>
-          <p className="notice neutral">Sửa các ô lịch rảnh của từng người trong <button className="text-button" onClick={()=>setMemberSection("profiles")}>Hồ sơ → Chỉnh sửa</button>, nhập file Excel tại Hoạt động → Lịch trực</p>
+          <p className="notice neutral">Sửa lịch rảnh của từng người trong <button className="text-button" onClick={()=>setMemberSection("profiles")}>Hồ sơ → Chỉnh sửa</button></p>
           {memberAvailability()}
         </> : <section className="panel">
           <div className="members-toolbar">
@@ -2805,6 +2717,7 @@ export default function Workspace() {
         </div>
         <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
+          rated={activeRatedActivities(club)}
           scope={scoreScope} onScopeChange={setScoreScope} />
         {reportSupport}
       </>
@@ -2832,14 +2745,14 @@ export default function Workspace() {
     });
   }
 
-  function confirmScoreCriterionRemoval(criterion: ScoreCriterion) {
+  function confirmScoreCriterionRemoval(criterion: Pick<ScoreCriterion, "id" | "name">, builtIn = false) {
     setModal({
       title: "Xóa tiêu chí",
       description: `Xóa “${criterion.name}” khỏi nhập điểm, bảng điểm và Excel. Điểm của các tuần còn trong hạn sẽ bị bỏ. Điểm đã khóa vẫn được tính vào tổng`,
       content: <div className="form-footer">
         <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
         <Button variant="danger" disabled={busy} onClick={() => void act(
-          "retireScoreCriterion", { id: criterion.id }, "Đã xóa tiêu chí",
+          "retireScoreCriterion", { id: criterion.id, builtIn }, "Đã xóa tiêu chí",
         )}>Xóa tiêu chí</Button>
       </div>,
     });
@@ -2848,6 +2761,7 @@ export default function Workspace() {
   function settings() {
     const rule = rulesFor(club, month);
     const criteria = activeScoreCriteria(club);
+    const rated = activeRatedActivities(club);
     return (
       <>
         <div className="page-heading">
@@ -2923,11 +2837,11 @@ export default function Workspace() {
               description="Mức điểm cho kết quả trực, họp và phiếu điểm danh"
             />
             <form
-              key={JSON.stringify([month, rule])}
+              key={JSON.stringify([month, rule, rated])}
               onSubmit={(e) => {
                 const f = getForm(e);
                 const coefficients = Object.fromEntries(scoreRateFields.map(([key]) => [key, parseScoreInput(f[key])]));
-                const activities = Object.fromEntries(ratedActivityKinds.map(k => [k, parseScoreInput(f["activity-" + k])]));
+                const activities = Object.fromEntries(rated.map(k => [k, parseScoreInput(f["activity-" + k])]));
                 if (![...Object.values(coefficients), ...Object.values(activities)].every(value => value >= 0 && value <= 100000)) {
                   notify("Nhập hệ số điểm từ 0 đến 100000, ví dụ 0.25", true);
                   return;
@@ -2957,14 +2871,20 @@ export default function Workspace() {
                 ))}
               </div>
               <h3>Điểm theo lượt</h3>
-              <div className="form-grid">
-                {ratedActivityKinds.map(k => (
-                  <Field key={k} label={activityLabels[k]}>
-                    <ScoreInput name={`activity-${k}`} defaultValue={rule.activities?.[k] ?? 0} required />
-                  </Field>
-                ))}
-              </div>
-              <p className="hint">Điểm theo lượt bằng số lượt nhân với mức điểm tương ứng</p>
+              {rated.length > 0 && <>
+                <div className="form-grid">
+                  {rated.map(kind => <div className="score-rated-rule" key={kind}>
+                    <Field label={activityLabels[kind]}>
+                      <ScoreInput name={`activity-${kind}`} defaultValue={rule.activities?.[kind] ?? 0} required />
+                    </Field>
+                    <Button variant="secondary" disabled={busy} aria-label={`Xóa tiêu chí ${activityLabels[kind]}`}
+                      onClick={() => confirmScoreCriterionRemoval({ id: kind, name: activityLabels[kind] }, true)}>
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
+                  </div>)}
+                </div>
+                <p className="hint">Điểm theo lượt bằng số lượt nhân với mức điểm tương ứng</p>
+              </>}
               <Button type="submit" disabled={busy}>
                 <Check size={16} /> Lưu hệ số
               </Button>
@@ -2990,7 +2910,7 @@ export default function Workspace() {
             <div className="settings-actions">
               <Button
                 variant="secondary"
-                onClick={() => importDialog("members")}
+                onClick={importMembersDialog}
               >
                 <Users size={16} /> Nhập thành viên
               </Button>
@@ -3624,6 +3544,7 @@ export default function Workspace() {
               <div className="page-heading score-page-heading"><h1>Điểm tháng</h1>{monthSelect}</div>
               <MemberMonthlyScoreboard key={`${me.id}:${month}:${view.revision}`} month={month} memberId={me.id} avatarForMember={id => findMember(id)?.avatarId}
                 criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
+                rated={activeRatedActivities(club)}
                 scope={scoreScope} onScopeChange={setScoreScope} />
             </>
           ) : activeTab === "preferences" ? (
@@ -3660,7 +3581,7 @@ export default function Workspace() {
           onClose={closeModal}
           busy={busy}
         >
-          {modal.content}
+          <DutyRecapSchedules.Provider value={club.schedules}>{modal.content}</DutyRecapSchedules.Provider>
         </Dialog>
       ) : null}
       {profile && profileMember && <MemberProfileDialog

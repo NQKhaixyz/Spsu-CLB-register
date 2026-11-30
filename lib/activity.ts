@@ -2,7 +2,8 @@ import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, rulesFor, score
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
 import {
-  activeScoreCriteria, isScoreCriterionId, retiredScoreCriteriaKey, retiredScoreCriteriaLabel,
+  activeRatedActivities, activeScoreCriteria, isRatedActivityKind, isRetiredRatedActivity,
+  isScoreCriterionId, retiredScoreCriteriaKey, retiredScoreCriteriaLabel,
   scoreCriterionNameKey, scoreCriterionNameLimit, scoreCriterionOverlaps,
 } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeCutoff, scoreChangeThrough } from "./score-deadlines";
@@ -23,13 +24,14 @@ export type ActivityKind = keyof typeof activityLabels;
 export const activityKinds = Object.keys(activityLabels) as ActivityKind[];
 // Keep legacy kinds readable in stored records. Only these columns count in reports.
 export const visibleActivityKinds = ["initiative", "ddv", "event", "committee", "special", "deduction"] as const;
-export const ratedActivityKinds = ["initiative", "ddv"] as const;
+export { ratedActivityKinds } from "./score-criteria";
 export const manualKinds = ["initiative", "ddv", "special", "committee"] as const;
 export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
 const reservedScoreCriterionNames = new Set([
-  ...Object.values(activityLabels), "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
+  ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
+  retiredScoreCriteriaLabel, "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",
 ].map(scoreCriterionNameKey));
@@ -99,6 +101,7 @@ export type ActivityRegistration = {
   submittedAt: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  autoDeclinedAt?: number;
   decision?: string;
   confirmedDirectly?: true;
   supersededBy?: string;
@@ -135,14 +138,45 @@ export const activityStatusLabels = {
 };
 export const registrationStatusLabel = (row: ActivityRegistration) =>
   row.status === "confirmed" && row.quantity === 0 ? "Đã ghi nhận 0 lượt"
-    : row.status === "confirmed" && row.confirmedDirectly ? "BĐH xác nhận trực tiếp" : activityStatusLabels[row.status];
+    : row.status === "confirmed" && row.confirmedDirectly ? "BĐH xác nhận trực tiếp"
+    : row.status === "declined" && row.autoDeclinedAt !== undefined ? "Tự động từ chối"
+    : activityStatusLabels[row.status];
 export const activityRate = (club: Club, kind: ActivityKind, date: string) =>
   rulesFor(club, date.slice(0, 7)).activities?.[kind] ?? 0;
 const committeeRate = (club: Club, committee: StoredCommitteeKind, date: string) =>
   rulesFor(club, date.slice(0, 7)).committees?.[committee] ?? 0;
 export const eventForActivity = (club: Club, row: { kind: ActivityKind | "criterion"; eventId?: string }) =>
   row.kind === "event" ? club.events?.find(event => event.id === row.eventId) : undefined;
-export const isEventOpen = (event: ClubEvent, date: string) => !event.cancelledAt && event.endDate >= date;
+export function eventEndsAt(event: Pick<ClubEvent, "endDate" | "endTime">) {
+  return event.endTime ? Date.parse(`${event.endDate}T${event.endTime}:00+07:00`)
+    : Date.parse(`${addDays(event.endDate, 1)}T00:00:00+07:00`);
+}
+
+export const isEventOpen = (event: ClubEvent, current: string | Date) =>
+  !event.cancelledAt && (typeof current === "string" ? event.endDate >= current : current.getTime() < eventEndsAt(event));
+
+export function settleEndedEventRegistrations(club: Club, now = Date.now(), eventId?: string) {
+  const events = new Map((club.events ?? []).filter(event => !event.cancelledAt && (!eventId || event.id === eventId))
+    .map(event => [event.id, eventEndsAt(event)]));
+  let changed = false;
+  for (const row of club.activityRegistrations ?? []) {
+    if (row.kind !== "event" || !row.eventId || row.supersededBy) continue;
+    const endedAt = events.get(row.eventId);
+    if (endedAt === undefined || !Number.isFinite(endedAt)) continue;
+    if (row.status === "pending" && now >= endedAt) {
+      row.status = "declined";
+      row.autoDeclinedAt = endedAt;
+      row.decision = "Sự kiện đã kết thúc khi lượt này còn chờ duyệt";
+      changed = true;
+    } else if (row.status === "declined" && row.autoDeclinedAt !== undefined && now < endedAt) {
+      row.status = "pending";
+      delete row.autoDeclinedAt;
+      delete row.decision;
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 export function compareEventEnd(a: ClubEvent, b: ClubEvent) {
   return a.endDate.localeCompare(b.endDate) ||
@@ -226,7 +260,7 @@ export function eventMemberResultVersion(event: ClubEvent, rows: readonly Activi
     !!event.requiresEvidence, event.cancelledAt,
     [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(row => [
       row.id, row.status, row.quantity, row.contributionPoints, row.submittedAt, row.reviewedAt,
-      row.reviewedBy, row.confirmedDirectly, row.supersededBy, row.evidence?.id, row.evidence?.submittedAt,
+      row.reviewedBy, row.autoDeclinedAt, row.confirmedDirectly, row.supersededBy, row.evidence?.id, row.evidence?.submittedAt,
       row.evidence?.review?.status, row.evidence?.review?.at,
     ]),
   ]);
@@ -293,6 +327,7 @@ export function activeScoreCommittee(committee?: StoredCommitteeKind): Committee
 }
 
 export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId">) {
+  if (isRetiredRatedActivity(club, row.kind)) return retiredScoreCriteriaLabel;
   if (row.kind === "criterion") {
     const criterion = club.scoreCriteria?.find(item => item.id === row.criterionId);
     return criterion?.retiredOn !== undefined ? retiredScoreCriteriaLabel : criterion?.name ?? "Tiêu chí tính điểm";
@@ -308,6 +343,7 @@ export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "e
 export function editableManualActivities(
   club: Club, memberId: string, week: string, kind: ManualActivityKind, locked: ReadonlySet<string>, criterionId?: string,
 ) {
+  if (isRetiredRatedActivity(club, kind)) return [];
   return (club.manualActivities ?? []).filter(row => row.memberId === memberId && row.week === week && row.kind === kind &&
     (row.kind !== "criterion" || row.criterionId === criterionId) &&
     !row.individual && !locked.has(sharingSourceKey("manual", row.id)));
@@ -337,9 +373,9 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);
-    if (row.kind === "criterion") {
-      if (!row.criterionId) continue;
-      const id = retiredCriteria.has(row.criterionId) ? retiredScoreCriteriaKey : row.criterionId;
+    if (row.kind === "criterion" || isRetiredRatedActivity(club, row.kind)) {
+      const criterionId = row.kind === "criterion" ? row.criterionId : undefined;
+      const id = criterionId && !retiredCriteria.has(criterionId) ? criterionId : retiredScoreCriteriaKey;
       criterionCounts[id] = (criterionCounts[id] ?? 0) + row.quantity;
       criterionPoints[id] = Number(((criterionPoints[id] ?? 0) + value).toFixed(10));
       continue;
@@ -458,6 +494,7 @@ function writeEventDecision(row: ActivityRegistration, reviewer: Member, now: nu
   const previousAt = row.reviewedAt ? Date.parse(row.reviewedAt) : 0;
   row.reviewedAt = new Date(previousAt >= now ? previousAt + 1 : now).toISOString();
   row.reviewedBy = reviewer.id;
+  delete row.autoDeclinedAt;
   row.decision = reason;
 }
 
@@ -477,7 +514,7 @@ function saveEventRoundCount(
   const previouslyConfirmed = current.some(row => row.status === "confirmed");
   const correcting = source !== "photo" && (previouslyConfirmed || existing?.status === "declined");
   requireValue(source !== "review" || !event.requiresEvidence || previouslyConfirmed ||
-    (existing?.status === "declined" && hasEventCorrectionEvidence(records)),
+    (existing?.status === "declined" && existing.autoDeclinedAt === undefined && hasEventCorrectionEvidence(records)),
     "Mở và duyệt minh chứng trước khi nhập số lượt.");
   requireValue(source !== "direct" || canAttendEvent(member, event), "Thành viên không hoạt động vào ngày tính điểm của sự kiện.");
   requireCurrentEventResult(event, records, data.previousResult, correcting);
@@ -536,13 +573,14 @@ export function reviewEventRegistration(
   requireValue(!row.supersededBy && row.status !== "withdrawn", "Đăng ký này đã rút hoặc đã gộp vào kết quả.");
   requireValue(event.scoringMode !== "perRound" || checkedEvidence, "Nhập tổng số lượt ở kết quả của thành viên.");
   const next = data.confirmed ? "confirmed" : "declined";
-  if (row.status === next) return;
+  const reviewingAutoDeclinedProof = !!checkedEvidence && row.status === "declined" && row.autoDeclinedAt !== undefined;
+  if (row.status === next && !reviewingAutoDeclinedProof) return;
   requireEditableEventScores(event, now);
-  const correcting = row.status !== "pending";
+  const correcting = row.status !== "pending" && !reviewingAutoDeclinedProof;
   requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, correcting);
   const reason = eventDecisionReason(data.reason, correcting);
-  if (event.requiresEvidence && (row.status === "pending" || next === "confirmed")) {
-    const availableCorrection = !checkedEvidence && correcting && hasEventCorrectionEvidence([row]);
+  if (event.requiresEvidence && (row.status === "pending" || next === "confirmed" || reviewingAutoDeclinedProof)) {
+    const availableCorrection = !checkedEvidence && correcting && row.autoDeclinedAt === undefined && hasEventCorrectionEvidence([row]);
     requireValue(availableCorrection || checkedEvidence && row.evidence?.id === checkedEvidence,
       "Mở và duyệt minh chứng trước khi xác nhận đăng ký này.");
   }
@@ -570,20 +608,31 @@ function configureScoreCriterion(
 ) {
   requireValue(me.role === "admin", "Chỉ BĐH được quản lý tiêu chí tính điểm.");
   const { id } = data;
-  requireValue(isScoreCriterionId(id), "Mã tiêu chí không hợp lệ. Tải lại trang và thử lại.");
   const existing = club.scoreCriteria?.find(criterion => criterion.id === id);
+  const ratedKind = action === "retireScoreCriterion" && isRatedActivityKind(id) && (data.builtIn === true || !existing) ? id : undefined;
+  requireValue(ratedKind || (isScoreCriterionId(id) && (action === "retireScoreCriterion" || !isRatedActivityKind(id))),
+    "Mã tiêu chí không hợp lệ. Tải lại trang và thử lại.");
   const now = new Date();
   const day = today(now);
   if (action === "retireScoreCriterion") {
-    requireValue(existing, "Không tìm thấy tiêu chí tính điểm.");
-    if (existing.retiredOn !== undefined) return;
-    existing.retiredOn = day;
+    let name: string;
+    if (ratedKind) {
+      if (isRetiredRatedActivity(club, ratedKind)) return;
+      (club.retiredRatedActivities ??= {})[ratedKind] = day;
+      name = activityLabels[ratedKind];
+    } else {
+      requireValue(existing, "Không tìm thấy tiêu chí tính điểm.");
+      if (existing.retiredOn !== undefined) return;
+      existing.retiredOn = day;
+      name = existing.name;
+    }
     const locked = new Set(club.sharing?.locked.map(entry => entry.sourceKey));
     for (const row of club.manualActivities ?? []) {
-      if (row.kind === "criterion" && row.criterionId === id && canEditWeeklyScore(row.week, now) &&
+      const matches = ratedKind ? row.kind === ratedKind : row.kind === "criterion" && row.criterionId === id;
+      if (matches && canEditWeeklyScore(row.week, now) &&
           !locked.has(sharingSourceKey("manual", row.id))) row.voidedByCriterionRetirement = true;
     }
-    log(`Xóa tiêu chí ${existing.name} và bỏ điểm của các tuần còn trong hạn`);
+    log(`Xóa tiêu chí ${name} và bỏ điểm của các tuần còn trong hạn`);
     return;
   }
   const rawName = data.name;
@@ -599,7 +648,8 @@ function configureScoreCriterion(
       "Mã tiêu chí đã được lưu với nội dung khác. Tải lại trang.");
     return;
   }
-  requireValue(!reservedScoreCriterionNames.has(nameKey) &&
+  requireValue(isScoreCriterionId(id) && !reservedScoreCriterionNames.has(nameKey) &&
+    !activeRatedActivities(club).some(kind => scoreCriterionNameKey(activityLabels[kind]) === nameKey) &&
     !activeScoreCriteria(club, day).some(criterion => scoreCriterionNameKey(criterion.name) === nameKey),
   "Tên này trùng với một mục điểm đang dùng.");
   (club.scoreCriteria ??= []).push({ id, name, pointsPerOccurrence, startsOn: day });
@@ -696,6 +746,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         for (const row of eventRows) Object.assign(row, { date: endDate, week });
       }
       Object.assign(existing, { name, ...body, location, ...schedule });
+      if (!sameSchedule) settleEndedEventRegistrations(club, Date.now(), id);
       log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}${sameScoring ? "" : `, ${scoringLabel}`}`);
       return true;
     }
@@ -720,7 +771,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const existing = eventRegistration(club, event, me.id, data.registrationId);
     const multiple = allowsMultipleEventRounds(event);
     if (existing && (multiple || existing.status !== "withdrawn")) return true;
-    requireValue(today() <= event.endDate, "Sự kiện đã kết thúc đăng ký.");
+    requireValue(isEventOpen(event, new Date()), "Sự kiện đã kết thúc đăng ký.");
     requireValue(isMemberOnDate(me, today()) && isMemberOnDate(me, event.endDate), "Thành viên chưa hoạt động trong thời gian sự kiện.");
     if (existing) {
       existing.status = "pending";
@@ -840,6 +891,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireEditableEventScores(event);
     requireValue(event.cancelledAt === data.cancelledAt, "Sự kiện vừa thay đổi. Tải lại và kiểm tra trước khi khôi phục.");
     delete event.cancelledAt;
+    settleEndedEventRegistrations(club, Date.now(), event.id);
     log(`Khôi phục sự kiện ${event.name}`);
     return true;
   }
@@ -891,6 +943,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   const { week, date } = datedWeek(club, member, data);
   requireValue(isManualActivityKind(data.kind), "Chọn mục điểm hợp lệ. Các hoạt động khác được ghi qua Tạo sự kiện.");
   const kind = data.kind;
+  requireValue(!isRetiredRatedActivity(club, kind), "Tiêu chí này đã ngừng sử dụng.");
   const day = today();
   const criterion = kind === "criterion" ? activeScoreCriteria(club, day).find(item => item.id === data.criterionId) : undefined;
   if (kind === "criterion") {

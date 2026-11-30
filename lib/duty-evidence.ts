@@ -1,6 +1,8 @@
-import { addDays, isRosterMember, isShiftPublished, today, weekId, type Club, type Member, type Shift } from "./club";
-import type { PhotoEvidence } from "./photo-evidence";
-export { maxPhotoBytes as maxDutyPhotoBytes, type PhotoEvidence as DutyEvidence, type PhotoEvidenceView as DutyEvidenceView } from "./photo-evidence";
+import { addDays, isRosterMember, isShiftPublished, today, weekId, type Assignment, type Club, type Member, type Shift } from "./club";
+import type { PhotoEvidence, PhotoEvidenceView } from "./photo-evidence";
+import { canChangeScoreThrough } from "./score-deadlines";
+export { maxPhotoBytes as maxDutyPhotoBytes, type PhotoEvidence as DutyEvidence } from "./photo-evidence";
+export type DutyEvidenceView = PhotoEvidenceView & { firstSubmittedAt?: number };
 
 export type EvidenceAssignment = { month: string; shiftId: string; memberId: string };
 export const dutyRecapLimit = 1200;
@@ -19,9 +21,20 @@ export function evidenceSubmissionOpen(shift: Shift, now = new Date()) {
   return !startsAt || now.getTime() >= startsAt;
 }
 
-export function dutyRecapOpen(shift: Shift, now = new Date()) {
-  const startsAt = Date.parse(`${shift.date}T${shift.startTime || "00:00"}:00+07:00`);
-  return !shift.cancelled && now.getTime() >= startsAt;
+export function dutyShiftStart(shift: Pick<Shift, "date" | "period" | "startTime">) {
+  const startTime = shift.startTime || (shift.period === "am" ? "08:30" : "14:00");
+  return Date.parse(`${shift.date}T${startTime}:00+07:00`);
+}
+
+export type DutyRecapShift = Pick<Shift, "id" | "date" | "period" | "startTime" | "cancelled">;
+
+export function dutyRecapDeadline(shift: DutyRecapShift) {
+  return dutyShiftStart(shift) + 24 * 60 * 60 * 1_000;
+}
+
+export function dutyRecapOpen(shift: DutyRecapShift, now = new Date()) {
+  const timestamp = now.getTime();
+  return !shift.cancelled && timestamp >= dutyShiftStart(shift) && timestamp < dutyRecapDeadline(shift);
 }
 
 export function findEvidenceAssignment(club: Club, viewer: Member, target: EvidenceAssignment) {
@@ -35,4 +48,13 @@ export function findEvidenceAssignment(club: Club, viewer: Member, target: Evide
     return null;
   }
   return shift;
+}
+
+export function recordDutyEvidenceSubmission(shift: Shift, assignment: Assignment, submittedAt: number, previousSubmittedAt?: number) {
+  if (assignment.firstEvidenceSubmittedAt !== undefined) return;
+  assignment.firstEvidenceSubmittedAt = previousSubmittedAt ?? submittedAt;
+  if (previousSubmittedAt !== undefined || assignment.lateSetByAdmin || shift.cancelled || !shift.startTime ||
+      ["unexcused", "excused", "cancelled"].includes(assignment.result) ||
+      !canChangeScoreThrough(addDays(weekId(shift.date), 6), new Date(submittedAt))) return;
+  if (submittedAt - dutyShiftStart(shift) > 40 * 60_000) assignment.late = true;
 }

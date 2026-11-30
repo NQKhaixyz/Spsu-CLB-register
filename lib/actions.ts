@@ -1,4 +1,5 @@
-import { applyActivityAction, ratedActivityKinds, type ActivityRates } from "./activity";
+import { applyActivityAction, type ActivityRates } from "./activity";
+import { activeRatedActivities } from "./score-criteria";
 import { dropMemberFromGames } from "./games";
 import {
   addDays,
@@ -40,7 +41,6 @@ import {
   activeAvailabilityDatasetFor,
   availabilityForDuty,
   clockMinutes,
-  createDutyAvailability,
   personKey,
   validateDetailRows,
   setProfileAvailability,
@@ -64,7 +64,7 @@ import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation"
 import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
-import { applyDutyTimes, parseDutyTimes, sameDutyTimes } from "./duty-times";
+import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import type { AvailabilitySettings } from "./club";
@@ -89,7 +89,8 @@ function changesLockedWeeklyScores(club: Club, rules: Club["rules"], month: stri
     const old = scoreFor(club, member.id, month, week, noSharing);
     const updated = scoreFor(proposed, member.id, month, week, noSharing);
     return JSON.stringify(old.attendancePoints) !== JSON.stringify(updated.attendancePoints) ||
-      JSON.stringify(old.activityPoints) !== JSON.stringify(updated.activityPoints);
+      JSON.stringify(old.activityPoints) !== JSON.stringify(updated.activityPoints) ||
+      JSON.stringify(old.criterionPoints) !== JSON.stringify(updated.criterionPoints);
   }));
 }
 function bulletinCommentContent(value: unknown) {
@@ -439,12 +440,15 @@ function applyClubAction(
     const shift = findEvidenceAssignment(club, me, { month, shiftId, memberId: me.id });
     const assignment = shift?.assignments.find(row => row.memberId === me.id && row.result !== "cancelled");
     const now = new Date();
-    check(shift && assignment && dutyRecapOpen(shift, now), "Bạn chỉ có thể thêm recap cho ca đã đến giờ và còn được phân công.");
+    check(shift && assignment, "Chỉ người được phân công mới sửa được recap.");
+    check(dutyRecapOpen(shift, now), "Chỉ được viết và sửa recap trong 24 giờ kể từ giờ bắt đầu ca trực.");
     const content = text.trim();
     if ((assignment.recap?.text ?? "") === content) return;
     check((assignment.recap?.updatedAt ?? null) === expected, "Recap vừa thay đổi. Tải lại ca trực để xem bản mới.");
-    if (content) assignment.recap = { text: content, updatedAt: now.toISOString() };
-    else delete assignment.recap;
+    if (content) {
+      const submittedAt = assignment.recap?.submittedAt ?? assignment.recap?.updatedAt ?? now.toISOString();
+      assignment.recap = { text: content, submittedAt, updatedAt: now.toISOString() };
+    } else delete assignment.recap;
     return;
   }
   if (applyActivityAction(club, me, action, data, note)) return;
@@ -689,6 +693,9 @@ function applyClubAction(
           const prior = previous.get(shift.id)?.find((a) => a.memberId === assignment.memberId);
           if (prior?.note) assignment.note = prior.note;
           if (prior?.originalId) assignment.originalId = prior.originalId;
+          if (prior?.firstEvidenceSubmittedAt !== undefined) assignment.firstEvidenceSubmittedAt = prior.firstEvidenceSubmittedAt;
+          if (prior?.lateSetByAdmin) assignment.lateSetByAdmin = true;
+          if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
         }
       }
       note(`Xếp lại ${editable.length} ca nháp tuần ${data.week}: ${capacity} người/buổi trực`);
@@ -783,23 +790,8 @@ function applyClubAction(
     if (settings.default || settings.days) scopes[week] = settings;
     else delete scopes[week];
     if (!Object.keys(scopes).length) delete club.dutyTimes;
-
-    const availability = createDutyAvailability(club);
-    const members = new Map(club.members.map(member => [member.id, member]));
-    for (const schedule of club.schedules) {
-      for (const shift of schedule.shifts) {
-        if (wholeWeek ? weekId(shift.date) !== week : shift.date !== date) continue;
-        const { startTime, endTime } = shift;
-        applyDutyTimes(club, shift);
-        if (shift.startTime === startTime && shift.endTime === endTime) continue;
-        for (const assignment of [...shift.assignments, ...(shift.cancellationSnapshot ?? [])]) {
-          const member = members.get(assignment.memberId);
-          if (!member?.active) continue;
-          const available = availability(member, shift.date, shift.period, shift);
-          assignment.availabilityNote = available.available ? available.note || undefined : "Giờ ca ngoài lịch rảnh của thành viên";
-        }
-      }
-    }
+    if (wholeWeek) club.dutyTimeInheritanceSince ??= weekId();
+    refreshDutyTimes(club, shift => wholeWeek ? shift.date >= week : shift.date === date);
     note(`Cập nhật giờ trực ${wholeWeek ? "tuần" : "ngày"} ${date}`);
   } else if (action === "setDutyWeekLocation" || action === "setDutyDayLocation") {
     const wholeWeek = action === "setDutyWeekLocation";
@@ -932,7 +924,12 @@ function applyClubAction(
         "Thành viên không rảnh trong ca này theo dữ liệu hiện tại.",
       );
       if (a) {
-        if (a.memberId !== replacement.id) delete a.recap;
+        if (a.memberId !== replacement.id) {
+          delete a.recap;
+          delete a.firstEvidenceSubmittedAt;
+          delete a.missedDutySubmissions;
+          delete a.lateSetByAdmin;
+        }
         a.originalId ??= a.memberId;
         a.memberId = replacement.id;
         a.result = "unverified";
@@ -992,6 +989,7 @@ function applyClubAction(
         "Người vắng hoặc ca hủy không ghi nhận đến muộn.",
       );
       a.late = data.late;
+      a.lateSetByAdmin = true;
       note(`Ghi nhận đến muộn ca ${shift.id}: ${data.late ? "Có" : "Không"}`);
     }
     if (data.note !== undefined) {
@@ -1346,7 +1344,7 @@ function applyClubAction(
         );
       const previous = previousRule.activities ?? {};
       const activities: ActivityRates = { ...previous };
-      for (const kind of ratedActivityKinds) {
+      for (const kind of activeRatedActivities(club)) {
         const value = r.activities?.[kind] ?? previous[kind] ?? 0;
         check(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100000,
           "Điểm mỗi lượt phải là số không âm, tối đa 100.000.");

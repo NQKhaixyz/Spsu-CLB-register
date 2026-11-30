@@ -1,10 +1,13 @@
 import { env } from "cloudflare:workers";
-import { createClub, syncWeeks, type Club } from "./club";
+import { createClub, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
 import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredMysteryTurns } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
+import { settleEndedEventRegistrations } from "./activity";
+import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
+import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-submissions";
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
 import { initializeCreditDebtHistory } from "./credit-debt-history";
 import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemReceipt } from "./credit-item-receipts";
@@ -12,15 +15,26 @@ import { activateCreditSharing } from "./sharing";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
+  const changedHistoricalHours = applyHistoricalDutyMorningStartCorrection(club).changed;
+  const inheritedHours = initializeDutyTimeInheritance(club, weekId(today(new Date(now))));
+  const migratePhotoTimestamps = !club.dutyPhotoTimestampsMigrated;
+  if (migratePhotoTimestamps) {
+    const photos = await db.prepare("SELECT shift_id AS shiftId, member_id AS memberId, submitted_at AS submittedAt FROM duty_evidence")
+      .all<{ shiftId: string; memberId: string; submittedAt: number }>();
+    retainLegacyDutyPhotoTimes(club, photos.results);
+  }
+  const absentDuties = settleMissedDutySubmissions(club, now);
   const initializedHistory = initializeCreditHistory(club, now);
   const clearedInactivity = clearLegacyInactivity(club.games);
+  const settledEvents = settleEndedEventRegistrations(club, now);
   const changedRounds = settleRoundEventNotices(club, now);
   const changedSharing = activateCreditSharing(club, now);
   const advancedBlackjack = settleExpiredBlackjackTurns(club, now);
   const advancedMystery = settleExpiredMysteryTurns(club, now);
   const advancedCity = settleExpiredCityRooms(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
-  return initializedHistory || clearedInactivity || changedRounds || changedSharing || advancedBlackjack || advancedMystery || advancedCity || initializedDebt;
+  return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents ||
+    initializedHistory || clearedInactivity || changedRounds || changedSharing || advancedBlackjack || advancedMystery || advancedCity || initializedDebt;
 }
 
 type Row = { payload: string; revision: number };

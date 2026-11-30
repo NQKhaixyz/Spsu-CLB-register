@@ -228,6 +228,9 @@ html:has(.member-profile-dialog[open]) { overflow: hidden; }
   border-top: 1px solid var(--line);
   padding: 16px clamp(16px, 4vw, 25px) 22px;
 }
+.score-rated-rule { display: flex; align-items: end; gap: 8px; min-width: 0; }
+.score-rated-rule .field { flex: 1; min-width: 0; margin: 0; }
+.score-rated-rule .btn { min-width: 44px; min-height: 44px; padding-inline: 9px; }
 .score-criteria-list {
   margin: 10px 0 0;
   padding: 0;

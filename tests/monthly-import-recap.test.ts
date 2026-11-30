@@ -44,26 +44,56 @@ test("Month reconciliation is exact, atomic, absent from weekly scores and close
   assert.throws(() => applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows: preview.rows }), /14 ngày/);
 });
 
-test("Recap can be saved by a past shift's owner, is visible only to the owner and BĐH, and rejects stale edits", () => {
+test("Duty recap is private and can be written or edited only within 24 hours of the shift start", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T06:59:59.999Z") });
   const { club, admin, owner, peer, identity } = fixture();
-  const date = addDays(today(), -9);
+  const date = "2026-11-30";
   const month = date.slice(0, 7);
   const shift: Shift = {
-    id: "past-assignment", date, period: "am", assignments: [
+    id: "recap-assignment", date, period: "pm", startTime: "14:00", assignments: [
       { memberId: owner.id, result: "completed" }, { memberId: peer.id, result: "completed" },
     ],
   };
   club.schedules = [{ month, shifts: [shift], published: true }];
   const draft = { month, shiftId: shift.id, text: "  Hỗ trợ tra cứu\nBàn giao hồ sơ  ", expected: null };
   assert.throws(() => applyAction(club, identity(admin), "saveDutyRecap", draft), /người được phân công/);
+  assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", draft), /24 giờ/);
+  t.mock.timers.tick(1);
   applyAction(club, identity(owner), "saveDutyRecap", draft);
+  const submittedAt = "2026-11-30T07:00:00.000Z";
+  assert.deepEqual(shift.assignments[0].recap, { text: "Hỗ trợ tra cứu\nBàn giao hồ sơ", submittedAt, updatedAt: submittedAt });
   assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", { ...draft, text: "Bản khác" }), /vừa thay đổi/);
+  t.mock.timers.tick(86_399_999);
+  applyAction(club, identity(owner), "saveDutyRecap", { ...draft, text: "Đã bàn giao", expected: submittedAt });
+  const updatedAt = "2026-12-01T06:59:59.999Z";
+  assert.deepEqual(shift.assignments[0].recap, { text: "Đã bàn giao", submittedAt, updatedAt });
+  t.mock.timers.tick(1);
+  assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", { ...draft, expected: updatedAt }), /24 giờ/);
+  assert.throws(() => applyAction(club, identity(peer), "saveDutyRecap", draft), /24 giờ/);
   const readRecap = (member: Member) => workspaceView(club, identity(member), 0).club.schedules
-    .flatMap(schedule => schedule.shifts).find(row => row.id === shift.id)?.assignments.find(row => row.memberId === owner.id)?.recap?.text;
-  assert.equal(readRecap(owner), "Hỗ trợ tra cứu\nBàn giao hồ sơ");
-  assert.equal(readRecap(admin), readRecap(owner));
+    .flatMap(schedule => schedule.shifts).find(row => row.id === shift.id)?.assignments.find(row => row.memberId === owner.id)?.recap;
+  assert.deepEqual(readRecap(owner), { text: "Đã bàn giao", submittedAt, updatedAt });
+  assert.deepEqual(readRecap(admin), readRecap(owner));
   assert.equal(readRecap(peer), undefined);
   assert.equal(weeklyScoreFor(club, owner.id, weekId(date)).completed, 1);
+});
+
+test("Editing a legacy recap retains its earliest known save time and respects the default shift time", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T01:29:59.999Z") });
+  const { club, owner, identity } = fixture();
+  const updatedAt = "2026-11-30T01:00:00.000Z";
+  const shift: Shift = {
+    id: "legacy-recap", date: "2026-11-30", period: "am",
+    assignments: [{ memberId: owner.id, result: "unverified", recap: { text: "Bản cũ", updatedAt } }],
+  };
+  club.schedules = [{ month: "2026-11", shifts: [shift], published: true }];
+  const draft = { month: "2026-11", shiftId: shift.id, expected: updatedAt, text: "Bản sửa" };
+  assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", draft), /24 giờ/);
+  t.mock.timers.tick(1);
+  applyAction(club, identity(owner), "saveDutyRecap", draft);
+  assert.deepEqual(shift.assignments[0].recap, {
+    text: "Bản sửa", submittedAt: updatedAt, updatedAt: "2026-11-30T01:30:00.000Z",
+  });
 });
 
 test("BĐH can update a published or draft shift location without modifying the assignment", async () => {

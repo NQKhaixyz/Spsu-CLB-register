@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
-import { createClub, type Member, type Shift } from "../lib/club";
-import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment } from "../lib/duty-evidence";
+import { createClub, weeklyScoreFor, type Assignment, type Member, type Shift } from "../lib/club";
+import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission } from "../lib/duty-evidence";
 import { dutyPhotoKey, purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -71,6 +71,77 @@ test("Dọn ảnh qua nhiều trang chỉ xóa ảnh từ tuần trước", asyn
   assert.equal(cutoff, +now);
 });
 
+test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 40 phút theo giờ Việt Nam", () => {
+  const shift: Shift = { id: "duty-late", date: "2026-11-23", period: "pm", startTime: "14:30", assignments: [] };
+  const threshold = Date.parse("2026-11-23T08:10:00.000Z");
+  const onTime: Assignment = { memberId: member.id, result: "unverified", late: false };
+  recordDutyEvidenceSubmission(shift, onTime, threshold);
+  assert.equal(onTime.firstEvidenceSubmittedAt, threshold);
+  assert.equal(onTime.late, false);
+  recordDutyEvidenceSubmission(shift, onTime, threshold + 1, threshold);
+  assert.equal(onTime.firstEvidenceSubmittedAt, threshold);
+  assert.equal(onTime.late, false);
+
+  const late: Assignment = { memberId: member.id, result: "unverified", late: false };
+  recordDutyEvidenceSubmission(shift, late, threshold + 1);
+  assert.equal(late.firstEvidenceSubmittedAt, threshold + 1);
+  assert.equal(late.late, true);
+  assert.equal(late.result, "unverified");
+  const club = createClub(adminIdentity.userId);
+  club.members = [admin, member];
+  club.schedules = [{ month: "2026-11", published: true, shifts: [{ ...shift, assignments: [late] }] }];
+  assert.equal(weeklyScoreFor(club, member.id, shift.date).lateCount, 1);
+});
+
+test("Mốc ảnh lưu riêng khỏi ảnh và không ghi đè xác minh BĐH, ca thiếu giờ hay ca đã chốt", t => {
+  const now = new Date("2026-11-23T08:11:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const at = now.getTime();
+  const shift: Shift = { id: "duty-photo-time", date: "2026-11-23", period: "pm",
+    startTime: "14:30", assignments: [] };
+  const fresh = (result: Assignment["result"] = "unverified"): Assignment => ({ memberId: member.id, result, late: false });
+  const club = createClub(adminIdentity.userId);
+  const peer: Member = { ...member, id: "replacement", userId: "replacement", studentId: "MEMBER02", availability: ["1-pm"] };
+  club.members = [admin, member, peer];
+  club.schedules = [{ month: "2026-11", published: true, shifts: [shift] }];
+  const target = { month: "2026-11", shiftId: shift.id, position: 0, assignmentMemberId: member.id };
+  const late = fresh();
+  shift.assignments = [late];
+  applyAction(club, adminIdentity, "shift", { ...target, result: "completed", note: "Đã xác minh" });
+  assert.equal(late.lateSetByAdmin, undefined);
+  recordDutyEvidenceSubmission(shift, late, at);
+  assert.equal(late.late, true);
+  applyAction(club, adminIdentity, "shift", { ...target, late: false });
+  recordDutyEvidenceSubmission(shift, late, at + 60_000, at);
+  assert.deepEqual([late.firstEvidenceSubmittedAt, late.late, late.lateSetByAdmin], [at, false, true]);
+  const readStamp = (identity: Identity) => workspaceView(club, identity, 0)
+    .club.schedules[0].shifts[0].assignments[0].firstEvidenceSubmittedAt;
+  assert.equal(readStamp(adminIdentity), at);
+  assert.equal(readStamp(memberIdentity), at);
+  assert.equal(readStamp({ userId: peer.userId!, displayName: peer.name, email: "" }), undefined);
+  applyAction(club, adminIdentity, "shift", { ...target, replacementId: peer.id });
+  assert.equal(late.memberId, peer.id);
+  assert.equal(late.firstEvidenceSubmittedAt, undefined);
+  assert.equal(late.lateSetByAdmin, undefined);
+
+  const reviewed = fresh();
+  shift.assignments = [reviewed];
+  applyAction(club, adminIdentity, "shift", { ...target, late: false });
+  recordDutyEvidenceSubmission(shift, reviewed, at);
+  assert.deepEqual([reviewed.firstEvidenceSubmittedAt, reviewed.late], [at, false]);
+  const old = fresh();
+  recordDutyEvidenceSubmission(shift, old, at, at - 1_000);
+  assert.deepEqual([old.firstEvidenceSubmittedAt, old.late], [at - 1_000, false]);
+  for (const [candidate, assignment, submittedAt] of [
+    [{ ...shift, startTime: undefined }, fresh(), at],
+    [shift, fresh("excused"), at],
+    [shift, fresh(), Date.parse("2026-12-13T17:00:00Z")],
+  ] as const) {
+    recordDutyEvidenceSubmission(candidate, assignment, submittedAt);
+    assert.deepEqual([assignment.firstEvidenceSubmittedAt, assignment.late], [submittedAt, false]);
+  }
+});
+
 test("BĐH quản lý link, thành viên đọc được nguyên văn và yêu cầu cũ không ghi đè được", () => {
   const club = createClub(adminIdentity.userId);
   club.members = [admin, member];
@@ -88,4 +159,23 @@ test("BĐH quản lý link, thành viên đọc được nguyên văn và yêu c
   assert.equal(club.links![0].description, "Đã sửa");
   applyAction(club, adminIdentity, "deleteSharedLink", club.links![0]);
   assert.deepEqual(club.links, []);
+});
+
+test("Xếp lại ca nháp giữ mốc gửi ảnh và xác minh đến muộn khi người trực vẫn như cũ", t => {
+  const now = new Date("2026-11-23T07:35:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  for (const weekly of [true, false]) {
+    const club = createClub(adminIdentity.userId);
+    club.members = [admin, { ...member, availability: ["1-pm"] }];
+    const shift: Shift = { id: "duty-photo-replan", date: "2026-11-23", period: "pm", startTime: "14:30",
+      draft: true, wasPublished: true, withdrawnOn: "2026-11-23",
+      assignments: [{ memberId: member.id, result: "unverified", late: false, lateSetByAdmin: true, firstEvidenceSubmittedAt: +now,
+        missedDutySubmissions: "recap" }] };
+    club.schedules = [{ month: "2026-11", published: true, shifts: [shift] }];
+    applyAction(club, adminIdentity, "schedule", { week: "2026-11-23", ...(weekly ? {} : { month: "2026-11" }) });
+    const assignment = shift.assignments.find(item => item.memberId === member.id);
+    assert.equal(assignment?.firstEvidenceSubmittedAt, +now);
+    assert.equal(assignment?.lateSetByAdmin, true);
+    assert.equal(assignment?.missedDutySubmissions, "recap");
+  }
 });

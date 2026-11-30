@@ -17,10 +17,10 @@ function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes
   const am = shifts.find(shift => shift.date === date && shift.period === "am");
   const pm = shifts.find(shift => shift.date === date && shift.period === "pm");
   return {
-    amStart: (am?.originalTimes ?? am)?.startTime ?? fallback?.amStart,
-    amEnd: (am?.originalTimes ?? am)?.endTime ?? fallback?.amEnd,
-    pmStart: (pm?.originalTimes ?? pm)?.startTime ?? fallback?.pmStart,
-    pmEnd: (pm?.originalTimes ?? pm)?.endTime ?? fallback?.pmEnd,
+    amStart: am?.startTime ?? fallback?.amStart,
+    amEnd: am?.endTime ?? fallback?.amEnd,
+    pmStart: pm?.startTime ?? fallback?.pmStart,
+    pmEnd: pm?.endTime ?? fallback?.pmEnd,
   };
 }
 
@@ -59,8 +59,9 @@ function TimesForm({ value, initial, label, button, reset, disabled, onSave }: {
   </form>;
 }
 
-export default function DutyTimeSettings({ week, value, shifts, fallback, busy, editable, onSaveWeek, onSaveDay }: {
+export default function DutyTimeSettings({ week, value, inherited, shifts, fallback, busy, editable, onSaveWeek, onSaveDay }: {
   week: string; value?: DutyWeekTimes; shifts: readonly Shift[]; fallback?: DutyTimes; busy: boolean; editable: boolean;
+  inherited?: { week: string; times: DutyTimes };
   onSaveWeek: SaveTimes;
   onSaveDay: (date: string, ...args: Parameters<SaveTimes>) => Promise<boolean>;
 }) {
@@ -71,11 +72,14 @@ export default function DutyTimeSettings({ week, value, shifts, fallback, busy, 
   });
   const weekly = value?.default;
   const daily = value?.days?.[date];
-  const weekInitial = weekly ?? fallback ?? priorTimes(shifts, shifts[0]?.date ?? "", fallback);
-  const dayInitial = daily ?? weekly ?? priorTimes(shifts, date, fallback);
+  const inheritedHours = weekly ?? inherited?.times;
+  const withoutDayOverride = shifts.find(shift => !value?.days?.[shift.date])?.date ?? "";
+  const weekInitial = inheritedHours ?? priorTimes(shifts, withoutDayOverride, fallback);
+  const dayInitial = daily ?? inheritedHours ?? priorTimes(shifts, date, fallback);
   const disabled = busy || !editable;
   return <div className="duty-location-settings duty-time-settings">
-    <p>Giờ Việt Nam. Giờ riêng của ngày được ưu tiên khi đã đặt.</p>
+    <p>Giờ chung áp dụng cho tuần này và các tuần sau cho đến khi lưu giờ mới. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
+    {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
     <div className="duty-location-settings-grid">
       <div className="duty-location-scope">

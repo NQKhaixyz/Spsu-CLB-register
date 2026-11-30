@@ -104,11 +104,11 @@ export async function POST(request: Request) {
         if (!current.canUpload || (current.evidence?.id ?? null) !== expected ||
             (bucket && now >= stagedAt + eventPhotoStagingMs)) throw changed();
         row.evidence = { id, submittedAt: now, ...(linkUrl ? { linkUrl } : {}) };
-        row.status = "pending";
+        if (row.autoDeclinedAt === undefined) row.status = "pending";
         delete row.contributionPoints;
         delete row.reviewedAt;
         delete row.reviewedBy;
-        delete row.decision;
+        if (row.autoDeclinedAt === undefined) delete row.decision;
         return eventEvidenceView(row, event, member, now);
       });
       if (expected && !view.evidence?.linkUrl && env.BUCKET) await removeEventPhoto(env.BUCKET, expected);

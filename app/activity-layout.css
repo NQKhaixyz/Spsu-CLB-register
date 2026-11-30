@@ -103,7 +103,7 @@
   padding: 13px var(--activity-padding);
   border-top: 1px solid var(--line);
 }
-.duty-action-row h3, .duty-review-person h3 { margin: 0 0 4px; color: var(--ink); font-size: 1rem; }
+.duty-action-row h3 { margin: 0 0 4px; color: var(--ink); font-size: 1rem; }
 .duty-action-controls > .duty-evidence { margin: 0; }
 .duty-action-controls > .duty-evidence:has([aria-expanded="true"]) { flex-basis: 100%; }
 .duty-recap-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -132,20 +132,24 @@
 }
 .duty-recap-meta p { margin: 0; }
 .duty-recap-meta span { font-variant-numeric: tabular-nums; }
-.duty-shift-location { overflow-wrap: anywhere; }
-.notice.duty-plan-notice {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px 12px;
-  align-items: start;
+.duty-recap-timestamps {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: .85rem;
+  row-gap: .15rem;
+  margin-block-end: .45rem;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
 }
-.duty-plan-notice .duty-plan-copy { min-width: 0; color: #3c5541; }
-.duty-plan-notice .duty-plan-copy p { margin: 4px 0 0; opacity: 1; line-height: 1.55; }
-.duty-plan-notice .duty-plan-hours { color: #506654; }
-.notice.duty-plan-notice .btn { align-self: center; margin: 0; white-space: normal; }
-@media (max-width: 1000px) {
-  .notice.duty-plan-notice { grid-template-columns: auto minmax(0, 1fr); }
-  .notice.duty-plan-notice .btn { grid-column: 2; justify-self: start; }
+.duty-shift-location { overflow-wrap: anywhere; }
+.duty-recap-inline {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .calendar-shift .calendar-shift-content { display: grid; min-width: 0; gap: 2px; }
 .calendar-shift-content small {
@@ -211,9 +215,6 @@
 .month-import-result ul { max-height: 12rem; overflow: auto; padding-inline-start: 1.4rem; }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) .duty-evidence { flex-basis: 100%; }
-.duty-review-list { display: grid; gap: 12px; }
-.duty-review-person + .duty-review-person { padding-top: 12px; border-top: 1px solid var(--line); }
-.duty-review-person > .evidence-submitted-time { display: inline-block; margin-bottom: 6px; }
 
 .event-sections { gap: 14px; }
 .event-index.panel { overflow: visible; }

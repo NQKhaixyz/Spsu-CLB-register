@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../db";
-import { clubState, dutyEvidence } from "../../../db/schema";
+import { dutyEvidence } from "../../../db/schema";
 import { addDutyEvidenceNotice } from "../../../lib/activity-notifications";
-import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
+import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
 import { dutyPhotoKey } from "../../../lib/duty-photo-storage";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { AuthError } from "../../../lib/password";
@@ -42,16 +42,14 @@ async function context(request: Request) {
   }).from(dutyEvidence).where(and(
     eq(dutyEvidence.shiftId, shift.id), eq(dutyEvidence.memberId, memberId),
   )).get() ?? null;
+  const assignment = shift.assignments.find(item => item.memberId === memberId);
   const view: DutyEvidenceView = {
-    evidence, expiresAt, expired,
+    evidence, expiresAt, expired, firstSubmittedAt: assignment?.firstEvidenceSubmittedAt ?? evidence?.submittedAt,
     canUpload: member.id === memberId && evidence?.status !== "approved" && evidenceSubmissionOpen(shift, now),
     canReview: member.role === "admin" && !expired && evidence?.status === "pending",
   };
-  return { club, member, revision, userId: user.userId, target: { month, shiftId, memberId }, shift, expiresAt, view, bucket, db, searchParams };
+  return { club, member, revision, userId: user.userId, target: { month, shiftId, memberId }, shift, expiresAt, view, bucket, searchParams };
 }
-
-const sameSchedule = (revision: number) =>
-  sql`EXISTS (SELECT 1 FROM ${clubState} WHERE id='main' AND revision=${revision})`;
 
 function errorResponse(error: unknown) {
   if (error instanceof AuthError) return json({ error: error.message }, error.status);
@@ -85,12 +83,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     verifyOrigin(request);
-    const { view, member, userId, target, shift, expiresAt, db, bucket, searchParams } = await context(request);
+    const { view, userId, target, shift, expiresAt, bucket, searchParams } = await context(request);
     if (!view.canUpload) throw new AuthError("Ca này đã hết hạn, đã được duyệt hoặc chưa đến lúc gửi ảnh.", 409);
     const expected = searchParams.get("replace");
     if (expected !== (view.evidence?.id ?? null)) {
       throw new AuthError("Minh chứng vừa thay đổi. Mở lại để xem bản mới.", 409);
     }
+    const db = env.DB;
+    if (!db) throw new AuthError("Chưa kết nối được cơ sở dữ liệu.", 503);
     const bytes = await readPhoto(request);
     const id = crypto.randomUUID();
     const key = dutyPhotoKey(shift.date, id);
@@ -100,8 +100,10 @@ export async function POST(request: Request) {
     const { club, revision } = await readState(userId, false);
     const currentMember = club.members.find(item => item.userId === userId);
     const currentShift = currentMember && findEvidenceAssignment(club, currentMember, target);
+    const currentAssignment = currentShift?.assignments.find(item => item.memberId === target.memberId);
     const submittedAt = Date.now();
-    if (!currentShift || currentShift.date !== shift.date || !evidenceSubmissionOpen(currentShift, new Date(submittedAt))) {
+    if (!currentAssignment || !currentShift || currentShift.date !== shift.date ||
+        !evidenceSubmissionOpen(currentShift, new Date(submittedAt))) {
       await removePhoto(bucket, key);
       if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Ca này đã hết hạn gửi ảnh.", 410);
       throw new AuthError("Lịch phân công đã thay đổi. Mở lại ca trực để kiểm tra.", 409);
@@ -110,22 +112,37 @@ export async function POST(request: Request) {
       id, status: "pending", submittedAt, expiresAt, reviewedAt: null, reviewNote: "",
     };
     const prior = view.evidence;
-    const result = prior
-      ? await db.update(dutyEvidence).set({ ...evidence, reviewedBy: null }).where(and(
-          eq(dutyEvidence.id, prior.id), eq(dutyEvidence.status, prior.status), gt(dutyEvidence.expiresAt, submittedAt), sameSchedule(revision),
-        )).returning({ id: dutyEvidence.id }).get()
-      : await db.get<{ id: string }>(sql`
-          INSERT INTO duty_evidence (id,shift_id,member_id,status,submitted_at,expires_at)
-          SELECT ${id},${shift.id},${target.memberId},'pending',${submittedAt},${expiresAt}
-          WHERE ${sameSchedule(revision)}
-          ON CONFLICT(shift_id,member_id) DO NOTHING RETURNING id
-        `);
-    if (!result) {
+    const recordsFirstSubmission = currentAssignment.firstEvidenceSubmittedAt === undefined;
+    recordDutyEvidenceSubmission(currentShift, currentAssignment, submittedAt, prior?.submittedAt);
+    // Replacements of an already recorded photo must not rewrite the assignment.
+    const payload = recordsFirstSubmission ? JSON.stringify(club) : undefined;
+    const stateGate = `EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=?${payload === undefined ? "" : " AND payload=?"})`;
+    const stateVersion = payload === undefined ? [revision] : [revision + 1, payload];
+    const matchingPhoto = "id=? AND shift_id=? AND member_id=? AND status=? AND expires_at>?";
+    const photoIdentity = [shift.id, target.memberId] as const;
+    const photoUpdate = prior
+      ? db.prepare(`UPDATE duty_evidence SET id=?, status='pending', submitted_at=?, expires_at=?, reviewed_at=NULL, reviewed_by=NULL, review_note=''
+          WHERE ${matchingPhoto} AND ${stateGate}`)
+        .bind(id, submittedAt, expiresAt, prior.id, ...photoIdentity, prior.status, submittedAt, ...stateVersion)
+      : db.prepare(`INSERT INTO duty_evidence (id,shift_id,member_id,status,submitted_at,expires_at)
+          SELECT ?,?,?,'pending',?,? WHERE ${stateGate} ON CONFLICT(shift_id,member_id) DO NOTHING`)
+        .bind(id, ...photoIdentity, submittedAt, expiresAt, ...stateVersion);
+    const written = payload === undefined ? [await photoUpdate.run()] : await db.batch([
+      prior
+        ? db.prepare(`UPDATE club_state SET payload=?, revision=revision+1 WHERE id='main' AND revision=?
+            AND EXISTS (SELECT 1 FROM duty_evidence WHERE ${matchingPhoto})`)
+          .bind(payload, revision, prior.id, ...photoIdentity, prior.status, submittedAt)
+        : db.prepare(`UPDATE club_state SET payload=?, revision=revision+1 WHERE id='main' AND revision=?
+            AND NOT EXISTS (SELECT 1 FROM duty_evidence WHERE shift_id=? AND member_id=?)`)
+          .bind(payload, revision, ...photoIdentity),
+      photoUpdate,
+    ]);
+    if (written.some(result => !result.meta.changes)) {
       await removePhoto(bucket, key);
       throw new AuthError("Minh chứng vừa thay đổi. Mở lại để xem bản mới.", 409);
     }
     if (prior) await removePhoto(bucket, dutyPhotoKey(shift.date, prior.id));
-    return json({ ...view, evidence, canReview: member.role === "admin" } satisfies DutyEvidenceView);
+    return json({ ...view, evidence, firstSubmittedAt: currentAssignment.firstEvidenceSubmittedAt, canReview: false } satisfies DutyEvidenceView);
   } catch (error) {
     return errorResponse(error);
   }

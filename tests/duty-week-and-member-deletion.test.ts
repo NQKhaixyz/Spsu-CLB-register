@@ -5,6 +5,7 @@ import { applyAction } from "../lib/actions";
 import { availabilityForDuty, personKey } from "../lib/availability";
 import { createClub, createDutyShiftSlots, isShiftPublished, isUpcomingShift, newEntry, reportMembers, scoreFor, type Member, type Shift } from "../lib/club";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { applyHistoricalDutyMorningStartCorrection, dutyWeekTimesFor, initializeDutyTimeInheritance } from "../lib/duty-times";
 import { makeReport } from "../lib/excel";
 import { canDeleteMember, eraseMemberData, scrubWeekArchive } from "../lib/member-deletion";
 import { workspaceView } from "../lib/workspace-view";
@@ -168,6 +169,97 @@ test("Duty week and day hours synchronize existing shifts, notices, proof timing
   assert.equal(tuesday.startTime, undefined);
   assert.equal(monday.originalTimes, undefined);
   assert.equal(club.dutyTimes, undefined);
+});
+
+test("A weekly duty window is inherited by future shifts until a later explicit week takes effect", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T02:15:00Z") });
+  const club = fixture();
+  club.days = [1];
+  const [nov, dec] = club.schedules;
+  nov.published = dec.published = true;
+  const [, member] = club.members;
+  member.joined = "2026-11-01";
+  const future = dec.shifts[1];
+  const anotherFuture: Shift = { id: "2026-12-21-am", date: "2026-12-21", period: "am", assignments: [] };
+  dec.shifts.push(anotherFuture);
+  future.assignments = [{ memberId: member.id, result: "unverified" }];
+  const week = "2026-11-30";
+  const defaultHours = { amStart: "08:00", amEnd: "11:30", pmStart: "14:00", pmEnd: "17:30" };
+  const next = { ...defaultHours, amStart: "09:00" };
+  const daily = { ...defaultHours, amStart: "10:00" };
+  applyAction(club, owner, "setDutyWeekTimes", { week, times: defaultHours, expectedTimes: null });
+  assert.deepEqual(dutyWeekTimesFor(club, "2026-12-07"), { week, times: defaultHours });
+  assert.equal(future.startTime, "08:00");
+  const notice = club.activityNotices?.find(item => item.kind === "duty" && item.shiftId === future.id);
+  assert.ok(notice?.kind === "duty");
+  assert.equal(notice.hours?.startTime, "08:00");
+
+  applyAction(club, owner, "setDutyWeekTimes", { week: "2026-12-14", times: next, expectedTimes: null });
+  assert.equal(anotherFuture.startTime, "09:00");
+  applyAction(club, owner, "setDutyDayTimes", { date: future.date, times: daily, expectedTimes: null });
+  assert.equal(future.startTime, "10:00");
+  const amended = { ...defaultHours, amStart: "08:15" };
+  applyAction(club, owner, "setDutyWeekTimes", { week, times: amended, expectedTimes: defaultHours });
+  assert.equal(future.startTime, "10:00");
+  assert.equal(anotherFuture.startTime, "09:00");
+  assert.equal(createDutyShiftSlots(club, "2027-01", 2)[0].startTime, "09:00");
+
+  applyAction(club, owner, "setDutyWeekTimes", { week: "2026-12-14", times: null, expectedTimes: next });
+  assert.equal(anotherFuture.startTime, "08:15");
+  applyAction(club, owner, "setDutyDayTimes", { date: future.date, times: null, expectedTimes: daily });
+  assert.equal(future.startTime, "08:15");
+});
+
+test("Existing weekly hours propagate on first upgrade without rewriting earlier unconfigured weeks", () => {
+  const club = fixture();
+  const [nov, dec] = club.schedules;
+  const hours = { amStart: "09:00", amEnd: "11:30", pmStart: "14:00", pmEnd: "17:30" };
+  club.dutyTimes = { "2026-11-16": { default: hours } };
+  assert.equal(initializeDutyTimeInheritance(club, "2026-11-30"), true);
+  assert.equal(nov.shifts[0].startTime, undefined);
+  assert.equal(nov.shifts[1].startTime, "09:00");
+  assert.equal(dec.shifts[1].startTime, "09:00");
+  assert.equal(dutyWeekTimesFor(club, "2026-11-23"), undefined);
+  assert.equal(initializeDutyTimeInheritance(club, "2026-11-30"), false);
+});
+
+test("The historical 08:00 correction preserves end times and late flags and does not replay over later edits", () => {
+  const club = fixture();
+  const [nov] = club.schedules;
+  const earlier = nov.shifts[0];
+  earlier.startTime = "08:30";
+  earlier.endTime = "11:45";
+  earlier.originalTimes = { startTime: "08:35", endTime: "11:45" };
+  earlier.assignments[0].late = true;
+  earlier.assignments[0].result = "completed";
+  const assignments = structuredClone(earlier.assignments);
+  const extraShifts = [
+    { id: "earlier-pm", date: "2026-11-27", period: "pm", startTime: "14:00", endTime: "17:00", assignments: [] },
+    { id: "legacy-no-end", date: "2026-11-26", period: "am", assignments: [] },
+    { id: "legacy-invalid-end", date: "2026-11-28", period: "am", startTime: "07:00", endTime: "07:55", assignments: [] },
+  ] satisfies Shift[];
+  nov.shifts.push(...extraShifts);
+  const common = { amStart: "08:30", amEnd: "11:45", pmStart: "14:00", pmEnd: "17:30" };
+  const daily = { ...common, amStart: "08:25" };
+  club.dutyTimes = { "2026-11-23": { default: common, days: { [earlier.date]: daily } } };
+  assert.deepEqual(applyHistoricalDutyMorningStartCorrection(club), {
+    changed: true, shiftCount: 2, skippedShiftIds: ["legacy-invalid-end"],
+  });
+  assert.equal(earlier.startTime, "08:00");
+  assert.equal(earlier.endTime, "11:45");
+  assert.equal(earlier.originalTimes.startTime, "08:00");
+  assert.deepEqual(club.dutyTimes["2026-11-23"].default, { ...common, amStart: "08:00" });
+  assert.deepEqual(club.dutyTimes["2026-11-23"].days![earlier.date], { ...daily, amStart: "08:00" });
+  assert.deepEqual(dutyWeekTimesFor(club, "2026-12-07")?.times, common);
+  assert.deepEqual(earlier.assignments, assignments);
+  assert.equal(nov.shifts[1].startTime, undefined, "The week starting 30 November belongs outside the correction");
+  assert.equal(nov.shifts.find(shift => shift.id === "earlier-pm")?.startTime, "14:00");
+  assert.equal(nov.shifts.find(shift => shift.id === "legacy-no-end")?.startTime, "08:00");
+  assert.equal(nov.shifts.find(shift => shift.id === "legacy-no-end")?.endTime, undefined);
+  assert.equal(nov.shifts.find(shift => shift.id === "legacy-invalid-end")?.startTime, "07:00");
+  earlier.startTime = "08:10";
+  assert.equal(applyHistoricalDutyMorningStartCorrection(club).changed, false);
+  assert.equal(earlier.startTime, "08:10");
 });
 
 test("New shifts use configured hours and evaluate detailed availability against the new window", t => {

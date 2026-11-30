@@ -8,6 +8,7 @@ import "./meeting-capacity.test";
 import "./activities.test";
 import "./duty-evidence-and-links.test";
 import "./duty-week-and-member-deletion.test";
+import "./duty-submissions.test";
 import "./feedback.test";
 import "./sharing.test";
 import "./workspace-notifications.test";

@@ -3,7 +3,7 @@
 import { Camera, ImagePlus, Image as ImageIcon, Link2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { isEventRoundQuantity, isPointAmount } from "../lib/activity";
-import type { EvidenceAssignment } from "../lib/duty-evidence";
+import type { DutyEvidenceView, EvidenceAssignment } from "../lib/duty-evidence";
 import { eventEvidenceLinkLimit, type EventEvidenceView } from "../lib/event-evidence";
 import { parseScoreInput } from "../lib/score-format";
 import { preparePhoto } from "./prepare-photo";
@@ -26,18 +26,22 @@ const evidenceClock = new Intl.DateTimeFormat("vi-VN", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
 });
 
-export function EvidenceSubmittedTime({ submittedAt, clockOnly = false }: { submittedAt: number; clockOnly?: boolean }) {
+export function EvidenceSubmittedTime({ submittedAt, clockOnly = false, first = false }: {
+  submittedAt: number; clockOnly?: boolean; first?: boolean;
+}) {
   const date = new Date(submittedAt);
   if (!Number.isFinite(date.getTime())) return null;
   return <time className="evidence-submitted-time" dateTime={date.toISOString()}
     title={clockOnly ? evidenceTime.format(date) : undefined}>
-    Gửi lúc {(clockOnly ? evidenceClock : evidenceTime).format(date)}
+    {first ? "Gửi lần đầu lúc" : "Gửi lúc"} {(clockOnly ? evidenceClock : evidenceTime).format(date)}
   </time>;
 }
 
+type EvidenceView = EventEvidenceView & Pick<DutyEvidenceView, "firstSubmittedAt">;
+
 async function evidenceRequest(url: string, options?: RequestInit) {
   const response = await fetch(url, options);
-  const data = await response.json() as EventEvidenceView & { error?: string };
+  const data = await response.json() as EvidenceView & { error?: string };
   if (!response.ok) throw new Error(data.error || "Chưa tải được minh chứng");
   return data;
 }
@@ -82,7 +86,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   onSaved?: () => void;
   onReviewSaved?: (status: "approved" | "rejected") => void;
 }) {
-  const [data, setData] = useState<EventEvidenceView | null>(null);
+  const [data, setData] = useState<EvidenceView | null>(null);
   const [draft, setDraft] = useState<{ photo: Blob; url: string } | null>(null);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -202,16 +206,20 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
 
   const evidence = data?.evidence;
   const status = evidence && !(evidence.status === "pending" && data.expired) ? statusLabels[evidence.status] : null;
+  const firstSubmittedAt = event ? undefined : data?.firstSubmittedAt;
+  const submittedAt = event && !status ? undefined : firstSubmittedAt ?? evidence?.submittedAt;
   const linkUrl = data && !data.expired && !draft ? evidence?.linkUrl : undefined;
   const photoUrl = data && !data.expired
     ? draft?.url ?? (evidence && !evidence.linkUrl && !photoFailed ? endpoint + "&photo=" + encodeURIComponent(evidence.id) : null)
     : null;
   const evidenceType = linkUrl ? "link" : "ảnh";
   const canReview = data?.canReview && (linkUrl || (photoUrl && !draft && !photoFailed && loadedPhotoId === evidence?.id));
-  if (inlineDuty && (!evidence || data?.expired) && !error) return null;
-  const metadata = evidence && status && <div className="duty-evidence-meta">
-    <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>
-    <EvidenceSubmittedTime submittedAt={evidence.submittedAt} clockOnly={inlineDuty} />
+  if (inlineDuty && (!evidence || data?.expired) && submittedAt === undefined && !error) return null;
+  const metadata = (submittedAt !== undefined || status) && <div className="duty-evidence-meta">
+    {evidence && status && (!inlineDuty || !data?.expired) &&
+      <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>}
+    {submittedAt !== undefined && <EvidenceSubmittedTime submittedAt={submittedAt}
+      first={firstSubmittedAt !== undefined && firstSubmittedAt !== evidence?.submittedAt} clockOnly={inlineDuty && !data?.expired} />}
   </div>;
   const reviewNote = evidence && status && evidence.reviewNote && <p className="duty-evidence-note">{evidence.reviewNote}</p>;
   const photo = photoUrl && (
@@ -232,7 +240,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
       {!inlineDuty && data && !data.expired && !evidence && <p className="hint">
         {event && Date.now() >= data.uploadExpiresAt ? "Đã hết hạn gửi minh chứng" : "Chưa gửi minh chứng"}
       </p>}
-      {inlineDuty ? <>{evidence && !data.expired && <div className="duty-evidence-inline-preview">{photo}{metadata}</div>}{reviewNote}</>
+      {inlineDuty ? <>{(photo || metadata) && <div className="duty-evidence-inline-preview">{photo}{metadata}</div>}{!data?.expired && reviewNote}</>
         : <>{metadata}{reviewNote}{photo}</>}
       {linkUrl && <div className="event-proof-link">
         <a href={linkUrl} target="_blank" rel="noopener noreferrer">

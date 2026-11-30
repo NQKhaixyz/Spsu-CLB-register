@@ -99,7 +99,7 @@ export default function DutyRegister({
                       <small className="duty-cell-detail">
                         Ca {shift.period === "am" ? "sáng" : "chiều"}
                         {shift.startTime
-                          ? ` ${shift.startTime}–${shift.endTime}`
+                          ? ` ${[shift.startTime, shift.endTime].filter(Boolean).join("–")}`
                           : ""}
                         {shift.academicWeek
                           ? ` · Tuần ${shift.academicWeek}`

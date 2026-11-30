@@ -5,7 +5,6 @@ import {
   activityUnitPoints,
   creditedActivities,
   eventForActivity,
-  ratedActivityKinds,
   registrationStatusLabel,
 } from "./activity";
 import {
@@ -32,17 +31,17 @@ import {
 } from "./club";
 import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
-import { retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
+import { activeRatedActivities, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
-const countedActivities = [...ratedActivityKinds, "event"] as const;
-
 export async function makeReport(club: Club, month: string, asOf = today(),
   sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  const rated = activeRatedActivities(club);
+  const countedActivities = [...rated, "event"] as const;
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "Nhịp Đội";
@@ -298,7 +297,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
             person?.name ?? "",
             dutyNames[a.result],
             points,
-            t.startTime ? `${t.startTime}–${t.endTime}` : "",
+            t.startTime ? [t.startTime, t.endTime].filter(Boolean).join("–") : "",
             dutyAcademicWeek(club, t) ?? "",
             [a.availabilityNote, a.note].filter(Boolean).join(" · "),
             a.late ? "Có" : "Không",
@@ -347,7 +346,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["C", rule.C, "Trừ cho mỗi buổi họp vắng không phép đã chốt"],
       ["D", rule.D ?? 0, "Trừ mỗi lượt BĐH tích Đến muộn trên lịch đã công bố"],
       ["E", rule.E, "Cộng cho mỗi phiếu được BĐH tích đạt, theo ngày họp"],
-      ...ratedActivityKinds.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
+      ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
       ["Điểm theo ban", "Nhập trực tiếp", "BĐH nhập điểm riêng cho từng ban của thành viên trong tuần. Bảng điểm cộng các khoản của tất cả các ban"],
       ...criteria.map(criterion => [

@@ -6,13 +6,13 @@ import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
-  editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
+  editableManualActivities, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, manualKinds, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type ManualActivity, type ManualActivityKind,
 } from "../lib/activity";
 import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
-import { activeScoreCriteria, retiredScoreCriteriaKey, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
+import { activeRatedActivities, activeScoreCriteria, isRetiredRatedActivity, retiredScoreCriteriaKey, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
@@ -104,7 +104,16 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const currentTime = new Date(now);
   const currentDay = today(currentTime);
   const events = [...(club.events ?? [])].sort(compareEventEnd);
-  const visibleEvents = events.filter(event => showHistory || isEventOpen(event, currentDay));
+  const visibleEvents = events.filter(event => showHistory || isEventOpen(event, currentTime));
+  const nextEventEnd = events.reduce((next, event) => {
+    const end = eventEndsAt(event);
+    return !event.cancelledAt && end > now ? Math.min(next, end) : next;
+  }, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextEventEnd)) return;
+    const timer = window.setTimeout(onEvidenceSaved, Math.min(2_147_000_000, Math.max(0, nextEventEnd - Date.now() + 100)));
+    return () => window.clearTimeout(timer);
+  }, [nextEventEnd, onEvidenceSaved]);
   const visibleEventIds = new Set(visibleEvents.map(event => event.id));
   const focusExists = !!focusEvent && events.some(event => event.id === focusEvent.id);
   const focusVisible = !!focusEvent && visibleEventIds.has(focusEvent.id);
@@ -251,14 +260,13 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         const perRound = event.scoringMode === "perRound";
         const own = perRound ? eventRoundRegistration(ownRows) : ownRows[0];
         const multiple = allowsMultipleEventRounds(event);
-        const ended = event.endDate < currentDay;
+        const ended = now >= eventEndsAt(event);
         const cancelled = !!event.cancelledAt;
         const evidence = own && event.requiresEvidence ? eventEvidenceView(own, event, me, now) : null;
         const startsLater = event.startDate > currentDay ||
           (event.startTime && now < Date.parse(`${event.startDate}T${event.startTime}:00+07:00`));
-        const afterSchedule = event.endTime && now >= Date.parse(`${event.endDate}T${event.endTime}:00+07:00`);
         const status = cancelled ? "Đã hủy" : ended ? "Đã kết thúc" :
-          startsLater ? "Sắp diễn ra" : afterSchedule ? "Đang mở đăng ký" : "Đang diễn ra";
+          startsLater ? "Sắp diễn ra" : "Đang diễn ra";
         const actionableProof = proofRows[0];
         return <details className="activity-item event-card" key={event.id} name="team-events" id={"event-card-" + event.id}
           onToggle={change => { if (change.currentTarget.open) onViewEvent?.(event.id); }}>
@@ -456,7 +464,8 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
           const proofAvailable = member?.role === "member" && !event.cancelledAt && proofs.some(item => !!item.view.evidence);
           const proofPending = proofs.some(item => item.view.canReview);
           const mayChange = editable && member?.role === "member" && row.status !== "withdrawn";
-          const mayReapprove = !event.requiresEvidence || hasEventCorrectionEvidence(perRound ? group : [row]);
+          const mayReapprove = !event.requiresEvidence ||
+            (row.autoDeclinedAt === undefined && hasEventCorrectionEvidence(perRound ? group : [row]));
           const showCorrection = mayChange && (row.status === "confirmed" || (row.status === "declined" && mayReapprove));
           const status = row.status === "confirmed" && perRound ? `${recorded} lượt` : eventRegistrationLabel(row, evidence, now, scoringOpen);
           const points = row.status === "confirmed" && !event.cancelledAt
@@ -721,9 +730,11 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const members = roster.filter(m => (m.name+" "+m.studentId).toLocaleLowerCase("vi").includes(query));
   const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
   const includeRetired = members.some(member => !!scoresByMember.get(member.id)?.criterionPoints?.[retiredScoreCriteriaKey]);
-  const activityColumns = activityScoreColumns(visibleScoreCriteriaForRange(club, week, addDays(week, 6)), includeRetired);
+  const rated = activeRatedActivities(club);
+  const activityColumns = activityScoreColumns(visibleScoreCriteriaForRange(club, week, addDays(week, 6)), includeRetired, rated);
+  const ratedDescription = rated.length ? rated.map(kind => activityLabels[kind]).join(", ") + " hiển thị số lượt. " : "";
   return <div className="activity-sections">
-    <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. Sáng kiến và đồng đẳng viên hiển thị số lượt. Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
+    <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. ${ratedDescription}Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
       {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
       <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{activityColumns.map(column => <th key={column.key}>{column.label}</th>)}
         {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
@@ -879,18 +890,19 @@ function manualEntryDateLimits(member: Member, week: string, criterion?: ScoreCr
 
 function ManualForm(props: ManualFormProps) {
   const [selection, setSelection] = useState<string>(manualKinds[0]);
+  const builtInKinds = manualKinds.filter(kind => !isRetiredRatedActivity(props.club, kind));
   const criteria = activeScoreCriteria(props.club).filter(criterion => {
     const { min, max } = manualEntryDateLimits(props.member, props.week, criterion);
     return min <= max;
   });
   const criterion = criteria.find(item => criterionSelection(item.id) === selection);
-  const kind = criterion ? "criterion" : manualKinds.find(item => item === selection) ?? manualKinds[0];
+  const kind = criterion ? "criterion" : builtInKinds.find(item => item === selection) ?? builtInKinds[0] ?? "special";
   const key = criterion ? criterionSelection(criterion.id) : kind;
   const rows = editableManualActivities(props.club, props.member.id, props.week, kind, new Set(props.lockedManualKeys), criterion?.id);
   return <>
     <Field label="Mục điểm">
       <select value={key} onChange={event => setSelection(event.target.value)}>
-        {manualKinds.map(item => <option key={item} value={item}>{activityLabels[item]}</option>)}
+        {builtInKinds.map(item => <option key={item} value={item}>{activityLabels[item]}</option>)}
         {criteria.map(item => <option key={item.id} value={criterionSelection(item.id)}>{item.name}</option>)}
       </select>
     </Field>

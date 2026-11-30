@@ -31,13 +31,14 @@ export function eventEvidenceView(row: ActivityRegistration, event: ClubEvent, v
   const expiresAt = eventEvidenceExpiry(event);
   const uploadExpiresAt = eventEvidenceUploadExpiry(event);
   const expired = now >= expiresAt;
+  const awaitingReview = row.status === "pending" || (row.status === "declined" && row.autoDeclinedAt !== undefined);
   const savedReview = row.evidence?.review;
   const reviewedAt = savedReview ? savedReview.at : row.reviewedAt;
   const evidence = !event.cancelledAt && !expired && row.evidence ? {
     id: row.evidence.id,
     ...(row.evidence.linkUrl ? { linkUrl: row.evidence.linkUrl } : {}),
     submittedAt: row.evidence.submittedAt,
-    status: savedReview?.status ?? (row.status === "confirmed" ? "approved" as const : row.status === "declined" ? "rejected" as const
+    status: savedReview?.status ?? (row.status === "confirmed" ? "approved" as const : row.status === "declined" && !awaitingReview ? "rejected" as const
       : row.supersededBy ? "attached" as const : "pending" as const),
     expiresAt,
     reviewedAt: reviewedAt ? Date.parse(reviewedAt) : null,
@@ -48,7 +49,7 @@ export function eventEvidenceView(row: ActivityRegistration, event: ClubEvent, v
     ...(event.scoringMode === "contribution" && viewer.role === "admin" ? { requiresContributionPoints: true } : {}),
     canUpload: !row.supersededBy && !event.cancelledAt && now < uploadExpiresAt && !!event.requiresEvidence && viewer.id === row.memberId &&
       (row.status === "pending" || row.status === "declined"),
-    canReview: !row.supersededBy && !event.cancelledAt && !!event.requiresEvidence && !!evidence && viewer.role === "admin" && row.status === "pending",
+    canReview: !row.supersededBy && !event.cancelledAt && !!event.requiresEvidence && !!evidence && viewer.role === "admin" && awaitingReview,
   };
 }
 
