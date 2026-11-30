@@ -11,9 +11,11 @@ import {
   Grid3X3,
   Landmark,
   Layers,
+  Moon,
   RotateCw,
   Shield,
   Spade,
+  Sun,
   Trophy,
   Volume2,
   VolumeX,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useGameSound } from "./game-sound";
+import { useGameTheme } from "./game-theme";
 
 export type GameNavTab =
   | "games"
@@ -69,6 +72,7 @@ export default function GameTopBar({
   onSelect: (tab: GameNavTab) => void;
 }) {
   const { enabled: soundEnabled, toggle: toggleSound } = useGameSound();
+  const { isDark, toggle: toggleTheme } = useGameTheme();
   const railRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,6 +82,7 @@ export default function GameTopBar({
 
   const visibleEconomy = economyItems.filter((item) => !isAdmin || item.id !== "exchange");
   const SoundIcon = soundEnabled ? Volume2 : VolumeX;
+  const ThemeIcon = isDark ? Sun : Moon;
 
   return (
     <nav className="game-topbar" aria-label="Điều hướng Thế Giới Trò Chơi">
@@ -119,17 +124,30 @@ export default function GameTopBar({
         </div>
       </div>
 
-      <button
-        type="button"
-        className="game-topbar-sound"
-        aria-label={soundEnabled ? "Tắt âm thanh trò chơi" : "Bật âm thanh trò chơi"}
-        aria-pressed={soundEnabled}
-        title={soundEnabled ? "Âm thanh đang bật" : "Âm thanh đang tắt"}
-        onClick={toggleSound}
-      >
-        <SoundIcon size={16} aria-hidden="true" />
-        <span>{soundEnabled ? "Âm thanh" : "Đã tắt"}</span>
-      </button>
+      <div className="game-topbar-controls">
+        <button
+          type="button"
+          className="game-topbar-theme"
+          aria-label={isDark ? "Chuyển sang giao diện Sáng xinh" : "Chuyển sang giao diện Tối ngầu"}
+          aria-pressed={isDark}
+          title={isDark ? "Đang dùng phông tối ngầu — bấm để đổi Sáng xinh" : "Đổi sang phông tối ngầu"}
+          onClick={toggleTheme}
+        >
+          <ThemeIcon size={16} aria-hidden="true" />
+          <span>{isDark ? "Sáng xinh" : "Tối ngầu"}</span>
+        </button>
+        <button
+          type="button"
+          className="game-topbar-sound"
+          aria-label={soundEnabled ? "Tắt âm thanh trò chơi" : "Bật âm thanh trò chơi"}
+          aria-pressed={soundEnabled}
+          title={soundEnabled ? "Âm thanh đang bật" : "Âm thanh đang tắt"}
+          onClick={toggleSound}
+        >
+          <SoundIcon size={16} aria-hidden="true" />
+          <span>{soundEnabled ? "Âm thanh" : "Đã tắt"}</span>
+        </button>
+      </div>
     </nav>
   );
 }

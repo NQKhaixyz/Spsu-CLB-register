@@ -310,6 +310,7 @@
 
 .game-topbar-back,
 .game-topbar-sound,
+.game-topbar-theme,
 .game-topbar-pill {
   display: inline-flex;
   align-items: center;
@@ -326,6 +327,39 @@
   cursor: pointer;
   flex: none;
   transition: transform 0.14s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.game-topbar-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.game-topbar-theme {
+  border: 2px solid #c9c3f8;
+  background: linear-gradient(180deg, #252b54 0%, #161b3a 100%);
+  color: #f3f5ff;
+  box-shadow: 0 3px 0 #10142e, 0 6px 14px rgba(24, 30, 68, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.game-topbar-theme:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #2f386b 0%, #1c234a 100%);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.game-topbar-theme[aria-pressed="true"] {
+  border-color: #ffe394;
+  background: linear-gradient(180deg, #fff6cf 0%, #ffe08a 100%);
+  color: #4f2c06;
+  box-shadow: 0 3px 0 #d49622, 0 0 16px rgba(255, 212, 92, 0.38);
+}
+
+.game-topbar-theme[aria-pressed="true"]:hover {
+  background: linear-gradient(180deg, #fff9de 0%, #ffe79e 100%);
+  color: #3f2203;
 }
 
 .game-topbar-back {
@@ -557,17 +591,20 @@
 
   .game-topbar-back,
   .game-topbar-sound,
+  .game-topbar-theme,
   .game-topbar-pill {
     min-height: 36px;
     padding: 5px 10px;
     font-size: 0.8rem;
   }
 
-  .game-topbar-sound > span {
+  .game-topbar .game-topbar-sound > span,
+  .game-topbar .game-topbar-theme > span {
     display: none;
   }
 
-  .game-topbar-sound {
+  .game-topbar .game-topbar-sound,
+  .game-topbar .game-topbar-theme {
     padding: 5px 9px;
   }
 }

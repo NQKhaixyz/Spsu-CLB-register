@@ -3,7 +3,7 @@
 import { Coins } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_BASE_POINT_CENTS,
-  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT, CREDIT_EXCHANGE_WEEKLY_LIMIT,
+  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT,
   POINT_EXCHANGE_UNIT_CENTS, POINTS_TO_CREDITS, creditExchangeOpeningMessage,
   type creditExchangeView, type CreditExchangeCommand, type CreditExchangeReceipt } from "../lib/credit-exchange";
 import { monthLabel } from "../lib/club";
@@ -32,8 +32,9 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   const cents = parseCreditAmount(amount);
   const units = cents && cents % POINT_EXCHANGE_UNIT_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
   const canBuyCredits = !!view?.open && !!selected && units > 0 && units <= selected.units;
-  const remaining = Math.max(0, CREDIT_EXCHANGE_WEEKLY_LIMIT - (view?.creditsToPointsWeek.used ?? 0));
-  const canBuyPoints = !!view?.open && remaining > 0 && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
+  const dailyRemaining = Math.max(0, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS - (view?.creditsToPointsDay.spentCents ?? 0));
+  const hasDailyQuota = dailyRemaining >= CREDIT_EXCHANGE_COST_CENTS;
+  const canBuyPoints = !!view?.open && hasDailyQuota && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
 
   useEffect(() => {
     const control = new AbortController();
@@ -44,7 +45,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         if (!response.ok) throw new Error(data.error || "Chưa tải được điểm tháng");
         if (control.signal.aborted) return;
         setView(data);
-        const refreshAt = data.open ? data.creditsToPointsWeek.resetAt : CREDIT_EXCHANGE_START_AT;
+        const refreshAt = data.open ? data.creditsToPointsDay.resetAt : CREDIT_EXCHANGE_START_AT;
         const untilRefresh = refreshAt - Date.now();
         timer = window.setTimeout(load, untilRefresh > 0 ? Math.min(untilRefresh, 86_400_000) : 60_000);
       }).catch(problem => {
@@ -139,11 +140,11 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         <h2>Credits sang điểm tháng</h2>
         <p className="games-caption">Đổi {price} credits · Cộng {award} vào Điểm riêng sau phí</p>
         <p className="games-caption" aria-live="polite">
-          {remaining > 0 ? `Còn ${remaining}/${CREDIT_EXCHANGE_WEEKLY_LIMIT} lượt đổi tuần này` : "Đã hết lượt đổi tuần này · Mở lại lúc 00:00 thứ Hai"}
+          {hasDailyQuota ? `Hạn mức hôm nay còn ${formatCredits(dailyRemaining)} credits` : "Đã hết hạn mức hôm nay · Làm mới lúc 00:00 giờ Việt Nam"}
         </p>
         <p className="games-caption">{monthLabel(view.month)} · Điểm hiện tại <strong>{formatScore(view.points)}</strong></p>
         {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
-        {remaining > 0 && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
+        {hasDailyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>
       </form>
     </div>}

@@ -20,6 +20,7 @@ import "./baccarat.css";
 import "./tien-len.css";
 import "./game-chat.css";
 import "./daily-quests.css";
+import "./game-dark-theme.css";
 import "./interface-theme.css";
 import { ScreenCat } from "../components/screen-cat";
 import { SiteUpdateNotice } from "./site-update";

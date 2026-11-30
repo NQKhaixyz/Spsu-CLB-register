@@ -1,0 +1,1081 @@
+/* ==========================================================================
+   Thế Giới Muôn Màu — Phông Tối Ngầu (Cyber-Midnight Neon 3D Clay Theme)
+   Scoped strictly to .casino-lounge[data-game-theme="dark"]
+   ========================================================================== */
+
+.main-content:has(> .casino-lounge[data-game-theme="dark"]) {
+  background:
+    radial-gradient(ellipse 52% 360px at 10% 4%, rgba(56, 189, 248, 0.22), transparent 70%),
+    radial-gradient(ellipse 48% 340px at 88% 8%, rgba(244, 63, 142, 0.2), transparent 68%),
+    radial-gradient(ellipse 52% 360px at 78% 72%, rgba(16, 185, 129, 0.16), transparent 72%),
+    radial-gradient(ellipse 48% 320px at 18% 84%, rgba(139, 92, 246, 0.2), transparent 72%),
+    linear-gradient(180deg, #070b18 0%, #0d1329 52%, #120c26 100%);
+  color: #f1f5ff;
+}
+
+.main-content:has(> .casino-lounge[data-game-theme="dark"]) > .page-footer {
+  border-top-color: rgba(125, 211, 252, 0.18);
+  color: #93a7d6;
+}
+
+.casino-lounge[data-game-theme="dark"] {
+  --casino-bg: #080d1e;
+  --casino-surface: rgba(18, 25, 50, 0.94);
+  --casino-surface-solid: #131b37;
+  --casino-surface-2: #1a2448;
+  --casino-felt: #0c3b2e;
+  --casino-felt-light: #124d3d;
+  --casino-border: rgba(125, 211, 252, 0.24);
+  --casino-border-strong: rgba(125, 211, 252, 0.42);
+  --casino-gold: #ffd464;
+  --casino-gold-bright: #ffe694;
+  --casino-gold-deep: #d4961d;
+  --casino-ink: #f1f5ff;
+  --casino-muted: #a6b6de;
+  --casino-win: #4ef2a6;
+  --casino-loss: #ff7b9c;
+  --casino-ruby: #ff699e;
+  --clay-shadow:
+    0 14px 32px rgba(3, 6, 18, 0.62),
+    0 4px 0 rgba(9, 13, 30, 0.92),
+    inset 0 1px 0 rgba(196, 224, 255, 0.16);
+  --clay-shadow-sm:
+    0 8px 20px rgba(3, 6, 18, 0.5),
+    0 3px 0 rgba(9, 13, 30, 0.85),
+    inset 0 1px 0 rgba(196, 224, 255, 0.14);
+  --ink: #f1f5ff;
+  --muted: #a6b6de;
+  --line: rgba(125, 211, 252, 0.2);
+  --paper: #131b37;
+  --surface-warm: #1a2448;
+  --green: #38e59d;
+  --green-dark: #109d67;
+  color: #f1f5ff;
+}
+
+/* Shared Badges, Toy Buttons, Inputs & Modals */
+.casino-lounge[data-game-theme="dark"] .badge {
+  background: rgba(255, 212, 100, 0.14);
+  border-color: rgba(255, 212, 100, 0.42);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .btn.primary {
+  background: linear-gradient(180deg, #ff6fa2 0%, #e53e7b 58%, #be245f 100%);
+  border-color: rgba(255, 179, 209, 0.55);
+  color: #ffffff;
+  box-shadow:
+    0 4px 0 #7a123a,
+    0 0 22px rgba(244, 63, 142, 0.38),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.4);
+}
+
+.casino-lounge[data-game-theme="dark"] .btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ff82af 0%, #f04b88 58%, #cd2b68 100%);
+  box-shadow:
+    0 5px 0 #7a123a,
+    0 0 28px rgba(244, 63, 142, 0.52),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+.casino-lounge[data-game-theme="dark"] .btn.secondary {
+  background: linear-gradient(180deg, #212c56 0%, #151d3c 100%);
+  border: 2px solid rgba(125, 211, 252, 0.3);
+  color: #edf3ff;
+  box-shadow: 0 3px 0 #0b1024, 0 8px 18px rgba(3, 6, 18, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.casino-lounge[data-game-theme="dark"] .btn.secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #283668 0%, #1b254b 100%);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #0b1024, 0 0 20px rgba(56, 189, 248, 0.25);
+}
+
+.casino-lounge[data-game-theme="dark"] .btn.danger {
+  background: linear-gradient(180deg, #ff637c 0%, #d42848 100%);
+  border-color: rgba(255, 166, 182, 0.52);
+  box-shadow: 0 4px 0 #7d1327, 0 0 20px rgba(235, 52, 82, 0.35);
+}
+
+.casino-lounge[data-game-theme="dark"] input,
+.casino-lounge[data-game-theme="dark"] select,
+.casino-lounge[data-game-theme="dark"] textarea {
+  background: #0c1228;
+  border-color: rgba(125, 211, 252, 0.34);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] input::placeholder,
+.casino-lounge[data-game-theme="dark"] textarea::placeholder {
+  color: #798bb8;
+}
+
+.casino-lounge[data-game-theme="dark"] input:focus,
+.casino-lounge[data-game-theme="dark"] select:focus,
+.casino-lounge[data-game-theme="dark"] textarea:focus {
+  border-color: #60c8ff;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.26);
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-overlay {
+  background: rgba(3, 6, 18, 0.72);
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog {
+  background: linear-gradient(180deg, #161f42 0%, #0e142d 100%);
+  border: 2px solid rgba(125, 211, 252, 0.32);
+  color: #f1f5ff;
+  box-shadow: 0 24px 60px rgba(2, 4, 14, 0.85), 0 0 32px rgba(56, 189, 248, 0.14);
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-head {
+  border-bottom-color: rgba(125, 211, 252, 0.2);
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-head h2,
+.casino-lounge[data-game-theme="dark"] .dialog h3,
+.casino-lounge[data-game-theme="dark"] .dialog strong,
+.casino-lounge[data-game-theme="dark"] .dialog label,
+.casino-lounge[data-game-theme="dark"] .dialog .field > span {
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-copy,
+.casino-lounge[data-game-theme="dark"] .dialog .hint,
+.casino-lounge[data-game-theme="dark"] .dialog p,
+.casino-lounge[data-game-theme="dark"] .dialog li {
+  color: #b7c6eb;
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-close,
+.casino-lounge[data-game-theme="dark"] .dialog .icon-btn {
+  background: #1d284f;
+  border-color: rgba(125, 211, 252, 0.32);
+  color: #dce7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .dialog-close:hover,
+.casino-lounge[data-game-theme="dark"] .dialog .icon-btn:hover {
+  background: #29376a;
+  color: #ffffff;
+}
+
+.casino-lounge[data-game-theme="dark"] .empty {
+  background: rgba(15, 22, 46, 0.84);
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #a6b6de;
+}
+
+.casino-lounge[data-game-theme="dark"] .empty h3 {
+  color: #f1f5ff;
+}
+
+/* GameTopBar & Neon Wallet Pill */
+.casino-lounge[data-game-theme="dark"] .game-topbar {
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, rgba(19, 27, 56, 0.94), rgba(11, 16, 36, 0.96));
+  box-shadow: 0 12px 28px rgba(2, 5, 16, 0.65), 0 0 24px rgba(56, 189, 248, 0.14);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-back {
+  border-color: rgba(125, 211, 252, 0.45);
+  background: linear-gradient(180deg, #1d3560 0%, #122344 100%);
+  color: #bae6fd;
+  box-shadow: 0 3px 0 #0a152e;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-back:hover {
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-divider {
+  background: rgba(125, 211, 252, 0.22);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-pill {
+  background: rgba(26, 36, 72, 0.68);
+  color: #c7d5f7;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-pill:hover {
+  background: rgba(39, 54, 104, 0.9);
+  border-color: rgba(125, 211, 252, 0.4);
+  color: #ffffff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-pill[aria-current="page"] {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #a5e4ff;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #075985, 0 0 18px rgba(56, 189, 248, 0.45);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-sound {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: linear-gradient(180deg, #1e294f 0%, #121a36 100%);
+  color: #cbd8f7;
+  box-shadow: 0 3px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-topbar-sound[aria-pressed="true"] {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: linear-gradient(180deg, #134e3a 0%, #0c3628 100%);
+  color: #86efac;
+  box-shadow: 0 3px 0 #062118, 0 0 14px rgba(52, 211, 153, 0.25);
+}
+
+.casino-lounge[data-game-theme="dark"] .games-wallet,
+.casino-lounge[data-game-theme="dark"] .game-hub-wallet,
+.casino-lounge[data-game-theme="dark"] .roulette-wallet,
+.casino-lounge[data-game-theme="dark"] .tl-wallet-pill {
+  border-color: rgba(255, 216, 107, 0.55);
+  background: linear-gradient(180deg, #3a2b0d 0%, #241905 100%);
+  color: #ffe8a3;
+  box-shadow: 0 3px 0 #140d02, 0 0 22px rgba(255, 200, 72, 0.25);
+}
+
+.casino-lounge[data-game-theme="dark"] .games-wallet span,
+.casino-lounge[data-game-theme="dark"] .game-hub-wallet span,
+.casino-lounge[data-game-theme="dark"] .tl-wallet-pill span {
+  color: #f6cf78;
+}
+
+.casino-lounge[data-game-theme="dark"] .games-wallet strong,
+.casino-lounge[data-game-theme="dark"] .game-hub-wallet strong,
+.casino-lounge[data-game-theme="dark"] .tl-wallet-pill strong {
+  color: #fff4cc;
+}
+
+.casino-lounge[data-game-theme="dark"] .casino-quick-bets button {
+  background: linear-gradient(180deg, #212d58 0%, #151e3e 100%);
+  border-color: rgba(125, 211, 252, 0.34);
+  color: #e4eeff;
+  box-shadow: 0 2px 0 #0b1024;
+}
+
+.casino-lounge[data-game-theme="dark"] .casino-quick-bets button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #3f2f0d 0%, #2a1e07 100%);
+  border-color: #ffd464;
+  color: #fff0bd;
+}
+
+/* ==========================================================================
+   Lobby (.game-hub-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .game-hub-heading {
+  border-color: rgba(125, 211, 252, 0.3);
+  background:
+    radial-gradient(ellipse 46% 120% at 8% 0%, rgba(56, 189, 248, 0.2), transparent 65%),
+    radial-gradient(ellipse 42% 120% at 94% 100%, rgba(244, 63, 142, 0.18), transparent 65%),
+    linear-gradient(180deg, rgba(20, 29, 59, 0.96) 0%, rgba(12, 18, 39, 0.98) 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-duo {
+  border-color: rgba(125, 211, 252, 0.4);
+  background: linear-gradient(180deg, #192b54 0%, #161d3c 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-eyebrow,
+.casino-lounge[data-game-theme="dark"] .game-hub-section-eyebrow {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(125, 211, 252, 0.42);
+  color: #8be0ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-heading h1,
+.casino-lounge[data-game-theme="dark"] .game-hub-credits h2,
+.casino-lounge[data-game-theme="dark"] .game-hub-rooms-top h2,
+.casino-lounge[data-game-theme="dark"] .game-hub-catalog h2,
+.casino-lounge[data-game-theme="dark"] .game-hub-resume-head strong,
+.casino-lounge[data-game-theme="dark"] .game-room-host,
+.casino-lounge[data-game-theme="dark"] .game-room-info strong,
+.casino-lounge[data-game-theme="dark"] .game-tile-head strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-subtitle,
+.casino-lounge[data-game-theme="dark"] .game-hub-credits-head > div > span,
+.casino-lounge[data-game-theme="dark"] .game-hub-rooms-title small,
+.casino-lounge[data-game-theme="dark"] .game-room-detail,
+.casino-lounge[data-game-theme="dark"] .game-room-info small,
+.casino-lounge[data-game-theme="dark"] .game-tile-body p,
+.casino-lounge[data-game-theme="dark"] .game-tile-players {
+  color: #a6b7df;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-hero {
+  border-color: rgba(125, 211, 252, 0.34);
+  background-color: #101733;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-credits,
+.casino-lounge[data-game-theme="dark"] .game-hub-resume,
+.casino-lounge[data-game-theme="dark"] .game-hub-rooms {
+  border-color: rgba(125, 211, 252, 0.25);
+  background: linear-gradient(180deg, rgba(19, 27, 56, 0.96) 0%, rgba(11, 17, 36, 0.98) 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-credits-list button,
+.casino-lounge[data-game-theme="dark"] .game-hub-resume li,
+.casino-lounge[data-game-theme="dark"] .game-room-list li,
+.casino-lounge[data-game-theme="dark"] .game-room-empty {
+  background: linear-gradient(180deg, #1b254c 0%, #121936 100%);
+  border-color: rgba(125, 211, 252, 0.22);
+  color: #eef3ff;
+  box-shadow: 0 3px 0 #090d20;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-credits-list button:hover,
+.casino-lounge[data-game-theme="dark"] .game-room-list li:hover {
+  border-color: rgba(125, 211, 252, 0.55);
+  background: linear-gradient(180deg, #223060 0%, #162044 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-credit-copy strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-hub-credit-copy small {
+  color: #a6b7df;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-room-status-tabs,
+.casino-lounge[data-game-theme="dark"] .game-catalog-filters {
+  background: #0d142c;
+  border-color: rgba(125, 211, 252, 0.22);
+}
+
+.casino-lounge[data-game-theme="dark"] .game-room-status-tabs button,
+.casino-lounge[data-game-theme="dark"] .game-room-filter-chips button,
+.casino-lounge[data-game-theme="dark"] .game-catalog-filters button {
+  background: #172144;
+  border-color: rgba(125, 211, 252, 0.24);
+  color: #c2d2f7;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-room-status-tabs button[aria-pressed="true"],
+.casino-lounge[data-game-theme="dark"] .game-room-filter-chips button[aria-pressed="true"],
+.casino-lounge[data-game-theme="dark"] .game-catalog-filters button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #9be0ff;
+  color: #ffffff;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-room-seats {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(125, 211, 252, 0.3);
+  color: #bae6fd;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-room-stake {
+  background: rgba(255, 212, 100, 0.16);
+  border-color: rgba(255, 212, 100, 0.42);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-tile {
+  border-color: rgba(125, 211, 252, 0.26);
+  background: linear-gradient(180deg, #1b264e 0%, #111834 100%);
+  box-shadow: 0 12px 26px rgba(2, 5, 16, 0.62), 0 4px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-tile:hover {
+  border-color: #7dd3fc;
+  box-shadow: 0 16px 34px rgba(56, 189, 248, 0.26), 0 5px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .game-tile-go {
+  background: rgba(56, 189, 248, 0.2);
+  color: #9ce0ff;
+}
+
+/* ==========================================================================
+   Daily Quests (.dq-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .dq-shell {
+  border-color: rgba(125, 211, 252, 0.28);
+  background:
+    radial-gradient(ellipse 46% 100% at 6% 0%, rgba(250, 204, 21, 0.14), transparent 64%),
+    radial-gradient(ellipse 44% 100% at 96% 100%, rgba(52, 211, 153, 0.14), transparent 64%),
+    linear-gradient(180deg, rgba(20, 28, 58, 0.96) 0%, rgba(12, 17, 38, 0.98) 100%);
+  color: #f1f5ff;
+  box-shadow: var(--clay-shadow);
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-mascot-badge {
+  border-color: rgba(255, 216, 107, 0.48);
+  background: linear-gradient(180deg, #2b2616 0%, #1d190d 100%);
+  box-shadow: 0 4px 0 #0e0b05;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-eyebrow {
+  background: rgba(255, 212, 100, 0.16);
+  border-color: rgba(255, 212, 100, 0.45);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-heading-row h2,
+.casino-lounge[data-game-theme="dark"] .dq-subtitle strong,
+.casino-lounge[data-game-theme="dark"] .dq-tour-label,
+.casino-lounge[data-game-theme="dark"] .dq-card-body h3,
+.casino-lounge[data-game-theme="dark"] .dq-progress-count {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-subtitle,
+.casino-lounge[data-game-theme="dark"] .dq-tour-head small,
+.casino-lounge[data-game-theme="dark"] .dq-card-body p {
+  color: #a6b7df;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-reset-pill {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(125, 211, 252, 0.36);
+  color: #9be0ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-cap-card {
+  border-color: rgba(255, 216, 107, 0.52);
+  background: linear-gradient(180deg, #2e240c 0%, #1d1607 100%);
+  box-shadow: 0 4px 0 #120d03, 0 0 22px rgba(255, 200, 72, 0.2);
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-cap-top,
+.casino-lounge[data-game-theme="dark"] .dq-cap-card small {
+  color: #f6d583;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-cap-top strong {
+  color: #fff3c4;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-cap-track {
+  background: rgba(10, 14, 28, 0.85);
+  border-color: rgba(255, 216, 107, 0.42);
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-collapse-btn,
+.casino-lounge[data-game-theme="dark"] .dq-toolbar button {
+  background: #172144;
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #dce7ff;
+  box-shadow: 0 2px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-toolbar button small {
+  background: rgba(125, 211, 252, 0.16);
+  color: #bae6fd;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-tour-strip,
+.casino-lounge[data-game-theme="dark"] .dq-empty {
+  border-color: rgba(125, 211, 252, 0.24);
+  background: rgba(14, 20, 42, 0.9);
+  color: #cbd8f7;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-tour-pill {
+  background: #192448;
+  border-color: rgba(125, 211, 252, 0.26);
+  color: #cbd8f7;
+  box-shadow: 0 2px 0 #0a0f22;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-tour-pill[data-done="true"] {
+  background: linear-gradient(180deg, #134a36 0%, #0d3627 100%);
+  border-color: rgba(74, 222, 128, 0.6);
+  color: #86efac;
+  box-shadow: 0 2px 0 #062118;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-card {
+  border-color: rgba(125, 211, 252, 0.24);
+  background: linear-gradient(180deg, #1b254c 0%, #111834 100%);
+  box-shadow: 0 8px 18px rgba(2, 5, 16, 0.55), 0 3px 0 #090d20;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-card[data-claimable="true"] {
+  border-color: #ffd464;
+  background: linear-gradient(180deg, #2d250f 0%, #1d1709 100%);
+  box-shadow: 0 0 24px rgba(255, 212, 100, 0.22), 0 4px 0 #140f04;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-card[data-claimed="true"] {
+  border-color: rgba(74, 222, 128, 0.4);
+  background: linear-gradient(180deg, #123328 0%, #0d241c 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-progress-track {
+  background: #0c1228;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-claimed-pill {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+.casino-lounge[data-game-theme="dark"] .dq-alert-success {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #86efac;
+}
+
+/* ==========================================================================
+   Global Chat (.gc-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .gc-launcher {
+  background: linear-gradient(180deg, #1f2b56 0%, #131b3a 100%);
+  border-color: rgba(125, 211, 252, 0.45);
+  color: #f1f5ff;
+  box-shadow: 0 4px 0 #090e22, 0 0 22px rgba(56, 189, 248, 0.3);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-launcher-label {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-launcher-mascot {
+  background: linear-gradient(180deg, #1b3864 0%, #102446 100%);
+  border-color: rgba(125, 211, 252, 0.55);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-drawer {
+  background: linear-gradient(180deg, #161f42 0%, #0d132b 100%);
+  border-color: rgba(125, 211, 252, 0.36);
+  color: #f1f5ff;
+  box-shadow: 0 24px 56px rgba(2, 4, 14, 0.86), 0 0 28px rgba(56, 189, 248, 0.2);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-header {
+  background: linear-gradient(180deg, #1d2854 0%, #141c3d 100%);
+  border-bottom-color: rgba(125, 211, 252, 0.22);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-header-copy h2,
+.casino-lounge[data-game-theme="dark"] .gc-header-copy strong,
+.casino-lounge[data-game-theme="dark"] .gc-sender,
+.casino-lounge[data-game-theme="dark"] .gc-text {
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-header-copy small,
+.casino-lounge[data-game-theme="dark"] .gc-time,
+.casino-lounge[data-game-theme="dark"] .gc-empty {
+  color: #a6b7df;
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-messages {
+  background: rgba(8, 13, 28, 0.72);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-bubble {
+  background: #1c274e;
+  border-color: rgba(125, 211, 252, 0.24);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-msg-row.is-own .gc-bubble {
+  background: linear-gradient(180deg, #164b7a 0%, #10365a 100%);
+  border-color: rgba(96, 200, 255, 0.45);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-reactions,
+.casino-lounge[data-game-theme="dark"] .gc-form {
+  background: rgba(16, 23, 48, 0.96);
+  border-top-color: rgba(125, 211, 252, 0.18);
+}
+
+.casino-lounge[data-game-theme="dark"] .gc-emoji-btn,
+.casino-lounge[data-game-theme="dark"] .gc-close-btn {
+  background: #1e2a54;
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #e4eeff;
+}
+
+/* ==========================================================================
+   Tiến Lên Miền Nam (.tl-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .tl-header,
+.casino-lounge[data-game-theme="dark"] .tl-hero-card,
+.casino-lounge[data-game-theme="dark"] .tl-open-rooms,
+.casino-lounge[data-game-theme="dark"] .tl-waiting-stage,
+.casino-lounge[data-game-theme="dark"] .tl-wait-seat,
+.casino-lounge[data-game-theme="dark"] .tl-hand-dock,
+.casino-lounge[data-game-theme="dark"] .tl-finish-card,
+.casino-lounge[data-game-theme="dark"] .tl-log-card {
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, #161f42 0%, #0e142d 100%);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .tl-table-felt {
+  border-color: #d49b34;
+  background: radial-gradient(ellipse at 50% 24%, #13684c 0%, #0b4834 62%, #072e21 100%);
+  box-shadow: 0 12px 0 #8a5c12, 0 22px 44px rgba(2, 5, 16, 0.72), 0 0 36px rgba(52, 211, 153, 0.18);
+}
+
+.casino-lounge[data-game-theme="dark"] .tl-opponent-card {
+  border-color: rgba(125, 211, 252, 0.32);
+  background: rgba(14, 21, 44, 0.92);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .tl-header h1,
+.casino-lounge[data-game-theme="dark"] .tl-open-rooms h2,
+.casino-lounge[data-game-theme="dark"] .tl-wait-seat strong,
+.casino-lounge[data-game-theme="dark"] .tl-hand-head strong,
+.casino-lounge[data-game-theme="dark"] .tl-finish-card h2,
+.casino-lounge[data-game-theme="dark"] .tl-room-list strong,
+.casino-lounge[data-game-theme="dark"] .tl-opponent-name {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .tl-room-list li,
+.casino-lounge[data-game-theme="dark"] .tl-stake-box,
+.casino-lounge[data-game-theme="dark"] .tl-settlement-receipt,
+.casino-lounge[data-game-theme="dark"] .tl-invite-bar,
+.casino-lounge[data-game-theme="dark"] .tl-mode-switch,
+.casino-lounge[data-game-theme="dark"] .tl-chip-group button,
+.casino-lounge[data-game-theme="dark"] .tl-mode-switch button {
+  background: #1a2448;
+  border-color: rgba(125, 211, 252, 0.25);
+  color: #dbe7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .tl-mode-switch button[aria-pressed="true"],
+.casino-lounge[data-game-theme="dark"] .tl-chip-group button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #a5e4ff;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Baccarat Cánh Cụt & Sóc Nâu (.bac-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .bac-header,
+.casino-lounge[data-game-theme="dark"] .bac-roadmap-panel,
+.casino-lounge[data-game-theme="dark"] .bac-recent,
+.casino-lounge[data-game-theme="dark"] .bac-bettors-strip,
+.casino-lounge[data-game-theme="dark"] .bac-controls-dock {
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, #161f42 0%, #0e142d 100%);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-header h1,
+.casino-lounge[data-game-theme="dark"] .bac-roadmap-head h2,
+.casino-lounge[data-game-theme="dark"] .bac-recent h2,
+.casino-lounge[data-game-theme="dark"] .bac-bettor-pill strong,
+.casino-lounge[data-game-theme="dark"] .bac-recent li strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-table {
+  border-color: #d49b34;
+  background: radial-gradient(ellipse at 50% 20%, #13684c 0%, #0b4834 62%, #072e21 100%);
+  box-shadow: 0 10px 0 #8a5c12, 0 22px 44px rgba(2, 5, 16, 0.72);
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-side,
+.casino-lounge[data-game-theme="dark"] .bac-dial,
+.casino-lounge[data-game-theme="dark"] .bac-verdict-banner,
+.casino-lounge[data-game-theme="dark"] .bac-bigroad,
+.casino-lounge[data-game-theme="dark"] .bac-beadplate,
+.casino-lounge[data-game-theme="dark"] .bac-recent li,
+.casino-lounge[data-game-theme="dark"] .bac-bettor-pill {
+  background: rgba(14, 21, 44, 0.92);
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #eef3ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-side-tag,
+.casino-lounge[data-game-theme="dark"] .bac-dial-label,
+.casino-lounge[data-game-theme="dark"] .bac-score-medallion {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-roadmap-grid,
+.casino-lounge[data-game-theme="dark"] .bac-bigroad-cell,
+.casino-lounge[data-game-theme="dark"] .bac-bead-cell {
+  background: #0c1228;
+  border-color: rgba(125, 211, 252, 0.16);
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone {
+  background: rgba(12, 22, 42, 0.72);
+  border-color: rgba(125, 211, 252, 0.32);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-label,
+.casino-lounge[data-game-theme="dark"] .bac-zone-pool,
+.casino-lounge[data-game-theme="dark"] .bac-zone-pool-row,
+.casino-lounge[data-game-theme="dark"] .bac-zone-pool-text,
+.casino-lounge[data-game-theme="dark"] .bac-zone-pool-text strong,
+.casino-lounge[data-game-theme="dark"] .bac-zone-mine {
+  color: #eef4ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-sub {
+  color: #b4c4ea;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-player .bac-zone-head strong,
+.casino-lounge[data-game-theme="dark"] .bac-zone-playerPair .bac-zone-head strong {
+  color: #82d4ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-banker .bac-zone-head strong,
+.casino-lounge[data-game-theme="dark"] .bac-zone-bankerPair .bac-zone-head strong {
+  color: #ff9d85;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-tie .bac-zone-head strong {
+  color: #6ef2b8;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-odds {
+  background: rgba(255, 212, 100, 0.16);
+  border-color: rgba(255, 212, 100, 0.45);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-zone-heat-pct {
+  color: #ffd86b;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-heat-track {
+  background: rgba(125, 211, 252, 0.16);
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-score-medallion {
+  background: linear-gradient(180deg, #1e2a54 0%, #131b3a 100%);
+  border-color: rgba(255, 212, 100, 0.52);
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-road-title h2,
+.casino-lounge[data-game-theme="dark"] .bac-recent h3,
+.casino-lounge[data-game-theme="dark"] .bac-wallet-footnote strong,
+.casino-lounge[data-game-theme="dark"] .bac-bettor-chip strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-wallet-footnote,
+.casino-lounge[data-game-theme="dark"] .bac-road-stats,
+.casino-lounge[data-game-theme="dark"] .bac-bettors-count,
+.casino-lounge[data-game-theme="dark"] .bac-bettors-empty {
+  color: #a7b8e0;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-util-btn,
+.casino-lounge[data-game-theme="dark"] .bac-bettor-chip,
+.casino-lounge[data-game-theme="dark"] .bac-road-tabs button {
+  background: #1a2448;
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #e4eeff;
+  box-shadow: 0 3px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-sync-badge {
+  background: rgba(255, 212, 100, 0.14);
+  border-color: rgba(255, 212, 100, 0.45);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-sync-badge[data-state="confirmed"] {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #86efac;
+}
+
+/* ==========================================================================
+   Roulette 3D Thú Cưng (.roulette-*, .revolver-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .roulette-page {
+  --roulette-ink: #f1f5ff;
+  --roulette-muted: #b0bedf;
+  --roulette-border: rgba(244, 114, 182, 0.34);
+  --roulette-panel: #151c3b;
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-eyebrow {
+  background: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.45);
+  color: #ff9ec9;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-heading h1,
+.casino-lounge[data-game-theme="dark"] .roulette-hero h2,
+.casino-lounge[data-game-theme="dark"] .roulette-card h2,
+.casino-lounge[data-game-theme="dark"] .roulette-card h3,
+.casino-lounge[data-game-theme="dark"] .roulette-rules h2,
+.casino-lounge[data-game-theme="dark"] .roulette-room-title,
+.casino-lounge[data-game-theme="dark"] .roulette-player-name {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-hero {
+  border-color: rgba(244, 114, 182, 0.36);
+  color: #f4f7ff;
+  background:
+    linear-gradient(96deg, rgba(13, 16, 36, 0.96) 10%, rgba(19, 17, 46, 0.9) 44%, rgba(28, 16, 48, 0.45) 74%, rgba(18, 14, 34, 0.18) 100%),
+    url("/games/covers/russian-roulette-revolver.jpg") right 56% / cover no-repeat,
+    #131733;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-hero p,
+.casino-lounge[data-game-theme="dark"] .roulette-hero small,
+.casino-lounge[data-game-theme="dark"] .roulette-card p,
+.casino-lounge[data-game-theme="dark"] .roulette-rules li,
+.casino-lounge[data-game-theme="dark"] .roulette-room-meta,
+.casino-lounge[data-game-theme="dark"] .roulette-player-sub {
+  color: #b4c2e6;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-card,
+.casino-lounge[data-game-theme="dark"] .roulette-rules,
+.casino-lounge[data-game-theme="dark"] .roulette-room-list li,
+.casino-lounge[data-game-theme="dark"] .roulette-roster li,
+.casino-lounge[data-game-theme="dark"] .roulette-receipt {
+  border-color: rgba(244, 114, 182, 0.28);
+  background: linear-gradient(180deg, #192045 0%, #111632 100%);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-page .btn.secondary {
+  border-color: rgba(125, 211, 252, 0.3);
+  background: linear-gradient(180deg, #212c56 0%, #151d3c 100%);
+  color: #eef3ff;
+  box-shadow: 0 4px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-rules summary {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .roulette-rules summary svg {
+  color: #ff82b8;
+}
+
+/* ==========================================================================
+   Cờ Cá Ngựa & Phố Mèo (.ludo-*, .city-*, .pm-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .ludo-table-header,
+.casino-lounge[data-game-theme="dark"] .ludo-hero-card,
+.casino-lounge[data-game-theme="dark"] .ludo-open-rooms,
+.casino-lounge[data-game-theme="dark"] .ludo-waiting-stage,
+.casino-lounge[data-game-theme="dark"] .ludo-wait-seat,
+.casino-lounge[data-game-theme="dark"] .ludo-turn-card,
+.casino-lounge[data-game-theme="dark"] .ludo-roster-card,
+.casino-lounge[data-game-theme="dark"] .ludo-log-card,
+.casino-lounge[data-game-theme="dark"] .ludo-finish-card,
+.casino-lounge[data-game-theme="dark"] .city-panel,
+.casino-lounge[data-game-theme="dark"] .city-room-key,
+.casino-lounge[data-game-theme="dark"] .city-table-header {
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, #161f42 0%, #0e142d 100%);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .ludo-head h1,
+.casino-lounge[data-game-theme="dark"] .ludo-table-header h1,
+.casino-lounge[data-game-theme="dark"] .ludo-open-head h2,
+.casino-lounge[data-game-theme="dark"] .ludo-wait-seat strong,
+.casino-lounge[data-game-theme="dark"] .ludo-turn-who strong,
+.casino-lounge[data-game-theme="dark"] .ludo-roster-card h3,
+.casino-lounge[data-game-theme="dark"] .ludo-log-card h3,
+.casino-lounge[data-game-theme="dark"] .ludo-finish-card h2,
+.casino-lounge[data-game-theme="dark"] .ludo-room-list strong,
+.casino-lounge[data-game-theme="dark"] .city-lobby-title,
+.casino-lounge[data-game-theme="dark"] .city-table-header h1,
+.casino-lounge[data-game-theme="dark"] .city-panel h2,
+.casino-lounge[data-game-theme="dark"] .city-lobby li strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .ludo-stake-box,
+.casino-lounge[data-game-theme="dark"] .ludo-room-list li,
+.casino-lounge[data-game-theme="dark"] .ludo-roster-list li,
+.casino-lounge[data-game-theme="dark"] .ludo-settlement-receipt,
+.casino-lounge[data-game-theme="dark"] .ludo-invite-bar,
+.casino-lounge[data-game-theme="dark"] .ludo-mode-switch,
+.casino-lounge[data-game-theme="dark"] .ludo-mode-switch button,
+.casino-lounge[data-game-theme="dark"] .ludo-chip-group button,
+.casino-lounge[data-game-theme="dark"] .city-lobby li,
+.casino-lounge[data-game-theme="dark"] .city-guide-link {
+  background: #1a2448;
+  border-color: rgba(125, 211, 252, 0.25);
+  color: #dbe7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .ludo-mode-switch button[aria-pressed="true"],
+.casino-lounge[data-game-theme="dark"] .ludo-chip-group button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #ff6fa2 0%, #e53e7b 100%);
+  border-color: #ffb3d1;
+  color: #ffffff;
+}
+
+.casino-lounge[data-game-theme="dark"] .ludo-panel-muted,
+.casino-lounge[data-game-theme="dark"] .ludo-empty,
+.casino-lounge[data-game-theme="dark"] .ludo-log-card li,
+.casino-lounge[data-game-theme="dark"] .city-panel p,
+.casino-lounge[data-game-theme="dark"] .city-lobby li small {
+  color: #a6b7df;
+}
+
+/* ==========================================================================
+   Blackjack / XO / Tung Xu / Vòng Quay / Bảng vàng (.games-*, .blackjack-*, .credits-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .games-page,
+.casino-lounge[data-game-theme="dark"] .games-heading h1,
+.casino-lounge[data-game-theme="dark"] .games-card-heading,
+.casino-lounge[data-game-theme="dark"] .credits-leaderboard-title,
+.casino-lounge[data-game-theme="dark"] .credits-podium-card strong,
+.casino-lounge[data-game-theme="dark"] .credits-rank-name,
+.casino-lounge[data-game-theme="dark"] .credit-item-transaction strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .games-caption,
+.casino-lounge[data-game-theme="dark"] .games-note,
+.casino-lounge[data-game-theme="dark"] .credits-podium-balance small,
+.casino-lounge[data-game-theme="dark"] .games-loading {
+  color: #a6b7df;
+}
+
+.casino-lounge[data-game-theme="dark"] .card,
+.casino-lounge[data-game-theme="dark"] .games-xo-own,
+.casino-lounge[data-game-theme="dark"] .games-lobby,
+.casino-lounge[data-game-theme="dark"] .games-wheel-controls,
+.casino-lounge[data-game-theme="dark"] .coinflip-controls,
+.casino-lounge[data-game-theme="dark"] .blackjack-info,
+.casino-lounge[data-game-theme="dark"] .credits-podium-card,
+.casino-lounge[data-game-theme="dark"] .credits-rank-card {
+  background: linear-gradient(180deg, rgba(22, 31, 61, 0.96) 0%, rgba(13, 18, 39, 0.98) 100%);
+  border-color: rgba(125, 211, 252, 0.25);
+  color: #f1f5ff;
+  box-shadow: var(--clay-shadow);
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-podium-card[data-place="1"] {
+  border-color: rgba(255, 216, 107, 0.62);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 212, 100, 0.2), transparent 65%),
+    linear-gradient(180deg, #2b230d 0%, #1b1507 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-podium-balance,
+.casino-lounge[data-game-theme="dark"] .credits-rank-amount {
+  color: #ffd86b;
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-rank-table thead th,
+.casino-lounge[data-game-theme="dark"] .credits-rank-table th {
+  background: #1a2448;
+  color: #bae6fd;
+  border-bottom-color: rgba(125, 211, 252, 0.24);
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-rank-table td {
+  color: #eef3ff;
+  border-top-color: rgba(125, 211, 252, 0.14);
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-rank-table tbody tr:hover td {
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.casino-lounge[data-game-theme="dark"] .credits-rank-table tr[data-self="true"] td {
+  background: rgba(255, 212, 100, 0.14);
+}
+
+.casino-lounge[data-game-theme="dark"] .blackjack-table,
+.casino-lounge[data-game-theme="dark"] .blackjack-room-table {
+  border-color: #d49b34;
+  background: radial-gradient(ellipse at 50% 24%, #13684c 0%, #0b4834 62%, #072e21 100%);
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .blackjack-seat {
+  background: rgba(13, 19, 41, 0.88);
+  border-color: rgba(125, 211, 252, 0.28);
+  color: #f1f5ff;
+}
+
+/* Fine-grained Dark Contrast Polish (Badges, Subtitles, Legends & Controls) */
+.casino-lounge[data-game-theme="dark"] .bac-shoe-pill,
+.casino-lounge[data-game-theme="dark"] .bac-clear-btn,
+.casino-lounge[data-game-theme="dark"] .bac-chip-summary,
+.casino-lounge[data-game-theme="dark"] .tl-turn-label,
+.casino-lounge[data-game-theme="dark"] .ludo-wait-turn,
+.casino-lounge[data-game-theme="dark"] .games-eyebrow,
+.casino-lounge[data-game-theme="dark"] .tl-eyebrow,
+.casino-lounge[data-game-theme="dark"] .ludo-eyebrow {
+  background: rgba(26, 37, 74, 0.88);
+  border-color: rgba(125, 211, 252, 0.3);
+  color: #cfe3ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-pool-pill {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(74, 222, 128, 0.42);
+  color: #86efac;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-round-pill {
+  background: rgba(255, 212, 100, 0.16);
+  border-color: rgba(255, 212, 100, 0.48);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-dealing-badge,
+.casino-lounge[data-game-theme="dark"] .bac-vs-badge {
+  background: rgba(14, 21, 44, 0.94);
+  border-color: rgba(255, 212, 100, 0.55);
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-dealing-badge strong,
+.casino-lounge[data-game-theme="dark"] .bac-verdict-banner strong,
+.casino-lounge[data-game-theme="dark"] .bac-chip-summary strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-vs-badge small,
+.casino-lounge[data-game-theme="dark"] .bac-dealing-badge small,
+.casino-lounge[data-game-theme="dark"] .bac-next-countdown,
+.casino-lounge[data-game-theme="dark"] .bac-roadmap-legend,
+.casino-lounge[data-game-theme="dark"] .bac-recent li small,
+.casino-lounge[data-game-theme="dark"] .bac-bettor-tag,
+.casino-lounge[data-game-theme="dark"] .bac-guide-body p,
+.casino-lounge[data-game-theme="dark"] .bac-guide-body li,
+.casino-lounge[data-game-theme="dark"] .tl-opponent-sub,
+.casino-lounge[data-game-theme="dark"] .tl-log-card li,
+.casino-lounge[data-game-theme="dark"] .tl-room-list small {
+  color: #a7b8e0;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-verdict-net[data-gain="win"] {
+  color: #4ef2a6;
+}
+
+.casino-lounge[data-game-theme="dark"] .bac-verdict-net[data-gain="loss"] {
+  color: #ff7b9c;
+}
+
+.casino-lounge[data-game-theme="dark"] .pm-cupid-banner,
+.casino-lounge[data-game-theme="dark"] .ludo-cupid-note,
+.casino-lounge[data-game-theme="dark"] .tl-cupid-note,
+.casino-lounge[data-game-theme="dark"] .roulette-cupid-note,
+.casino-lounge[data-game-theme="dark"] .bac-cupid-strip {
+  background: rgba(244, 63, 142, 0.14);
+  border-color: rgba(244, 114, 182, 0.42);
+  color: #ffb8d6;
+}
+

@@ -1,4 +1,4 @@
-import { CREDIT_EXCHANGE_RATE, creditExchangeView, exchangeMonthlyCredits, parseCreditExchange } from "../../../../lib/credit-exchange";
+import { CREDIT_EXCHANGE_RATE, creditExchangeUpdateMessage, creditExchangeView, exchangeMonthlyCredits, parseCreditExchange } from "../../../../lib/credit-exchange";
 import { GameRuleError } from "../../../../lib/games";
 import { getNativeUserWithClub } from "../../../../lib/native-auth";
 import { AuthError } from "../../../../lib/password";
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     if (!user) return json({ error: "Vui lòng đăng nhập để đổi điểm" }, 401);
     if (user.member.role !== "member") return json({ error: "Đổi điểm dành cho tài khoản thành viên" }, 403);
     if (new URL(request.url).searchParams.get("rate") !== CREDIT_EXCHANGE_RATE)
-      return json({ error: "Tỷ lệ đổi đã thay đổi. Tải lại trang để tiếp tục" }, 409);
+      return json({ error: creditExchangeUpdateMessage }, 409);
     return json(creditExchangeView(user.club, user.member));
   } catch {
     return json({ error: "Chưa tải được điểm tháng" }, 503);
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     let input: unknown;
     try { input = JSON.parse(new TextDecoder().decode(body)); } catch { return json({ error: "Thông tin đổi điểm chưa hợp lệ" }, 400); }
     const command = parseCreditExchange(input);
+    if (command.rate !== CREDIT_EXCHANGE_RATE) return json({ error: creditExchangeUpdateMessage }, 409);
     const { result } = await mutate(user.userId, club => {
       const member = club.members.find(row => row.id === user.member.id && row.userId === user.userId && row.active);
       if (!member) throw new AuthError("Vui lòng đăng nhập để đổi điểm", 401);

@@ -79,7 +79,7 @@ test("A monthly exchange debits once and reconciles the monthly, semester and Ex
   const { club, admin, a, b, date, week, month, at, addPoint } = fixture(CREDIT_EXCHANGE_START_AT);
   addPoint("special", 0.11);
   const draft = { month, units: 2, operationId: crypto.randomUUID() };
-  assert.throws(() => exchangeMonthlyCredits(club, a, parseCreditExchange(draft), at), /Tỷ lệ đổi đã thay đổi/);
+  assert.throws(() => exchangeMonthlyCredits(club, a, parseCreditExchange(draft), at), /Quy tắc đổi credits đã cập nhật/);
   const command = parseCreditExchange({ ...draft, rate: CREDIT_EXCHANGE_RATE });
   assert.equal(creditExchangeView(club, a, date).months.find(row => row.month === month)?.units, 2);
   assert.throws(() => exchangeMonthlyCredits(club, admin, command, at), /thành viên/);
@@ -113,7 +113,7 @@ test("5000-credit exchanges award exact 0.225 points after fees and retain archi
   club.monthlyCreditAwards = previousAwards;
   adjustGameCredits(club, { memberId: a.id, walletVersion: 0, operationId: crypto.randomUUID(), mode: "set", amountCents: 1_000_000 }, "issuer", at);
   const command = parseCreditExchange({ month, direction: CREDITS_TO_POINTS, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(), units: 500 });
-  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, rate: "700000-25-20" }, at), /Tỷ lệ đổi đã thay đổi/);
+  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, rate: "700000-25-20" }, at), /Quy tắc đổi credits đã cập nhật/);
   assert.throws(() => exchangeMonthlyCredits(club, admin, command, at), /thành viên/);
   const receipt = exchangeMonthlyCredits(club, a, command, at);
   assert.ok("spentCents" in receipt);
@@ -122,8 +122,8 @@ test("5000-credit exchanges award exact 0.225 points after fees and retain archi
   assert.equal(creditWalletBalance(club, a.id), 500_000);
   assert.deepEqual(exchangeMonthlyCredits(structuredClone(club), a, command, at + 1), receipt);
   assert.throws(() => exchangeMonthlyCredits(club, b, command, at), /đã được sử dụng/);
-  exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, at);
-  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, at), /không đủ credits/);
+  exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, at + 86_400_000);
+  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, at + 2 * 86_400_000), /không đủ credits/);
   assert.equal(creditWalletBalance(club, a.id), 0);
   assert.equal(scoreFor(club, a.id, month).activityPoints.special, 1.15);
   assert.equal(scoreFor(club, a.id, month).points, 1.1);
@@ -143,41 +143,60 @@ test("5000-credit exchanges award exact 0.225 points after fees and retain archi
   assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, month: nextMonth, operationId: crypto.randomUUID() }, next.getTime()), /không đủ credits/);
 });
 
-test("Credits-to-points allows four successful exchanges per VN week across months and resets on Monday", () => {
-  const first = Date.parse("2026-12-31T10:00:00+07:00");
-  const sunday = Date.parse("2027-01-03T23:59:59.999+07:00");
-  const monday = sunday + 1;
-  const { club, a, b, month } = fixture(first);
+test("Credits-to-points can be used every day of a full VN week across month boundaries", () => {
+  const first = Date.parse("2026-12-28T10:00:00+07:00");
+  const { club, a } = fixture(first);
   adjustGameCredits(club, { memberId: a.id, walletVersion: 0, operationId: crypto.randomUUID(),
-    mode: "set", amountCents: 2_600_000 }, "issuer", first);
-  const buyPoints = (month: string) => parseCreditExchange({
+    mode: "set", amountCents: 4_000_000 }, "issuer", first);
+  for (let day = 0; day < 7; day++) {
+    const at = first + day * 86_400_000;
+    const date = today(new Date(at));
+    const command = parseCreditExchange({ month: date.slice(0, 7), direction: CREDITS_TO_POINTS,
+      rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID() });
+    assert.equal(creditExchangeView(club, a, date).creditsToPointsDay.spentCents, 0);
+    exchangeMonthlyCredits(club, a, command, at);
+    assert.equal(creditExchangeView(club, a, date).creditsToPointsDay.spentCents, 500_000);
+  }
+  assert.equal(creditWalletBalance(club, a.id), 500_000);
+  assert.equal(scoreFor(club, a.id, "2026-12").points, 0.9);
+  assert.equal(scoreFor(club, a.id, "2027-01").points, 0.675);
+});
+
+test("The daily credits quota counts successful purchases per member and resets at Vietnamese midnight", () => {
+  const first = Date.parse("2026-12-01T23:59:59.999+07:00");
+  const midnight = first + 1;
+  const { club, a, b, month } = fixture(first);
+  const buyPoints = () => parseCreditExchange({
     month, direction: CREDITS_TO_POINTS, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
   });
-  const weekState = (at: number, member = a) => creditExchangeView(club, member, today(new Date(at))).creditsToPointsWeek;
-  for (let index = 0; index < 3; index++) exchangeMonthlyCredits(club, a, buyPoints(month), first + index);
-  assert.deepEqual(weekState(first), { used: 3, resetAt: monday });
+  const dayState = (at: number, member = a) => creditExchangeView(club, member, today(new Date(at))).creditsToPointsDay;
+  const firstPurchase = buyPoints();
+  const receipt = exchangeMonthlyCredits(club, a, firstPurchase, first);
+  assert.deepEqual(dayState(first), { spentCents: 500_000, resetAt: midnight });
+  assert.equal(dayState(first, b).spentCents, 0);
+  exchangeMonthlyCredits(club, b, buyPoints(), first);
+  assert.equal(dayState(first, b).spentCents, 500_000);
+  const balance = creditWalletBalance(club, a.id);
+  assert.throws(() => exchangeMonthlyCredits(club, a, buyPoints(), first), /Hôm nay đã dùng hết hạn mức/);
+  assert.equal(creditWalletBalance(club, a.id), balance);
+  assert.equal(scoreFor(club, a.id, month).points, 0.225);
   exchangeMonthlyCredits(club, a, parseCreditExchange({
     month, direction: POINTS_TO_CREDITS, units: 1, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
-  }), sunday);
-  assert.equal(weekState(sunday).used, 3);
+  }), first);
+  assert.equal(dayState(first).spentCents, 500_000);
 
-  const fourth = buyPoints("2027-01");
-  const receipt = exchangeMonthlyCredits(club, a, fourth, sunday);
-  assert.deepEqual(weekState(sunday), { used: 4, resetAt: monday });
-  assert.equal(weekState(sunday, b).used, 0);
-  exchangeMonthlyCredits(club, b, buyPoints("2027-01"), sunday);
-  assert.equal(weekState(sunday, b).used, 1);
-  const balance = creditWalletBalance(club, a.id);
-  assert.throws(() => exchangeMonthlyCredits(club, a, buyPoints("2027-01"), sunday), /đã dùng hết 4 lượt/);
-  assert.equal(creditWalletBalance(club, a.id), balance);
-  assert.equal(scoreFor(club, a.id, "2027-01").points, 0.225);
+  assert.deepEqual(dayState(midnight), { spentCents: 0, resetAt: midnight + 86_400_000 });
+  assert.deepEqual(exchangeMonthlyCredits(club, a, firstPurchase, midnight), receipt);
+  assert.equal(dayState(midnight).spentCents, 0);
+  exchangeMonthlyCredits(club, a, buyPoints(), midnight);
+  assert.equal(dayState(midnight).spentCents, 500_000);
+  assert.equal(scoreFor(club, a.id, month).points, 0.4);
 
-  assert.equal(weekState(monday).used, 0);
-  assert.deepEqual(exchangeMonthlyCredits(club, a, fourth, monday), receipt);
-  assert.equal(weekState(monday).used, 0);
-  exchangeMonthlyCredits(club, a, buyPoints("2027-01"), monday);
-  assert.equal(weekState(monday).used, 1);
-  assert.equal(scoreFor(club, a.id, "2027-01").points, 0.45);
+  const stored = club.games?.exchangeReceipts?.find(item => item.operationId === firstPurchase.operationId);
+  assert.ok(stored && "spentCents" in stored);
+  stored.refundedAt = midnight;
+  assert.equal(dayState(first).spentCents, 0);
+  assert.throws(() => exchangeMonthlyCredits(club, a, firstPurchase, midnight), /đã được hoàn credits/);
 });
 
 test("Buying points from a Cupid wallet charges the shared balance once and awards points to the purchaser", () => {

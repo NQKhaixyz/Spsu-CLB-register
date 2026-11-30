@@ -41,6 +41,7 @@ import GamesPage from "./games";
 import GameLobby from "./game-lobby";
 import GameTopBar, { type GameNavTab } from "./game-topbar";
 import GameChat from "./game-chat";
+import { useGameTheme } from "./game-theme";
 import CreditExchange from "./credit-exchange";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
@@ -226,6 +227,7 @@ const meetingRegistrationStatus = (entry: Entry): Registration => entry.absent ?
 
 export default function Workspace() {
   const [view, setView] = useState<View | null>(null);
+  const { theme: gameTheme } = useGameTheme();
   const savedFont = resolveFont(view?.me?.fontPreference);
   const savedTheme = resolveInterfaceTheme(view?.me?.themePreference);
   useLayoutEffect(() => {
@@ -3490,7 +3492,7 @@ export default function Workspace() {
             </nav>
           )}
           {inGames ? (
-            <div className="casino-lounge" data-game-view={activeTab}>
+            <div className="casino-lounge" data-game-view={activeTab} data-game-theme={gameTheme}>
               {activeTab !== "games" && (
                 <GameTopBar activeTab={activeTab as GameNavTab} isAdmin={isAdmin} onSelect={go} />
               )}

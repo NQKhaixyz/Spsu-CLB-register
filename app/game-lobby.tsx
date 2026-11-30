@@ -5,8 +5,10 @@ import {
   ArrowRightLeft,
   Coins,
   Landmark,
+  Moon,
   Shield,
   Sparkles,
+  Sun,
   Trophy,
   Users,
   Volume2,
@@ -18,6 +20,7 @@ import { formatCredits } from "../lib/games";
 import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import DailyQuestsPanel from "./daily-quests";
 import { useGameSound } from "./game-sound";
+import { useGameTheme } from "./game-theme";
 import { Button } from "./ui";
 
 const titles = {
@@ -255,6 +258,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
   onOpen: (destination: GameLobbyDestination, roomId?: string) => void;
 }) {
   const { enabled: soundEnabled, toggle: toggleSound } = useGameSound();
+  const { isDark, toggle: toggleTheme } = useGameTheme();
   const [view, setView] = useState<GameLobbyView>();
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [roomStatus, setRoomStatus] = useState<GameLobbyRoom["status"]>("waiting");
@@ -302,6 +306,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
   const visibleCatalog = catalog.filter(entry => catalogFilter === "all" || entry.mode === catalogFilter);
   const spotlight = spotlights[spotlightIndex];
   const SoundIcon = soundEnabled ? Volume2 : VolumeX;
+  const ThemeIcon = isDark ? Sun : Moon;
 
   return <div className="game-hub">
     <header className="game-hub-heading">
@@ -318,6 +323,17 @@ export default function GameLobby({ isAdmin, onOpen }: {
         </div>
       </div>
       <div className="game-hub-heading-right">
+        <button
+          type="button"
+          className="game-topbar-theme"
+          aria-label={isDark ? "Chuyển sang giao diện Sáng xinh" : "Chuyển sang giao diện Tối ngầu"}
+          aria-pressed={isDark}
+          title={isDark ? "Đang dùng phông tối ngầu — bấm để đổi Sáng xinh" : "Đổi sang phông tối ngầu"}
+          onClick={toggleTheme}
+        >
+          <ThemeIcon size={16} aria-hidden="true" />
+          <span>{isDark ? "Sáng xinh" : "Tối ngầu"}</span>
+        </button>
         <button
           type="button"
           className="game-topbar-sound"
