@@ -17,6 +17,7 @@ import {
   isMemberOnDate,
   meetingAbsence,
   meetingPass,
+  monthDays,
   monthLabel,
   monthlyReportRoster,
   rulesFor,
@@ -31,6 +32,8 @@ import {
 } from "./club";
 import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
+import { scoreCriteriaForRange } from "./score-criteria";
+import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
@@ -135,35 +138,50 @@ export async function makeReport(club: Club, month: string, asOf = today(),
           };
         });
     });
+    return sheet;
   };
-  addSheet(
+  const summaryColumns = [
+    "STT",
+    "MSSV",
+    "Họ tên",
+    "Trực hoàn thành",
+    "Trực vắng không phép",
+    "Họp có mặt",
+    "Họp vắng không phép",
+    "Đạt phiếu điểm danh",
+    "Tổng điểm",
+    "Lượt đi muộn trừ điểm",
+    "Điểm trừ đi muộn",
+    "Ban trực thuộc",
+    "Điểm trực đủ",
+    "Điểm trừ vắng trực",
+    "Điểm trừ vắng họp",
+    "Điểm phiếu điểm danh",
+    ...countedActivities.flatMap(kind => {
+      const label = activityLabels[kind];
+      return [`${label} (lượt)`, `Điểm ${label.toLocaleLowerCase("vi")}`];
+    }),
+    activityLabels.committee,
+  ];
+  const finalColumns = [
+    activityLabels.special,
+    activityLabels.deduction,
+    ...sharingColumns.map(kind => sharingScoreLabels[kind]),
+    ...(imported ? [monthlyAdjustmentLabel] : []),
+  ];
+  const dates = monthDays(month);
+  const applicableCriteria = scoreCriteriaForRange(club, dates[0], dates.at(-1)!);
+  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns]);
+  const criteria = applicableCriteria.map(criterion => ({
+    ...criterion,
+    label: criterionLabels.get(criterion.id) ?? criterion.name,
+  }));
+  const summary = addSheet(
     "Tổng hợp tháng",
     [
-      "STT",
-      "MSSV",
-      "Họ tên",
-      "Trực hoàn thành",
-      "Trực vắng không phép",
-      "Họp có mặt",
-      "Họp vắng không phép",
-      "Đạt phiếu điểm danh",
-      "Tổng điểm",
-      "Lượt đi muộn trừ điểm",
-      "Điểm trừ đi muộn",
-      "Ban trực thuộc",
-      "Điểm trực đủ",
-      "Điểm trừ vắng trực",
-      "Điểm trừ vắng họp",
-      "Điểm phiếu điểm danh",
-      ...countedActivities.flatMap(kind => {
-        const label = activityLabels[kind];
-        return [`${label} (lượt)`, `Điểm ${label.toLocaleLowerCase("vi")}`];
-      }),
-      activityLabels.committee,
-      activityLabels.special,
-      activityLabels.deduction,
-      ...sharingColumns.map(kind => sharingScoreLabels[kind]),
-      ...(imported ? [monthlyAdjustmentLabel] : []),
+      ...summaryColumns,
+      ...criteria.map(criterion => criterion.label),
+      ...finalColumns,
     ],
     participants.map((m, i) => {
       const s = scores[i];
@@ -186,6 +204,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.attendancePoints.passed,
         ...countedActivities.flatMap(kind => [s.activityCounts[kind], s.activityPoints[kind]]),
         s.activityPoints.committee,
+        ...criteria.map(criterion => s.criterionPoints[criterion.id] ?? 0),
         s.activityPoints.special,
         -s.activityPoints.deduction || 0,
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
@@ -193,6 +212,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ];
     }),
   );
+  criteria.forEach((_, index) => {
+    const heading = summary.getCell(3, summaryColumns.length + index + 1);
+    heading.alignment = { ...heading.alignment, wrapText: true };
+  });
   addSheet(
     "Chi tiết họp",
     [
@@ -301,9 +324,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         (r.kind === "special" && r.points !== undefined);
       const state = r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
       const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
+      const criterionLabel = "criterionId" in r && r.criterionId ? criterionLabels.get(r.criterionId) : undefined;
       return [
         r.week, dateLabel(r.date, true), member(r.memberId)?.studentId ?? "", member(r.memberId)?.name ?? "",
-        activityName(club, r), fixedPoints ? "" : r.quantity,
+        criterionLabel ?? activityName(club, r), fixedPoints ? "" : r.quantity,
         fixedPoints || event?.scoringMode === "contribution" ? "" : activityUnitPoints(club, r),
         activityPointsFor(club, r), state, "reason" in r ? r.reason : r.note,
         actor ? member(actor)?.name ?? "" : "", "decision" in r ? r.decision ?? "" : "",
@@ -323,6 +347,12 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...ratedActivityKinds.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
       ["Điểm theo ban", "Nhập trực tiếp", "BĐH nhập điểm riêng cho từng ban của thành viên trong tuần. Bảng điểm cộng các khoản của tất cả các ban"],
+      ...criteria.map(criterion => [
+        criterion.label,
+        criterion.pointsPerOccurrence,
+        `Điểm mỗi lượt · Áp dụng từ ${dateLabel(criterion.startsOn, true)}${criterion.retiredOn
+          ? ` · Dừng nhập từ ${dateLabel(criterion.retiredOn, true)}` : ""}`,
+      ]),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[

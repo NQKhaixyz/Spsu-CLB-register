@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { committeeKinds, committeeLabels, memberCommittees, matchesCommittee } from "../lib/committees";
+import { makeReport } from "../lib/excel";
 import { workspaceView } from "../lib/workspace-view";
 import {
   addDays,
@@ -43,6 +45,71 @@ function askToReturn(club: Club) {
     reason: "Đã đổi lịch học, xin tham gia lại",
   });
 }
+
+test("Excel shows custom criterion totals and detail only in the months when they apply", async () => {
+  const { club, memberId } = fixture();
+  club.members.find(member => member.id === memberId)!.joined = "2026-10-01";
+  const author = club.members.find(member => member.userId === admin.userId)!.id;
+  const activityBase = { memberId, note: "", updatedBy: author, updatedAt: "2026-12-20T02:00:00.000Z" };
+  club.manualActivities = [
+    { ...activityBase, id: "export-old-special", week: "2026-11-23", date: "2026-11-24", kind: "special", quantity: 1, points: 3 },
+  ];
+  async function workbook(month: string) {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await makeReport(club, month, "2027-01-31")).buffer);
+    return book;
+  }
+  const baseline = (await workbook("2026-11")).getWorksheet("Tổng hợp tháng")!;
+  club.scoreCriteria = [
+    { id: "export-visits", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.75, startsOn: "2026-12-01", retiredOn: "2026-12-20" },
+    { id: "export-visits-later", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.35, startsOn: "2026-12-21", retiredOn: "2026-12-31" },
+    { id: "export-groups", name: "Phối hợp nhóm", pointsPerOccurrence: 1.5, startsOn: "2026-12-21", retiredOn: "2026-12-31" },
+  ];
+  const date = "2026-12-20";
+  club.manualActivities.push(
+    { ...activityBase, id: "export-criterion-row", week: weekId(date), date, kind: "criterion", criterionId: "export-visits", quantity: 3 },
+    { ...activityBase, id: "export-late-criterion-row", week: "2026-12-21", date: "2026-12-21",
+      updatedAt: "2026-12-21T02:00:00.000Z", kind: "criterion", criterionId: "export-visits-later", quantity: 2 },
+    { ...activityBase, id: "export-special-row", week: weekId(date), date, kind: "special", quantity: 1, points: 1.25 },
+  );
+  club.pointDeductions = [
+    { id: "export-deduction", memberId, date, week: weekId(date), points: 0.5, reason: "Đi muộn",
+      createdBy: author, createdAt: activityBase.updatedAt },
+  ];
+
+  const reopened = (await workbook("2026-11")).getWorksheet("Tổng hợp tháng")!;
+  assert.deepEqual(reopened.getRow(3).values, baseline.getRow(3).values);
+  assert.deepEqual(reopened.getRow(4).values, baseline.getRow(4).values);
+
+  const current = await workbook("2026-12");
+  const summary = current.getWorksheet("Tổng hợp tháng")!;
+  const headers = summary.getRow(3).values;
+  assert.ok(Array.isArray(headers));
+  const firstCriterionLabel = "Hỗ trợ tuyển sinh (01/12/2026)";
+  const secondCriterionLabel = "Hỗ trợ tuyển sinh (21/12/2026)";
+  const criterionColumn = headers.indexOf(firstCriterionLabel);
+  assert.ok(criterionColumn > 0);
+  assert.deepEqual(headers.slice(criterionColumn, criterionColumn + 5),
+    [firstCriterionLabel, secondCriterionLabel, "Phối hợp nhóm", "Điểm riêng", "Điểm trừ"]);
+  assert.deepEqual(Array.from({ length: 5 }, (_, offset) => summary.getCell(4, criterionColumn + offset).value),
+    [2.25, 0.7, 0, 1.25, 0.5]);
+  assert.equal(summary.getCell("I4").value, 3.7);
+  assert.equal(summary.getCell("I4").value, scoreFor(club, memberId, "2026-12").points);
+
+  const detail = current.getWorksheet("Chi tiết hoạt động")!;
+  const activity = detail.getRows(4, detail.rowCount - 3)!.find(row => row.getCell(5).text === firstCriterionLabel);
+  assert.ok(activity);
+  assert.deepEqual([6, 7, 8].map(index => activity.getCell(index).value), [3, 0.75, 2.25]);
+  const rules = current.getWorksheet("Quy tắc điểm")!;
+  const rule = rules.getRows(4, rules.rowCount - 3)!.find(row => row.getCell(1).text === firstCriterionLabel);
+  assert.ok(rule);
+  assert.equal(rule.getCell(2).value, 0.75);
+  assert.match(rule.getCell(3).text, /Áp dụng từ 01\/12\/2026.*Dừng nhập từ 20\/12\/2026/);
+
+  const after = (await workbook("2027-01")).getWorksheet("Tổng hợp tháng")!;
+  assert.deepEqual(after.getRow(3).values, baseline.getRow(3).values);
+  assert.equal(after.getCell("I4").value, 0);
+});
 
 test("BĐH can assign, move, filter and clear committees on existing and new profiles", () => {
   const { club, memberId } = fixture();

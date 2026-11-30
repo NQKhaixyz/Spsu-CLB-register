@@ -224,6 +224,25 @@ html:has(.member-profile-dialog[open]) { overflow: hidden; }
 .score-negative { color: #943f39; }
 .monthly-score-support { display: grid; gap: 14px; margin-block-start: 16px; }
 .monthly-score-support .stats-grid, .monthly-score-support .formula-bar { margin-block: 0; }
+.score-criteria-settings {
+  border-top: 1px solid var(--line);
+  padding: 16px clamp(16px, 4vw, 25px) 22px;
+}
+.score-criteria-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.score-criteria-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.score-criteria-list strong { overflow-wrap: anywhere; }
+.score-criteria-list small { display: block; color: var(--muted); }
 .workspace-section-nav {
   display: inline-grid;
   grid-auto-flow: column;

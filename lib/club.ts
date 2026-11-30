@@ -15,6 +15,7 @@ import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedb
 import type { ScoreStanding } from "./score-ranks";
 import type { SemesterScoreRange } from "./semester-scores";
 import type { MonthlyScoreAdjustment } from "./monthly-score-import";
+import type { ScoreCriterion } from "./score-criteria";
 import { roundSharingScore, sharingAdjustmentFor, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import type { SharingAdjustment, SharingAmounts, SharingState, SharingView } from "./sharing-types";
 import {
@@ -181,6 +182,7 @@ export type Club = {
   events?: ClubEvent[];
   pointDeductions?: PointDeduction[];
   manualActivities?: ManualActivity[];
+  scoreCriteria?: ScoreCriterion[];
   monthlyScoreAdjustments?: MonthlyScoreAdjustment[];
   cityGame?: CityState;
   days: number[];
@@ -879,7 +881,7 @@ export type ScoreboardRow = Omit<WeeklyScore, "week" | "activityTotal"> & {
 export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index): WeeklyScore {
   const months = [...new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])];
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex));
-  const { activityCounts, activityPoints } = activityScoreFor(club, memberId, week, true);
+  const { activityCounts, activityPoints, criterionCounts, criterionPoints } = activityScoreFor(club, memberId, week, true);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
   }
@@ -894,6 +896,8 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     memberId,
     activityCounts,
     activityPoints,
+    criterionCounts,
+    criterionPoints,
     activityTotal: Number(parts.reduce((sum, score) => sum + score.activityTotal, 0).toFixed(10)),
     completed: parts.reduce((sum, score) => sum + score.completed, 0),
     dutyMissed: parts.reduce((sum, score) => sum + score.dutyMissed, 0),

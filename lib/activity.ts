@@ -1,6 +1,7 @@
 import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
+import { activeScoreCriteria, isScoreCriterionId, scoreCriterionNameKey, scoreCriterionNameLimit, scoreCriterionOverlaps } from "./score-criteria";
 import { sharingSourceKey } from "./sharing-types";
 
 export const activityLabels = {
@@ -20,9 +21,14 @@ export const activityKinds = Object.keys(activityLabels) as ActivityKind[];
 export const visibleActivityKinds = ["initiative", "ddv", "event", "committee", "special", "deduction"] as const;
 export const ratedActivityKinds = ["initiative", "ddv"] as const;
 export const manualKinds = ["initiative", "ddv", "special", "committee"] as const;
-export type ManualActivityKind = (typeof manualKinds)[number];
+export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
-  manualKinds.some(activeKind => activeKind === kind);
+  kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
+const reservedScoreCriterionNames = new Set([
+  ...Object.values(activityLabels), "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
+  "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
+  "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",
+].map(scoreCriterionNameKey));
 // Historical awards can still reference a retired committee and its rate.
 type StoredCommitteeKind = CommitteeKind | "dh" | "hc";
 export type CommitteeRates = Partial<Record<StoredCommitteeKind, number>>;
@@ -111,6 +117,7 @@ export type ManualActivity = {
   quantity: number;
   points?: number;
   committee?: StoredCommitteeKind;
+  criterionId?: string;
   note: string;
   updatedAt: string;
   updatedBy: string;
@@ -128,7 +135,7 @@ export const activityRate = (club: Club, kind: ActivityKind, date: string) =>
   rulesFor(club, date.slice(0, 7)).activities?.[kind] ?? 0;
 const committeeRate = (club: Club, committee: StoredCommitteeKind, date: string) =>
   rulesFor(club, date.slice(0, 7)).committees?.[committee] ?? 0;
-export const eventForActivity = (club: Club, row: { kind: ActivityKind; eventId?: string }) =>
+export const eventForActivity = (club: Club, row: { kind: ActivityKind | "criterion"; eventId?: string }) =>
   row.kind === "event" ? club.events?.find(event => event.id === row.eventId) : undefined;
 export const isEventOpen = (event: ClubEvent, date: string) => !event.cancelledAt && event.endDate >= date;
 
@@ -179,8 +186,8 @@ export function eraseEventFromHistory(history: EventHistory, eventId: string) {
 }
 
 type ActivityPointRow = {
-  kind: ActivityKind; date: string; id?: string; memberId?: string; eventId?: string; points?: number;
-  committee?: StoredCommitteeKind; contributionPoints?: number;
+  kind: ActivityKind | "criterion"; date: string; id?: string; memberId?: string; eventId?: string; points?: number;
+  committee?: StoredCommitteeKind; contributionPoints?: number; criterionId?: string;
 };
 
 function eventRoundCents(event: Pick<ClubEvent, "points" | "participationMultiplier">, round: number) {
@@ -223,6 +230,10 @@ function checkEventPointsFit(event: Pick<ClubEvent, "points" | "participationMul
 export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   const member = row.memberId ? club.members.find(member => member.id === row.memberId) : undefined;
   if (member?.role === "admin") return 0;
+  if (row.kind === "criterion") {
+    const criterion = club.scoreCriteria?.find(item => item.id === row.criterionId);
+    return criterion && scoreCriterionOverlaps(criterion, row.date, row.date) ? criterion.pointsPerOccurrence : 0;
+  }
   if (row.kind === "committee") {
     // Older records store only the selected ban and use its historical rate.
     return row.points ?? (row.committee ? committeeRate(club, row.committee, row.date) : 0);
@@ -243,14 +254,15 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
 export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity: number }) {
   const unit = activityUnitPoints(club, row);
   if ((row.kind === "committee" || row.kind === "special") && row.points !== undefined) return unit;
-  return row.kind === "event" ? eventQuantityPoints(unit, row.quantity) : row.quantity * unit;
+  return row.kind === "event" || row.kind === "criterion" ? eventQuantityPoints(unit, row.quantity) : row.quantity * unit;
 }
 
 export function activeScoreCommittee(committee?: StoredCommitteeKind): CommitteeKind | undefined {
   return committee === "dh" ? "cs" : isCommitteeKind(committee) ? committee : undefined;
 }
 
-export function activityName(club: Club, row: { kind: ActivityKind; eventId?: string; committee?: StoredCommitteeKind }) {
+export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId">) {
+  if (row.kind === "criterion") return club.scoreCriteria?.find(criterion => criterion.id === row.criterionId)?.name ?? "Tiêu chí tính điểm";
   if (row.kind === "committee") {
     const committee = activeScoreCommittee(row.committee);
     if (committee) return committeeLabels[committee];
@@ -259,26 +271,43 @@ export function activityName(club: Club, row: { kind: ActivityKind; eventId?: st
   return activityLabels[row.kind];
 }
 
-export function editableManualActivities(club: Club, memberId: string, week: string, kind: ManualActivityKind, locked: ReadonlySet<string>) {
+export function editableManualActivities(
+  club: Club, memberId: string, week: string, kind: ManualActivityKind, locked: ReadonlySet<string>, criterionId?: string,
+) {
   return (club.manualActivities ?? []).filter(row => row.memberId === memberId && row.week === week && row.kind === kind &&
+    (row.kind !== "criterion" || row.criterionId === criterionId) &&
     !row.individual && !locked.has(sharingSourceKey("manual", row.id)));
 }
 export function creditedActivities(club: Club) {
   const eventIds = new Set((club.events ?? []).filter(event => !event.cancelledAt).map(event => event.id));
+  const criteria = new Map((club.scoreCriteria ?? []).map(criterion => [criterion.id, criterion]));
   return [
     ...(club.activityRegistrations ?? []).filter(r => r.kind === "event" && !r.supersededBy && r.status === "confirmed" && eventIds.has(r.eventId ?? "")),
-    ...(club.manualActivities ?? []).filter(r => isManualActivityKind(r.kind) && r.quantity > 0),
+    ...(club.manualActivities ?? []).filter(row => {
+      if (!isManualActivityKind(row.kind) || row.quantity <= 0) return false;
+      if (row.kind !== "criterion") return true;
+      const criterion = row.criterionId && isScoreCriterionId(row.criterionId) ? criteria.get(row.criterionId) : undefined;
+      return !!criterion && scoreCriterionOverlaps(criterion, row.date, row.date);
+    }),
     ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt).map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
   ];
 }
 export function activityScoreFor(club: Club, memberId: string, period: string, weekly = false, weekFilter?: string) {
   const counts = Object.fromEntries(activityKinds.map((kind) => [kind, 0])) as Record<ActivityKind, number>;
   const points = { ...counts };
+  const criterionCounts: Record<string, number> = {};
+  const criterionPoints: Record<string, number> = {};
   const admin = club.members.some(member => member.id === memberId && member.role === "admin");
   const rows = admin ? [] : creditedActivities(club);
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);
+    if (row.kind === "criterion") {
+      if (!row.criterionId) continue;
+      criterionCounts[row.criterionId] = (criterionCounts[row.criterionId] ?? 0) + row.quantity;
+      criterionPoints[row.criterionId] = Number(((criterionPoints[row.criterionId] ?? 0) + value).toFixed(10));
+      continue;
+    }
     const count = row.kind === "deduction" ? -value : row.kind === "special" || row.kind === "committee" ? value : row.quantity;
     counts[row.kind] = Number((counts[row.kind] + count).toFixed(10));
     points[row.kind] = Number((points[row.kind] + value).toFixed(10));
@@ -291,7 +320,8 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
     counts.deduction = Number((counts.deduction + used).toFixed(10));
     points.deduction = Number((points.deduction - used).toFixed(10));
   }
-  return { activityCounts: counts, activityPoints: points, activityTotal: Number(Object.values(points).reduce((sum, n) => sum + n, 0).toFixed(10)) };
+  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, 0);
+  return { activityCounts: counts, activityPoints: points, criterionCounts, criterionPoints, activityTotal: Number(activityTotal.toFixed(10)) };
 }
 function requireValue(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -445,9 +475,49 @@ export function reviewEventRegistration(
   log(`${data.confirmed ? "Xác nhận tham gia" : "Không xác nhận"} ${event.name}: ${club.members.find(m => m.id === row.memberId)?.name ?? "Thành viên"}, ${row.quantity} lượt ngày ${row.date}${reason ? "; " + reason : ""}`);
 }
 
+function configureScoreCriterion(
+  club: Club, me: Member, action: "addScoreCriterion" | "retireScoreCriterion",
+  data: Record<string, unknown>, log: (message: string) => void,
+) {
+  requireValue(me.role === "admin", "Chỉ BĐH được quản lý tiêu chí tính điểm.");
+  const { id } = data;
+  requireValue(isScoreCriterionId(id), "Mã tiêu chí không hợp lệ. Tải lại trang và thử lại.");
+  const existing = club.scoreCriteria?.find(criterion => criterion.id === id);
+  const day = today();
+  if (action === "retireScoreCriterion") {
+    requireValue(existing, "Không tìm thấy tiêu chí tính điểm.");
+    if (existing.retiredOn !== undefined) return;
+    existing.retiredOn = day;
+    log(`Ngừng sử dụng tiêu chí ${existing.name}`);
+    return;
+  }
+  const rawName = data.name;
+  const name = typeof rawName === "string" ? rawName.normalize("NFC").trim().replace(/\s+/g, " ") : "";
+  const nameKey = scoreCriterionNameKey(name);
+  requireValue(typeof rawName === "string" && !/[\x00-\x1f\x7f]/.test(rawName) &&
+    nameKey.length > 0 && name.length <= scoreCriterionNameLimit,
+  `Nhập tên tiêu chí trên một dòng, tối đa ${scoreCriterionNameLimit} ký tự.`);
+  const pointsPerOccurrence = pointAmount(data.pointsPerOccurrence,
+    "Điểm mỗi lượt phải từ 0 đến 100.000 và tối đa 2 chữ số thập phân.");
+  if (existing) {
+    requireValue(existing.name === name && existing.pointsPerOccurrence === pointsPerOccurrence,
+      "Mã tiêu chí đã được lưu với nội dung khác. Tải lại trang.");
+    return;
+  }
+  requireValue(!reservedScoreCriterionNames.has(nameKey) &&
+    !activeScoreCriteria(club, day).some(criterion => scoreCriterionNameKey(criterion.name) === nameKey),
+  "Tên này trùng với một mục điểm đang dùng.");
+  (club.scoreCriteria ??= []).push({ id, name, pointsPerOccurrence, startsOn: day });
+  log(`Thêm tiêu chí ${name} · ${pointsPerOccurrence} điểm/lượt`);
+}
+
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void) {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "saveEventContribution", "saveEventRounds", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "saveEventContribution", "saveEventRounds", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
+  if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
+    configureScoreCriterion(club, me, action, data, log);
+    return true;
+  }
   if (action === "createEvent" || action === "editEvent") {
     requireValue(me.role === "admin", "Chỉ BĐH được quản lý sự kiện.");
     const id = text(data.id, 80), name = text(data.name, 160);
@@ -719,6 +789,13 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   const { week, date } = datedWeek(club, member, data);
   requireValue(isManualActivityKind(data.kind), "Chọn mục điểm hợp lệ. Các hoạt động khác được ghi qua Tạo sự kiện.");
   const kind = data.kind;
+  const day = today();
+  const criterion = kind === "criterion" ? activeScoreCriteria(club, day).find(item => item.id === data.criterionId) : undefined;
+  if (kind === "criterion") {
+    requireValue(criterion && date >= criterion.startsOn, "Tiêu chí chưa có hiệu lực tại ngày ghi điểm hoặc đã ngừng sử dụng.");
+    requireValue(date <= day, "Ngày ghi điểm tiêu chí không được sau hôm nay.");
+  }
+  const criterionId = criterion?.id;
   let count: number, points: number | undefined, committee: CommitteeKind | undefined;
   if (kind === "special") {
     points = pointAmount(data.points,
@@ -733,18 +810,21 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     count = quantity(data.quantity, 0);
   }
   const rows = club.manualActivities ??= [];
-  const individual = data.individual === true ? true : undefined;
+  const individual = kind !== "criterion" && data.individual === true ? true : undefined;
   const locked = new Set(club.sharing?.locked.map(entry => entry.sourceKey).filter(key => key !== undefined));
   const replay = typeof data.entryId === "string" ? rows.find(row => row.id === data.entryId) : undefined;
   const note = text(data.note);
   if (replay) {
     const time = manualPointTime(data.time, replay.time);
     requireValue(replay.memberId === member.id && replay.week === week && replay.date === date && replay.kind === kind &&
-      replay.quantity === count && replay.points === points && replay.committee === committee && replay.time === time &&
+      replay.quantity === count && replay.points === points && replay.committee === committee && replay.criterionId === criterionId && replay.time === time &&
       replay.individual === individual && replay.note === note, "Khoản điểm đã được lưu với nội dung khác. Tải lại trang.");
     return true;
   }
-  const editable = individual ? [] : editableManualActivities(club, member.id, week, kind, locked);
+  const editable = individual ? [] : editableManualActivities(club, member.id, week, kind, locked, criterionId);
+  if (criterion)
+    requireValue(editable.length || !rows.some(row => row.memberId === member.id && row.week === week && row.kind === kind &&
+      row.criterionId === criterionId), "Khoản điểm đã chốt. Chỉ có thể xem chi tiết.");
   if (kind === "committee" && !committee)
     requireValue(editable.length <= 1, "Chọn ban và nhập 0 điểm để bỏ điểm của ban đó.");
   const old = kind === "committee" && committee
@@ -755,9 +835,10 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   const time = manualPointTime(data.time, old?.date === date ? old.time : undefined);
   const entryId = typeof data.entryId === "string" && /^[\w-]{8,80}$/.test(data.entryId) ? data.entryId : uid();
   const row: ManualActivity = { id: old?.id ?? entryId, memberId: member.id, week, date, time, individual, kind, quantity: count, points,
-    committee, note, updatedAt: new Date().toISOString(), updatedBy: me.id };
+    committee, criterionId, note, updatedAt: new Date().toISOString(), updatedBy: me.id };
   if (old) Object.assign(old, row); else rows.push(row);
   const value = kind === "special" ? `${points} điểm` : kind === "committee" ? (committee ? `${committeeLabels[committee]} · ${points} điểm` : "Bỏ điểm theo ban") : `${count} lượt`;
-  log(`Nhập ${activityLabels[kind]}: ${member.name}, ${value}, ngày ${date} (tuần ${week})`);
+  const label = kind === "criterion" ? activityName(club, row) : activityLabels[kind];
+  log(`Nhập ${label}: ${member.name}, ${value}, ngày ${date} (tuần ${week})`);
   return true;
 }

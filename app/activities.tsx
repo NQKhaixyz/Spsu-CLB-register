@@ -7,17 +7,19 @@ import type { BulletinBody } from "../lib/bulletin";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
-  eventScheduleLabel, isEventOpen, manualKinds, recordedEventQuantity, registrationStatusLabel, visibleActivityKinds,
+  eventScheduleLabel, isEventOpen, manualKinds, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type ManualActivity, type ManualActivityKind,
 } from "../lib/activity";
 import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
+import { activeScoreCriteria, scoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
 import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
 import { Avatar, Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
+import { activityScoreColumns, activityScoreColumnValue } from "./scoreboard";
 import { EventRoundField } from "./event-round-field";
 import { EventDescription } from "./event-description";
 import { TitleField } from "./title-field";
@@ -509,10 +511,11 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const query = search.trim().toLocaleLowerCase("vi");
   const members = roster.filter(m => (m.name+" "+m.studentId).toLocaleLowerCase("vi").includes(query));
   const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
+  const activityColumns = activityScoreColumns(scoreCriteriaForRange(club, week, addDays(week, 6)));
   return <div className="activity-sections">
     <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. Sáng kiến và đồng đẳng viên hiển thị số lượt. Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
       {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
-      <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{visibleActivityKinds.map(k=><th key={k}>{activityLabels[k]}</th>)}
+      <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{activityColumns.map(column => <th key={column.key}>{column.label}</th>)}
         {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
         {members.map(m => {
           const score = scoresByMember.get(m.id);
@@ -522,7 +525,7 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
               <Button variant="secondary" aria-label={`Trừ điểm · ${m.name}`} disabled={busy} onClick={() => {setDeducting(true); setMember(m);}}>Trừ điểm</Button>
             </div> : null}</td>
             <td className="center">{score?.passed ?? 0}</td>
-            {visibleActivityKinds.map(k => <td className="center" key={k}>{formatScore((k === "event" ? score?.activityPoints.event : score?.activityCounts[k]) ?? 0)}</td>)}
+            {activityColumns.map(column => <td className="center" key={column.key}>{formatScore(activityScoreColumnValue(score, column))}</td>)}
             {sharingColumns.map(kind => <td className="center" key={kind}>{formatScore(score?.sharingAdjustment?.[kind] ?? 0)}</td>)}
           </tr>;
         })}
@@ -660,11 +663,38 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
 type ManualFormProps = { club: Club; member: Member; committeeFilter: CommitteeFilter; week: string; busy: boolean; onAction: Act;
   onClose: () => void; lockedManualKeys?: string[] };
 
+const criterionSelection = (id: string) => `criterion:${id}`;
+
+function manualEntryDateLimits(member: Member, week: string, criterion?: ScoreCriterion) {
+  const first = member.joined > week ? member.joined : week;
+  const last = addDays(week, 6);
+  if (!criterion) return { min: first, max: last };
+  const min = criterion.startsOn > first ? criterion.startsOn : first;
+  const day = today();
+  const eligibleThrough = member.left && member.left < day ? member.left : day;
+  const max = eligibleThrough < last ? eligibleThrough : last;
+  return { min, max };
+}
+
 function ManualForm(props: ManualFormProps) {
-  const [kind, setKind] = useState<ManualActivityKind>(manualKinds[0]);
-  const rows = editableManualActivities(props.club, props.member.id, props.week, kind, new Set(props.lockedManualKeys));
-  return <><Field label="Mục điểm"><select value={kind} onChange={e=>setKind(e.target.value as ManualActivityKind)}>{manualKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></Field>
-    {kind === "committee" ? <CommitteeEntryForm {...props} rows={rows} /> : <ManualEntryForm key={kind} {...props} kind={kind} old={rows[0]} />}
+  const [selection, setSelection] = useState<string>(manualKinds[0]);
+  const criteria = activeScoreCriteria(props.club).filter(criterion => {
+    const { min, max } = manualEntryDateLimits(props.member, props.week, criterion);
+    return min <= max;
+  });
+  const criterion = criteria.find(item => criterionSelection(item.id) === selection);
+  const kind = criterion ? "criterion" : manualKinds.find(item => item === selection) ?? manualKinds[0];
+  const key = criterion ? criterionSelection(criterion.id) : kind;
+  const rows = editableManualActivities(props.club, props.member.id, props.week, kind, new Set(props.lockedManualKeys), criterion?.id);
+  return <>
+    <Field label="Mục điểm">
+      <select value={key} onChange={event => setSelection(event.target.value)}>
+        {manualKinds.map(item => <option key={item} value={item}>{activityLabels[item]}</option>)}
+        {criteria.map(item => <option key={item.id} value={criterionSelection(item.id)}>{item.name}</option>)}
+      </select>
+    </Field>
+    {kind === "committee" ? <CommitteeEntryForm {...props} rows={rows} /> :
+      <ManualEntryForm key={key} {...props} kind={kind} criterion={criterion} old={rows[0]} />}
   </>;
 }
 
@@ -693,18 +723,25 @@ function CommitteeEntryForm(props: ManualFormProps & { rows: ManualActivity[] })
   </>;
 }
 
-function ManualEntryForm({club,member,week,kind,busy,onAction,onClose,committee,old}:ManualFormProps & {
-  kind: ManualActivityKind; committee?: CommitteeKind; old?: ManualActivity;
+function ManualEntryForm({club,member,week,kind,busy,onAction,onClose,committee,criterion,old}:ManualFormProps & {
+  kind: ManualActivityKind; committee?: CommitteeKind; criterion?: ScoreCriterion; old?: ManualActivity;
 }) {
   const [entryId] = useState(uid);
-  const [date, setDate] = useState(old?.date ?? (week === weekId() ? today() : addDays(week, 6)));
+  const dates = manualEntryDateLimits(member, week, criterion);
+  const [date, setDate] = useState(() => {
+    const initial = old?.date ?? (week === weekId() ? today() : dates.max);
+    if (!criterion) return initial;
+    return initial < dates.min ? dates.min : initial > dates.max ? dates.max : initial;
+  });
   const direct = kind === "special", byCommittee = kind === "committee";
+  const quantityLabel = criterion ? `Số lượt ${criterion.name} trong tuần`
+    : kind === "initiative" ? "Số sáng kiến trong tuần" : "Số lượt đồng đẳng viên trong tuần";
   return <form onSubmit={async e => {
     const f = formData(e);
     const value = direct || byCommittee
       ? { points: parseScoreInput(f.points) }
       : { quantity: Number(f.quantity) };
-    if (await onAction("saveManualActivity", { ...f, ...value, kind, committee, memberId: member.id, week, entryId,
+    if (await onAction("saveManualActivity", { ...f, ...value, kind, committee, criterionId: criterion?.id, memberId: member.id, week, entryId,
       previousEntryId: old?.id ?? null }, "Đã lưu điểm trong tuần", false)) onClose();
   }}>
     {direct || byCommittee ? (
@@ -713,12 +750,13 @@ function ManualEntryForm({club,member,week,kind,busy,onAction,onClose,committee,
           defaultValue={old ? activityPointsFor(club, old) : direct ? 0 : undefined} required />
       </Field>
     ) : null}
-    {!direct && !byCommittee ? <Field label={kind === "initiative" ? "Số sáng kiến trong tuần" : "Số lượt đồng đẳng viên trong tuần"}><input name="quantity" type="number" min={0} max={10000} step={1} defaultValue={old?.quantity??0} required /></Field> : null}
-    <Field label="Ngày ghi nhận hoạt động"><input name="date" type="date" min={week>member.joined?week:member.joined} max={addDays(week,6)} value={date} onChange={e=>setDate(e.target.value)} required /></Field>
+    {!direct && !byCommittee ? <Field label={quantityLabel}><input name="quantity" type="number" min={0} max={10000} step={1} defaultValue={old?.quantity??0} required /></Field> : null}
+    <Field label="Ngày ghi nhận hoạt động"><input name="date" type="date" min={dates.min} max={dates.max} value={date} onChange={e=>setDate(e.target.value)} required /></Field>
     <Field label="Giờ thực tế"><input name="time" type="time" defaultValue={old?.time} /></Field>
     <Field label="Ghi chú"><textarea name="note" defaultValue={old?.note??""} maxLength={500}/></Field>
     <p className="hint">{direct ? "Nhập trực tiếp số điểm riêng của tuần này. Giá trị mới thay thế số cũ, nhập 0 để bỏ điểm"
       : byCommittee ? "Điểm được lưu riêng cho từng ban trong tuần. Nhập 0 để bỏ điểm của ban đang chọn"
+      : criterion ? `Mỗi lượt ${formatScore(criterion.pointsPerOccurrence)} điểm. Lưu số lượt mới để thay số cũ trong tuần, nhập 0 để bỏ điểm`
       : "Lưu số lượt mới thay thế số cũ của mục này trong tuần, nhập 0 để bỏ điểm, điểm = số lượt × điểm/lượt trong cài đặt"}</p>
     <FormFooter onCancel={onClose} busy={busy}/>
   </form>;

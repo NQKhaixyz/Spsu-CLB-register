@@ -38,12 +38,12 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
+      activityCounts, activityPoints, criterionCounts, criterionPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, attendancePoints,
+      activityCounts, activityPoints, criterionCounts, criterionPoints, attendancePoints,
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };

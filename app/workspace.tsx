@@ -8,6 +8,7 @@ import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
 import { formatScore, parseScoreInput } from "../lib/score-format";
+import { activeScoreCriteria, scoreCriteriaForRange, scoreCriterionNameLimit, type ScoreCriterion } from "../lib/score-criteria";
 import { displayMessage } from "../lib/display-message";
 import { resolveFont } from "../lib/interface-fonts";
 import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
@@ -113,6 +114,7 @@ import {
   dutyLocationLabel,
   dutyLocationLimit,
   dutyNames,
+  monthDays,
   monthLabel,
   reportMembers,
   rulesFor,
@@ -126,6 +128,7 @@ import {
   isShiftPublished,
   statusNames,
   today,
+  uid,
   weeklyScoreEditUntil,
   weeklyScoreGraceWeek,
   weekId,
@@ -2451,7 +2454,7 @@ export default function Workspace() {
   }
 
   function weekScoreTable() {
-    return <WeeklyScoreboard week={week.id}
+    return <WeeklyScoreboard week={week.id} criteria={scoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
       rows={weeklyScores.map(row => {
         const member = findMember(row.memberId);
         return { ...row, name: member?.name ?? "", committeeNames: memberCommitteeNames(member), avatarId: member?.avatarId };
@@ -2765,14 +2768,50 @@ export default function Workspace() {
           </div>
         </div>
         <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
+          criteria={scoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           scope={scoreScope} onScopeChange={setScoreScope} />
         {reportSupport}
       </>
     );
   }
 
+  function addScoreCriterion() {
+    const id = uid();
+    setModal({
+      title: "Thêm tiêu chí",
+      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Bảng điểm tuần",
+      content: <form onSubmit={event => {
+        const fields = getForm(event);
+        const pointsPerOccurrence = parseScoreInput(fields.pointsPerOccurrence);
+        if (!(pointsPerOccurrence >= 0 && pointsPerOccurrence <= 100000)) {
+          notify("Nhập điểm mỗi lượt từ 0 đến 100000, ví dụ 0.25", true);
+          return;
+        }
+        void act("addScoreCriterion", { id, name: fields.name, pointsPerOccurrence }, "Đã thêm tiêu chí");
+      }}>
+        <Field label="Tên tiêu chí"><input name="name" required maxLength={scoreCriterionNameLimit} /></Field>
+        <Field label="Điểm mỗi lượt"><ScoreInput name="pointsPerOccurrence" placeholder="0.25" required /></Field>
+        <FormFooter label="Thêm tiêu chí" busy={busy} onCancel={closeModal} />
+      </form>,
+    });
+  }
+
+  function confirmScoreCriterionRemoval(criterion: ScoreCriterion) {
+    setModal({
+      title: "Gỡ tiêu chí",
+      description: `Dừng nhập lượt cho “${criterion.name}”. Điểm và cột Excel của các kỳ đã áp dụng vẫn được lưu`,
+      content: <div className="form-footer">
+        <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
+        <Button variant="danger" disabled={busy} onClick={() => void act(
+          "retireScoreCriterion", { id: criterion.id }, "Đã gỡ tiêu chí",
+        )}>Gỡ tiêu chí</Button>
+      </div>,
+    });
+  }
+
   function settings() {
     const rule = rulesFor(club, month);
+    const criteria = activeScoreCriteria(club);
     return (
       <>
         <div className="page-heading">
@@ -2848,7 +2887,7 @@ export default function Workspace() {
               description="Mức điểm cho kết quả trực, họp và phiếu điểm danh"
             />
             <form
-              key={month + "-" + view?.revision}
+              key={JSON.stringify([month, rule])}
               onSubmit={(e) => {
                 const f = getForm(e);
                 const coefficients = Object.fromEntries(scoreRateFields.map(([key]) => [key, parseScoreInput(f[key])]));
@@ -2889,11 +2928,26 @@ export default function Workspace() {
                   </Field>
                 ))}
               </div>
-              <p className="hint">Sáng kiến và đồng đẳng viên lấy số lượt nhân với mức điểm tương ứng, BĐH nhập điểm riêng và điểm theo ban trực tiếp trong Thành viên</p>
+              <p className="hint">Điểm theo lượt bằng số lượt nhân với mức điểm tương ứng</p>
               <Button type="submit" disabled={busy}>
                 <Check size={16} /> Lưu hệ số
               </Button>
             </form>
+            <section className="score-criteria-settings" aria-label="Tiêu chí bổ sung">
+              <Button variant="secondary" disabled={busy} onClick={addScoreCriterion}>
+                <Plus size={16} aria-hidden="true" /> Thêm tiêu chí
+              </Button>
+              {criteria.length > 0 && <ul className="score-criteria-list">
+                {criteria.map(criterion => <li key={criterion.id}>
+                  <div>
+                    <strong>{criterion.name}</strong>
+                    <small>{formatScore(criterion.pointsPerOccurrence)} điểm/lượt · Từ {dateLabel(criterion.startsOn, true)}</small>
+                  </div>
+                  <Button variant="secondary" disabled={busy} aria-label={`Gỡ tiêu chí ${criterion.name}`}
+                    onClick={() => confirmScoreCriterionRemoval(criterion)}>Gỡ</Button>
+                </li>)}
+              </ul>}
+            </section>
           </section>
           <section className="panel settings-card">
             <PanelHead title="Dữ liệu & lịch sử" />
@@ -3536,6 +3590,7 @@ export default function Workspace() {
             isAdmin ? reports() : <>
               <div className="page-heading score-page-heading"><h1>Điểm tháng</h1>{monthSelect}</div>
               <MemberMonthlyScoreboard key={`${me.id}:${month}:${view.revision}`} month={month} memberId={me.id} avatarForMember={id => findMember(id)?.avatarId}
+                criteria={scoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
                 scope={scoreScope} onScopeChange={setScoreScope} />
             </>
           ) : activeTab === "preferences" ? (

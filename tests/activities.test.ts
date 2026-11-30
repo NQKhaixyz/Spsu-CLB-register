@@ -4,6 +4,8 @@ import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
 import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, eventDescriptionLimit, eventEvidenceExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
+import { activeScoreCriteria, scoreCriteriaForRange } from "../lib/score-criteria";
+import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { committeeKinds } from "../lib/committees";
 import { detachExpiredEventPhotos, eventEvidenceLink, eventEvidenceTarget, eventEvidenceView } from "../lib/event-evidence";
 import { eventPhotoKey, purgeExpiredEventPhotos } from "../lib/event-photo-storage";
@@ -324,10 +326,12 @@ test("Members see the same monthly totals as the admin report across a split wee
     assert.equal(row.points, report.points);
     assert.deepEqual(row.activityCounts, report.activityCounts);
     assert.deepEqual(row.activityPoints, report.activityPoints);
+    assert.deepEqual(row.criterionCounts, report.criterionCounts);
+    assert.deepEqual(row.criterionPoints, report.criterionPoints);
     assert.deepEqual(row.attendancePoints, report.attendancePoints);
     assert.deepEqual(Object.keys(row).sort(), [
       "memberId", "name", "committeeNames", "points", "completed", "dutyMissed", "meetingMissed",
-      "attended", "passed", "lateCount", "activityCounts", "activityPoints", "attendancePoints",
+      "attended", "passed", "lateCount", "activityCounts", "activityPoints", "criterionCounts", "criterionPoints", "attendancePoints",
     ].sort());
   }
   const published = JSON.stringify([...august, ...september]);
@@ -876,6 +880,76 @@ test("Initiative counts replace the same week value and clear independently from
  applyAction(c,admin,"saveManualActivity",{...data,quantity:0});assert.equal(activityScoreFor(c,"a1",weekId(),true).activityTotal,3);
  assert.throws(()=>applyAction(c,admin,"saveManualActivity",{...data,quantity:1.2}),/số nguyên/);
 });
+test("BĐH adds score criteria by effective date and rejects reserved names, duplicates and invalid rates", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T17:00:00Z") });
+  const club = fixture();
+  const item = { id: "criterion-support", name: "  Hỗ trợ   học nhóm  ", pointsPerOccurrence: 0.25 };
+  assert.throws(() => applyAction(club, user, "addScoreCriterion", item), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, admin, "addScoreCriterion", { ...item, id: "__proto__" }), /Mã tiêu chí/);
+  assert.throws(() => applyAction(club, admin, "addScoreCriterion", { ...item, name: "sang kien" }), /trùng/);
+  assert.throws(() => applyAction(club, admin, "addScoreCriterion", { ...item, name: "Điểm trừ" }), /trùng/);
+  for (const pointsPerOccurrence of [-1, 1.125, Infinity, "1.25"]) {
+    assert.throws(() => applyAction(club, admin, "addScoreCriterion", { ...item, pointsPerOccurrence }), /Điểm mỗi lượt/);
+  }
+  applyAction(club, admin, "addScoreCriterion", { ...item, startsOn: "2026-01-01" });
+  applyAction(club, admin, "addScoreCriterion", item);
+  assert.deepEqual(activeScoreCriteria(club), [{
+    id: item.id, name: "Hỗ trợ học nhóm", pointsPerOccurrence: 0.25, startsOn: "2026-12-01",
+  }]);
+  assert.throws(() => applyAction(club, admin, "addScoreCriterion",
+    { ...item, id: "criterion-duplicate", name: "ho tro HOC NHOM" }), /trùng/);
+  assert.throws(() => applyAction(club, user, "retireScoreCriterion", { id: item.id }), /Chỉ BĐH/);
+});
+
+test("Custom criteria retain date-scoped totals after retirement and keep independent edits per criterion and week", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T17:00:00Z") });
+  const club = fixture();
+  const first = { id: "criterion-support", name: "Hỗ trợ học nhóm", pointsPerOccurrence: 0.3 };
+  const second = { id: "criterion-tutoring", name: "Kèm bạn học", pointsPerOccurrence: 0.45 };
+  const week = weekId();
+  applyAction(club, admin, "addScoreCriterion", first);
+  applyAction(club, admin, "addScoreCriterion", second);
+  const row = { memberId: "a1", week, date: today(), kind: "criterion", criterionId: first.id, quantity: 3,
+    entryId: "criterion-entry-01", previousEntryId: null };
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...row, date: "2026-11-30" }), /chưa có hiệu lực/);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...row, date: "2026-12-02" }), /sau hôm nay/);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...row, criterionId: "missing-criterion" }), /chưa có hiệu lực/);
+  applyAction(club, admin, "saveManualActivity", { ...row, points: 100 });
+  applyAction(club, admin, "saveManualActivity", row);
+  applyAction(club, admin, "saveManualActivity", { ...row, criterionId: second.id, quantity: 2, entryId: "criterion-entry-02" });
+  applyAction(club, admin, "saveManualActivity", { ...row, quantity: 4, entryId: "criterion-edit-01", previousEntryId: row.entryId, individual: true });
+  assert.equal(club.manualActivities!.length, 2);
+  assert.equal(activityName(club, club.manualActivities![0]), first.name);
+  assert.equal(activityUnitPoints(club, club.manualActivities![0]), 0.3);
+  assert.equal(activityPointsFor(club, club.manualActivities![0]), 1.2);
+  assert.deepEqual(weeklyScoreFor(club, "a1", week).criterionPoints, { [first.id]: 1.2, [second.id]: 0.9 });
+  assert.deepEqual(weeklyScoreFor(club, "a1", week).criterionCounts, { [first.id]: 4, [second.id]: 2 });
+  assert.equal(weeklyScoreFor(club, "a1", week).points, 2.1);
+  assert.equal(scoreFor(club, "a1", "2026-11").points, 0);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, 2.1);
+  assert.equal(workspaceNotificationsFor(club, "a1").filter(item => item.kind === "score").length, 0);
+
+  applyAction(club, admin, "retireScoreCriterion", { id: first.id });
+  assert.equal(activeScoreCriteria(club).some(item => item.id === first.id), false);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...row, quantity: 0 }), /ngừng sử dụng/);
+  assert.equal(weeklyScoreFor(club, "a1", week).points, 2.1);
+  assert.equal(scoreCriteriaForRange(club, "2026-12-01", "2026-12-01")[0].id, first.id);
+  assert.deepEqual(scoreCriteriaForRange(club, "2026-11-01", "2026-11-30"), []);
+
+  t.mock.timers.setTime(Date.parse("2026-12-01T17:00:00Z"));
+  const replacement = { ...first, id: "criterion-replacement", pointsPerOccurrence: 0.15 };
+  applyAction(club, admin, "addScoreCriterion", replacement);
+  applyAction(club, admin, "saveManualActivity", { ...row, date: "2026-12-02", criterionId: replacement.id, entryId: "criterion-entry-03" });
+  const monthly = monthlyScoreboard(club, "2026-12").find(item => item.memberId === "a1");
+  assert.deepEqual(monthly?.criterionPoints, { [first.id]: 1.2, [second.id]: 0.9, [replacement.id]: 0.45 });
+  assert.equal(monthly?.points, 2.55);
+
+  t.mock.timers.setTime(Date.parse("2026-12-06T17:00:00Z"));
+  assert.throws(() => applyAction(club, admin, "saveManualActivity",
+    { ...row, date: "2026-12-02", criterionId: replacement.id, entryId: "criterion-entry-04" }), /đã khóa/);
+  assert.equal(weeklyScoreFor(club, "a1", week).points, 2.55);
+});
+
 test("Manual points for 23–29 November accept writes through Wednesday in Vietnam and lock at midnight", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T16:59:59Z") });
   const c = fixture();
