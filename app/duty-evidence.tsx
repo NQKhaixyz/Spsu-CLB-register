@@ -1,7 +1,7 @@
 "use client";
 
-import { Camera, ImagePlus, Image as ImageIcon, Link2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { Camera, ImagePlus, Image as ImageIcon, Link2, Minus, Plus, X, ZoomIn } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { isEventRoundQuantity, isPointAmount } from "../lib/activity";
 import type { DutyEvidenceView, EvidenceAssignment } from "../lib/duty-evidence";
 import { eventEvidenceLinkLimit, type EventEvidenceView } from "../lib/event-evidence";
@@ -44,6 +44,69 @@ async function evidenceRequest(url: string, options?: RequestInit) {
   const data = await response.json() as EvidenceView & { error?: string };
   if (!response.ok) throw new Error(data.error || "Chưa tải được minh chứng");
   return data;
+}
+
+function EvidencePhotoView({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const title = useId();
+  const [zoom, setZoom] = useState(100);
+  const [unavailable, setUnavailable] = useState(false);
+
+  useLayoutEffect(() => {
+    const viewer = dialog.current;
+    viewer?.showModal();
+    return () => { if (viewer?.open) viewer.close(); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const area = viewport.current;
+    if (!area) return;
+    area.scrollLeft = (area.scrollWidth - area.clientWidth) / 2;
+    area.scrollTop = (area.scrollHeight - area.clientHeight) / 2;
+  }, [zoom]);
+
+  return <dialog ref={dialog} className="duty-photo-view" aria-labelledby={title}
+    onClose={event => { if (!event.currentTarget.open) onClose(); }}
+    onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+    <div className="duty-photo-view-heading">
+      <h2 id={title}>Ảnh minh chứng</h2>
+      {!unavailable && <div className="duty-photo-view-tools" role="group" aria-label="Thu phóng ảnh">
+        <Button variant="secondary" aria-label="Thu nhỏ" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
+          <Minus size={18} aria-hidden="true" />
+        </Button>
+        <output aria-live="polite">{zoom}%</output>
+        <Button variant="secondary" aria-label="Phóng to" disabled={zoom === 300} onClick={() => setZoom(zoom + 50)}>
+          <Plus size={18} aria-hidden="true" />
+        </Button>
+      </div>}
+      <button type="button" className="btn secondary duty-photo-view-close" aria-label="Đóng" autoFocus
+        onClick={() => dialog.current?.close()}>
+        <X size={19} aria-hidden="true" />
+      </button>
+    </div>
+    {unavailable ? <p className="duty-photo-view-error" role="status">Ảnh không còn khả dụng</p> :
+      <div ref={viewport} className="duty-photo-view-area" role="region" aria-label="Vùng xem ảnh" tabIndex={0}>
+        <div className="duty-photo-view-frame" style={{ width: `${zoom}%`, height: `${zoom}%` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} onError={() => setUnavailable(true)} />
+        </div>
+      </div>}
+  </dialog>;
+}
+
+function EvidencePhoto({ src, alt, onLoad, onError }: { src: string; alt: string; onLoad: () => void; onError: () => void }) {
+  const [viewing, setViewing] = useState(false);
+  return <>
+    <button type="button" className="duty-photo-trigger" aria-haspopup="dialog" aria-label="Phóng to ảnh minh chứng"
+      onClick={() => setViewing(true)}>
+      {/* The authenticated photo and local draft must bypass image optimization. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="duty-evidence-photo" src={src} alt={alt} onLoad={onLoad} onError={onError} />
+      <span className="duty-photo-zoom-hint" aria-hidden="true"><ZoomIn size={15} /></span>
+    </button>
+    {viewing && <EvidencePhotoView src={src} alt={alt} onClose={() => setViewing(false)} />}
+  </>;
 }
 
 export default function DutyEvidenceAction({ target, canSend, isAdmin, label, variant = "secondary", defaultExpanded = false, inline = false, onSaved }: {
@@ -223,10 +286,8 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   </div>;
   const reviewNote = evidence && status && evidence.reviewNote && <p className="duty-evidence-note">{evidence.reviewNote}</p>;
   const photo = photoUrl && (
-    // The authenticated source and local upload preview must bypass image optimization.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className="duty-evidence-photo"
+    <EvidencePhoto
+      key={photoUrl}
       src={photoUrl}
       alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng ca trực"}
       onLoad={() => { if (!draft) setLoadedPhotoId(evidence?.id); }}
