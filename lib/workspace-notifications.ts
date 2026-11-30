@@ -1,6 +1,6 @@
 import { eventScheduleLabel } from "./activity";
 import { bulletinAuthorId, isBulletinPublished, type BulletinPost } from "./bulletin";
-import { isRosterMember, isShiftPublished, today, weekId, type Club, type Member } from "./club";
+import { dutyLocationFor, isRosterMember, isShiftPublished, today, weekId, type Club, type Member } from "./club";
 import { legacyEventNoticeScore } from "./event-notice-score";
 import {
   canReceiveDirectNotice, isNoticeId, noticeBodyLimit, noticeTitleLimit,
@@ -58,7 +58,8 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
     const entry = hours ?? (schedule && shift && !shift.cancelled && isShiftPublished(schedule, shift) &&
       shift.assignments.some(item => item.memberId === viewerId && item.result !== "cancelled") ? shift : undefined);
     if (!entry) continue;
-    const { date, period, startTime, endTime, location } = entry;
+    const { date, period, startTime, endTime } = entry;
+    const location = hours ? hours.location : shift && dutyLocationFor(club, shift);
     notifications.push({ ...details, week: weekId(date), date, period, startTime, endTime, ...(location ? { location } : {}) });
   }
   return notifications;

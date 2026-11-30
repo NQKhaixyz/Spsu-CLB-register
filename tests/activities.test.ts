@@ -708,7 +708,7 @@ test("Registration closes after end date in Vietnam; future events are available
  assert.equal(activityScoreFor(c,"a2",weekId(),true).activityTotal,0);
 });
 test("Multiweek, cross-month event is credited once to end-date week/month and independent of settings rates",()=>{
- const c=fixture();const start=today();const nextMonth=new Date(start+"T12:00:00Z");nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);nextMonth.setUTCDate(3);const end=nextMonth.toISOString().slice(0,10);
+ const c=fixture();const start=today();const nextMonth=new Date(start.slice(0,7)+"-10T12:00:00Z");nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);const end=nextMonth.toISOString().slice(0,10);
  const e=createEvent(c,eventData("event-multiweek",12.5,start,end));const r=register(c,e.id);
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});
  c.rules.push({month:end.slice(0,7),A:99,B:99,C:99,D:99,activities:{event:9999,lecture:999}});

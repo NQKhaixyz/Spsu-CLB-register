@@ -11,6 +11,7 @@ import {
 import {
   addDays,
   dateLabel,
+  dutyLocationFor,
   dutyNames,
   isDutyReportShift,
   isMemberOnDate,
@@ -281,7 +282,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
             t.cancelReason ?? "",
             memberCommitteeNames(original),
             memberCommitteeNames(person),
-            t.location ?? "",
+            dutyLocationFor(club, t) ?? "",
             !t.cancelled && a.result === "completed" ? rule.A : 0,
             a.result === "unexcused" ? -points || 0 : 0,
           ];

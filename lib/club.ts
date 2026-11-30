@@ -110,7 +110,7 @@ export type Schedule = {
   sourceFilename?: string;
 };
 export const dutyLocationLimit = 160;
-export const dutyLocationLabel = (shift: Pick<Shift, "location">) => shift.location || "Chưa cập nhật địa điểm";
+export type DutyWeekLocation = { default?: string; days?: Record<string, string> };
 export type Rule = {
   activities?: ActivityRates;
   committees?: CommitteeRates;
@@ -158,6 +158,7 @@ export type Club = {
   members: Member[];
   weeks: Week[];
   schedules: Schedule[];
+  dutyLocations?: Record<string, DutyWeekLocation>;
   links?: SharedLink[];
   bulletinPosts?: BulletinPost[];
   activityNotices?: StoredActivityNotice[];
@@ -250,6 +251,18 @@ export function weekday(date: string) {
 }
 export function weekId(date = today()) {
   return addDays(date, -((weekday(date) + 6) % 7));
+}
+export function dutyLocationFor(club: Pick<Club, "dutyLocations">, shift: Pick<Shift, "date" | "location">) {
+  if (shift.location) return shift.location;
+  const settings = club.dutyLocations?.[weekId(shift.date)];
+  return settings?.days?.[shift.date] || settings?.default;
+}
+export function dutyLocationLabel(
+  shift: Pick<Shift, "location"> & Partial<Pick<Shift, "date">>,
+  club?: Pick<Club, "dutyLocations">,
+) {
+  return ((club && shift.date ? dutyLocationFor(club, { date: shift.date, location: shift.location }) : shift.location) ||
+    "Chưa cập nhật địa điểm");
 }
 export function monthDays(month: string) {
   const result: string[] = [];

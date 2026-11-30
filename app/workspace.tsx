@@ -25,6 +25,7 @@ import AvailabilityPage, { AvailabilityPreview } from "./availability";
 import DutyRegister from "./duty-register";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
+import DutyLocationSettings from "./duty-location-settings";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
@@ -106,6 +107,7 @@ import {
 import {
   addDays,
   dateLabel,
+  dutyLocationFor,
   dutyLocationLabel,
   dutyLocationLimit,
   dutyNames,
@@ -1944,7 +1946,7 @@ export default function Workspace() {
                     <strong>
                       Ca trực {shift.period === "am" ? "sáng" : "chiều"}
                     </strong>
-                    <span className="duty-shift-location">{dutyLocationLabel(shift)}</span>
+                    <span className="duty-shift-location">{dutyLocationLabel(shift, club)}</span>
                     <span>
                       <MemberNames memberIds={shift.assignments.map(a => a.memberId)} separator=" · " fallback="Chưa phân công" />
                     </span>
@@ -1994,6 +1996,7 @@ export default function Workspace() {
     const weeks = [...new Set([
       dutyWeek,
       ...Array.from({ length: 25 }, (_, i) => addDays(thisDutyWeek, (i - 12) * 7)),
+      ...Object.keys(club.dutyLocations ?? {}),
       ...club.schedules.flatMap(s => [
         ...s.shifts.map(shift => weekId(shift.date)),
         ...(s.pendingDutyWeek ? [s.pendingDutyWeek] : []),
@@ -2054,6 +2057,11 @@ export default function Workspace() {
             ) : null}
           </div>
         </div>
+        {isAdmin && <DutyLocationSettings key={`locations-${dutyWeek}`} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]} busy={busy}
+          onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
+            { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
+          onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
+            { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />}
         <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
         {isAdmin ? (
           <div className="notice green duty-plan-notice">
@@ -2189,11 +2197,12 @@ export default function Workspace() {
                           {dateLabel(date)}
                           {date === today() ? <small>Hôm nay</small> : null}
                         </span>
-                        {shifts.map(({ schedule, shift }) => (
-                          <button
+                        {shifts.map(({ schedule, shift }) => {
+                          const location = dutyLocationFor(club, shift);
+                          return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
-                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${shift.location ? ` · ${shift.location}` : ""}`}
-                            title={shift.location}
+                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${location ? ` · ${location}` : ""}`}
+                            title={location}
                             key={shift.id}
                             onClick={() =>
                               setModal({
@@ -2209,13 +2218,14 @@ export default function Workspace() {
                                       )}>
                                         <Field label="Địa điểm trực">
                                           <input name="location" maxLength={dutyLocationLimit} defaultValue={shift.location ?? ""}
-                                            placeholder="Chưa cập nhật địa điểm" />
+                                            placeholder={dutyLocationFor(club, { date }) || "Theo địa điểm của ngày hoặc tuần"} />
                                         </Field>
                                         <Button type="submit" variant="secondary" disabled={busy}>Lưu địa điểm</Button>
+                                        <small className="duty-location-inheritance">Bỏ trống để dùng địa điểm của ngày hoặc tuần</small>
                                       </form>
                                     ) : (
                                       <div className="activity-meta duty-shift-location">
-                                        <span><MapPin size={16} aria-hidden="true" /> {dutyLocationLabel(shift)}</span>
+                                        <span><MapPin size={16} aria-hidden="true" /> {dutyLocationLabel(shift, club)}</span>
                                       </div>
                                     )}
                                     {shift.cancelled ? (
@@ -2275,7 +2285,7 @@ export default function Workspace() {
                                                 onSaved={() => { void load(); }}
                                               />
                                               <DutyRecap month={schedule.month} shiftId={shift.id} recap={a.recap}
-                                                description={`${dateLabel(date, true)} · ${dutyLocationLabel(shift)}`}
+                                                description={`${dateLabel(date, true)} · ${dutyLocationLabel(shift, club)}`}
                                                 save={!isAdmin && dutyRecapOpen(shift) ? saveDutyRecap : undefined} />
                                             </div>
                                           ) : null}
@@ -2499,14 +2509,14 @@ export default function Workspace() {
                                   ? `Ca ${shift.period === "am" ? "sáng" : "chiều"} · Đã hủy`
                                   : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback="Chưa phân công" />}
                               </span>
-                              {shift.location && <small>{shift.location}</small>}
+                              {location && <small>{location}</small>}
                             </span>
                             {!shift.cancelled &&
                             shift.assignments.length < shiftCapacity(shift) ? (
                               <i />
                             ) : null}
-                          </button>
-                        ))}
+                          </button>;
+                        })}
                       </div>
                     );
                   })}
@@ -3297,7 +3307,7 @@ export default function Workspace() {
                   <strong>
                     Ca trực {shift.period === "am" ? "sáng" : "chiều"}
                   </strong>
-                  <span className="duty-shift-location">{dutyLocationLabel(shift)}</span>
+                  <span className="duty-shift-location">{dutyLocationLabel(shift, club)}</span>
                   <span>
                     Cùng{" "}
                     <MemberNames memberIds={shift.assignments.filter(a => a.memberId !== me!.id).map(a => a.memberId)}

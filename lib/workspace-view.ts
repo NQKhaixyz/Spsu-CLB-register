@@ -1,4 +1,4 @@
-import { addDays, adminMemberIds, rosterAssignments, today, weekId, weeklyScoreFor, isDutyReportShift, isShiftPublished, pausedForScoreWeek, reportMembers, scoreFor, type Assignment, type Club, type ScoreboardRow, type View } from "./club";
+import { addDays, adminMemberIds, dutyLocationFor, rosterAssignments, today, weekId, weeklyScoreFor, isDutyReportShift, isShiftPublished, pausedForScoreWeek, reportMembers, scoreFor, type Assignment, type Club, type ScoreboardRow, type View } from "./club";
 import { committeeLabels, memberCommitteeNames } from "./committees";
 import { bulletinView } from "./bulletin";
 import { rankScoreRows } from "./score-ranks";
@@ -25,8 +25,9 @@ function displayText(text: string) {
 function currentTerminology<T>(value: T): T {
   if (Array.isArray(value)) return value.map(currentTerminology) as T;
   if (!value || typeof value !== "object") return value;
+  const dutyShift = "period" in value && "assignments" in value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
-    typeof item === "string" && displayTextFields.has(key)
+    typeof item === "string" && displayTextFields.has(key) && !(dutyShift && key === "location")
       ? displayText(item)
       : currentTerminology(item),
   ])) as T;
@@ -117,7 +118,8 @@ export function workspaceView(
       ...s,
       shifts: s.shifts.filter((t) => isShiftPublished(s, t)).map((t) => {
         const { cancellationSnapshot, ...safeShift } = t;
-        return { ...safeShift, assignments: t.assignments.map((a) => a.memberId === me?.id ? a : { memberId: a.memberId, result: "unverified" }) };
+        return { ...safeShift, location: dutyLocationFor(club, t),
+          assignments: t.assignments.map((a) => a.memberId === me?.id ? a : { memberId: a.memberId, result: "unverified" }) };
       }),
     }));
     club.activityRegistrations = (club.activityRegistrations ?? []).filter((r) => r.memberId === me?.id);
@@ -127,6 +129,7 @@ export function workspaceView(
     club.ownerId = "";
     delete club.availabilityDataset;
     delete club.activeAvailabilityDataset;
+    delete club.dutyLocations;
     delete club.demoArchive;
     delete club.dutyWithdrawal;
     delete club.semesterScoreDraft;

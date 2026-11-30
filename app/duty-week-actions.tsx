@@ -105,6 +105,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
     {(isAdmin ? reviewEntries.map(({ entry, count }) => ({ ...entry, count })) : myShifts.map(entry => ({ ...entry, count: 0 })))
       .map(({ schedule, shift, count }) => {
         const assignment = shift.assignments.find(row => row.memberId === me.id);
+        const location = dutyLocationLabel(shift, club);
         const cancelled = shift.cancelled || assignment?.result === "cancelled";
         const evidence = proofRows.find(row => row.shiftId === shift.id && row.month === schedule.month && row.memberId === me.id);
         const status = evidence?.status;
@@ -117,7 +118,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             <h3>{shift.date === day ? "Hôm nay · " : ""}{dateLabel(shift.date, true)}</h3>
             <div className="activity-meta">
               <span><CalendarDays size={15} aria-hidden="true" /> {shiftTime(shift)}</span>
-              <span><MapPin size={15} aria-hidden="true" /> {dutyLocationLabel(shift)}</span>
+              <span><MapPin size={15} aria-hidden="true" /> {location}</span>
               {!cancelled && evidence && <EvidenceSubmittedTime submittedAt={evidence.submittedAt} />}
             </div>
           </div>
@@ -134,13 +135,13 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
               canSend={canSend} isAdmin={false} label={label} variant={label === "Xem minh chứng" ? "secondary" : "primary"}
               onSaved={refresh} />}
             {!cancelled && assignment && <DutyRecap month={schedule.month} shiftId={shift.id} recap={assignment.recap}
-              description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${dutyLocationLabel(shift)}`}
+              description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={dutyRecapOpen(shift, now) ? saveRecap : undefined} />}
           </div>}
         </div>;
       })}
     {review && <Dialog title="Duyệt minh chứng ca trực"
-      description={`${dateLabel(review.shift.date, true)} · ${shiftTime(review.shift)} · ${dutyLocationLabel(review.shift)}`}
+      description={`${dateLabel(review.shift.date, true)} · ${shiftTime(review.shift)} · ${dutyLocationLabel(review.shift, club)}`}
       onClose={() => setReview(undefined)}>
       {reviewRows.length ? <div className="duty-review-list">
         {reviewRows.map((row, index) => {

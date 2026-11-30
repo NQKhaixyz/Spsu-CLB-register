@@ -1,6 +1,6 @@
 import { allowsMultipleEventRounds, recordedEventQuantity } from "./activity";
 import {
-  dateLabel, dutyNames, isRosterMember, isShiftPublished, rosterAssignments, adminMemberIds, statusNames, today,
+  dateLabel, dutyLocationFor, dutyNames, isRosterMember, isShiftPublished, statusNames, today,
   weekId, type Club, type Member, type Schedule, type Shift,
 } from "./club";
 import { eventNoticeScore } from "./event-notice-score";
@@ -12,10 +12,11 @@ import { appendActivityNotices } from "./workspace-notifications";
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
 const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant"]);
-const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift", "setDutyLocation"]);
+const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift",
+  "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation"]);
 
-function dutyHours(shift: Shift): DutyHours {
-  return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: shift.location };
+function dutyHours(club: Club, shift: Shift): DutyHours {
+  return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: dutyLocationFor(club, shift) };
 }
 
 function eventContext(club: Club, action: string, data: Record<string, unknown>) {
@@ -114,9 +115,13 @@ function meetingSnapshot(club: Club, weekId: unknown, onlyMember: unknown, eligi
 }
 
 function dutyScope(action: string, data: Record<string, unknown>, now: number) {
-  if (action === "publish" || action === "withdrawDutyWeek") {
+  if (action === "publish" || action === "withdrawDutyWeek" || action === "setDutyWeekLocation") {
     const week = typeof data.week === "string" ? data.week.trim() : weekId(today(new Date(now)));
     return (_schedule: Schedule, shift: Shift) => weekId(shift.date) === week;
+  }
+  if (action === "setDutyDayLocation") {
+    const date = typeof data.date === "string" ? data.date.trim() : "";
+    return (_schedule: Schedule, shift: Shift) => shift.date === date;
   }
   return (schedule: Schedule, shift: Shift) => schedule.month === data.month && shift.id === data.shiftId;
 }
@@ -124,8 +129,9 @@ function dutyScope(action: string, data: Record<string, unknown>, now: number) {
 function dutySnapshot(club: Club, eligible: ReadonlySet<string>, matches: (schedule: Schedule, shift: Shift) => boolean) {
   const entries = club.schedules.flatMap(schedule => schedule.shifts.flatMap(shift => {
     if (!matches(schedule, shift) || !isShiftPublished(schedule, shift) || shift.cancelled) return [];
+    const hours = dutyHours(club, shift);
     return shift.assignments.flatMap(({ memberId, result, late }) => eligible.has(memberId) ? [{
-      month: schedule.month, shiftId: shift.id, hours: dutyHours(shift), memberId, result, late: !!late,
+      month: schedule.month, shiftId: shift.id, hours, memberId, result, late: !!late,
     }] : []);
   }));
   return new Map(entries.map(entry => [JSON.stringify([entry.memberId, entry.month, entry.shiftId]), entry]));

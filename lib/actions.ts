@@ -80,6 +80,12 @@ const validDate = (date: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(date) &&
   !Number.isNaN(Date.parse(date)) &&
   new Date(date + "T12:00:00Z").toISOString().slice(0, 10) === date;
+function dutyLocationInput(value: unknown) {
+  const location = typeof value === "string" ? value.trim() : null;
+  check(location !== null && location.length <= dutyLocationLimit && !/[\x00-\x1f\x7f]/.test(location),
+    `Nhập địa điểm trên một dòng, tối đa ${dutyLocationLimit} ký tự.`);
+  return location;
+}
 export function applyAction(
   club: Club,
   identity: Identity,
@@ -689,13 +695,38 @@ function applyClubAction(
     }
     check(count > 0, "Tuần này không có ca nháp để công bố.");
     note(`Công bố ${count} ca trực tuần ${week}`);
+  } else if (action === "setDutyWeekLocation" || action === "setDutyDayLocation") {
+    const wholeWeek = action === "setDutyWeekLocation";
+    const date = wholeWeek ? data.week : data.date;
+    const invalidDate = wholeWeek ? "Chọn tuần trực hợp lệ." : "Chọn ngày trực hợp lệ.";
+    check(typeof date === "string" && validDate(date), invalidDate);
+    const week = weekId(date);
+    check(validDate(week) && (!wholeWeek || date === week), invalidDate);
+    const location = dutyLocationInput(data.location);
+    const settings = club.dutyLocations?.[week] ?? {};
+    const previous = (wholeWeek ? settings.default : settings.days?.[date]) ?? "";
+    if (location === previous) return;
+    check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại lịch trực để xem bản mới.");
+
+    if (wholeWeek) {
+      if (location) settings.default = location;
+      else delete settings.default;
+    } else if (location) {
+      (settings.days ??= {})[date] = location;
+    } else {
+      delete settings.days?.[date];
+      if (settings.days && !Object.keys(settings.days).length) delete settings.days;
+    }
+    const locations = (club.dutyLocations ??= {});
+    if (settings.default || settings.days) locations[week] = settings;
+    else delete locations[week];
+    if (!Object.keys(locations).length) delete club.dutyLocations;
+    note(`Cập nhật địa điểm ${wholeWeek ? "tuần" : "ngày"} ${date}`);
   } else if (action === "setDutyLocation") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
     check(shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
-    const location = typeof data.location === "string" ? data.location.trim() : null;
-    check(location !== null && location.length <= dutyLocationLimit && !/[\x00-\x1f\x7f]/.test(location),
-      `Nhập địa điểm trên một dòng, tối đa ${dutyLocationLimit} ký tự.`);
+    const location = dutyLocationInput(data.location);
     const previous = shift.location ?? "";
     if (location === previous) return;
     check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại ca để xem bản mới.");
