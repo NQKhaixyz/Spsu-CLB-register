@@ -48,14 +48,14 @@ import { editMemberFeedback, eraseFeedbackMembers, recallMemberFeedback, replyTo
 import { applySharingAction, endSharingForMember, eraseSharingMembers } from "./sharing";
 import { semesterMonthLimit, validSemesterScoreRange } from "./semester-scores";
 import { saveMonthlyScoreImport } from "./monthly-score-import";
-import { bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
+import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
 import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
 import { isFontId } from "./interface-fonts";
 import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
-import { sidebarTabs, teamSidebarOrder } from "./workspace-navigation";
+import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
 import { planDutyWeek } from "./duty-week-plan";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
@@ -261,7 +261,7 @@ function applyClubAction(
   if (["setBulletinLike", "setBulletinSaved", "commentOnBulletin", "setBulletinCommentLike", "editBulletinComment", "deleteBulletinComment"].includes(action)) {
     const post = club.bulletinPosts?.find(item => item.id === data.postId);
     const now = Date.now();
-    check(post && isBulletinPublished(post, now), "Bản tin chưa đăng hoặc đã hết hạn.");
+    check(post && isBulletinPublished(post, now), "Bản tin chưa đăng hoặc đã lưu trữ.");
     if (action === "commentOnBulletin") {
       const { id, replyTo } = data;
       const content = bulletinCommentContent(data.content);
@@ -315,7 +315,7 @@ function applyClubAction(
     }
     return;
   }
-  if (action === "saveBulletinPost" || action === "deleteBulletinPost") {
+  if (["saveBulletinPost", "deleteBulletinPost", "archiveBulletinPost", "restoreBulletinPost"].includes(action)) {
     const { id, revision } = data;
     check(isBulletinId(id), "Mã bản tin không hợp lệ. Mở lại hộp thoại rồi thử lại.");
     const post = club.bulletinPosts?.find(item => item.id === id);
@@ -327,8 +327,30 @@ function applyClubAction(
       note(`Xóa bản tin ${post.title}`);
       return;
     }
+    const now = Date.now();
+    if (action === "archiveBulletinPost" || action === "restoreBulletinPost") {
+      check(post, "Không tìm thấy bản tin.");
+      const archive = action === "archiveBulletinPost";
+      if (archive === (bulletinArchivedAt(post, now) !== undefined)) return;
+      check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để kiểm tra trước khi thực hiện.");
+      if (archive) {
+        archiveBulletin(club, post, now);
+      } else {
+        delete post.archivedAt;
+        delete post.archiveAt;
+        delete post.deleteAt;
+        if (post.publishAt !== undefined && post.publishAt > now) delete post.publishAt;
+        if (post.notice && post.notice.appearsAt > now) post.notice.appearsAt = now;
+      }
+      post.revision++;
+      note(`${archive ? "Lưu trữ" : "Khôi phục"} bản tin ${post.title}`);
+      return;
+    }
 
-    check(admin || (data.publishAt === undefined && data.deleteAt === undefined), "Chỉ BĐH được hẹn giờ bản tin.");
+    check(!post || bulletinArchivedAt(post, now) === undefined, "Khôi phục bản tin đang lưu trữ trước khi chỉnh sửa.");
+    check(admin || (data.publishAt === undefined && data.archiveAt === undefined && data.deleteAt === undefined),
+      "Chỉ BĐH được hẹn giờ bản tin.");
+    check(data.archiveAt === undefined || data.deleteAt === undefined, "Giờ lưu trữ được gửi nhiều lần.");
     const title = typeof data.title === "string" ? data.title.trim() : "";
     const inputText = typeof data.content === "string" ? data.content.trim() : "";
     check(data.contentFormat === undefined || data.contentFormat === "emphasis", "Định dạng bản tin không hợp lệ.");
@@ -339,7 +361,6 @@ function applyClubAction(
     const content = richContent ? bulletinRichText(richContent).trim() : inputText;
     const contentFormat = richContent ? undefined : data.contentFormat ?? post?.contentFormat;
     check(title.length > 0 && title.length <= bulletinTitleLimit, `Nhập tiêu đề từ 1 đến ${bulletinTitleLimit} ký tự.`);
-    const now = Date.now();
     const previousMedia = post?.media ?? [];
     const mediaIds: unknown = data.mediaIds === undefined ? previousMedia.map(file => file.id) : data.mediaIds;
     check(Array.isArray(mediaIds) && mediaIds.length <= bulletinMediaLimit &&
@@ -355,21 +376,23 @@ function applyClubAction(
     check(content || media.length, "Nhập nội dung hoặc thêm tệp đính kèm.");
 
     const publishAt = data.publishAt === undefined ? post?.publishAt : parseBulletinDate(data.publishAt);
-    const deleteAt = data.deleteAt === undefined ? post?.deleteAt : parseBulletinDate(data.deleteAt);
-    check(!Number.isNaN(publishAt) && !Number.isNaN(deleteAt), "Giờ hẹn không hợp lệ. Dùng giờ Việt Nam.");
-    check(deleteAt === undefined || deleteAt > Math.max(now, publishAt ?? now), "Giờ xóa phải sau thời điểm đăng và sau hiện tại.");
-    const fields = { title, content, contentFormat, richContent, publishAt, deleteAt, media: media.length ? media : undefined };
+    const requestedArchive = data.archiveAt === undefined ? data.deleteAt : data.archiveAt;
+    const archiveAt = requestedArchive === undefined ? (post && bulletinArchiveAt(post)) : parseBulletinDate(requestedArchive);
+    check(!Number.isNaN(publishAt) && !Number.isNaN(archiveAt), "Giờ hẹn không hợp lệ. Dùng giờ Việt Nam.");
+    check(archiveAt === undefined || archiveAt > Math.max(now, publishAt ?? now), "Giờ lưu trữ phải sau thời điểm đăng và sau hiện tại.");
+    const fields = { title, content, contentFormat, richContent, publishAt, archiveAt, media: media.length ? media : undefined };
     if (post) {
       const sameMedia = previousMedia.length === media.length && previousMedia.every((file, index) => file.id === media[index].id);
       if (sameMedia && post.title === title && post.content === content && post.contentFormat === contentFormat &&
         JSON.stringify(post.richContent) === JSON.stringify(richContent) &&
-        post.publishAt === publishAt && post.deleteAt === deleteAt) return;
+        post.publishAt === publishAt && bulletinArchiveAt(post) === archiveAt) return;
       check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để xem nội dung mới.");
       if (post.createdBy === undefined) post.createdBy = bulletinAuthorId(club, post) ?? null;
       if (post.notice && post.notice.appearsAt > now) {
         post.notice.appearsAt = Math.max(now, publishAt ?? now);
       }
       Object.assign(post, fields, { revision: post.revision + 1 });
+      delete post.deleteAt;
     } else {
       check(revision === undefined, "Không tìm thấy bản tin cần sửa.");
       (club.bulletinPosts ??= []).unshift({
@@ -407,12 +430,11 @@ function applyClubAction(
     return;
   }
   if (action === "setTeamSidebarOrder") {
-    check(Array.isArray(data.order) && data.order.length === sidebarTabs.length &&
-      new Set(data.order).size === sidebarTabs.length && data.order.every((tab: unknown) => sidebarTabs.includes(tab as typeof sidebarTabs[number])),
-      "Thứ tự tab chưa hợp lệ. Hãy tải lại trang.");
+    const order = parseTeamSidebarOrder(data.order);
+    check(order, "Thứ tự tab chưa hợp lệ. Hãy tải lại trang.");
     const current = teamSidebarOrder(club.sidebarOrder);
-    if (data.order.every((tab: string, index: number) => tab === current[index])) return;
-    club.sidebarOrder = [...data.order];
+    if (order.every((tab, index) => tab === current[index])) return;
+    club.sidebarOrder = order;
     note("Đổi thứ tự các tab của Đội");
     return;
   }

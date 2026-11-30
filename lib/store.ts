@@ -3,7 +3,7 @@ import { createClub, syncWeeks, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
-import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBlackjackTurns, settleExpiredMysteryTurns } from "./games";
+import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredMysteryTurns } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
 import { initializeCreditDebtHistory } from "./credit-debt-history";
@@ -18,8 +18,9 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const changedSharing = activateCreditSharing(club, now);
   const advancedBlackjack = settleExpiredBlackjackTurns(club, now);
   const advancedMystery = settleExpiredMysteryTurns(club, now);
+  const advancedCity = settleExpiredCityRooms(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
-  return initializedHistory || clearedInactivity || changedRounds || changedSharing || advancedBlackjack || advancedMystery || initializedDebt;
+  return initializedHistory || clearedInactivity || changedRounds || changedSharing || advancedBlackjack || advancedMystery || advancedCity || initializedDebt;
 }
 
 type Row = { payload: string; revision: number };

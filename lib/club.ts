@@ -4,12 +4,12 @@ import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
 import type { MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
 import type { SharedLink } from "./shared-links";
-import type { BulletinPost, BulletinPostView } from "./bulletin";
+import type { BulletinPost, BulletinView } from "./bulletin";
 import type { BulletinUpload } from "./bulletin-media";
 import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembership } from "./committees";
 import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
-import type { SidebarTab } from "./workspace-navigation";
+import type { StoredSidebarTab } from "./workspace-navigation";
 import type { MemberPosition } from "./member-positions";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
@@ -41,7 +41,7 @@ export type Member = CommitteeMembership & {
   avatarId?: string;
   fontPreference?: FontId;
   themePreference?: InterfaceTheme;
-  sidebarOrder?: (SidebarTab | "overview")[];
+  sidebarOrder?: (StoredSidebarTab | "overview")[];
   active: boolean;
   joined: string;
   left?: string;
@@ -151,7 +151,7 @@ export type AvailabilitySettings = AcademicWeekAnchor & {
 };
 export type Club = {
   ownerId: string;
-  sidebarOrder?: SidebarTab[];
+  sidebarOrder?: StoredSidebarTab[];
   semesterScoreRange?: SemesterScoreRange;
   semesterScoreDraft?: SemesterScoreRange;
   academicWeekAnchors?: AcademicWeekAnchor[];
@@ -219,7 +219,7 @@ export type View = {
   personalMonthlyScores?: Record<string, ReturnType<typeof scoreFor>>;
   directoryAvailability?: Record<string, Pick<AvailabilityDetail, "day" | "period" | "weeks" | "note">[]>;
   currentAcademicWeek?: number;
-  bulletin?: { posts: BulletinPostView[]; nextChangeAt?: number };
+  bulletin?: BulletinView;
 };
 export const statusNames: Record<Registration, string> = {
   unregistered: "Chưa đăng ký",

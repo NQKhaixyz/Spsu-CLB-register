@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, CalendarClock, ChevronLeft, Ellipsis, FileText, Heart, ImagePlus, MessageCircle, Newspaper, Pencil, Plus, Share2, Trash2, Video } from "lucide-react";
+import { Archive, ArchiveRestore, Bookmark, CalendarClock, ChevronLeft, Ellipsis, FileText, Heart, ImagePlus, MessageCircle, Newspaper, Pencil, Plus, Share2, Trash2, Video } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { bulletinCommentLimit, parseBulletinDate, type BulletinAuthor, type BulletinBody, type BulletinCommentView, type BulletinPostView } from "../lib/bulletin";
 import { bulletinDocumentAccept } from "../lib/bulletin-media";
@@ -12,11 +12,14 @@ import { Avatar, Button, Dialog, Empty, Field } from "./ui";
 import { MemberName } from "./member-identity";
 
 type BulletinViewer = Pick<Member, "id" | "name" | "avatarId">;
+type PostChange = "delete" | "archive" | "restore";
 type Overlay =
   | { mode: "edit"; id: string; original?: BulletinPostView; selection?: BulletinMediaSelection }
   | { mode: "likes"; id: string }
-  | { mode: "delete" | "share"; original: BulletinPostView };
+  | { mode: "share"; original: BulletinPostView }
+  | { mode: "postChange"; change: PostChange; original: BulletinPostView };
 type BulletinAction = "saveBulletinPost" | "deleteBulletinPost" | "setBulletinLike" | "setBulletinSaved"
+  | "archiveBulletinPost" | "restoreBulletinPost"
   | "commentOnBulletin" | "setBulletinCommentLike" | "editBulletinComment" | "deleteBulletinComment";
 type Act = (action: BulletinAction, data: Record<string, unknown>, message: string) => Promise<boolean>;
 type Feed = "all" | "liked" | "saved" | "scheduled";
@@ -30,9 +33,15 @@ const bulletinClock = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 const compactCount = new Intl.NumberFormat("vi-VN", { notation: "compact" });
+const postChanges = {
+  delete: { action: "deleteBulletinPost", message: "Đã xóa bản tin", title: "Xóa bản tin", confirm: "Xóa bản tin" },
+  archive: { action: "archiveBulletinPost", message: "Đã lưu trữ bản tin", title: "Lưu trữ bản tin", confirm: "Lưu trữ" },
+  restore: { action: "restoreBulletinPost", message: "Đã khôi phục bản tin", title: "Khôi phục bản tin", confirm: "Khôi phục" },
+} as const;
 
-function Byline({ author, time, editedAt, scheduled = false, small = false, profileLink = true }: {
-  author: BulletinAuthor; time?: number; editedAt?: number; scheduled?: boolean; small?: boolean; profileLink?: boolean;
+function Byline({ author, time, editedAt, archivedAt, scheduled = false, small = false, profileLink = true }: {
+  author: BulletinAuthor; time?: number; editedAt?: number; archivedAt?: number;
+  scheduled?: boolean; small?: boolean; profileLink?: boolean;
 }) {
   return <div className="bulletin-byline">
     <Avatar memberId={author.memberId} name={author.name} photoId={author.avatarId} size={small ? "small" : ""} profileLink={profileLink} />
@@ -41,27 +50,35 @@ function Byline({ author, time, editedAt, scheduled = false, small = false, prof
       {time !== undefined && <time dateTime={new Date(time).toISOString()}>
         {scheduled && "Hẹn đăng "}{bulletinClock.format(time)}
       </time>}
+      {archivedAt !== undefined && <time dateTime={new Date(archivedAt).toISOString()}>
+        Đã lưu trữ {bulletinClock.format(archivedAt)}
+      </time>}
       {editedAt !== undefined && <small className="bulletin-comment-edited" title={bulletinClock.format(editedAt)}>Đã chỉnh sửa</small>}
     </div>
   </div>;
 }
 
-function PostHeader({ post, onEdit, onDelete }: {
-  post: BulletinPostView; onEdit?: () => void; onDelete?: () => void;
+function PostHeader({ post, archived, onEdit, onChange }: {
+  post: BulletinPostView; archived: boolean; onEdit: () => void; onChange: (change: PostChange) => void;
 }) {
+  const actions = archived ? [
+    { label: "Khôi phục tin", Icon: ArchiveRestore, run: () => onChange("restore") },
+    { label: "Xóa vĩnh viễn", Icon: Trash2, run: () => onChange("delete") },
+  ] : [
+    { label: "Sửa tin", Icon: Pencil, run: onEdit },
+    { label: "Lưu trữ tin", Icon: Archive, run: () => onChange("archive") },
+    { label: "Xóa tin", Icon: Trash2, run: () => onChange("delete") },
+  ];
+  const scheduled = archived ? (post.publishAt ?? 0) > (post.archivedAt ?? 0) : !post.published;
   return <header className="bulletin-post-header">
-    <Byline author={post.author} time={post.publishAt ?? post.createdAt} scheduled={!post.published} />
-    {onEdit && onDelete && <details className="bulletin-post-menu">
+    <Byline author={post.author} time={post.publishAt ?? post.createdAt} archivedAt={post.archivedAt} scheduled={scheduled} />
+    {post.canManage && <details className="bulletin-post-menu">
       <summary aria-label={`Quản lý bản tin ${post.title}`}><Ellipsis size={20} aria-hidden="true" /></summary>
       <div className="bulletin-post-menu-items">
-        <button type="button" onClick={event => {
+        {actions.map(({ label, Icon, run }) => <button key={label} type="button" onClick={event => {
           event.currentTarget.closest("details")?.removeAttribute("open");
-          onEdit();
-        }}><Pencil size={15} aria-hidden="true" /> Sửa tin</button>
-        <button type="button" onClick={event => {
-          event.currentTarget.closest("details")?.removeAttribute("open");
-          onDelete();
-        }}><Trash2 size={15} aria-hidden="true" /> Xóa tin</button>
+          run();
+        }}><Icon size={15} aria-hidden="true" /> {label}</button>)}
       </div>
     </details>}
   </header>;
@@ -93,8 +110,8 @@ function PostActions({ post, busy, act, onDiscuss, onShare, onLikes }: {
   </div>;
 }
 
-function CommentThread({ post, me, busy, act }: {
-  post: BulletinPostView; me: BulletinViewer; busy: boolean; act: Act;
+function CommentThread({ post, me, busy, act, readOnly }: {
+  post: BulletinPostView; me: BulletinViewer; busy: boolean; act: Act; readOnly: boolean;
 }) {
   const [draftId, setDraftId] = useState(uid);
   const [replyId, setReplyId] = useState<string>();
@@ -129,7 +146,7 @@ function CommentThread({ post, me, busy, act }: {
     {post.comments.length ? <ol className="bulletin-replies">
       {post.comments.map(comment => {
         const parent = comment.replyTo ? commentsById.get(comment.replyTo) : undefined;
-        const pending = comment.canManage && change?.comment.id === comment.id ? change : undefined;
+        const pending = !readOnly && comment.canManage && change?.comment.id === comment.id ? change : undefined;
         return <li key={comment.id} className={comment.replyTo ? "bulletin-reply is-reply" : "bulletin-reply"}>
           <Byline author={comment.author} time={comment.createdAt} editedAt={comment.editedAt} small />
           {comment.replyTo && <span className="bulletin-reply-label">
@@ -155,7 +172,7 @@ function CommentThread({ post, me, busy, act }: {
               }}>Xác nhận xóa</Button>
             </div>
           </div>}
-          {!pending && <div className="bulletin-actions">
+          {!readOnly && !pending && <div className="bulletin-actions">
             <button type="button" aria-pressed={comment.liked} disabled={busy}
               onClick={() => void act("setBulletinCommentLike", {
                 postId: post.id, commentId: comment.id, liked: !comment.liked,
@@ -176,7 +193,7 @@ function CommentThread({ post, me, busy, act }: {
         </li>;
       })}
     </ol> : <p className="hint">Chưa có bình luận</p>}
-    <form className="bulletin-comment-form" onSubmit={send}>
+    {!readOnly && <form className="bulletin-comment-form" onSubmit={send}>
       <Avatar memberId={me.id} name={me.name} photoId={me.avatarId} />
       <div>
         {replyId && <div className="bulletin-replying">
@@ -189,7 +206,7 @@ function CommentThread({ post, me, busy, act }: {
         </Field>
         <Button type="submit" disabled={busy || (!!replyId && !reply)}>{replyId ? "Gửi trả lời" : "Gửi bình luận"}</Button>
       </div>
-    </form>
+    </form>}
   </section>;
 }
 
@@ -222,12 +239,13 @@ function SharePost({ post, onClose }: { post: BulletinPostView; onClose: () => v
   </Dialog>;
 }
 
-export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, linkedPostId, onDismissLink, onOpen, onViewPost, onAction }: {
+export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, archived = false, linkedPostId, onDismissLink, onOpen, onViewPost, onAction }: {
   posts: BulletinPostView[];
   nextChangeAt?: number;
   me: BulletinViewer;
   isAdmin: boolean;
   busy: boolean;
+  archived?: boolean;
   linkedPostId?: string;
   onDismissLink: () => void;
   onOpen: (signal: AbortSignal) => Promise<void>;
@@ -246,7 +264,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
   const likedPost = overlay?.mode === "likes" ? posts.find(post => post.id === overlay.id) : undefined;
   const original = overlay?.mode === "edit" ? overlay.original : undefined;
   const scheduled = posts.filter(post => !post.published);
-  const visible = posts.filter(post => feed === "scheduled" ? !post.published :
+  const visible = archived ? posts : posts.filter(post => feed === "scheduled" ? !post.published :
     post.published && (feed === "all" || (feed === "liked" && post.liked) || (feed === "saved" && post.saved)));
 
   useEffect(() => {
@@ -256,8 +274,8 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
   }, [onOpen, readingId]);
   const selectedId = selected?.id;
   useEffect(() => {
-    if (selectedId) onViewPost?.(selectedId);
-  }, [selectedId, onViewPost]);
+    if (!archived && selectedId) onViewPost?.(selectedId);
+  }, [archived, selectedId, onViewPost]);
   useEffect(() => {
     if (selectedId) threadTitle.current?.focus({ preventScroll: true });
   }, [selectedId]);
@@ -282,7 +300,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
       title: fields.get("title"),
       ...body,
       mediaIds,
-      ...(isAdmin ? { publishAt, deleteAt: fields.get("deleteAt") } : {}),
+      ...(isAdmin ? { publishAt, archiveAt: fields.get("archiveAt") } : {}),
       revision: original?.revision,
     }, original ? "Đã cập nhật bản tin" : "Đã đăng bản tin");
     if (saved) {
@@ -310,9 +328,9 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
   }
 
   function postHeader(post: BulletinPostView) {
-    return <PostHeader post={post}
-      onEdit={post.canManage ? () => setOverlay({ mode: "edit", id: post.id, original: post }) : undefined}
-      onDelete={post.canManage ? () => setOverlay({ mode: "delete", original: post }) : undefined}
+    return <PostHeader post={post} archived={archived}
+      onEdit={() => setOverlay({ mode: "edit", id: post.id, original: post })}
+      onChange={change => setOverlay({ mode: "postChange", change, original: post })}
     />;
   }
 
@@ -323,9 +341,9 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
   }
 
   return <div className="bulletin-board">
-    <h1 className="bulletin-screen-title">Bảng tin</h1>
+    <h1 className="bulletin-screen-title">{archived ? "Kho lưu trữ" : "Bảng tin"}</h1>
     {readingId && <Button className="bulletin-back" variant="secondary" onClick={backToFeed}>
-      <ChevronLeft size={16} aria-hidden="true" /> Về bảng tin
+      <ChevronLeft size={16} aria-hidden="true" /> {archived ? "Về kho lưu trữ" : "Về bảng tin"}
     </Button>}
     {readingId ? selected ? (
       <>
@@ -334,37 +352,39 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
           <h2 className="bulletin-post-title" ref={threadTitle} tabIndex={-1}>{selected.title}</h2>
           {selected.content && <div className="bulletin-fulltext"><BulletinText {...selected} /></div>}
           <BulletinAttachments postId={selected.id} title={selected.title} files={selected.media} />
-          {isAdmin && selected.deleteAt !== undefined && <p className="bulletin-note">
-            <CalendarClock size={15} aria-hidden="true" /> Tự xóa {bulletinClock.format(selected.deleteAt)} · Giờ Việt Nam
+          {isAdmin && !archived && selected.archiveAt !== undefined && <p className="bulletin-note">
+            <CalendarClock size={15} aria-hidden="true" /> Tự lưu trữ {bulletinClock.format(selected.archiveAt)} · Giờ Việt Nam
           </p>}
-          {selected.published && postActions(selected, () => document.getElementById("bulletin-comment")?.focus())}
+          {!archived && selected.published && postActions(selected, () => document.getElementById("bulletin-comment")?.focus())}
         </article>
-        {selected.published && <CommentThread key={selected.id} post={selected} me={me} busy={busy} act={onAction} />}
+        {(archived || selected.published) && <CommentThread key={selected.id} post={selected} me={me} busy={busy} act={onAction} readOnly={archived} />}
       </>
     ) : <section className="panel"><Empty title="Bản tin không còn khả dụng" icon={Newspaper} /></section> : (
       <>
-        <div className="bulletin-compose" data-pet-avoid>
-          <Avatar memberId={me.id} name={me.name} photoId={me.avatarId} />
-          <Button className="bulletin-compose-start" disabled={busy} onClick={() => setOverlay({ mode: "edit", id: uid() })}>
-            <Plus size={17} aria-hidden="true" /> Đăng tin
-          </Button>
-          <button className="bulletin-compose-media" type="button" disabled={busy} aria-label="Thêm ảnh" title="Thêm ảnh"
-            onClick={() => quickPhoto.current?.click()}><ImagePlus size={20} aria-hidden="true" /></button>
-          <button className="bulletin-compose-media" type="button" disabled={busy} aria-label="Thêm video" title="Thêm video"
-            onClick={() => quickVideo.current?.click()}><Video size={20} aria-hidden="true" /></button>
-          <button type="button" className="bulletin-compose-media" disabled={busy} aria-label="Thêm tài liệu" title="Thêm tài liệu"
-            onClick={() => quickDocument.current?.click()}><FileText size={20} aria-hidden="true" /></button>
-          <input ref={quickPhoto} type="file" accept="image/*" multiple hidden onChange={event => composeFromFile(event, "image")} />
-          <input ref={quickVideo} type="file" accept={bulletinVideoAccept} multiple hidden onChange={event => composeFromFile(event, "video")} />
-          <input ref={quickDocument} type="file" accept={bulletinDocumentAccept} multiple hidden onChange={event => composeFromFile(event, "document")} />
-        </div>
-        <div className="bulletin-feeds" aria-label="Lọc bảng tin" role="group">
-          {feedTabs.filter(tab => tab.id !== "scheduled" || isAdmin).map(tab =>
-            <button key={tab.id} type="button" aria-pressed={feed === tab.id} onClick={() => setFeed(tab.id)}>
-              {tab.label}{tab.id === "scheduled" && scheduled.length > 0 ? ` · ${scheduled.length}` : ""}
-            </button>
-          )}
-        </div>
+        {!archived && <>
+          <div className="bulletin-compose" data-pet-avoid>
+            <Avatar memberId={me.id} name={me.name} photoId={me.avatarId} />
+            <Button className="bulletin-compose-start" disabled={busy} onClick={() => setOverlay({ mode: "edit", id: uid() })}>
+              <Plus size={17} aria-hidden="true" /> Đăng tin
+            </Button>
+            <button className="bulletin-compose-media" type="button" disabled={busy} aria-label="Thêm ảnh" title="Thêm ảnh"
+              onClick={() => quickPhoto.current?.click()}><ImagePlus size={20} aria-hidden="true" /></button>
+            <button className="bulletin-compose-media" type="button" disabled={busy} aria-label="Thêm video" title="Thêm video"
+              onClick={() => quickVideo.current?.click()}><Video size={20} aria-hidden="true" /></button>
+            <button type="button" className="bulletin-compose-media" disabled={busy} aria-label="Thêm tài liệu" title="Thêm tài liệu"
+              onClick={() => quickDocument.current?.click()}><FileText size={20} aria-hidden="true" /></button>
+            <input ref={quickPhoto} type="file" accept="image/*" multiple hidden onChange={event => composeFromFile(event, "image")} />
+            <input ref={quickVideo} type="file" accept={bulletinVideoAccept} multiple hidden onChange={event => composeFromFile(event, "video")} />
+            <input ref={quickDocument} type="file" accept={bulletinDocumentAccept} multiple hidden onChange={event => composeFromFile(event, "document")} />
+          </div>
+          <div className="bulletin-feeds" aria-label="Lọc bảng tin" role="group">
+            {feedTabs.filter(tab => tab.id !== "scheduled" || isAdmin).map(tab =>
+              <button key={tab.id} type="button" aria-pressed={feed === tab.id} onClick={() => setFeed(tab.id)}>
+                {tab.label}{tab.id === "scheduled" && scheduled.length > 0 ? ` · ${scheduled.length}` : ""}
+              </button>
+            )}
+          </div>
+        </>}
         {visible.length ? (
           <ul className="bulletin-list">
             {visible.map(post => <li key={post.id} className="bulletin-post">
@@ -375,11 +395,13 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
                 <span className="bulletin-read" aria-hidden="true">Xem thêm</span>
               </button>
               <BulletinAttachments postId={post.id} title={post.title} files={post.media} onOpen={() => showPost(post.id)} />
-              {post.published && postActions(post, () => showPost(post.id))}
+              {archived ? <span className="bulletin-archive-count">
+                <MessageCircle size={15} aria-hidden="true" /> {post.comments.length} bình luận
+              </span> : post.published && postActions(post, () => showPost(post.id))}
             </li>)}
           </ul>
         ) : <section className="panel"><Empty icon={Newspaper} title={
-          feed === "saved" ? "Bạn chưa lưu bản tin nào" : feed === "liked" ? "Bạn chưa thích bản tin nào" :
+          archived ? "Chưa có bản tin lưu trữ" : feed === "saved" ? "Bạn chưa lưu bản tin nào" : feed === "liked" ? "Bạn chưa thích bản tin nào" :
           feed === "scheduled" ? "Chưa có bản tin đã hẹn" : "Chưa có bản tin"
         } /></section>}
       </>
@@ -392,18 +414,22 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
     </Dialog>}
     {overlay?.mode === "edit" && <BulletinComposer key={overlay.id} postId={overlay.id} original={original}
       initialSelection={overlay.selection} isAdmin={isAdmin} busy={busy} onSave={save} onClose={closeOverlay} />}
-    {overlay?.mode === "delete" && (
-      <Dialog title="Xóa bản tin" onClose={closeOverlay} busy={busy}>
-        <p>Xóa “{overlay.original.title}” cùng ảnh, video, lượt thích và bình luận?</p>
+    {overlay?.mode === "postChange" && (
+      <Dialog title={archived && overlay.change === "delete" ? "Xóa bản tin vĩnh viễn" : postChanges[overlay.change].title}
+        onClose={closeOverlay} busy={busy}>
+        <p>{overlay.change === "delete" ? <>Xóa “{overlay.original.title}” cùng tệp đính kèm, lượt thích và bình luận?</>
+          : overlay.change === "archive" ? <>Chuyển “{overlay.original.title}” sang kho lưu trữ?</>
+          : <>Đưa “{overlay.original.title}” trở lại bảng tin?</>}</p>
         <div className="form-footer">
           <Button variant="secondary" disabled={busy} onClick={closeOverlay}>Hủy</Button>
-          <Button variant="danger" disabled={busy} onClick={async () => {
+          <Button variant={overlay.change === "delete" ? "danger" : "primary"} disabled={busy} onClick={async () => {
             const { id, revision } = overlay.original;
-            if (await onAction("deleteBulletinPost", { id, revision }, "Đã xóa bản tin")) {
+            const { action, message } = postChanges[overlay.change];
+            if (await onAction(action, { id, revision }, message)) {
               closeOverlay();
               if (readingId === id) backToFeed();
             }
-          }}>Xóa bản tin</Button>
+          }}>{archived && overlay.change === "delete" ? "Xóa vĩnh viễn" : postChanges[overlay.change].confirm}</Button>
         </div>
       </Dialog>
     )}

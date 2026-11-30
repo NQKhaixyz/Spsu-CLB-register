@@ -53,6 +53,59 @@ test("A post announces once when published and only the reader's receipt changes
   assert.deepEqual(memberNotificationsFor(club, other.id), []);
 });
 
+test("Author archives and restores a post with its existing notification and social state", () => {
+  const { club, admin, minh, other, run, identity } = fixture();
+  const post = { id: "archived-notice", title: "Tin đã lưu trữ", content: "Lưu để xem lại" };
+  assert.throws(() => run(minh, "saveBulletinPost", { ...post, archiveAt: "" }), /Chỉ BĐH/);
+  run(minh, "saveBulletinPost", post);
+  run(other, "setBulletinLike", { postId: post.id, liked: true });
+  run(other, "setBulletinSaved", { postId: post.id, saved: true });
+  run(other, "commentOnBulletin", { id: "archived-comment", postId: post.id, content: "Cảm ơn" });
+  const notice = memberNotificationsFor(club, other.id)[0];
+  assert.equal(notice.read, true);
+  assert.throws(() => run(other, "archiveBulletinPost", { id: post.id, revision: 1 }), /bản tin của mình/);
+  run(minh, "archiveBulletinPost", { id: post.id, revision: 1 });
+  run(minh, "archiveBulletinPost", { id: post.id, revision: 1 });
+  assert.equal(club.bulletinPosts?.[0].revision, 2);
+  assert.equal(memberNotificationsFor(club, other.id).length, 0);
+  assert.equal(workspaceView(club, identity(minh), 2).bulletin?.archive[0].comments[0].content, "Cảm ơn");
+  assert.equal(workspaceView(club, identity(admin), 2).bulletin?.archive[0].id, post.id);
+  const otherView = workspaceView(club, identity(other), 2);
+  assert.deepEqual(otherView.bulletin?.archive, []);
+  assert.deepEqual(otherView.bulletin?.posts, []);
+  assert.ok(!JSON.stringify(otherView).includes(post.title));
+  assert.throws(() => run(other, "restoreBulletinPost", { id: post.id, revision: 2 }), /bản tin của mình/);
+  assert.throws(() => run(minh, "restoreBulletinPost", { id: post.id, revision: 1 }), /vừa được cập nhật/);
+  assert.throws(() => run(minh, "saveBulletinPost", { ...post, revision: 2, title: "Nội dung đổi" }), /Khôi phục/);
+  assert.throws(() => run(other, "setBulletinSaved", { postId: post.id, saved: false }), /đã lưu trữ/);
+
+  run(admin, "restoreBulletinPost", { id: post.id, revision: 2 });
+  run(admin, "restoreBulletinPost", { id: post.id, revision: 2 });
+  assert.equal(club.bulletinPosts?.[0].revision, 3);
+  assert.deepEqual(memberNotificationsFor(club, other.id), [notice]);
+  const restored = workspaceView(club, identity(other), 3).bulletin?.posts[0];
+  assert.equal(restored?.liked, true);
+  assert.equal(restored?.saved, true);
+  assert.equal(restored?.comments.length, 1);
+  assert.throws(() => run(minh, "archiveBulletinPost", { id: post.id, revision: 1 }), /vừa được cập nhật/);
+});
+
+test("Restoring an archived future draft puts it on the feed immediately with one notification", () => {
+  const { club, admin, minh, run, identity } = fixture();
+  const publishAt = bulletinDateInput(Date.now() + 3600000);
+  const archiveAt = bulletinDateInput(Date.now() + 7200000);
+  const post = { id: "archived-future", title: "Bài dự kiến", content: "Đã sẵn sàng", publishAt, archiveAt };
+  run(admin, "saveBulletinPost", post);
+  const noticeId = club.bulletinPosts![0].notice!.id;
+  assert.equal(memberNotificationsFor(club, minh.id).length, 0);
+  run(admin, "archiveBulletinPost", { id: post.id, revision: 1 });
+  run(admin, "restoreBulletinPost", { id: post.id, revision: 2 });
+  assert.equal(workspaceView(club, identity(minh), 3).bulletin?.posts[0].id, post.id);
+  assert.equal(club.bulletinPosts?.[0].publishAt, undefined);
+  assert.equal(club.bulletinPosts?.[0].archiveAt, undefined);
+  assert.deepEqual(memberNotificationsFor(club, minh.id).map(notice => notice.id), [noticeId]);
+});
+
 test("Entering, repeating, and correcting points sends only real weekly changes to the recipient", () => {
   const { club, admin, minh, other, run, identity } = fixture();
   const points = { week: weekId(), date: today(), memberId: minh.id, kind: "special", points: 0.25, note: "Hỗ trợ chuẩn bị" };

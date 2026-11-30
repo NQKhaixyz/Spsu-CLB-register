@@ -174,6 +174,15 @@ export default function CreditLoans({ memberId }: { memberId: string }) {
             <input value={borrowText} onChange={event => setBorrowText(event.target.value)} inputMode="decimal"
               placeholder="Ví dụ 5000" required disabled={blocked || !!request} aria-invalid={overLimit} />
           </Field>
+          {remainingLimit > zero && !request && (
+            <div className="casino-quick-bets" aria-label="Mức vay nhanh">
+              {[1000, 5000, 20000, 100000].filter(v => BigInt(v) * BigInt(120) <= remainingLimit).map(preset => (
+                <button key={preset} type="button" disabled={blocked} onClick={() => setBorrowText(String(preset))}>
+                  {new Intl.NumberFormat("vi-VN").format(preset)}
+                </button>
+              ))}
+            </div>
+          )}
           {!!borrowCents && <p className="games-caption">Tiền lãi {formatCredits(quotedInterest)} · Tổng phải trả {formatCredits(quotedTotal)} credits</p>}
           {overLimit && <p className="games-caption" role="status">Gốc và lãi vượt hạn mức còn lại</p>}
           <Button type="submit" disabled={blocked || !canBorrow}>{isCupid ? "Gửi đề nghị vay" : "Vay credits"}</Button>

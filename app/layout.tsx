@@ -10,6 +10,7 @@ import "./activity-layout.css";
 import "./score-ranks.css";
 import "./feedback.css";
 import "./sharing.css";
+import "./casino-theme.css";
 import "./games.css";
 import "./game-lobby.css";
 import "./mystery-box.css";

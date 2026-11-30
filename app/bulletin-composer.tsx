@@ -230,8 +230,8 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
           <Field label="Hẹn đăng" hint="Giờ Việt Nam · Để trống để đăng ngay">
             <input name="publishAt" type="datetime-local" defaultValue={bulletinDateInput(original?.publishAt)} />
           </Field>
-          <Field label="Hẹn tự xóa" hint="Giờ Việt Nam · Để trống để giữ tin">
-            <input name="deleteAt" type="datetime-local" defaultValue={bulletinDateInput(original?.deleteAt)} />
+          <Field label="Hẹn lưu trữ" hint="Giờ Việt Nam · Để trống để giữ bài trên Bảng tin">
+            <input name="archiveAt" type="datetime-local" defaultValue={bulletinDateInput(original?.archiveAt)} />
           </Field>
         </div>}
         {(selection || status) && <p className="hint" role="status">{selection ? "Đang chuẩn bị tệp…" : status}</p>}

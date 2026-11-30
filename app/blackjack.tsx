@@ -39,6 +39,7 @@ export function BlackjackCards({ cards, hole = false, frame, seat }: {
         aria-label={card.rank + " " + face.label}>
         <span className="blackjack-card-corner" aria-hidden="true">{card.rank}<span>{face.glyph}</span></span>
         <span className="blackjack-card-suit" aria-hidden="true">{face.glyph}</span>
+        <span className="blackjack-card-corner blackjack-card-corner-bottom" aria-hidden="true">{card.rank}<span>{face.glyph}</span></span>
       </li>;
     })}
   </ol>;
@@ -83,7 +84,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
       void onSubmit({ kind: "blackjackMove", id: active.id, turn: active.turn, move: choice, walletVersion });
   }
 
-  return <div className="blackjack-layout">
+  return <div className="blackjack-layout game-active-stage">
     <div className="blackjack-play">
       <section className="blackjack-table" aria-label="Bàn Blackjack" data-turn={active?.turn}
         data-round={animation?.id ?? active?.id ?? settled?.id}>

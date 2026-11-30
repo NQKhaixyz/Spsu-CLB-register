@@ -4,7 +4,7 @@ import { createClub, type Member } from "../lib/club";
 import { clearPendingCreditEntries, pendingCreditEntries } from "../lib/credit-history";
 import {
   adjustGameCredits, applyMysteryBoxCommand, awardGameCredits, creditLoanStatus,
-  creditWalletBalance, dropMemberFromGames, gamesView, settleExpiredMysteryTurns,
+  creditWalletBalance, dropMemberFromGames, gamesView, mysteryBoxView, settleExpiredMysteryTurns,
 } from "../lib/games";
 import { parseMysteryCommand, type MysteryCommand } from "../lib/mystery-box";
 import { activateCreditSharing, applySharingAction } from "../lib/sharing";
@@ -150,4 +150,83 @@ test("An expired turn settles once and pays the remaining player across repeated
   assert.equal(t.room().status, "finished");
   assert.equal(t.balance(t.host) + t.balance(t.guest), openingBalance * 2);
   assert.equal(pendingCreditEntries(t.club.games)?.filter(row => row.changeCents === 20_000).length, 1);
+});
+
+test("mysteryBoxView exposes cupidPartnerId and accurate settlement receipts across win, loan repay, Cupid, cancel and refund", () => {
+  // 1. Normal win with 50% automatic loan repayment
+  const t = fixture(100);
+  t.setBalance(t.host, openingBalance);
+  t.club.games!.wallets[t.host.id].loanDebtCents = "20000";
+  t.open();
+  t.ready();
+  assert.equal(mysteryBoxView(t.club, t.host.id, 1, t.now()).settlement, undefined);
+  t.run(t.host, t.command("start"));
+  assert.equal(mysteryBoxView(t.club, t.host.id, 2, t.now()).settlement, undefined);
+  t.run(t.guest, t.command("leave"));
+  const hostWin = mysteryBoxView(t.club, t.host.id, 3, t.now());
+  assert.equal(hostWin.cupidPartnerId, undefined);
+  assert.deepEqual(hostWin.settlement, {
+    stakeCents: 10_000,
+    potCents: 20_000,
+    payoutCents: 20_000,
+    netCents: 10_000,
+    loanRepaymentCents: 5_000,
+    walletChangeCents: 5_000,
+  });
+  const guestLoss = mysteryBoxView(t.club, t.guest.id, 3, t.now());
+  assert.equal(guestLoss.room, null);
+
+  // 2. Cupid pair playing together -> cupidPartnerId exposed and walletChangeCents reflects shared purse
+  const c = fixture(200);
+  c.setBalance(c.host, 70_000);
+  c.setBalance(c.guest, 70_000);
+  c.pair(c.host, c.guest);
+  c.open();
+  c.ready();
+  c.run(c.host, c.command("start"));
+  c.run(c.guest, c.command("leave"));
+  const cupidView = mysteryBoxView(c.club, c.host.id, 4, c.now());
+  assert.equal(cupidView.cupidPartnerId, c.guest.id);
+  assert.deepEqual(cupidView.settlement, {
+    stakeCents: 20_000,
+    potCents: 40_000,
+    payoutCents: 40_000,
+    netCents: 0,
+    walletChangeCents: 0,
+  });
+
+  // 3. Cancelled waiting room -> zero amounts receipt
+  const cancelled = fixture(100);
+  cancelled.open();
+  cancelled.run(cancelled.guest, cancelled.command("join"));
+  cancelled.run(cancelled.host, cancelled.command("leave"));
+  const cancelledView = mysteryBoxView(cancelled.club, cancelled.guest.id, 5, cancelled.now());
+  assert.equal(cancelledView.room?.status, "cancelled");
+  assert.deepEqual(cancelledView.settlement, {
+    stakeCents: 0,
+    potCents: 0,
+    payoutCents: 0,
+    netCents: 0,
+    walletChangeCents: 0,
+  });
+
+  // 4. Simultaneous deactivation -> no-winner refund receipt
+  const refunded = fixture(150);
+  refunded.open();
+  refunded.ready();
+  refunded.run(refunded.host, refunded.command("start"));
+  refunded.host.active = false;
+  refunded.guest.active = false;
+  assert.equal(settleExpiredMysteryTurns(refunded.club, refunded.now() + 1_000), true);
+  const refundedView = mysteryBoxView(refunded.club, refunded.host.id, 6, refunded.now() + 1_000);
+  assert.equal(refundedView.room?.status, "finished");
+  assert.equal(refundedView.room?.finishReason, "no-winner");
+  assert.deepEqual(refundedView.settlement, {
+    stakeCents: 15_000,
+    potCents: 30_000,
+    payoutCents: 15_000,
+    netCents: 0,
+    walletChangeCents: 0,
+    refunded: true,
+  });
 });

@@ -8,7 +8,7 @@ import { resolveFont, interfaceFonts } from "../lib/interface-fonts";
 import { interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabLabels, sidebarTabs, teamSidebarOrder } from "../lib/workspace-navigation";
 import { memberPositions, memberRoleLabel } from "../lib/member-positions";
-import { bulletinDateInput, bulletinView, parseBulletinDate, pruneBulletinState, pruneExpiredBulletinPosts } from "../lib/bulletin";
+import { bulletinDateInput, bulletinView, canReadBulletin, parseBulletinDate, pruneBulletinState } from "../lib/bulletin";
 import { bulletinInline, pastedMarkdownEmphasis, toggleBulletinEmphasis } from "../lib/bulletin-format";
 import { uppercaseSelection } from "../lib/text-case";
 import { bulletinEditorDocument, bulletinRichText, normalizeBulletinRichDocument } from "../lib/bulletin-rich";
@@ -96,13 +96,28 @@ test("One BĐH sidebar order applies to both roles, and member positions cannot 
   const admin = c.members.find(m => m.userId === owner.userId)!;
   pending.sidebarOrder = ["members", "personal"];
   admin.sidebarOrder = ["overview", "scoreboard"];
-  assert.deepEqual(sidebarTabs.map(tab => sidebarTabLabels[tab]), ["Bảng tin", "Hoạt động", "Bảng điểm", "Feedback", "Góc của tôi", "Thành viên"]);
+  assert.deepEqual(sidebarTabs.map(tab => sidebarTabLabels[tab]), ["Bảng tin", "Hoạt động", "Bảng điểm", "Kết nối"]);
   assert.deepEqual(teamSidebarOrder(c.sidebarOrder), sidebarTabs);
-  const legacy = ["members", "games", "activity"] as unknown as typeof sidebarTabs;
-  assert.deepEqual(teamSidebarOrder(legacy), ["members", "activity", "bulletin", "scoreboard", "feedback", "personal"]);
+  assert.deepEqual(teamSidebarOrder(["members", "games", "activity"]), ["connection", "activity", "bulletin", "scoreboard"]);
+  c.sidebarOrder = ["scoreboard", "feedback", "bulletin", "members", "personal", "activity"];
+  for (const identity of [owner, member]) {
+    const view = workspaceView(c, identity, 1);
+    assert.deepEqual(teamSidebarOrder(view.club.sidebarOrder), ["scoreboard", "connection", "bulletin", "activity"]);
+  }
+  const legacyOrder = ["members", "activity", "feedback", "personal", "bulletin", "scoreboard"];
+  applyAction(c, owner, "setTeamSidebarOrder", { order: legacyOrder });
+  assert.deepEqual(c.sidebarOrder, ["connection", "activity", "bulletin", "scoreboard"]);
+  const logs = c.logs.length;
+  applyAction(c, owner, "setTeamSidebarOrder", { order: legacyOrder });
+  assert.equal(c.logs.length, logs);
   const order = [...sidebarTabs].reverse();
   assert.throws(() => applyAction(c, member, "setTeamSidebarOrder", { order }), /Chỉ BĐH/);
-  assert.throws(() => applyAction(c, owner, "setTeamSidebarOrder", { order: order.map(() => "feedback") }), /Thứ tự tab/);
+  for (const order of [
+    ["connection", "activity", "bulletin", "bulletin"],
+    ["connection", "activity", "bulletin", "unknown"],
+    ["connection", "activity", "bulletin", "scoreboard", "feedback", "personal"],
+    ["members", "activity", "feedback", "feedback", "bulletin", "scoreboard"],
+  ]) assert.throws(() => applyAction(c, owner, "setTeamSidebarOrder", { order }), /Thứ tự tab/);
   applyAction(c, owner, "setTeamSidebarOrder", { order });
   for (const identity of [owner, member]) {
     const view = workspaceView(c, identity, 1);
@@ -227,22 +242,26 @@ test("Bulletin editor opens plain and emphasis posts without reinterpreting lite
   }] }] });
 });
 
-test("Publication and expiry use Vietnam time, with private drafts and idempotent social actions", () => {
+test("Publication and archiving use Vietnam time, with private drafts and idempotent social actions", () => {
   const { c, pending } = fixture();
   pending.userId = "bulletin-interaction";
   const reader = { userId: pending.userId, displayName: pending.name, email: "" };
   const input = bulletinDateInput(Date.now() + 86400000);
   const publishAt = parseBulletinDate(input)!;
-  const deleteAt = publishAt + 3600000;
-  const future = { id: "future-post", title: "Tin hẹn đăng", content: "Tin dành cho cả Đội", publishAt: input, deleteAt: bulletinDateInput(deleteAt) };
+  const archiveAt = publishAt + 3600000;
+  const future = { id: "future-post", title: "Tin hẹn đăng", content: "Tin dành cho cả Đội", publishAt: input, archiveAt: bulletinDateInput(archiveAt) };
   assert.equal(parseBulletinDate("2026-11-28T07:30"), Date.parse("2026-11-28T00:30:00Z"));
   assert.ok(Number.isNaN(parseBulletinDate("2026-02-30T10:00")));
-  assert.throws(() => applyAction(c, owner, "saveBulletinPost", { ...future, deleteAt: input }), /Giờ xóa/);
+  assert.throws(() => applyAction(c, owner, "saveBulletinPost", { ...future, archiveAt: input }), /Giờ lưu trữ/);
   applyAction(c, owner, "saveBulletinPost", future);
   assert.equal(bulletinView(c, pending, publishAt - 1).posts.length, 0);
   assert.equal(bulletinView(c, c.members[0], publishAt - 1).posts[0].published, false);
   assert.equal(bulletinView(c, pending, publishAt).posts[0].published, true);
-  assert.equal(bulletinView(c, pending, deleteAt).posts.length, 0);
+  assert.equal(bulletinView(c, pending, archiveAt - 1).posts[0].archiveAt, archiveAt);
+  assert.equal(bulletinView(c, pending, archiveAt).posts.length, 0);
+  assert.equal(bulletinView(c, pending, archiveAt).archive.length, 0);
+  assert.equal(bulletinView(c, c.members[0], archiveAt).archive[0].archivedAt, archiveAt);
+  assert.equal(bulletinView(c, c.members[0], archiveAt).nextChangeAt, undefined);
   assert.ok(!JSON.stringify(workspaceView(c, reader, 2)).includes(future.title));
   const like = { postId: future.id, liked: true };
   assert.throws(() => applyAction(c, reader, "setBulletinLike", like), /chưa đăng/);
@@ -286,8 +305,47 @@ test("Publication and expiry use Vietnam time, with private drafts and idempoten
   const copy = structuredClone(c);
   applyAction(copy, owner, "deleteBulletinPost", { id: future.id, revision: 2 });
   assert.deepEqual(copy.bulletinPosts, []);
-  assert.equal(pruneExpiredBulletinPosts(c, deleteAt), true);
-  assert.deepEqual(c.bulletinPosts, []);
+  assert.equal(pruneBulletinState(c, archiveAt), true);
+  assert.equal(pruneBulletinState(c, archiveAt + 1), false);
+  assert.equal(c.bulletinPosts?.[0].archivedAt, archiveAt);
+  assert.equal(c.bulletinPosts?.[0].archiveAt, undefined);
+  assert.equal(bulletinView(c, c.members[0], archiveAt).archive[0].comments.length, 2);
+});
+
+test("Existing scheduled deletions retain attachments and can be restored after the due instant", t => {
+  const cutoff = Date.parse("2026-11-30T17:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: cutoff - 3600000 });
+  const { c, pending } = fixture();
+  const admin = c.members[0];
+  const fileId = "c41234be-9f02-413a-9983-0ad721780bad";
+  const post = { id: "legacy-scheduled-delete", title: "Bài viết cũ", content: "Nội dung vẫn còn", deleteAt: bulletinDateInput(cutoff) };
+  applyAction(c, owner, "saveBulletinPost", post);
+  const stored = c.bulletinPosts![0];
+  assert.equal(stored.archiveAt, cutoff);
+  delete stored.archiveAt;
+  stored.deleteAt = cutoff;
+  stored.media = [{ id: fileId, type: "image/jpeg", bytes: 123 }];
+  const mediaBefore = bulletinMediaIds(c);
+  assert.equal(bulletinView(c, pending).posts[0].archiveAt, cutoff);
+  assert.equal(canReadBulletin(c, stored, pending, cutoff - 1), true);
+  assert.equal(canReadBulletin(c, stored, pending, cutoff), false);
+  assert.equal(canReadBulletin(c, stored, admin, cutoff), true);
+
+  t.mock.timers.setTime(cutoff);
+  assert.equal(pruneBulletinState(c), true);
+  assert.equal(stored.archivedAt, cutoff);
+  assert.equal(stored.deleteAt, undefined);
+  assert.deepEqual(removedBulletinKeys(mediaBefore, c), []);
+  assert.equal(bulletinView(c, admin).archive[0].media?.[0].id, fileId);
+  assert.ok(!JSON.stringify(bulletinView(c, pending)).includes(post.title));
+  applyAction(c, owner, "restoreBulletinPost", { id: post.id, revision: 1 });
+  assert.equal(stored.archivedAt, undefined);
+  assert.equal(stored.archiveAt, undefined);
+  assert.equal(bulletinView(c, pending).posts[0].id, post.id);
+  assert.equal(canReadBulletin(c, stored, pending, cutoff), true);
+  assert.deepEqual(removedBulletinKeys(mediaBefore, c), []);
+  applyAction(c, owner, "deleteBulletinPost", { id: post.id, revision: 2 });
+  assert.deepEqual(removedBulletinKeys(mediaBefore, c), [bulletinMediaKey(fileId)]);
 });
 test("Legacy bulletin authors come from matching creation logs and survive later title edits", () => {
   const { c, pending } = fixture();

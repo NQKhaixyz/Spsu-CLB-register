@@ -1,9 +1,13 @@
+/* ==========================================================================
+   VIP Casino Lobby — Grand Gaming Floor
+   ========================================================================== */
+
 .game-hub {
   display: grid;
-  gap: 26px;
-  max-width: 1120px;
-  margin: 0 auto;
-  color: var(--ink);
+  gap: 22px;
+  width: 100%;
+  min-width: 0;
+  color: var(--casino-ink);
 }
 
 .game-hub-heading {
@@ -11,261 +15,862 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px 18px;
+}
+
+.game-hub-title {
+  display: grid;
+  gap: 4px;
+}
+
+.game-hub-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--casino-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 .game-hub-heading h1 {
+  margin: 0;
+  font-family: "Spectral", Georgia, serif;
+  font-size: clamp(1.85rem, 3.6vw, 2.55rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: #fff8e8;
+}
+
+.game-hub-heading-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2rem);
-  line-height: 1.15;
-}
-
-.game-hub-heading h1 svg { color: #946319; }
-
-.game-hub-wallet {
-  display: inline-flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-  padding: 7px 11px;
-  border: 1px solid #ead7ac;
-  border-radius: 12px;
-  background: #fbf2dd;
-  color: #614211;
-  font-size: .875rem;
+  gap: 10px;
 }
-.game-hub-wallet strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
+/* Lead Bento: Spotlight Hero + VIP Credits Cashier Dock */
 .game-hub-lead {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(12rem, .31fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr);
+  gap: 16px;
+  align-items: stretch;
 }
 
 .game-hub-hero {
-  display: grid;
-  align-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   min-width: 0;
-  min-height: 224px;
-  padding: clamp(19px, 4vw, 36px);
-  border: 1px solid #345d49;
-  border-radius: 18px;
-  background:
-    linear-gradient(90deg, #10382e 0%, #10382e 20%, #10382ef5 35%, #10382e65 68%, #10382e0d 100%),
-    url("/games/nhip-pho/phong-pho.webp") right 56% / auto 170% no-repeat,
-    #10382e;
-  color: #f9f4e6;
+  min-height: 312px;
+  padding: clamp(20px, 3.4vw, 34px);
+  border: 1px solid rgba(242, 207, 132, 0.34);
+  border-radius: 22px;
+  background-color: #0b221b;
+  background-position: center;
+  background-size: cover;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 240, 198, 0.2);
 }
 
-.game-hub-hero > div { display: grid; justify-items: start; gap: 6px; max-width: 21rem; }
-.game-hub-hero h2 { margin: 0; color: #fffaf0; font-size: clamp(1.75rem, 5vw, 3.1rem); line-height: 1.05; }
-.game-hub-hero p { margin: 0; color: #f3cf82; font-size: .875rem; font-weight: 750; }
-.game-hub-hero span { color: #f5e9d1; font-size: .9375rem; line-height: 1.4; }
-.game-hub-hero .btn { min-height: 44px; margin-top: 7px; border-color: #edcd87; background: #f4d795; color: #2b321c; }
-.game-hub-hero .btn:hover { background: #ffe7b0; }
+.game-hub-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(96deg, rgba(6, 17, 14, 0.96) 0%, rgba(7, 21, 17, 0.88) 40%, rgba(7, 21, 17, 0.44) 72%, rgba(7, 21, 17, 0.14) 100%),
+    linear-gradient(180deg, rgba(6, 17, 14, 0.18) 0%, rgba(6, 17, 14, 0.72) 100%);
+}
 
+.game-hub-hero-copy {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 28rem;
+}
+
+.game-hub-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 208, 128, 0.38);
+  background: rgba(16, 40, 32, 0.72);
+  color: #f9dc92;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  backdrop-filter: blur(8px);
+}
+
+.game-hub-hero h2 {
+  margin: 0;
+  font-family: "Spectral", Georgia, serif;
+  font-size: clamp(1.9rem, 4.1vw, 3rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: #fffaf0;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+
+.game-hub-hero-desc {
+  color: #dbe5de;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.game-hub-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-hub-hero-tags span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 240, 200, 0.18);
+  background: rgba(8, 22, 18, 0.68);
+  color: #f4e6c7;
+  font-size: 0.76rem;
+  font-weight: 650;
+  backdrop-filter: blur(6px);
+}
+
+.game-hub-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.game-hub-hero-actions .btn {
+  min-height: 44px;
+  padding-inline: 18px;
+}
+
+.game-hub-hero-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.game-hub-hero-switcher button {
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 240, 200, 0.22);
+  border-radius: 999px;
+  background: rgba(7, 19, 15, 0.72);
+  color: #c5d4cb;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.game-hub-hero-switcher button:hover {
+  border-color: rgba(244, 208, 128, 0.52);
+  color: #fff5dd;
+}
+
+.game-hub-hero-switcher button[aria-selected="true"] {
+  border-color: #fae09f;
+  background: rgba(240, 201, 117, 0.22);
+  color: #ffe7a8;
+}
+
+/* VIP Credits Cashier Dock */
 .game-hub-credits {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 12px;
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface-warm);
+  padding: 18px;
+  border: 1px solid var(--casino-border);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(240, 201, 117, 0.12), transparent 60%),
+    linear-gradient(170deg, #132821 0%, #0b1814 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 240, 198, 0.1);
 }
 
-.game-hub-credits h2, .game-hub-rooms h2, .game-hub-category h2 {
-  margin: 0;
-  font-size: 1.125rem;
-  line-height: 1.3;
+.game-hub-credits-head span {
+  display: block;
+  color: var(--casino-gold);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
 }
 
-.game-hub-credits h2 { margin: 1px 0 4px; }
+.game-hub-credits-head h2 {
+  margin: 2px 0 0;
+  font-family: "Spectral", Georgia, serif;
+  font-size: 1.38rem;
+  line-height: 1.2;
+  color: #fff7e6;
+}
+
+.game-hub-credits-list {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  align-content: start;
+}
+
 .game-hub-credits button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(232, 196, 122, 0.16);
+  border-radius: 13px;
+  background: rgba(255, 244, 214, 0.04);
+  color: var(--casino-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.game-hub-credits button:hover {
+  background: rgba(240, 201, 117, 0.11);
+  border-color: rgba(242, 207, 132, 0.44);
+  transform: translateX(2px);
+}
+
+.game-hub-credit-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(242, 207, 132, 0.28);
+  background: rgba(240, 201, 117, 0.12);
+  color: var(--casino-gold-bright);
+  flex: none;
+}
+
+.game-hub-credit-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.game-hub-credit-copy strong {
+  font-size: 0.89rem;
+  color: #fdf6e6;
+  line-height: 1.25;
+}
+
+.game-hub-credit-copy small {
+  color: var(--casino-muted);
+  font-size: 0.74rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.game-hub-credit-arrow {
+  color: rgba(240, 201, 117, 0.56);
+  flex: none;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.game-hub-credits button:hover .game-hub-credit-arrow {
+  color: var(--casino-gold-bright);
+  transform: translateX(2px);
+}
+
+/* Resume Pinned Banner */
+.game-hub-resume {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid rgba(244, 208, 128, 0.45);
+  border-radius: 18px;
+  background:
+    linear-gradient(95deg, rgba(240, 201, 117, 0.14), rgba(16, 42, 33, 0.86) 45%, rgba(11, 24, 20, 0.92));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+}
+
+.game-hub-resume-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-  min-height: 40px;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: #eef3e9;
-  color: var(--green-dark);
-  text-align: left;
-  font-size: .875rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+  color: var(--casino-gold-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
-.game-hub-credits button:hover { background: #e0eadc; }
-.game-hub-credits svg { flex: none; }
 
+.game-hub-resume ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.game-hub-resume li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 196, 122, 0.2);
+  background: rgba(8, 19, 15, 0.7);
+}
+
+.game-room-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.game-room-info strong {
+  font-size: 0.92rem;
+  color: #fff7e6;
+}
+
+.game-room-info small {
+  color: var(--casino-muted);
+  font-size: 0.78rem;
+}
+
+/* Live Rooms Section */
 .game-hub-rooms {
   display: grid;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
-  padding: clamp(12px, 3vw, 19px);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface-warm);
+  padding: clamp(15px, 2.4vw, 22px);
+  border: 1px solid var(--casino-border);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(16, 35, 29, 0.9), rgba(10, 23, 19, 0.94));
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 240, 198, 0.08);
 }
 
-.game-room-controls {
+.game-hub-rooms-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
+  gap: 10px;
 }
 
-.game-room-controls > div {
+.game-hub-rooms-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.game-hub-rooms-title h2,
+.game-hub-catalog-head h2 {
+  margin: 0;
+  font-family: "Spectral", Georgia, serif;
+  font-size: 1.38rem;
+  line-height: 1.2;
+  color: #fff7e6;
+}
+
+.game-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #48e09d;
+  box-shadow: 0 0 10px rgba(72, 224, 157, 0.85);
+  flex: none;
+}
+
+.game-room-status-tabs,
+.game-catalog-filters {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-  background: #edf2e9;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 196, 122, 0.18);
+  background: rgba(7, 17, 14, 0.78);
 }
 
-.game-room-controls button {
-  min-height: 38px;
-  padding: 6px 10px;
+.game-room-status-tabs button,
+.game-catalog-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
-  color: var(--green-dark);
-  font-size: .875rem;
+  color: #b7c9bf;
+  font: inherit;
+  font-size: 0.82rem;
   font-weight: 700;
+  cursor: pointer;
 }
-.game-room-controls button[aria-pressed="true"] { background: var(--green); color: white; }
-.game-room-controls select {
-  appearance: none;
-  max-width: 100%;
-  min-height: 41px;
-  padding: 6px 28px 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background:
-    linear-gradient(45deg, transparent 50%, var(--green-dark) 50%) right 14px center / 5px 5px no-repeat,
-    linear-gradient(135deg, var(--green-dark) 50%, transparent 50%) right 9px center / 5px 5px no-repeat,
-    var(--surface-warm);
-  color: var(--ink);
-  font-size: .875rem;
+
+.game-room-status-tabs button small,
+.game-catalog-filters button small {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.1);
+  color: inherit;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
-.game-room-empty, .game-room-error { margin: 0; padding: 8px 0 2px; color: var(--muted); font-size: .875rem; }
-.game-room-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.game-room-status-tabs button[aria-pressed="true"],
+.game-catalog-filters button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #f6dc99, #d49b3c);
+  color: #1c1304;
+}
+
+.game-room-status-tabs button[aria-pressed="true"] small,
+.game-catalog-filters button[aria-pressed="true"] small {
+  background: rgba(28, 19, 4, 0.18);
+}
+
+.game-room-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-room-filter-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid rgba(232, 196, 122, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.04);
+  color: #bdd0c6;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.game-room-filter-chips button small {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(240, 201, 117, 0.18);
+  color: #ffe39e;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-room-filter-chips button[aria-pressed="true"] {
+  border-color: rgba(244, 208, 128, 0.6);
+  background: rgba(240, 201, 117, 0.18);
+  color: #ffe7a8;
+}
+
+.game-room-empty,
+.game-room-error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(232, 196, 122, 0.18);
+  background: rgba(7, 17, 14, 0.45);
+  color: var(--casino-muted);
+  font-size: 0.86rem;
+}
+
+.game-room-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-style: solid;
+  border-color: rgba(255, 126, 117, 0.34);
+  color: #ffc8c2;
+}
 
 .game-room-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
 .game-room-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 12px;
   min-width: 0;
-  padding: 7px 8px 7px 10px;
-  border-radius: 9px;
-  background: #f0f4ee;
+  padding: 12px 14px;
+  border: 1px solid rgba(232, 196, 122, 0.18);
+  border-radius: 14px;
+  background: rgba(8, 20, 16, 0.78);
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
-.game-room-list li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.game-room-list li strong { font-size: .875rem; }
-.game-room-list li small, .game-room-seats { color: var(--muted); font-size: .8125rem; }
-.game-room-list li .btn { min-height: 38px; padding-inline: 8px; font-size: .8125rem; }
-.game-room-seats { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.game-hub-category h2 {
+.game-room-list li:hover {
+  border-color: rgba(242, 207, 132, 0.42);
+  background: rgba(14, 32, 26, 0.9);
+}
+
+.game-room-list li[data-member="true"] {
+  border-color: rgba(244, 208, 128, 0.5);
+  background: rgba(240, 201, 117, 0.09);
+}
+
+.game-room-meta-col {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.game-room-meta-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-room-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(240, 201, 117, 0.16);
+  color: #ffe39e;
+  border: 1px solid rgba(240, 201, 117, 0.32);
+}
+
+.game-room-badge[data-game="nhip-pho"] {
+  background: rgba(56, 178, 132, 0.18);
+  color: #8bf2c8;
+  border-color: rgba(72, 224, 157, 0.34);
+}
+
+.game-room-badge[data-game="mystery-box"] {
+  background: rgba(168, 108, 245, 0.22);
+  color: #e4c6ff;
+  border-color: rgba(196, 152, 255, 0.38);
+}
+
+.game-room-badge[data-game="xo"] {
+  background: rgba(94, 162, 224, 0.18);
+  color: #b7dcff;
+  border-color: rgba(122, 186, 244, 0.34);
+}
+
+.game-room-stake {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffe39e;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-room-host {
+  font-size: 0.92rem;
+  color: #fff7e6;
+  overflow-wrap: anywhere;
+}
+
+.game-room-detail {
+  color: var(--casino-muted);
+  font-size: 0.76rem;
+}
+
+.game-room-right {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 10px;
+  flex: none;
 }
-.game-hub-category h2::after { flex: 1; height: 1px; background: var(--line); content: ""; }
 
-.game-tile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.game-room-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.06);
+  color: #c8d8cf;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-room-right .btn {
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: 0.82rem;
+}
+
+/* Unified 6-Game 3x2 Casino Floor Grid */
+.game-hub-catalog {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.game-hub-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
 .game-tile {
   display: grid;
-  gap: 0;
+  grid-template-rows: auto 1fr;
   min-width: 0;
   overflow: hidden;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--surface-warm);
-  color: var(--ink);
+  border: 1px solid rgba(232, 196, 122, 0.22);
+  border-radius: 18px;
+  background: linear-gradient(175deg, #132821 0%, #0b1814 100%);
+  color: var(--casino-ink);
   text-align: start;
-}
-.game-tile:hover { border-color: #8ca28e; box-shadow: 0 4px 12px #28483616; }
-.game-tile:focus-visible, .game-hub button:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
-.game-tile-label { display: grid; gap: 3px; min-width: 0; padding: 8px 10px 10px; overflow-wrap: anywhere; }
-.game-tile-label strong { font-size: .9375rem; }
-.game-tile-label small { color: var(--muted); font-size: .8125rem; }
-.game-tile-art { display: grid; place-items: center; min-height: clamp(82px, 13vw, 126px); overflow: hidden; }
-.game-tile-nhip-pho .game-tile-art { background: #143c34 url("/games/nhip-pho/phong-pho.webp") center 58% / cover; }
-.game-tile-mystery-box .game-tile-art {
-  background: linear-gradient(115deg, #101c2c6b, transparent 55%),
-    url("/games/mystery-box/roulette-hero.webp") right 64% / cover,
-    radial-gradient(ellipse at 70% 70%, #644c34, #172132 64%);
-}
-.game-tile-blackjack .game-tile-art { background: radial-gradient(ellipse at top, #346a56, #17382f); }
-.game-tile-xo .game-tile-art { background: radial-gradient(ellipse at top, #dfe6fc, #a4b6e1); }
-.game-tile-coinflip .game-tile-art { background: radial-gradient(ellipse at top, #f8e6b6, #d3ad59); }
-.game-tile-wheel .game-tile-art { background: radial-gradient(ellipse at top, #efe7fc, #c3b3dd); }
-
-.game-art-cards { position: relative; width: 72px; height: 64px; }
-.game-art-cards b {
-  position: absolute; top: 4px; left: 7px; display: grid; justify-items: center; align-content: center;
-  width: 41px; height: 56px; border-radius: 6px; background: #fff9ec; color: #213c34;
-  box-shadow: 0 2px 5px #09271e73; font: 700 1rem/1.05 Georgia, serif; transform: rotate(-15deg);
-}
-.game-art-cards b + b { left: 28px; top: 6px; transform: rotate(15deg); color: #aa394e; }
-.game-art-cards span { font-size: 1.3rem; }
-.game-art-xo {
-  display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; width: 64px; height: 64px; padding: 4px;
-  border-radius: 9px; background: #445687; transform: rotate(-9deg); box-shadow: 0 4px 11px #273a6755;
-}
-.game-art-xo b { display: grid; place-items: center; border-radius: 3px; background: #f8f5ef; color: #365771; font: 700 1.25rem/1 sans-serif; }
-.game-art-xo :nth-child(2), .game-art-xo :nth-child(3) { color: #a74853; }
-.game-art-coins { position: relative; width: 82px; height: 63px; }
-.game-art-coins i {
-  position: absolute; top: 4px; left: 3px; width: 55px; height: 55px; border: 3px solid #eacb7d;
-  border-radius: 50%; background: #a77d30 url("/games/coinflip/mat-1.webp") center / cover;
-  box-shadow: 0 3px 5px #6c4b3466; transform: rotate(-14deg);
-}
-.game-art-coins i + i { left: 25px; background-image: url("/games/coinflip/dmn.jpg"); transform: rotate(12deg); }
-.game-art-wheel {
-  position: relative; width: 65px; height: 65px; border: 3px solid #f9ecce; border-radius: 50%;
-  background: conic-gradient(#b95665 0% 16.67%, #dcaf50 0% 33.33%, #438a83 0% 50%, #765597 0% 66.67%, #c56650 0% 83.33%, #41729d 0%);
-  box-shadow: 0 4px 9px #2c254b60;
-}
-.game-art-wheel::before { content: ""; position: absolute; top: -7px; left: calc(50% - 6px); border: 6px solid transparent; border-top: 10px solid #352a55; }
-.game-art-wheel i { position: absolute; inset: 40%; border-radius: 50%; background: #fff2ca; }
-
-[data-game-room-focused="true"] { outline: 2px solid #966c24; outline-offset: 3px; scroll-margin: 16px; }
-
-@media (max-width: 710px) {
-  .game-hub { gap: 19px; }
-  .game-hub-lead { grid-template-columns: minmax(0, 1fr); }
-  .game-hub-hero { min-height: 178px; }
-  .game-hub-credits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .game-hub-credits h2 { grid-column: 1 / -1; }
-  .game-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  cursor: pointer;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
+  transition: transform 0.22s cubic-bezier(0.2, 0.75, 0.3, 1), border-color 0.2s ease, box-shadow 0.22s ease;
 }
 
-@media (max-width: 375px) {
-  .game-hub-hero { background:
-    linear-gradient(90deg, #10382ef5 0%, #10382ed6 60%, #10382e83 100%),
-    url("/games/nhip-pho/phong-pho.webp") center / cover, #10382e; }
+.game-tile:hover {
+  transform: translateY(-4px);
+  border-color: rgba(246, 212, 134, 0.6);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(246, 212, 134, 0.2);
+}
+
+.game-tile:focus-visible,
+.game-hub button:focus-visible {
+  outline: 2px solid var(--casino-gold);
+  outline-offset: 2px;
+}
+
+.game-tile-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0a1b16;
+}
+
+.game-tile-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.42s cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+
+.game-tile:hover .game-tile-media img {
+  transform: scale(1.06);
+}
+
+.game-tile-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 16, 13, 0.16) 0%, transparent 45%, rgba(8, 20, 16, 0.84) 100%);
+  pointer-events: none;
+}
+
+.game-tile-tag,
+.game-tile-live,
+.game-tile-payout {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+
+.game-tile-tag {
+  top: 10px;
+  left: 10px;
+  border: 1px solid rgba(255, 240, 200, 0.22);
+  background: rgba(7, 18, 15, 0.74);
+  color: #f6ead1;
+}
+
+.game-tile-live {
+  top: 10px;
+  right: 10px;
+  border: 1px solid rgba(72, 224, 157, 0.45);
+  background: rgba(12, 46, 34, 0.86);
+  color: #9ff8d1;
+}
+
+.game-tile-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #48e09d;
+}
+
+.game-tile-payout {
+  bottom: 10px;
+  left: 10px;
+  border: 1px solid rgba(244, 208, 128, 0.42);
+  background: rgba(20, 16, 8, 0.8);
+  color: #ffe299;
+}
+
+.game-tile-body {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  padding: 13px 15px 15px;
+  min-width: 0;
+}
+
+.game-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.game-tile-head strong {
+  font-size: 1rem;
+  font-weight: 780;
+  color: #fff8e8;
+  line-height: 1.25;
+}
+
+.game-tile-go {
+  color: rgba(240, 201, 117, 0.56);
+  flex: none;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.game-tile:hover .game-tile-go {
+  color: var(--casino-gold-bright);
+  transform: translateX(3px);
+}
+
+.game-tile-body p {
+  margin: 0;
+  color: #a6bbb0;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.game-tile-players {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: #d7c79f;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+[data-game-room-focused="true"] {
+  outline: 2px solid var(--casino-gold);
+  outline-offset: 3px;
+  scroll-margin: 16px;
+}
+
+@media (max-width: 920px) {
+  .game-hub-lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game-hub-credits-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .game-tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .game-hub {
+    gap: 16px;
+  }
+
+  .game-hub-hero {
+    min-height: 256px;
+    border-radius: 18px;
+  }
+
+  .game-hub-credits-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game-hub-resume li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .game-hub-resume li > .game-room-badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .game-tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .game-tile-body {
+    padding: 10px 11px 12px;
+  }
+
+  .game-tile-head strong {
+    font-size: 0.9rem;
+  }
+
+  .game-tile-body p {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-tile,
+  .game-tile-media img,
+  .game-tile-go,
+  .game-hub-credits button {
+    transition: none;
+  }
+
+  .game-tile:hover,
+  .game-tile:hover .game-tile-media img {
+    transform: none;
+  }
 }

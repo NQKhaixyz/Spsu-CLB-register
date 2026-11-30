@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { canManageBulletin, canReadBulletin, isBulletinId } from "../../../lib/bulletin";
+import { bulletinArchivedAt, canManageBulletin, canReadBulletin, isBulletinId } from "../../../lib/bulletin";
 import {
   bulletinByteRange, bulletinDocumentLimitMb, bulletinDocumentName, bulletinDocumentType, bulletinMediaByteLimit,
   bulletinMediaKey, bulletinMediaLimit, bulletinStageMs, bulletinVideoLimitMb,
@@ -36,7 +36,7 @@ async function serve(request: Request, head = false) {
     const id = search.get("id");
     if (!isBulletinMediaId(id)) throw notFound();
     const post = user.club.bulletinPosts?.find(item => item.id === postId);
-    if (!post || !canReadBulletin(post, user.member, Date.now())) throw notFound();
+    if (!post || !canReadBulletin(user.club, post, user.member, Date.now())) throw notFound();
     const file = post.media?.find(item => item.id === id);
     if (!file) throw notFound();
     const key = bulletinMediaKey(file.id);
@@ -123,6 +123,8 @@ export async function POST(request: Request) {
     const { user, bucket, postId } = await context(request);
     const existing = user.club.bulletinPosts?.find(post => post.id === postId);
     if (existing && !canManageBulletin(user.club, existing, user.member)) throw new AuthError("Bạn chỉ có thể sửa bản tin của mình", 403);
+    if (existing && bulletinArchivedAt(existing, Date.now()) !== undefined)
+      throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
     const type = request.headers.get("content-type")?.split(";")[0];
     if (!isBulletinMediaType(type) || !request.body) throw new AuthError("Chọn ảnh, video MP4, WebM, MOV hoặc tài liệu PDF, Word, Excel hay PowerPoint", 415);
     const bytes = Number(request.headers.get("x-upload-size"));
@@ -152,6 +154,8 @@ export async function POST(request: Request) {
       if (!member?.active) throw new AuthError("Vui lòng đăng nhập lại", 401);
       const post = club.bulletinPosts?.find(item => item.id === postId);
       if (post && !canManageBulletin(club, post, member)) throw new AuthError("Bạn chỉ có thể sửa bản tin của mình", 403);
+      if (post && bulletinArchivedAt(post, Date.now()) !== undefined)
+        throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
       const staged = club.bulletinUploads ??= [];
       if (staged.filter(item => item.uploaderId === member.id).length >= bulletinMediaLimit * 4)
         throw new AuthError("Có nhiều tệp chưa dùng, hãy lưu bài hiện tại rồi thử lại", 429);
@@ -178,6 +182,9 @@ export async function POST(request: Request) {
       const { club } = await readState(user.userId, false);
       if (!club.bulletinUploads?.some(upload => upload.id === file.id && upload.expiresAt > Date.now()))
         throw new AuthError("Tệp đã hết hạn, vui lòng chọn lại", 409);
+      const post = club.bulletinPosts?.find(item => item.id === postId);
+      if (post && bulletinArchivedAt(post, Date.now()) !== undefined)
+        throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
       return json(file, 201);
     } catch (error) {
       // The unique ID hasn't been returned to a client, so it cannot have been attached.

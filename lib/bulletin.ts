@@ -30,6 +30,9 @@ export type BulletinPost = BulletinBody & {
   createdAt?: number;
   createdBy?: string | null;
   publishAt?: number;
+  archiveAt?: number;
+  archivedAt?: number;
+  /** Legacy scheduled deletion maps to scheduled archiving. */
   deleteAt?: number;
   likedBy?: string[];
   savedBy?: string[];
@@ -45,7 +48,7 @@ export type BulletinCommentView = Omit<BulletinComment, "memberId" | "likedBy" |
   liked: boolean;
   likeCount: number;
 };
-export type BulletinPostView = Omit<BulletinPost, "createdBy" | "likedBy" | "savedBy" | "comments" | "notice"> & {
+export type BulletinPostView = Omit<BulletinPost, "createdBy" | "deleteAt" | "likedBy" | "savedBy" | "comments" | "notice"> & {
   author: BulletinAuthor;
   canManage: boolean;
   published: boolean;
@@ -54,6 +57,12 @@ export type BulletinPostView = Omit<BulletinPost, "createdBy" | "likedBy" | "sav
   likers: BulletinAuthor[];
   saved: boolean;
   comments: BulletinCommentView[];
+};
+
+export type BulletinView = {
+  posts: BulletinPostView[];
+  archive: BulletinPostView[];
+  nextChangeAt?: number;
 };
 
 export function isBulletinId(value: unknown): value is string {
@@ -87,43 +96,59 @@ export function parseBulletinDate(input: unknown) {
   return Number.isFinite(at) && bulletinDateInput(at) === input ? at : NaN;
 }
 
-const hasExpired = (post: BulletinPost, now: number) => post.deleteAt !== undefined && post.deleteAt <= now;
+export const bulletinArchiveAt = (post: BulletinPost) => post.archiveAt ?? post.deleteAt;
+export function bulletinArchivedAt(post: BulletinPost, now: number) {
+  const scheduled = bulletinArchiveAt(post);
+  return post.archivedAt ?? (scheduled !== undefined && scheduled <= now ? scheduled : undefined);
+}
 export const isBulletinPublished = (post: BulletinPost, now: number) =>
-  (post.publishAt ?? 0) <= now && !hasExpired(post, now);
-export const canReadBulletin = (post: BulletinPost, viewer: Member, now: number) =>
-  !hasExpired(post, now) && (viewer.role === "admin" || isBulletinPublished(post, now));
+  (post.publishAt ?? 0) <= now && bulletinArchivedAt(post, now) === undefined;
 export const canManageBulletin = (club: Club, post: BulletinPost, viewer: Member) =>
   viewer.active && (viewer.role === "admin" || bulletinAuthorId(club, post) === viewer.id);
+export const canReadBulletin = (club: Club, post: BulletinPost, viewer: Member, now: number) =>
+  viewer.active && (bulletinArchivedAt(post, now) !== undefined
+    ? canManageBulletin(club, post, viewer)
+    : viewer.role === "admin" || isBulletinPublished(post, now));
 
-export function pruneExpiredBulletinPosts(club: Club, now = Date.now()) {
-  const posts = club.bulletinPosts;
-  if (!posts?.some(post => hasExpired(post, now))) return false;
-  club.bulletinPosts = posts.filter(post => !hasExpired(post, now));
-  return true;
+export function archiveBulletin(club: Club, post: BulletinPost, at: number) {
+  if (post.createdBy === undefined) post.createdBy = bulletinAuthorId(club, post) ?? null;
+  post.archivedAt = at;
+  delete post.archiveAt;
+  delete post.deleteAt;
 }
 
 export function pruneBulletinState(club: Club, now = Date.now()) {
-  const postsChanged = pruneExpiredBulletinPosts(club, now);
+  let postsChanged = false;
+  for (const post of club.bulletinPosts ?? []) {
+    if (post.archivedAt !== undefined) continue;
+    const due = bulletinArchivedAt(post, now);
+    if (due === undefined) continue;
+    // The scheduled transition is already visible by timestamp before this housekeeping is persisted.
+    archiveBulletin(club, post, due);
+    postsChanged = true;
+  }
   const uploads = club.bulletinUploads;
   if (!uploads?.some(upload => upload.expiresAt <= now)) return postsChanged;
   club.bulletinUploads = uploads.filter(upload => upload.expiresAt > now);
   return true;
 }
 
-export function bulletinView(club: Club, viewer: Member, now = Date.now()) {
-  const posts = (club.bulletinPosts ?? []).filter(post => !hasExpired(post, now));
+export function bulletinView(club: Club, viewer: Member, now = Date.now()): BulletinView {
+  const posts = club.bulletinPosts ?? [];
   const people = new Map(club.members.map(({ id, name, avatarId }) => [id, { memberId: id, name, avatarId }]));
-  const visible: BulletinPostView[] = posts
-    .filter(post => canReadBulletin(post, viewer, now))
-    .sort((a, b) => (b.publishAt ?? b.createdAt ?? 0) - (a.publishAt ?? a.createdAt ?? 0))
+  const readable: BulletinPostView[] = posts
+    .filter(post => canReadBulletin(club, post, viewer, now))
     .map(post => {
-      const { createdBy: _createdBy, notice: _notice, likedBy, savedBy, comments, ...publicPost } = post;
+      const { createdBy: _createdBy, deleteAt: _deleteAt, notice: _notice, likedBy, savedBy, comments, ...publicPost } = post;
+      const archivedAt = bulletinArchivedAt(post, now);
       const likers = [...new Set(likedBy)].flatMap(id => {
         const person = people.get(id);
         return person ? [person] : [];
       });
       return {
         ...publicPost,
+        archiveAt: archivedAt === undefined ? bulletinArchiveAt(post) : undefined,
+        archivedAt,
         author: people.get(bulletinAuthorId(club, post) ?? "") ?? { name: "Ban điều hành" },
         canManage: canManageBulletin(club, post, viewer),
         published: isBulletinPublished(post, now),
@@ -134,13 +159,20 @@ export function bulletinView(club: Club, viewer: Member, now = Date.now()) {
         comments: (comments ?? []).filter(comment => comment.deletedAt === undefined).map(({ memberId, likedBy, deletedAt: _deletedAt, ...comment }) => ({
           ...comment,
           author: people.get(memberId) ?? { name: "Thành viên" },
-          canManage: memberId === viewer.id,
+          canManage: archivedAt === undefined && memberId === viewer.id,
           liked: likedBy?.includes(viewer.id) ?? false,
           likeCount: likedBy?.length ?? 0,
         })),
       };
     });
-  const upcoming = posts.flatMap(post => [post.publishAt, post.deleteAt])
+  const upcoming = posts.filter(post => bulletinArchivedAt(post, now) === undefined)
+    .flatMap(post => [post.publishAt, bulletinArchiveAt(post)])
     .filter((at): at is number => at !== undefined && at > now);
-  return { posts: visible, nextChangeAt: upcoming.length ? Math.min(...upcoming) : undefined };
+  return {
+    posts: readable.filter(post => post.archivedAt === undefined)
+      .sort((a, b) => (b.publishAt ?? b.createdAt ?? 0) - (a.publishAt ?? a.createdAt ?? 0)),
+    archive: readable.filter(post => post.archivedAt !== undefined)
+      .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0)),
+    nextChangeAt: upcoming.length ? Math.min(...upcoming) : undefined,
+  };
 }

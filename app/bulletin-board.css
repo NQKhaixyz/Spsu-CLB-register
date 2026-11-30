@@ -5,7 +5,7 @@
 .bulletin-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .workspace-section-nav.bulletin-section-nav {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: min(100%, 44rem);
   margin-inline: auto;
 }
@@ -219,6 +219,13 @@
   align-items: center;
   gap: 6px;
   margin: 0;
+}
+.bulletin-archive-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: .875rem;
 }
 .bulletin-actions {
   display: flex;
