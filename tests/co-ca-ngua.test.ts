@@ -15,6 +15,7 @@ import {
   adjustGameCredits,
 } from "../lib/games";
 import {
+  LUDO_BOT_PAYOUT_PERCENT,
   LUDO_HOME_COORDS,
   LUDO_MAX_STREAK,
   LUDO_START_INDEX,
@@ -24,6 +25,7 @@ import {
   ludoGlobalTrackIndex,
   ludoHorseCoord,
   ludoLegalMoves,
+  ludoRoomPotCents,
   parseLudoCommand,
   type LudoCommand,
   type LudoRoom,
@@ -54,15 +56,16 @@ function fixture() {
     applyLudoCreditsCommand(club, member, command, at++, draw);
   const room = (): LudoRoom => club.games!.ludoRooms![0];
   const view = (member = host) => ludoCreditsView(club, member.id, at);
-  const create = (options: { solo?: boolean; seats?: 2 | 3 | 4; stake?: number; member?: Member } = {}) => {
+  const create = (options: { solo?: boolean; seats?: 2 | 3 | 4; stake?: number; bots?: number; member?: Member } = {}) => {
     const pick = seq++;
     run(options.member ?? host, {
       kind: "create",
       seats: options.seats ?? 2,
       solo: options.solo ?? false,
       ...(options.stake !== undefined ? { stake: options.stake } : {}),
+      ...(options.bots !== undefined ? { bots: options.bots } : {}),
     }, max => pick % max);
-    return room();
+    return club.games!.ludoRooms!.at(-1)!;
   };
   const join = (member = guest, id = room().id) => run(member, { kind: "join", id });
   const balance = (member: Member) => creditWalletBalance(club, member.id);
@@ -339,4 +342,146 @@ test("Wagered Cờ Cá Ngựa debits atomically, repays 50% net profit toward lo
 
   dropMemberFromGames(t.club, t.host.id, true, t.now());
   assert.equal(r2.players.some(p => p.id === t.host.id), false);
+});
+
+test("Cờ Cá Ngựa wagered bots (80% payout): pot math, addBot/removeBot, human win + loan repay, bot win & forfeit", () => {
+  assert.equal(LUDO_BOT_PAYOUT_PERCENT, 80);
+  assert.equal(ludoRoomPotCents(50, [{}, { bot: true }]), 9_000);
+  assert.equal(ludoRoomPotCents(50, [{}, { bot: true }, { bot: true }]), 13_000);
+  assert.equal(ludoRoomPotCents(50, [{}, { bot: true }, { bot: true }, { bot: true }]), 17_000);
+  assert.equal(ludoRoomPotCents(50, [{}, {}, { bot: true }]), 14_000);
+
+  // Command parsing for create.bots / addBot / removeBot
+  assert.deepEqual(
+    parseLudoCommand({ kind: "create", seats: 4, solo: false, stake: 50, bots: 2 }),
+    { kind: "create", seats: 4, solo: false, stake: 50, bots: 2 },
+  );
+  assert.deepEqual(
+    parseLudoCommand({ kind: "addBot", id: "ABCDEF", version: 1 }),
+    { kind: "addBot", id: "ABCDEF", version: 1 },
+  );
+  assert.deepEqual(
+    parseLudoCommand({ kind: "removeBot", id: "ABCDEF", version: 2 }),
+    { kind: "removeBot", id: "ABCDEF", version: 2 },
+  );
+  assert.throws(() => parseLudoCommand({ kind: "create", seats: 2, solo: false, stake: 50, bots: 2 }), /Số lượng máy/);
+  assert.throws(() => parseLudoCommand({ kind: "create", seats: 4, solo: false, stake: 50, bots: -1 }), /Số lượng máy/);
+
+  const t = fixture();
+  t.setBalance(t.host, openingBalance);
+  t.club.games!.wallets[t.host.id].loanDebtCents = "10000";
+  clearPendingCreditEntries(t.club.games);
+
+  // 1. Create 4-seat wagered room with 1 bot, add/remove bots, check non-host rejection & open room botCount
+  const r = t.create({ seats: 4, solo: false, stake: 50, bots: 1 });
+  assert.equal(r.status, "waiting");
+  assert.equal(r.players.length, 2);
+  assert.equal(r.players.filter(p => p.bot).length, 1);
+  assert.equal(t.view(t.third).open.find(item => item.id === r.id)?.botCount, 1);
+
+  t.join(t.guest, r.id);
+  // Non-host cannot addBot or removeBot
+  assert.throws(() => t.run(t.guest, { kind: "addBot", id: r.id, version: r.version }), /Chỉ chủ phòng/);
+  assert.throws(() => t.run(t.guest, { kind: "removeBot", id: r.id, version: r.version }), /Chỉ chủ phòng/);
+
+  // Host adds 1 more bot (fills seat 3 -> 4/4) and cannot exceed capacity
+  t.run(t.host, { kind: "addBot", id: r.id, version: r.version });
+  assert.equal(r.players.length, 4);
+  assert.equal(new Set(r.players.map(p => p.seat)).size, 4);
+  assert.throws(() => t.run(t.host, { kind: "addBot", id: r.id, version: r.version }), /đủ chỗ/);
+
+  // Host leaves waiting room -> host transfers to guest (human), NOT a bot!
+  t.run(t.host, { kind: "leave", id: r.id, version: r.version });
+  assert.equal(r.host, t.guest.id);
+  // Guest removes both bots -> cannot remove when 0 bots left
+  t.run(t.guest, { kind: "removeBot", id: r.id, version: r.version });
+  t.run(t.guest, { kind: "removeBot", id: r.id, version: r.version });
+  assert.equal(r.players.filter(p => p.bot).length, 0);
+  assert.throws(() => t.run(t.guest, { kind: "removeBot", id: r.id, version: r.version }), /chưa có máy/);
+  t.run(t.guest, { kind: "leave", id: r.id, version: r.version });
+
+  // 2. 1 human + 1 bot at stake 50 -> pot 9_000 (90 cr); human wins -> +4_000 net, 2_000 loan auto-repay
+  const r1 = t.create({ seats: 2, solo: false, stake: 50, bots: 1 });
+  t.run(t.host, { kind: "start", id: r1.id, version: r1.version });
+  assert.equal(r1.potCents, 9_000);
+  assert.equal(t.balance(t.host), openingBalance - 5_000);
+  r1.turn = 0;
+  r1.step = "roll";
+  r1.players[0].horses = [57, 56, 55, 50];
+  t.run(t.host, { kind: "roll", id: r1.id, version: r1.version }, () => 1);
+  t.run(t.host, { kind: "move", id: r1.id, version: r1.version, horseIndex: 3 });
+  assert.equal(r1.status, "finished");
+  assert.equal(r1.winnerId, t.host.id);
+  assert.deepEqual(r1.settlement, {
+    winnerId: t.host.id,
+    potCents: 9_000,
+    winnerLoanRepaymentCents: 2_000,
+    walletChanges: { [t.host.id]: 2_000 },
+  });
+  assert.equal(t.balance(t.host), openingBalance + 2_000);
+  assert.equal(creditLoanStatus(t.club, t.host.id).debtCents, "8000");
+
+  // Rematch preserves bot count, seats, and stake in a fresh waiting room
+  t.run(t.host, { kind: "rematch", id: r1.id, version: r1.version }, () => 2);
+  const rematchRoom = t.view(t.host).room!;
+  assert.equal(rematchRoom.status, "waiting");
+  assert.equal(rematchRoom.seats, 2);
+  assert.equal(rematchRoom.stake, 50);
+  assert.equal(rematchRoom.players.filter(p => p.bot).length, 1);
+  t.run(t.host, { kind: "leave", id: rematchRoom.id, version: rematchRoom.version });
+
+  // 3. 1 human + 3 bots at stake 50 -> pot 17_000 (170 cr); bot wins -> NO refund!
+  const beforeBotWin = t.balance(t.host);
+  const r2 = t.create({ seats: 4, solo: false, stake: 50, bots: 3 });
+  t.run(t.host, { kind: "start", id: r2.id, version: r2.version });
+  assert.equal(r2.potCents, 17_000);
+  assert.equal(t.balance(t.host), beforeBotWin - 5_000);
+  const botIdx = r2.players.findIndex(p => p.bot);
+  const botId = r2.players[botIdx].id;
+  r2.turn = botIdx;
+  r2.step = "move";
+  r2.dice = 2;
+  r2.players[botIdx].horses = [57, 56, 55, 50];
+  r2.deadline = t.now();
+  assert.equal(tickLudoCreditsRoom(t.club, t.host.id, t.now()), true);
+  assert.equal(r2.status, "finished");
+  assert.equal(r2.winnerId, botId);
+  assert.equal(r2.settlement?.refunded, undefined);
+  assert.deepEqual(r2.settlement, {
+    winnerId: botId,
+    potCents: 17_000,
+    walletChanges: { [t.host.id]: -5_000 },
+  });
+  assert.equal(t.balance(t.host), beforeBotWin - 5_000);
+  t.run(t.host, { kind: "leave", id: r2.id, version: r2.version });
+
+  // 4. 1 human + 2 bots at stake 50 -> pot 13_000 (130 cr); human forfeits mid-game -> bot wins, NO refund!
+  const beforeForfeit = t.balance(t.host);
+  const r3 = t.create({ seats: 3, solo: false, stake: 50, bots: 2 });
+  t.run(t.host, { kind: "start", id: r3.id, version: r3.version });
+  assert.equal(r3.potCents, 13_000);
+  t.run(t.host, { kind: "leave", id: r3.id, version: r3.version });
+  assert.equal(r3.status, "finished");
+  assert.equal(r3.players.find(p => p.id === r3.winnerId)?.bot, true);
+  assert.equal(r3.settlement?.refunded, undefined);
+  assert.equal(t.balance(t.host), beforeForfeit - 5_000);
+
+  // 5. Mixed 2 humans + 1 bot at stake 50 -> pot 14_000 (140 cr); 1 human leaves -> game continues -> other human wins pot
+  const beforeGuest = t.balance(t.guest);
+  const r4 = t.create({ seats: 3, solo: false, stake: 50, bots: 1 });
+  t.join(t.guest, r4.id);
+  t.run(t.host, { kind: "start", id: r4.id, version: r4.version });
+  assert.equal(r4.potCents, 14_000);
+  t.run(t.host, { kind: "leave", id: r4.id, version: r4.version });
+  assert.equal(r4.status, "playing");
+  const guestIdx = r4.players.findIndex(p => p.id === t.guest.id);
+  r4.turn = guestIdx;
+  r4.step = "roll";
+  r4.players[guestIdx].horses = [57, 56, 55, 50];
+  t.run(t.guest, { kind: "roll", id: r4.id, version: r4.version }, () => 1);
+  t.run(t.guest, { kind: "move", id: r4.id, version: r4.version, horseIndex: 3 });
+  assert.equal(r4.status, "finished");
+  assert.equal(r4.winnerId, t.guest.id);
+  assert.equal(r4.settlement?.potCents, 14_000);
+  assert.equal(t.balance(t.guest), beforeGuest + 9_000);
 });

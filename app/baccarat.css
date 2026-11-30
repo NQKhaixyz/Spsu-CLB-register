@@ -1,10 +1,11 @@
-/* Baccarat VIP · 24/7 Live Salon Privé Emerald Velvet, Gold Trim & Macau Roadmap */
+/* Baccarat Cánh Cụt & Sóc Nâu · Bright 3D Kawaii Animal World Claymorphism */
 
 .bac-shell {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   width: 100%;
   min-width: 0;
+  color: #3c261c;
   box-sizing: border-box;
 }
 
@@ -14,7 +15,16 @@
   box-sizing: border-box;
 }
 
-/* Live Broadcast Salon Privé Header */
+.bac-mascot-inline {
+  flex: none;
+  display: inline-block;
+  filter: drop-shadow(0 3px 4px rgba(104, 68, 42, 0.24));
+}
+
+/* ==========================================================================
+   Live Broadcast Header — Creamy-White 3D Clay Surface
+   ========================================================================== */
+
 .bac-header {
   display: flex;
   flex-wrap: wrap;
@@ -22,18 +32,23 @@
   justify-content: space-between;
   gap: 12px 16px;
   padding: 16px 20px;
-  border-radius: 18px;
+  border-radius: 24px;
   background:
-    radial-gradient(ellipse at 10% 0%, rgba(212, 54, 82, 0.14), transparent 48%),
-    linear-gradient(155deg, rgba(16, 40, 32, 0.96), rgba(9, 22, 18, 0.99));
-  border: 1px solid rgba(240, 201, 117, 0.32);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38);
+    radial-gradient(ellipse at 8% 0%, rgba(114, 199, 255, 0.22), transparent 44%),
+    radial-gradient(ellipse at 92% 0%, rgba(255, 190, 146, 0.24), transparent 46%),
+    linear-gradient(180deg, #ffffff 0%, #fff8f0 100%);
+  border: 2px solid #f2dcd0;
+  box-shadow:
+    0 8px 0 rgba(224, 192, 166, 0.48),
+    0 16px 30px rgba(128, 88, 60, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
+  color: #3c261c;
   min-width: 0;
 }
 
 .bac-brand {
   display: grid;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -48,24 +63,27 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(216, 36, 68, 0.32), rgba(140, 18, 42, 0.42));
-  border: 1px solid rgba(255, 112, 136, 0.62);
-  color: #ffe3e8;
+  background: linear-gradient(180deg, #ff6382 0%, #e5355a 100%);
+  border: 1.5px solid #ff9eb2;
+  color: #ffffff;
   font-size: 0.7rem;
   font-weight: 850;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  box-shadow: 0 0 14px rgba(255, 64, 96, 0.28);
+  box-shadow:
+    0 3px 0 #b81e42,
+    0 6px 14px rgba(229, 53, 90, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
 
 .bac-live-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ff4564;
-  box-shadow: 0 0 0 0 rgba(255, 69, 100, 0.85);
+  background: #ffffff;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.9);
   animation: bac-live-pulse 1.5s ease-out infinite;
   flex: none;
 }
@@ -74,24 +92,25 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.71rem;
-  font-weight: 800;
-  letter-spacing: 0.13em;
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #f4cc76;
+  color: #b85d14;
 }
 
 .bac-round-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(240, 201, 117, 0.14);
-  border: 1px solid rgba(240, 201, 117, 0.34);
-  color: #ffe5a5;
+  background: linear-gradient(180deg, #fff5d4 0%, #ffe6a8 100%);
+  border: 1.5px solid #edc064;
+  color: #7c4408;
   font-size: 0.73rem;
-  font-weight: 800;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 0 rgba(214, 158, 58, 0.35);
 }
 
 .bac-title-row {
@@ -103,9 +122,10 @@
 
 .bac-title-row h1 {
   margin: 0;
-  font-size: clamp(1.38rem, 2.5vw, 1.92rem);
-  color: #fff6e0;
-  letter-spacing: -0.015em;
+  font-size: clamp(1.36rem, 2.5vw, 1.9rem);
+  font-weight: 900;
+  color: #3c261c;
+  letter-spacing: -0.02em;
 }
 
 .bac-shoe-pill,
@@ -113,20 +133,27 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(240, 201, 117, 0.28);
-  color: #d8e7de;
+  background: #fff3e8;
+  border: 1.5px solid #edd0ba;
+  color: #5c3f31;
   font-size: 0.77rem;
-  font-weight: 700;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
+.bac-pool-pill {
+  background: #ebfaf2;
+  border-color: #9be0be;
+  color: #136945;
+}
+
 .bac-pool-pill[data-active="true"] {
-  background: rgba(56, 196, 134, 0.14);
-  border-color: rgba(88, 228, 162, 0.44);
-  color: #befae0;
+  background: linear-gradient(180deg, #e2fced 0%, #ccf6e0 100%);
+  border-color: #4cc991;
+  color: #0b5535;
+  box-shadow: 0 2px 0 rgba(62, 178, 124, 0.28);
 }
 
 .bac-header-actions {
@@ -136,33 +163,57 @@
   gap: 10px;
 }
 
+.bac-header .games-wallet {
+  background: linear-gradient(180deg, #fffef6 0%, #ffefc2 100%);
+  border: 2px solid #f2be5c;
+  color: #542d08;
+  box-shadow:
+    0 4px 0 rgba(212, 152, 46, 0.45),
+    0 8px 18px rgba(154, 102, 24, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+.bac-header .games-wallet span {
+  color: #8c5918;
+}
+
+.bac-header .games-wallet strong {
+  color: #4a2606;
+}
+
 .bac-cupid-strip {
   margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(255, 116, 152, 0.12);
-  border: 1px solid rgba(255, 148, 178, 0.32);
-  color: #ffc5d6;
+  padding: 9px 15px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff5f8 0%, #ffe8f0 100%);
+  border: 2px solid #f7bdd0;
+  color: #9c244c;
   font-size: 0.83rem;
+  font-weight: 700;
+  box-shadow: 0 4px 0 rgba(226, 154, 180, 0.34);
 }
 
-/* Luxury Curved Emerald-Velvet Felt Table */
+/* ==========================================================================
+   Centerpiece Sunlit Storybook Mint-Meadow 3D Felt Table + Honey-Wood Rim
+   ========================================================================== */
+
 .bac-table {
   position: relative;
   display: grid;
   gap: 16px;
   padding: 20px;
-  border-radius: 26px;
+  border-radius: 28px;
   background:
-    radial-gradient(ellipse at 50% 22%, rgba(28, 98, 70, 0.94) 0%, rgba(12, 48, 35, 0.97) 52%, rgba(7, 23, 18, 0.99) 100%);
-  border: 2px solid rgba(240, 201, 117, 0.45);
+    radial-gradient(ellipse at 50% 20%, #57d6a3 0%, #31b081 58%, #218c66 100%);
+  border: 4px solid #f7cd7c;
   box-shadow:
-    0 24px 52px rgba(0, 0, 0, 0.56),
-    inset 0 0 0 6px rgba(10, 26, 20, 0.65),
-    inset 0 0 0 7px rgba(240, 201, 117, 0.2);
+    0 10px 0 #d4943a,
+    0 22px 44px rgba(96, 68, 38, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.38),
+    inset 0 0 0 6px rgba(18, 108, 76, 0.26);
   overflow: hidden;
   min-width: 0;
 }
@@ -172,30 +223,34 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.06);
+  height: 4px;
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .bac-shoe-fill {
   height: 100%;
-  background: linear-gradient(90deg, #e7b854, #fff0ba);
+  background: linear-gradient(90deg, #ffe285, #fff7d6);
   transition: width 0.35s ease;
 }
 
 .bac-watermark {
   text-align: center;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: rgba(240, 201, 117, 0.28);
+  font-size: 0.71rem;
+  font-weight: 850;
+  letter-spacing: 0.18em;
+  color: rgba(255, 253, 240, 0.82);
+  text-shadow: 0 1px 2px rgba(14, 78, 54, 0.35);
   text-transform: uppercase;
   user-select: none;
 }
 
-/* Card Arena: Player vs Live Ring/Verdict vs Banker */
+/* ==========================================================================
+   Card Arena: Đội Cánh Cụt (Con) vs Live Ring/Verdict vs Đội Chị Sóc Nâu (Cái)
+   ========================================================================== */
+
 .bac-arena {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(154px, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(156px, auto) minmax(0, 1fr);
   gap: 16px;
   align-items: center;
 }
@@ -204,24 +259,34 @@
   display: grid;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 18px;
-  background: rgba(6, 17, 13, 0.48);
-  border: 1.5px solid rgba(255, 255, 255, 0.1);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 250, 242, 0.94) 100%);
+  border: 2.5px solid #f4dfd0;
+  box-shadow:
+    0 6px 0 rgba(16, 86, 60, 0.24),
+    0 12px 24px rgba(14, 72, 50, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
   min-width: 0;
 }
 
 .bac-side-player {
-  border-color: rgba(88, 166, 255, 0.34);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(235, 247, 255, 0.95) 100%);
+  border-color: #8cc9ff;
 }
 
 .bac-side-banker {
-  border-color: rgba(255, 102, 118, 0.34);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 241, 232, 0.95) 100%);
+  border-color: #ffad8e;
 }
 
 .bac-side[data-winner="true"] {
-  border-color: #ffe08a;
-  box-shadow: 0 0 28px rgba(255, 214, 102, 0.38), inset 0 0 18px rgba(255, 214, 102, 0.12);
+  border-color: #ffcf4d;
+  box-shadow:
+    0 0 0 4px rgba(255, 224, 114, 0.58),
+    0 8px 0 #d99b2e,
+    0 16px 32px rgba(255, 198, 56, 0.36);
+  transform: translateY(-2px);
 }
 
 .bac-side-head {
@@ -232,34 +297,48 @@
 }
 
 .bac-side-tag {
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.84rem;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  min-width: 0;
 }
 
-.bac-side-player .bac-side-tag { color: #8ec5ff; }
-.bac-side-banker .bac-side-tag { color: #ff99a4; }
+.bac-side-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bac-side-player .bac-side-tag { color: #14569e; }
+.bac-side-banker .bac-side-tag { color: #a33620; }
 
 .bac-score-medallion {
   display: inline-grid;
   place-items: center;
-  min-width: 38px;
-  height: 38px;
+  min-width: 40px;
+  height: 40px;
   padding: 0 10px;
   border-radius: 999px;
-  background: rgba(12, 26, 21, 0.92);
-  border: 1.5px solid rgba(240, 201, 117, 0.48);
-  color: #fff5db;
-  font-size: 1.15rem;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4dc 100%);
+  border: 2px solid #ecc065;
+  color: #3c261c;
+  font-size: 1.18rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgba(206, 152, 56, 0.42);
+  flex: none;
 }
 
 .bac-side[data-natural="true"] .bac-score-medallion {
-  background: linear-gradient(135deg, #f8d474, #cf9129);
-  color: #1f1302;
-  border-color: #fff3c4;
-  box-shadow: 0 0 18px rgba(255, 215, 102, 0.72);
+  background: linear-gradient(180deg, #ffe680 0%, #f0a830 100%);
+  color: #3c2004;
+  border-color: #fff6cf;
+  box-shadow:
+    0 3px 0 #b87414,
+    0 0 18px rgba(255, 212, 84, 0.78);
 }
 
 .bac-cards-row {
@@ -273,14 +352,14 @@
 .bac-card-ghost {
   width: 72px;
   height: 104px;
-  border-radius: 10px;
-  border: 1.5px dashed rgba(240, 201, 117, 0.22);
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: 12px;
+  border: 2px dashed rgba(132, 98, 76, 0.28);
+  background: rgba(255, 245, 232, 0.72);
   display: grid;
   place-items: center;
-  color: rgba(240, 201, 117, 0.28);
+  color: #9c7c68;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 850;
 }
 
 /* 3D Playing Card & Sideways 3rd Card Squeeze */
@@ -328,42 +407,44 @@
 .bac-card-front {
   position: absolute;
   inset: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   backface-visibility: hidden;
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.44);
+  box-shadow:
+    0 5px 0 rgba(120, 86, 64, 0.22),
+    0 10px 18px rgba(68, 42, 28, 0.18);
 }
 
 .bac-card-back {
   padding: 5px;
-  background: linear-gradient(155deg, #271b0d, #16100a);
-  border: 1.5px solid #e4ba63;
+  background: linear-gradient(155deg, #ff90ad 0%, #e6547c 100%);
+  border: 2px solid #fff4d8;
 }
 
 .bac-card-filigree {
   width: 100%;
   height: 100%;
   border-radius: 7px;
-  border: 1px dashed rgba(240, 201, 117, 0.58);
+  border: 1.5px dashed rgba(255, 246, 224, 0.78);
   background:
-    repeating-linear-gradient(45deg, rgba(240, 201, 117, 0.08) 0 4px, transparent 4px 8px),
-    radial-gradient(circle, rgba(240, 201, 117, 0.2), transparent 72%);
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 4px, transparent 4px 8px),
+    radial-gradient(circle, rgba(255, 245, 210, 0.34), transparent 72%);
   display: grid;
   place-items: center;
-  color: #f3cc76;
+  color: #fff6d6;
 }
 
 .bac-card-front {
   transform: rotateY(180deg);
-  background: linear-gradient(170deg, #fffdf9, #f5edd9);
-  border: 1.5px solid #d4b97c;
-  color: #16181c;
+  background: linear-gradient(170deg, #ffffff 0%, #fffaf0 100%);
+  border: 2px solid #e6d0b1;
+  color: #261b16;
   display: grid;
   place-items: center;
   padding: 5px 6px;
 }
 
 .bac-card-front[data-red="true"] {
-  color: #c8233c;
+  color: #d92544;
 }
 
 .bac-card-corner {
@@ -397,12 +478,15 @@
   line-height: 1;
 }
 
-/* Center Live 60fps Countdown Ring & Verdict Column */
+/* ==========================================================================
+   Center Live 60fps Countdown Ring & Verdict Card (Creamy 3D Dial)
+   ========================================================================== */
+
 .bac-verdict-column {
   display: grid;
   place-items: center;
   text-align: center;
-  min-width: 152px;
+  min-width: 154px;
 }
 
 .bac-countdown-wrap {
@@ -413,24 +497,25 @@
 
 .bac-ring-box {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 114px;
+  height: 114px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(9, 27, 21, 0.96) 56%, rgba(6, 17, 13, 0.65) 100%);
+  background: radial-gradient(circle, #ffffff 56%, #fff5e3 100%);
+  border: 3px solid #f7cd7c;
   box-shadow:
-    0 12px 26px rgba(0, 0, 0, 0.5),
-    0 0 22px rgba(70, 240, 165, 0.16),
-    inset 0 0 0 1px rgba(240, 201, 117, 0.26);
+    0 7px 0 rgba(182, 122, 34, 0.45),
+    0 14px 28px rgba(14, 72, 50, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .bac-countdown-wrap[data-urgent="true"] .bac-ring-box {
+  border-color: #ff809a;
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.54),
-    0 0 28px rgba(255, 77, 109, 0.45),
-    inset 0 0 0 1px rgba(255, 138, 154, 0.5);
+    0 7px 0 rgba(186, 36, 68, 0.48),
+    0 0 26px rgba(255, 82, 118, 0.45);
   animation: bac-urgent-beat 0.85s ease-in-out infinite;
 }
 
@@ -444,81 +529,84 @@
 
 .bac-ring-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.1);
-  stroke-width: 6.5;
+  stroke: rgba(128, 92, 68, 0.14);
+  stroke-width: 7;
 }
 
 .bac-ring-progress {
   fill: none;
-  stroke-width: 6.5;
+  stroke-width: 7;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 6px rgba(245, 207, 120, 0.5));
+  filter: drop-shadow(0 2px 4px rgba(47, 168, 245, 0.28));
 }
 
 .bac-countdown-wrap[data-urgent="true"] .bac-ring-progress {
-  filter: drop-shadow(0 0 8px rgba(255, 77, 109, 0.8));
+  filter: drop-shadow(0 2px 6px rgba(255, 59, 107, 0.48));
 }
 
 .bac-ring-center {
   position: relative;
   display: grid;
   place-items: center;
-  gap: 1px;
+  gap: 2px;
   line-height: 1;
 }
 
 .bac-ring-sec {
   font-size: 2.05rem;
   font-weight: 900;
-  color: #fff8e4;
+  color: #3c261c;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
 .bac-countdown-wrap[data-urgent="true"] .bac-ring-sec {
-  color: #ff99aa;
+  color: #d62048;
 }
 
 .bac-ring-label {
   font-size: 0.62rem;
   font-weight: 900;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #82efb6;
+  color: #107d4f;
 }
 
 .bac-countdown-wrap[data-urgent="true"] .bac-ring-label,
 .bac-countdown-wrap[data-locking="true"] .bac-ring-label {
-  color: #ffb86c;
+  color: #c92646;
 }
 
 .bac-last-summary {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(7, 18, 14, 0.72);
-  border: 1px solid rgba(240, 201, 117, 0.24);
-  font-size: 0.71rem;
-  color: #bfd4c7;
+  background: rgba(255, 253, 246, 0.95);
+  border: 1.5px solid #efd5b4;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #6b5043;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgba(16, 86, 60, 0.22);
 }
 
-.bac-last-summary[data-winner="banker"] strong { color: #ff99a8; }
-.bac-last-summary[data-winner="player"] strong { color: #8ec5ff; }
-.bac-last-summary[data-winner="tie"] strong { color: #7af0b3; }
+.bac-last-summary[data-winner="banker"] strong { color: #b83320; }
+.bac-last-summary[data-winner="player"] strong { color: #1560b0; }
+.bac-last-summary[data-winner="tie"] strong { color: #0f7a4b; }
 
 .bac-vs-badge,
 .bac-dealing-badge {
   display: grid;
   gap: 5px;
   place-items: center;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(8, 22, 17, 0.85);
-  border: 1.5px solid rgba(240, 201, 117, 0.42);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  padding: 13px 16px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ea 100%);
+  border: 2.5px solid #f7ca6e;
+  box-shadow:
+    0 6px 0 rgba(182, 122, 34, 0.42),
+    0 12px 24px rgba(14, 72, 50, 0.22);
 }
 
 .bac-vs-badge span,
@@ -528,82 +616,87 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(240, 201, 117, 0.15);
-  border: 1.5px solid rgba(240, 201, 117, 0.5);
-  color: #ffe39e;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffd978 100%);
+  border: 2px solid #eeb544;
+  color: #7c4408;
   font-weight: 900;
 }
 
 .bac-dealing-badge strong {
   font-size: 0.88rem;
-  letter-spacing: 0.06em;
-  color: #fff6dc;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #3c261c;
 }
 
 .bac-vs-badge small,
 .bac-dealing-badge small {
-  color: #b7d2c3;
+  color: #7b5f52;
   font-size: 0.73rem;
+  font-weight: 700;
 }
 
 .bac-verdict-banner {
   display: grid;
   gap: 4px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(10, 22, 18, 0.94);
-  border: 1.5px solid rgba(240, 201, 117, 0.62);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.52);
+  padding: 13px 16px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff8eb 100%);
+  border: 3px solid #f7ca62;
+  box-shadow:
+    0 7px 0 rgba(186, 126, 36, 0.44),
+    0 16px 32px rgba(14, 72, 50, 0.28);
   animation: bac-verdict-pop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 
 .bac-verdict-banner[data-winner="banker"] {
-  border-color: rgba(255, 118, 134, 0.82);
-  box-shadow: 0 12px 30px rgba(255, 82, 106, 0.25);
+  border-color: #ff9c7a;
+  box-shadow: 0 7px 0 rgba(184, 76, 46, 0.4), 0 14px 30px rgba(196, 82, 48, 0.24);
 }
 
 .bac-verdict-banner[data-winner="player"] {
-  border-color: rgba(96, 172, 255, 0.82);
-  box-shadow: 0 12px 30px rgba(76, 158, 255, 0.25);
+  border-color: #7cc0ff;
+  box-shadow: 0 7px 0 rgba(36, 114, 186, 0.4), 0 14px 30px rgba(42, 132, 224, 0.24);
 }
 
 .bac-verdict-banner[data-winner="tie"] {
-  border-color: rgba(86, 224, 152, 0.86);
-  box-shadow: 0 12px 30px rgba(68, 220, 142, 0.25);
+  border-color: #5cd89d;
+  box-shadow: 0 7px 0 rgba(22, 134, 82, 0.4), 0 14px 30px rgba(34, 178, 112, 0.24);
 }
 
 .bac-natural-chip {
-  font-size: 0.7rem;
+  font-size: 0.71rem;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #ffe07d;
+  letter-spacing: 0.07em;
+  color: #b86606;
 }
 
 .bac-verdict-banner strong {
-  font-size: 1.12rem;
-  color: #fff8e6;
-  letter-spacing: 0.03em;
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: #3c261c;
+  letter-spacing: 0.02em;
 }
 
 .bac-verdict-net {
-  font-size: 0.9rem;
-  font-weight: 850;
+  font-size: 0.92rem;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
-.bac-verdict-net[data-gain="win"] { color: #6ef2ae; }
-.bac-verdict-net[data-gain="loss"] { color: #ff94a2; }
-.bac-verdict-net[data-gain="push"] { color: #ffe39e; }
+.bac-verdict-net[data-gain="win"] { color: #0e804a; }
+.bac-verdict-net[data-gain="loss"] { color: #d42648; }
+.bac-verdict-net[data-gain="push"] { color: #a86408; }
 .bac-verdict-net[data-gain="watch"] {
-  color: #b8cdc1;
+  color: #755b4e;
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 750;
 }
 
 .bac-pair-hit {
-  font-size: 0.72rem;
-  color: #ffd778;
-  font-weight: 800;
+  font-size: 0.73rem;
+  color: #b56108;
+  font-weight: 850;
 }
 
 .bac-next-countdown {
@@ -611,16 +704,19 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin-top: 2px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(240, 201, 117, 0.2);
-  color: #c7ddd1;
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1.5px solid #f2e0cb;
+  color: #6e5447;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
-/* 5 Multi-Spot Betting Zones with Public Pool & Crowd Heat Bar */
+/* ==========================================================================
+   5 Multi-Spot Betting Zones — Frosted Pastel Clay Pads + Crowd Heat Bars
+   ========================================================================== */
+
 .bac-felt-zones {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -638,45 +734,76 @@
   display: grid;
   gap: 5px;
   align-content: start;
-  min-height: 112px;
+  min-height: 118px;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 16px;
-  border: 1.5px solid rgba(240, 201, 117, 0.28);
-  background: rgba(5, 19, 14, 0.5);
-  color: #fff7e2;
+  border-radius: 18px;
+  border: 2.5px solid #f0dac6;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 249, 240, 0.95) 100%);
+  color: #3c261c;
   text-align: start;
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  box-shadow:
+    0 5px 0 rgba(16, 86, 60, 0.3),
+    0 8px 18px rgba(14, 72, 50, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .bac-zone:hover:not(:disabled) {
   transform: translateY(-2px);
-  border-color: rgba(246, 212, 134, 0.72);
-  background: rgba(16, 46, 35, 0.72);
+  border-color: #f4be54;
+  box-shadow:
+    0 7px 0 rgba(16, 86, 60, 0.32),
+    0 12px 24px rgba(14, 72, 50, 0.2),
+    inset 0 2px 0 rgba(255, 255, 255, 0.98);
+}
+
+.bac-zone:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(16, 86, 60, 0.3);
 }
 
 .bac-zone:disabled {
   cursor: default;
 }
 
-.bac-zone-player { border-color: rgba(94, 168, 255, 0.42); }
-.bac-zone-banker { border-color: rgba(255, 108, 128, 0.44); }
-.bac-zone-tie { border-color: rgba(84, 214, 144, 0.4); }
+.bac-zone-player,
+.bac-zone-playerPair {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(232, 246, 255, 0.96) 100%);
+  border-color: #88c5ff;
+}
+
+.bac-zone-banker,
+.bac-zone-bankerPair {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 240, 232, 0.96) 100%);
+  border-color: #ffab8c;
+}
+
+.bac-zone-tie {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(234, 253, 243, 0.96) 100%);
+  border-color: #78e0b0;
+}
 
 .bac-zone[data-has-bet="true"] {
-  background: rgba(240, 201, 117, 0.11);
-  border-color: rgba(246, 212, 134, 0.78);
+  border-color: #f3b83f;
+  box-shadow:
+    0 0 0 2px rgba(255, 214, 102, 0.45),
+    0 5px 0 rgba(186, 126, 36, 0.42),
+    0 10px 20px rgba(14, 72, 50, 0.18);
 }
 
 .bac-zone[data-won="true"] {
-  border-color: #ffe285;
-  background: rgba(245, 205, 110, 0.16);
-  box-shadow: 0 0 26px rgba(255, 218, 106, 0.52), inset 0 0 20px rgba(255, 218, 106, 0.2);
+  border-color: #ffcb3d;
+  background: linear-gradient(180deg, #fffef6 0%, #fff1c2 100%);
+  box-shadow:
+    0 0 0 4px rgba(255, 224, 114, 0.65),
+    0 6px 0 #d49326,
+    0 14px 28px rgba(255, 198, 56, 0.45);
 }
 
 .bac-zone[data-push="true"] {
-  border-color: rgba(240, 201, 117, 0.65);
+  border-color: #ebb748;
 }
 
 .bac-zone-head {
@@ -687,35 +814,45 @@
   min-width: 0;
 }
 
+.bac-zone-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .bac-zone-head strong {
   font-size: 0.88rem;
-  letter-spacing: 0.03em;
+  font-weight: 850;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .bac-zone-player .bac-zone-head strong,
-.bac-zone-playerPair .bac-zone-head strong { color: #92c8ff; }
+.bac-zone-playerPair .bac-zone-head strong { color: #13559e; }
 
 .bac-zone-banker .bac-zone-head strong,
-.bac-zone-bankerPair .bac-zone-head strong { color: #ff99a8; }
+.bac-zone-bankerPair .bac-zone-head strong { color: #a63420; }
 
-.bac-zone-tie .bac-zone-head strong { color: #82efb6; }
+.bac-zone-tie .bac-zone-head strong { color: #0f7649; }
 
 .bac-zone-odds {
   flex: none;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(240, 201, 117, 0.16);
-  color: #ffe39e;
+  background: linear-gradient(180deg, #fff5d0 0%, #ffe6a0 100%);
+  border: 1px solid #ecc065;
+  color: #7c4706;
   font-size: 0.71rem;
-  font-weight: 800;
+  font-weight: 850;
 }
 
 .bac-zone-sub {
-  color: #b4cbbf;
-  font-size: 0.72rem;
+  color: #75594c;
+  font-size: 0.73rem;
+  font-weight: 600;
   line-height: 1.25;
 }
 
@@ -732,8 +869,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  font-size: 0.72rem;
-  color: #bed3c6;
+  font-size: 0.73rem;
+  color: #664c3f;
   font-variant-numeric: tabular-nums;
 }
 
@@ -745,44 +882,44 @@
 }
 
 .bac-zone-pool-text strong {
-  color: #eef8f2;
-  font-weight: 800;
+  color: #2f1c12;
+  font-weight: 850;
 }
 
 .bac-zone-heat-pct {
   flex: none;
-  font-size: 0.69rem;
-  font-weight: 800;
-  color: #f4d382;
+  font-size: 0.7rem;
+  font-weight: 850;
+  color: #a65706;
 }
 
 .bac-heat-track {
   width: 100%;
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(124, 90, 68, 0.14);
   overflow: hidden;
 }
 
 .bac-heat-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #e5b856, #ffe9a3);
+  background: linear-gradient(90deg, #f0ae32, #ffd966);
   transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bac-zone-player .bac-heat-fill,
 .bac-zone-playerPair .bac-heat-fill {
-  background: linear-gradient(90deg, #2f7ce6, #7cc2ff);
+  background: linear-gradient(90deg, #2b82e6, #6ec4ff);
 }
 
 .bac-zone-banker .bac-heat-fill,
 .bac-zone-bankerPair .bac-heat-fill {
-  background: linear-gradient(90deg, #cc2c48, #ff7d92);
+  background: linear-gradient(90deg, #d94a38, #ff8d6b);
 }
 
 .bac-zone-tie .bac-heat-fill {
-  background: linear-gradient(90deg, #1ea364, #76f2b4);
+  background: linear-gradient(90deg, #1aa364, #5ce6a5);
 }
 
 /* Personal Chip Tower */
@@ -808,39 +945,47 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px dashed rgba(255, 255, 255, 0.74);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 4px rgba(68, 42, 24, 0.35);
 }
 
 .bac-bet-pill {
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #f6d584, #cc922d);
-  color: #1f1404;
+  background: linear-gradient(180deg, #ffe588 0%, #f0aa32 100%);
+  border: 1.5px solid #fff5cc;
+  color: #3c2004;
   font-size: 0.74rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 0 rgba(176, 114, 18, 0.45);
 }
 
 .bac-push-tag {
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(240, 201, 117, 0.22);
-  border: 1px solid rgba(240, 201, 117, 0.48);
-  color: #ffe6a5;
+  background: #fff4d6;
+  border: 1px solid #e8b850;
+  color: #8a5406;
   font-size: 0.68rem;
-  font-weight: 800;
+  font-weight: 850;
 }
 
-/* Public Live Bettors Ticker ("Phỉnh đang trên bàn") */
+/* ==========================================================================
+   Public Live Bettors Ticker ("Phỉnh đang trên bàn") — Bright Clay Card
+   ========================================================================== */
+
 .bac-bettors-strip {
   display: grid;
   gap: 8px;
-  padding: 11px 14px;
-  border-radius: 14px;
-  background: rgba(5, 16, 12, 0.68);
-  border: 1px solid rgba(240, 201, 117, 0.24);
+  padding: 12px 15px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff8f0 100%);
+  border: 2px solid #f2dcd0;
+  box-shadow:
+    0 5px 0 rgba(16, 86, 60, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
+  color: #3c261c;
   min-width: 0;
 }
 
@@ -856,16 +1001,16 @@
   align-items: center;
   gap: 6px;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: 850;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #f3cf7c;
+  color: #b55d12;
 }
 
 .bac-bettors-count {
-  font-size: 0.72rem;
-  font-weight: 750;
-  color: #b7d2c3;
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: #7b5f52;
   font-variant-numeric: tabular-nums;
 }
 
@@ -882,12 +1027,13 @@
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(240, 201, 117, 0.24);
-  color: #d7e8df;
-  font-size: 0.77rem;
+  background: #fff4ea;
+  border: 1.5px solid #ecd0ba;
+  color: #54392c;
+  font-size: 0.78rem;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -895,52 +1041,61 @@
 }
 
 .bac-bettor-chip strong {
-  color: #fff4d6;
-  font-weight: 800;
+  color: #3c261c;
+  font-weight: 850;
 }
 
 .bac-bettor-chip[data-syncing="true"] {
   border-style: dashed;
-  border-color: rgba(240, 201, 117, 0.52);
+  border-color: #e6a846;
 }
 
 .bac-bettor-chip[data-gain="win"] {
-  background: rgba(54, 198, 132, 0.16);
-  border-color: rgba(94, 234, 168, 0.45);
+  background: #e4faef;
+  border-color: #6cd6a4;
 }
 
 .bac-bettor-chip[data-gain="loss"] {
-  background: rgba(236, 76, 102, 0.14);
-  border-color: rgba(255, 128, 146, 0.4);
+  background: #ffeef2;
+  border-color: #f49eb0;
 }
 
 .bac-bettor-chip[data-gain="push"] {
-  background: rgba(240, 201, 117, 0.14);
-  border-color: rgba(240, 201, 117, 0.44);
+  background: #fff5d9;
+  border-color: #ecc065;
 }
 
 .bac-bettor-payout {
   font-style: normal;
-  font-weight: 850;
+  font-weight: 900;
 }
 
-.bac-bettor-chip[data-gain="win"] .bac-bettor-payout { color: #72f4b2; }
-.bac-bettor-chip[data-gain="loss"] .bac-bettor-payout { color: #ff99a8; }
-.bac-bettor-chip[data-gain="push"] .bac-bettor-payout { color: #ffe39e; }
+.bac-bettor-chip[data-gain="win"] .bac-bettor-payout { color: #0e7a46; }
+.bac-bettor-chip[data-gain="loss"] .bac-bettor-payout { color: #c92246; }
+.bac-bettor-chip[data-gain="push"] .bac-bettor-payout { color: #9c5d06; }
 
 .bac-bettors-empty {
   margin: 0;
-  color: #a9c4b5;
-  font-size: 0.8rem;
+  color: #7b5f52;
+  font-size: 0.81rem;
+  font-weight: 600;
   line-height: 1.4;
 }
 
-/* Clay Casino Chips & Auto-Sync Controls Dock */
+/* ==========================================================================
+   Glossy 3D Clay Chips Rack & Instant Auto-Sync Controls Dock
+   ========================================================================== */
+
 .bac-controls-dock {
   display: grid;
   gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(240, 201, 117, 0.18);
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 247, 238, 0.96) 100%);
+  border: 2px solid #f2dcd0;
+  box-shadow:
+    0 6px 0 rgba(16, 86, 60, 0.25),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
   min-width: 0;
 }
 
@@ -956,7 +1111,7 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  border: 4px dashed rgba(255, 255, 255, 0.78);
+  border: 4px dashed rgba(255, 255, 255, 0.88);
   display: grid;
   place-items: center;
   color: #ffffff;
@@ -964,7 +1119,10 @@
   font-weight: 900;
   cursor: pointer;
   flex: none;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.48), inset 0 0 0 4px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    0 5px 0 rgba(88, 54, 34, 0.34),
+    0 10px 18px rgba(88, 54, 34, 0.2),
+    inset 0 2px 4px rgba(255, 255, 255, 0.42);
   transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.16s ease, opacity 0.16s ease;
 }
 
@@ -979,16 +1137,16 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: rgba(12, 16, 18, 0.72);
-  border: 1.5px solid rgba(255, 224, 146, 0.78);
+  background: rgba(34, 22, 16, 0.72);
+  border: 1.5px solid rgba(255, 236, 176, 0.9);
 }
 
-.bac-clay-chip[data-tone="coral"], .bac-mini-chip[data-tone="coral"] { background: #e85574; }
-.bac-clay-chip[data-tone="sapphire"], .bac-mini-chip[data-tone="sapphire"] { background: #2677dc; }
-.bac-clay-chip[data-tone="emerald"], .bac-mini-chip[data-tone="emerald"] { background: #1d9a6c; }
-.bac-clay-chip[data-tone="amethyst"], .bac-mini-chip[data-tone="amethyst"] { background: #7d45c7; }
-.bac-clay-chip[data-tone="crimson"], .bac-mini-chip[data-tone="crimson"] { background: #c4233b; }
-.bac-clay-chip[data-tone="obsidian"], .bac-mini-chip[data-tone="obsidian"] { background: #23201b; border-color: #ffd875; }
+.bac-clay-chip[data-tone="coral"], .bac-mini-chip[data-tone="coral"] { background: #f2577a; }
+.bac-clay-chip[data-tone="sapphire"], .bac-mini-chip[data-tone="sapphire"] { background: #2c84eb; }
+.bac-clay-chip[data-tone="emerald"], .bac-mini-chip[data-tone="emerald"] { background: #1fa874; }
+.bac-clay-chip[data-tone="amethyst"], .bac-mini-chip[data-tone="amethyst"] { background: #8c52d9; }
+.bac-clay-chip[data-tone="crimson"], .bac-mini-chip[data-tone="crimson"] { background: #d62e49; }
+.bac-clay-chip[data-tone="obsidian"], .bac-mini-chip[data-tone="obsidian"] { background: #3b2a22; border-color: #ffe082; }
 
 .bac-clay-chip:hover:not(:disabled) {
   transform: translateY(-3px);
@@ -996,7 +1154,10 @@
 
 .bac-clay-chip[aria-pressed="true"] {
   transform: translateY(-6px) scale(1.08);
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.56), 0 0 0 3px #ffe285;
+  box-shadow:
+    0 8px 0 rgba(176, 118, 22, 0.48),
+    0 14px 24px rgba(176, 118, 22, 0.32),
+    0 0 0 3.5px #ffcf4d;
 }
 
 .bac-action-row {
@@ -1018,25 +1179,33 @@
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  padding: 6px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(240, 201, 117, 0.28);
-  background: rgba(255, 255, 255, 0.05);
-  color: #dfece5;
+  padding: 6px 13px;
+  border-radius: 14px;
+  border: 2px solid #ecd0ba;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4e8 100%);
+  color: #4a2f22;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 3px 0 rgba(212, 176, 148, 0.65);
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .bac-util-btn:hover:not(:disabled) {
-  background: rgba(240, 201, 117, 0.14);
-  border-color: rgba(240, 201, 117, 0.55);
+  background: linear-gradient(180deg, #fffdf9 0%, #ffebd6 100%);
+  border-color: #e6b468;
+  transform: translateY(-1px);
+}
+
+.bac-util-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(212, 176, 148, 0.65);
 }
 
 .bac-util-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.42;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .bac-sync-badge {
@@ -1046,31 +1215,34 @@
   gap: 8px;
   min-height: 42px;
   padding: 8px 16px;
-  border-radius: 13px;
-  border: 1px solid rgba(240, 201, 117, 0.34);
-  background: rgba(10, 28, 22, 0.82);
-  color: #e2efe7;
+  border-radius: 15px;
+  border: 2px solid #efd08a;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff3d2 100%);
+  color: #6b4108;
   font-size: 0.84rem;
-  font-weight: 800;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgba(212, 166, 76, 0.35);
 }
 
 .bac-sync-badge[data-state="confirmed"] {
-  background: linear-gradient(135deg, rgba(28, 128, 86, 0.36), rgba(20, 74, 52, 0.55));
-  border-color: rgba(100, 236, 170, 0.55);
-  color: #b7fce0;
+  background: linear-gradient(180deg, #effef6 0%, #d4f8e6 100%);
+  border-color: #54ce96;
+  color: #0c683f;
+  box-shadow: 0 3px 0 rgba(56, 176, 120, 0.34);
 }
 
 .bac-sync-badge[data-state="syncing"] {
-  background: rgba(240, 201, 117, 0.14);
-  border-color: rgba(245, 208, 122, 0.52);
-  color: #ffe6a8;
+  background: linear-gradient(180deg, #fffbf0 0%, #ffebc2 100%);
+  border-color: #f0b64e;
+  color: #8a4a06;
 }
 
 .bac-sync-badge[data-state="locked"] {
-  background: rgba(188, 38, 66, 0.24);
-  border-color: rgba(255, 134, 152, 0.52);
-  color: #ffd7df;
+  background: linear-gradient(180deg, #fff5f8 0%, #ffe3ec 100%);
+  border-color: #f48ea4;
+  color: #a61e40;
+  box-shadow: 0 3px 0 rgba(218, 114, 138, 0.32);
 }
 
 .bac-wallet-footnote {
@@ -1078,24 +1250,34 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 12px;
-  font-size: 0.79rem;
-  color: #b7ccc0;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: #7b5f52;
   font-variant-numeric: tabular-nums;
 }
 
 .bac-wallet-footnote strong {
-  color: #ffe39e;
+  color: #3c261c;
+  font-weight: 850;
 }
 
-/* Macau Scoreboard (Big Road + Bead Plate) */
+/* ==========================================================================
+   Bảng Soi Cầu Muôn Màu (Big Road + Bead Plate) & Recent Hands — Creamy Clay
+   ========================================================================== */
+
 .bac-roadmap-panel,
 .bac-recent {
   display: grid;
   gap: 12px;
-  padding: 16px 18px;
-  border-radius: 18px;
-  background: linear-gradient(160deg, rgba(14, 34, 28, 0.95), rgba(8, 20, 16, 0.98));
-  border: 1px solid rgba(240, 201, 117, 0.24);
+  padding: 18px 20px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff8f0 100%);
+  border: 2px solid #f2dcd0;
+  box-shadow:
+    0 8px 0 rgba(224, 192, 166, 0.48),
+    0 16px 30px rgba(128, 88, 60, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
+  color: #3c261c;
   min-width: 0;
 }
 
@@ -1117,34 +1299,36 @@
 .bac-road-title h2,
 .bac-recent h3 {
   margin: 0;
-  font-size: 1rem;
-  color: #fff6e0;
+  font-size: 1.04rem;
+  font-weight: 900;
+  color: #3c261c;
 }
 
 .bac-streak-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(255, 130, 68, 0.2);
-  border: 1px solid rgba(255, 164, 98, 0.5);
-  color: #ffd3a8;
+  background: linear-gradient(180deg, #fff1df 0%, #ffd9b8 100%);
+  border: 1.5px solid #f59c56;
+  color: #a84208;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: 850;
 }
 
 .bac-road-stats {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-  font-size: 0.8rem;
-  color: #c6dbd0;
+  font-size: 0.81rem;
+  font-weight: 650;
+  color: #7b5f52;
 }
 
-.bac-road-stats [data-side="banker"] strong { color: #ff8e9e; }
-.bac-road-stats [data-side="player"] strong { color: #84c1ff; }
-.bac-road-stats [data-side="tie"] strong { color: #7af0b3; }
+.bac-road-stats [data-side="banker"] strong { color: #cc3426; font-weight: 850; }
+.bac-road-stats [data-side="player"] strong { color: #1968bf; font-weight: 850; }
+.bac-road-stats [data-side="tie"] strong { color: #118250; font-weight: 850; }
 
 .bac-road-tabs {
   display: none;
@@ -1154,30 +1338,32 @@
 .bac-road-tabs button {
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(240, 201, 117, 0.28);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cfe0d6;
+  border: 1.5px solid #ebd1bc;
+  background: #fff5ea;
+  color: #6b4e40;
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 
 .bac-road-tabs button[aria-selected="true"] {
-  background: #f0c975;
-  color: #1c1304;
+  background: linear-gradient(180deg, #ffe285 0%, #f0ad38 100%);
+  border-color: #d99524;
+  color: #3c2004;
 }
 
 .bac-dist-bar {
   display: flex;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
+  background: #f2e4d8;
+  border: 1px solid #ead5c4;
 }
 
-.bac-dist-p { background: #4c9eff; }
-.bac-dist-t { background: #3fd889; }
-.bac-dist-b { background: #f2556d; }
+.bac-dist-p { background: #3495f5; }
+.bac-dist-t { background: #26c47e; }
+.bac-dist-b { background: #ed4c5c; }
 
 .bac-roads-wrap {
   display: grid;
@@ -1193,17 +1379,18 @@
 
 .bac-road-box h3 {
   margin: 0;
-  font-size: 0.8rem;
-  color: #b7cdc0;
-  font-weight: 700;
+  font-size: 0.81rem;
+  color: #7b5f52;
+  font-weight: 800;
 }
 
 .bac-road-scroll {
   overflow-x: auto;
-  padding: 8px;
-  border-radius: 12px;
-  background: rgba(5, 14, 11, 0.75);
-  border: 1px solid rgba(240, 201, 117, 0.18);
+  padding: 9px;
+  border-radius: 15px;
+  background: #fffcf7;
+  border: 2px solid #f0dfd1;
+  box-shadow: inset 0 2px 6px rgba(146, 108, 78, 0.08);
   max-width: 100%;
 }
 
@@ -1221,7 +1408,8 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(242, 224, 206, 0.34);
+  border: 1px solid rgba(232, 208, 186, 0.45);
   display: grid;
   place-items: center;
 }
@@ -1233,49 +1421,51 @@
   border: 3px solid transparent;
 }
 
-.bac-big-cell[data-winner="banker"] .bac-big-ring { border-color: #ff5b73; }
-.bac-big-cell[data-winner="player"] .bac-big-ring { border-color: #4ea2ff; }
-.bac-big-cell[data-winner="tie"] .bac-big-ring { border-color: #42da8a; }
+.bac-big-cell[data-winner="banker"] .bac-big-ring { border-color: #eb445a; }
+.bac-big-cell[data-winner="player"] .bac-big-ring { border-color: #268bf2; }
+.bac-big-cell[data-winner="tie"] .bac-big-ring { border-color: #1eb874; }
 
 .bac-big-cell[data-natural="true"] .bac-big-ring {
-  box-shadow: 0 0 8px rgba(255, 224, 125, 0.75);
+  box-shadow: 0 0 0 2px rgba(255, 205, 66, 0.72);
 }
 
 .bac-tie-slash {
   position: absolute;
   width: 16px;
   height: 2.5px;
-  background: #42da8a;
+  background: #17a665;
   transform: rotate(-45deg);
   font-size: 9px;
   font-weight: 900;
-  color: #d6ffea;
+  color: #0b5936;
   display: grid;
   place-items: center;
 }
 
 .bac-bead-cell {
   border-radius: 50%;
+  border: 0;
   font-size: 0.7rem;
   font-weight: 900;
   color: #ffffff;
+  box-shadow: 0 2px 3px rgba(88, 54, 34, 0.22);
 }
 
-.bac-bead-cell[data-winner="banker"] { background: linear-gradient(145deg, #f2556d, #ba253d); }
-.bac-bead-cell[data-winner="player"] { background: linear-gradient(145deg, #4b9cff, #2064c9); }
-.bac-bead-cell[data-winner="tie"] { background: linear-gradient(145deg, #3bd688, #199457); }
+.bac-bead-cell[data-winner="banker"] { background: linear-gradient(145deg, #f45b6f, #c92642); }
+.bac-bead-cell[data-winner="player"] { background: linear-gradient(145deg, #4da6ff, #1f6dd4); }
+.bac-bead-cell[data-winner="tie"] { background: linear-gradient(145deg, #34d68c, #179c5d); }
 
 .bac-dot-pp,
 .bac-dot-bp {
   position: absolute;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  border: 1px solid #081410;
+  border: 1.5px solid #ffffff;
 }
 
-.bac-dot-pp { top: 1px; left: 1px; background: #5eb0ff; }
-.bac-dot-bp { bottom: 1px; right: 1px; background: #ff5b73; }
+.bac-dot-pp { top: 0; left: 0; background: #268bf2; }
+.bac-dot-bp { bottom: 0; right: 0; background: #eb445a; }
 
 /* Recent Hands */
 .bac-recent ul {
@@ -1284,7 +1474,7 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 8px;
+  gap: 9px;
 }
 
 .bac-recent li {
@@ -1292,10 +1482,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 10px 13px;
+  border-radius: 15px;
+  background: #fffaf3;
+  border: 1.5px solid #f0dccb;
+  box-shadow: 0 3px 0 rgba(224, 192, 166, 0.36);
 }
 
 .bac-recent-main {
@@ -1306,37 +1497,39 @@
 
 .bac-recent-badge {
   font-size: 0.8rem;
-  font-weight: 800;
+  font-weight: 850;
 }
 
-.bac-recent-badge[data-winner="banker"] { color: #ff95a4; }
-.bac-recent-badge[data-winner="player"] { color: #8ec5ff; }
-.bac-recent-badge[data-winner="tie"] { color: #7cf0b4; }
+.bac-recent-badge[data-winner="banker"] { color: #b83220; }
+.bac-recent-badge[data-winner="player"] { color: #165eb0; }
+.bac-recent-badge[data-winner="tie"] { color: #0f7a4b; }
 
 .bac-recent li small {
-  color: #b4cabe;
+  color: #7b5f52;
   font-size: 0.74rem;
+  font-weight: 600;
 }
 
-.bac-recent li strong[data-gain="win"] { color: #6ef2ae; font-size: 0.86rem; }
-.bac-recent li strong[data-gain="loss"] { color: #ff94a2; font-size: 0.86rem; }
-.bac-recent li strong[data-gain="push"] { color: #ffe39e; font-size: 0.86rem; }
+.bac-recent li strong[data-gain="win"] { color: #0e7d48; font-size: 0.87rem; font-weight: 900; }
+.bac-recent li strong[data-gain="loss"] { color: #cf2446; font-size: 0.87rem; font-weight: 900; }
+.bac-recent li strong[data-gain="push"] { color: #a66206; font-size: 0.87rem; font-weight: 900; }
 
+/* Rules Dialog Body — Inherits Dialog Ink cleanly (High Contrast in Light & Dark) */
 .bac-guide-body ul {
   margin: 0 0 14px;
   padding-left: 18px;
   display: grid;
   gap: 8px;
-  color: #dfece5;
+  color: inherit;
   font-size: 0.9rem;
-  line-height: 1.48;
+  line-height: 1.52;
 }
 
 /* Animations */
 @keyframes bac-live-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(255, 69, 100, 0.85); }
-  70% { box-shadow: 0 0 0 7px rgba(255, 69, 100, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 69, 100, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.9); }
+  70% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
 }
 
 @keyframes bac-urgent-beat {
@@ -1345,8 +1538,8 @@
 }
 
 @keyframes bac-squeeze-pulse {
-  from { filter: drop-shadow(0 0 4px rgba(255, 218, 108, 0.55)); transform: translateY(0); }
-  to { filter: drop-shadow(0 0 15px rgba(255, 218, 108, 0.98)); transform: translateY(-4px); }
+  from { filter: drop-shadow(0 0 4px rgba(255, 206, 74, 0.65)); transform: translateY(0); }
+  to { filter: drop-shadow(0 0 15px rgba(255, 194, 48, 0.98)); transform: translateY(-4px); }
 }
 
 @keyframes bac-verdict-pop {
@@ -1354,7 +1547,10 @@
   100% { opacity: 1; transform: scale(1); }
 }
 
-/* Responsive Desktop -> Tablet -> Mobile 390px (0px horizontal overflow) */
+/* ==========================================================================
+   Responsive Desktop -> Tablet -> Mobile 390x844 (0px horizontal overflow)
+   ========================================================================== */
+
 @media (max-width: 900px) {
   .bac-arena {
     grid-template-columns: 1fr;
@@ -1381,17 +1577,17 @@
   .bac-roadmap-panel,
   .bac-recent {
     padding: 12px 13px;
-    border-radius: 18px;
+    border-radius: 20px;
   }
 
   .bac-watermark {
     font-size: 0.6rem;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.12em;
   }
 
   .bac-ring-box {
-    width: 98px;
-    height: 98px;
+    width: 100px;
+    height: 100px;
   }
 
   .bac-ring-sec {
@@ -1421,12 +1617,28 @@
   }
 
   .bac-zone {
-    min-height: 102px;
+    min-height: 108px;
     padding: 10px 10px;
   }
 
+  .bac-side-tag span {
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  .bac-zone-head {
+    align-items: flex-start;
+  }
+
   .bac-zone-head strong {
-    font-size: 0.8rem;
+    font-size: 0.77rem;
+    white-space: normal;
+    line-height: 1.18;
+  }
+
+  .bac-zone-title .bac-mascot-inline {
+    width: 22px;
+    height: 22px;
   }
 
   .bac-zone-sub {
@@ -1441,7 +1653,11 @@
   .bac-zone-bankerPair { grid-column: 2 / 3; grid-row: 1; }
   .bac-zone-player { grid-column: 1 / 2; grid-row: 2; }
   .bac-zone-banker { grid-column: 2 / 3; grid-row: 2; }
-  .bac-zone-tie { grid-column: 1 / 3; grid-row: 3; min-height: 84px; }
+  .bac-zone-tie { grid-column: 1 / 3; grid-row: 3; min-height: 86px; }
+
+  .bac-controls-dock {
+    padding: 11px 11px;
+  }
 
   .bac-chips-rack {
     flex-wrap: nowrap;

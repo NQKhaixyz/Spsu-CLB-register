@@ -1,5 +1,5 @@
 /* ==========================================================================
-   VIP Casino Lobby — Grand Gaming Floor
+   Thế Giới Muôn Màu của Cánh Cụt và Chị Sóc Nâu — 3D Kawaii Clay Lobby
    ========================================================================== */
 
 .game-hub {
@@ -10,38 +10,77 @@
   color: var(--casino-ink);
 }
 
+/* Sunny Welcome Header with Penguin & Squirrel Duo */
 .game-hub-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 14px 20px;
+  padding: clamp(16px, 2.4vw, 24px);
+  border-radius: 28px;
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  background:
+    radial-gradient(ellipse 46% 120% at 8% 0%, rgba(164, 224, 255, 0.38), transparent 65%),
+    radial-gradient(ellipse 42% 120% at 94% 100%, rgba(255, 206, 224, 0.38), transparent 65%),
+    linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(255, 246, 236, 0.94) 100%);
+  box-shadow: var(--clay-shadow);
+}
+
+.game-hub-welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.game-hub-duo {
+  padding: 6px 10px 4px;
+  border-radius: 22px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #eaf8ff 0%, #fff4dc 100%);
+  box-shadow: 0 6px 14px rgba(140, 102, 74, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.95);
 }
 
 .game-hub-title {
   display: grid;
-  gap: 4px;
+  gap: 5px;
+  min-width: 0;
 }
 
-.game-hub-eyebrow {
+.game-hub-eyebrow,
+.game-hub-section-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--casino-gold);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e5f5ff;
+  border: 1.5px solid #bfe3ff;
+  color: #1f6aa8;
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .game-hub-heading h1 {
   margin: 0;
-  font-family: "Spectral", Georgia, serif;
-  font-size: clamp(1.85rem, 3.6vw, 2.55rem);
-  font-weight: 700;
-  line-height: 1.08;
+  font-size: clamp(1.38rem, 2.8vw, 2.05rem);
+  font-weight: 900;
+  line-height: 1.15;
   letter-spacing: -0.02em;
-  color: #fff8e8;
+  color: #3c261c;
+}
+
+.game-hub-subtitle {
+  margin: 0;
+  color: #7c5c4a;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  max-width: 58ch;
 }
 
 .game-hub-heading-right {
@@ -51,11 +90,11 @@
   gap: 10px;
 }
 
-/* Lead Bento: Spotlight Hero + VIP Credits Cashier Dock */
+/* Lead Bento: Spotlight Hero + Kho Hạt Dẻ Credits Dock */
 .game-hub-lead {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.8fr) minmax(265px, 1fr);
+  gap: 18px;
   align-items: stretch;
 }
 
@@ -67,24 +106,34 @@
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  min-height: 312px;
-  padding: clamp(20px, 3.4vw, 34px);
-  border: 1px solid rgba(242, 207, 132, 0.34);
-  border-radius: 22px;
-  background-color: #0b221b;
+  min-height: 330px;
+  padding: clamp(20px, 3.2vw, 32px);
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 28px;
+  background-color: #ffe9d6;
   background-position: center;
   background-size: cover;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 240, 198, 0.2);
+  box-shadow:
+    0 16px 34px rgba(145, 98, 66, 0.18),
+    0 5px 0 rgba(226, 194, 168, 0.72),
+    inset 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
+/* Warm airy scrim behind left copy only so 3D clay art stays vivid on the right */
 .game-hub-hero::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(96deg, rgba(6, 17, 14, 0.96) 0%, rgba(7, 21, 17, 0.88) 40%, rgba(7, 21, 17, 0.44) 72%, rgba(7, 21, 17, 0.14) 100%),
-    linear-gradient(180deg, rgba(6, 17, 14, 0.18) 0%, rgba(6, 17, 14, 0.72) 100%);
+    linear-gradient(
+      98deg,
+      rgba(52, 30, 20, 0.78) 0%,
+      rgba(56, 33, 22, 0.62) 42%,
+      rgba(56, 33, 22, 0.24) 70%,
+      rgba(56, 33, 22, 0.06) 100%
+    ),
+    linear-gradient(180deg, rgba(48, 28, 18, 0.08) 0%, rgba(48, 28, 18, 0.54) 100%);
 }
 
 .game-hub-hero-copy {
@@ -99,32 +148,33 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(244, 208, 128, 0.38);
-  background: rgba(16, 40, 32, 0.72);
-  color: #f9dc92;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  backdrop-filter: blur(8px);
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  background: rgba(255, 248, 234, 0.92);
+  color: #b85d12;
+  font-size: 0.71rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  box-shadow: 0 4px 10px rgba(72, 40, 22, 0.16);
 }
 
 .game-hub-hero h2 {
   margin: 0;
-  font-family: "Spectral", Georgia, serif;
-  font-size: clamp(1.9rem, 4.1vw, 3rem);
-  font-weight: 700;
-  line-height: 1.04;
+  font-size: clamp(1.75rem, 3.6vw, 2.55rem);
+  font-weight: 900;
+  line-height: 1.08;
   letter-spacing: -0.02em;
-  color: #fffaf0;
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  text-shadow: 0 3px 14px rgba(48, 24, 14, 0.55);
 }
 
 .game-hub-hero-desc {
-  color: #dbe5de;
+  color: #fff6ec;
   font-size: 0.94rem;
+  font-weight: 600;
   line-height: 1.5;
+  text-shadow: 0 1px 6px rgba(42, 20, 10, 0.45);
 }
 
 .game-hub-hero-tags {
@@ -134,14 +184,14 @@
 }
 
 .game-hub-hero-tags span {
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 240, 200, 0.18);
-  background: rgba(8, 22, 18, 0.68);
-  color: #f4e6c7;
-  font-size: 0.76rem;
-  font-weight: 650;
-  backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 250, 242, 0.88);
+  color: #4f2f1e;
+  font-size: 0.75rem;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(48, 26, 14, 0.16);
 }
 
 .game-hub-hero-actions {
@@ -153,7 +203,7 @@
 
 .game-hub-hero-actions .btn {
   min-height: 44px;
-  padding-inline: 18px;
+  padding-inline: 20px;
 }
 
 .game-hub-hero-switcher {
@@ -164,64 +214,78 @@
 }
 
 .game-hub-hero-switcher button {
-  padding: 5px 11px;
-  border: 1px solid rgba(255, 240, 200, 0.22);
+  padding: 6px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.76);
   border-radius: 999px;
-  background: rgba(7, 19, 15, 0.72);
-  color: #c5d4cb;
+  background: rgba(255, 250, 244, 0.88);
+  color: #5b3b29;
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.76rem;
+  font-weight: 800;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  box-shadow: 0 3px 0 rgba(112, 74, 48, 0.28);
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .game-hub-hero-switcher button:hover {
-  border-color: rgba(244, 208, 128, 0.52);
-  color: #fff5dd;
+  background: #ffffff;
+  color: #3c261c;
+  transform: translateY(-1px);
 }
 
 .game-hub-hero-switcher button[aria-selected="true"] {
-  border-color: #fae09f;
-  background: rgba(240, 201, 117, 0.22);
-  color: #ffe7a8;
+  border-color: #fff3c4;
+  background: linear-gradient(180deg, #ffd86f 0%, #f5ab2c 100%);
+  color: #4a2604;
+  box-shadow: 0 3px 0 #c67c0e, 0 5px 12px rgba(180, 108, 12, 0.34);
 }
 
-/* VIP Credits Cashier Dock */
+/* Kho Hạt Dẻ · Quà & Credits Dock */
 .game-hub-credits {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--casino-border);
-  border-radius: 22px;
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 28px;
   background:
-    radial-gradient(ellipse at 90% 0%, rgba(240, 201, 117, 0.12), transparent 60%),
-    linear-gradient(170deg, #132821 0%, #0b1814 100%);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 240, 198, 0.1);
+    radial-gradient(ellipse at 92% 4%, rgba(255, 224, 154, 0.45), transparent 60%),
+    linear-gradient(180deg, rgba(255, 253, 248, 0.97) 0%, rgba(255, 245, 232, 0.95) 100%);
+  box-shadow: var(--clay-shadow);
+}
+
+.game-hub-credits-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .game-hub-credits-head span {
   display: block;
-  color: var(--casino-gold);
+  color: #c26f16;
   font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.15em;
+  font-weight: 850;
+  letter-spacing: 0.12em;
 }
 
 .game-hub-credits-head h2 {
   margin: 2px 0 0;
-  font-family: "Spectral", Georgia, serif;
-  font-size: 1.38rem;
+  font-size: 1.18rem;
+  font-weight: 900;
   line-height: 1.2;
-  color: #fff7e6;
+  color: #3c261c;
+}
+
+.game-hub-dock-mascot {
+  flex: none;
+  filter: drop-shadow(0 4px 8px rgba(145, 92, 54, 0.2));
 }
 
 .game-hub-credits-list {
   display: grid;
-  gap: 8px;
+  gap: 9px;
   flex: 1;
   align-content: start;
 }
@@ -233,31 +297,54 @@
   gap: 11px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid rgba(232, 196, 122, 0.16);
-  border-radius: 13px;
-  background: rgba(255, 244, 214, 0.04);
+  border: 2px solid #f2e0d0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ee 100%);
   color: var(--casino-ink);
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  box-shadow: 0 3px 0 #e7ccb6, 0 5px 12px rgba(155, 112, 82, 0.08);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .game-hub-credits button:hover {
-  background: rgba(240, 201, 117, 0.11);
-  border-color: rgba(242, 207, 132, 0.44);
-  transform: translateX(2px);
+  background: #ffffff;
+  border-color: #e4bd9e;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 #e2c2a8, 0 10px 18px rgba(155, 112, 82, 0.14);
+}
+
+.game-hub-credits button:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 0 #e2c2a8;
 }
 
 .game-hub-credit-icon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 1px solid rgba(242, 207, 132, 0.28);
-  background: rgba(240, 201, 117, 0.12);
-  color: var(--casino-gold-bright);
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 2px solid #ffffff;
+  background: #e4f4ff;
+  color: #1f6eb5;
+  box-shadow: 0 3px 8px rgba(120, 92, 72, 0.14);
   flex: none;
+}
+
+.game-hub-credit-icon[data-tone="honey"] {
+  background: #fff0c4;
+  color: #b96e0e;
+}
+
+.game-hub-credit-icon[data-tone="mint"] {
+  background: #d8f8e8;
+  color: #15804f;
+}
+
+.game-hub-credit-icon[data-tone="berry"] {
+  background: #ffe0ec;
+  color: #cc3566;
 }
 
 .game-hub-credit-copy {
@@ -267,39 +354,40 @@
 }
 
 .game-hub-credit-copy strong {
-  font-size: 0.89rem;
-  color: #fdf6e6;
+  font-size: 0.9rem;
+  font-weight: 850;
+  color: #3c261c;
   line-height: 1.25;
 }
 
 .game-hub-credit-copy small {
-  color: var(--casino-muted);
+  color: #7c5c4a;
   font-size: 0.74rem;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
 .game-hub-credit-arrow {
-  color: rgba(240, 201, 117, 0.56);
+  color: #b58d74;
   flex: none;
   transition: transform 0.16s ease, color 0.16s ease;
 }
 
 .game-hub-credits button:hover .game-hub-credit-arrow {
-  color: var(--casino-gold-bright);
-  transform: translateX(2px);
+  color: #ef507d;
+  transform: translateX(3px);
 }
 
 /* Resume Pinned Banner */
 .game-hub-resume {
   display: grid;
   gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid rgba(244, 208, 128, 0.45);
-  border-radius: 18px;
-  background:
-    linear-gradient(95deg, rgba(240, 201, 117, 0.14), rgba(16, 42, 33, 0.86) 45%, rgba(11, 24, 20, 0.92));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+  padding: 15px 18px;
+  border: 2.5px solid #ffe49c;
+  border-radius: 24px;
+  background: linear-gradient(100deg, #fff6d4 0%, #fffdf8 52%, #e8f8ff 100%);
+  box-shadow: var(--clay-shadow);
 }
 
 .game-hub-resume-head {
@@ -307,9 +395,10 @@
   align-items: center;
   gap: 8px;
   font-size: 0.84rem;
-  color: var(--casino-gold-bright);
+  font-weight: 900;
+  color: #9e560d;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
 .game-hub-resume ul {
@@ -325,10 +414,11 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 196, 122, 0.2);
-  background: rgba(8, 19, 15, 0.7);
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 2px solid #f3e0ce;
+  background: #ffffff;
+  box-shadow: 0 3px 0 #ead2be;
 }
 
 .game-room-info {
@@ -338,25 +428,27 @@
 }
 
 .game-room-info strong {
-  font-size: 0.92rem;
-  color: #fff7e6;
+  font-size: 0.93rem;
+  font-weight: 850;
+  color: #3c261c;
 }
 
 .game-room-info small {
-  color: var(--casino-muted);
+  color: #7c5c4a;
   font-size: 0.78rem;
+  font-weight: 600;
 }
 
-/* Live Rooms Section */
+/* Live Rooms Section (Góc chơi đang vui) */
 .game-hub-rooms {
   display: grid;
   gap: 14px;
   min-width: 0;
-  padding: clamp(15px, 2.4vw, 22px);
-  border: 1px solid var(--casino-border);
-  border-radius: 20px;
-  background: linear-gradient(180deg, rgba(16, 35, 29, 0.9), rgba(10, 23, 19, 0.94));
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 240, 198, 0.08);
+  padding: clamp(16px, 2.4vw, 24px);
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 28px;
+  background: linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(255, 247, 239, 0.94) 100%);
+  box-shadow: var(--clay-shadow);
 }
 
 .game-hub-rooms-top {
@@ -364,30 +456,43 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .game-hub-rooms-title {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
+}
+
+.game-hub-rooms-title small {
+  display: block;
+  color: #7c5c4a;
+  font-size: 0.79rem;
+  font-weight: 600;
+}
+
+.game-hub-rooms-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .game-hub-rooms-title h2,
 .game-hub-catalog-head h2 {
   margin: 0;
-  font-family: "Spectral", Georgia, serif;
-  font-size: 1.38rem;
+  font-size: 1.32rem;
+  font-weight: 900;
   line-height: 1.2;
-  color: #fff7e6;
+  color: #3c261c;
 }
 
 .game-live-dot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #48e09d;
-  box-shadow: 0 0 10px rgba(72, 224, 157, 0.85);
+  background: #22c574;
+  box-shadow: 0 0 0 3px rgba(34, 197, 116, 0.24);
   flex: none;
 }
 
@@ -397,9 +502,9 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 196, 122, 0.18);
-  background: rgba(7, 17, 14, 0.78);
+  border-radius: 999px;
+  border: 2px solid #f0dfd1;
+  background: #fff4e8;
 }
 
 .game-room-status-tabs button,
@@ -408,22 +513,23 @@
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 5px 12px;
+  padding: 5px 13px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: transparent;
-  color: #b7c9bf;
+  color: #7c5c4a;
   font: inherit;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .game-room-status-tabs button small,
 .game-catalog-filters button small {
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(255, 244, 214, 0.1);
+  background: rgba(124, 92, 74, 0.12);
   color: inherit;
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
@@ -431,19 +537,20 @@
 
 .game-room-status-tabs button[aria-pressed="true"],
 .game-catalog-filters button[aria-pressed="true"] {
-  background: linear-gradient(135deg, #f6dc99, #d49b3c);
-  color: #1c1304;
+  background: linear-gradient(180deg, #74c9ff 0%, #44a5f2 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #267dc9;
 }
 
 .game-room-status-tabs button[aria-pressed="true"] small,
 .game-catalog-filters button[aria-pressed="true"] small {
-  background: rgba(28, 19, 4, 0.18);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .game-room-filter-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 
 .game-room-filter-chips button {
@@ -451,41 +558,51 @@
   align-items: center;
   gap: 6px;
   min-height: 34px;
-  padding: 5px 12px;
-  border: 1px solid rgba(232, 196, 122, 0.18);
+  padding: 5px 13px;
+  border: 1.5px solid #edd9c8;
   border-radius: 999px;
-  background: rgba(255, 244, 214, 0.04);
-  color: #bdd0c6;
+  background: #ffffff;
+  color: #6b4b3a;
   font: inherit;
   font-size: 0.8rem;
-  font-weight: 650;
+  font-weight: 750;
+  box-shadow: 0 2px 0 #e6cebc;
   cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.game-room-filter-chips button:hover {
+  transform: translateY(-1px);
+  border-color: #ddbba0;
 }
 
 .game-room-filter-chips button small {
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(240, 201, 117, 0.18);
-  color: #ffe39e;
+  background: #fff0cc;
+  color: #9e5a0c;
   font-size: 0.72rem;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
 }
 
 .game-room-filter-chips button[aria-pressed="true"] {
-  border-color: rgba(244, 208, 128, 0.6);
-  background: rgba(240, 201, 117, 0.18);
-  color: #ffe7a8;
+  border-color: #f3b549;
+  background: linear-gradient(180deg, #fff4cc 0%, #ffe08a 100%);
+  color: #5a3208;
+  box-shadow: 0 2px 0 #d99b2a;
 }
 
 .game-room-empty,
 .game-room-error {
   margin: 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px dashed rgba(232, 196, 122, 0.18);
-  background: rgba(7, 17, 14, 0.45);
-  color: var(--casino-muted);
-  font-size: 0.86rem;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 2px dashed #e5cbb8;
+  background: #fff9f2;
+  color: #7c5c4a;
+  font-size: 0.87rem;
+  font-weight: 600;
 }
 
 .game-room-error {
@@ -495,14 +612,15 @@
   justify-content: space-between;
   gap: 10px;
   border-style: solid;
-  border-color: rgba(255, 126, 117, 0.34);
-  color: #ffc8c2;
+  border-color: #f7b0c1;
+  background: #fff0f4;
+  color: #a82444;
 }
 
 .game-room-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 10px;
+  gap: 12px;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -514,21 +632,23 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid rgba(232, 196, 122, 0.18);
-  border-radius: 14px;
-  background: rgba(8, 20, 16, 0.78);
-  transition: border-color 0.16s ease, background 0.16s ease;
+  padding: 13px 15px;
+  border: 2px solid #f2e1d2;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf4 100%);
+  box-shadow: 0 3px 0 #ead2be;
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .game-room-list li:hover {
-  border-color: rgba(242, 207, 132, 0.42);
-  background: rgba(14, 32, 26, 0.9);
+  border-color: #dfb89b;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 #e4c6ad, 0 10px 18px rgba(155, 112, 82, 0.12);
 }
 
 .game-room-list li[data-member="true"] {
-  border-color: rgba(244, 208, 128, 0.5);
-  background: rgba(240, 201, 117, 0.09);
+  border-color: #f3c46b;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff5d8 100%);
 }
 
 .game-room-meta-col {
@@ -547,66 +667,73 @@
 .game-room-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  background: rgba(240, 201, 117, 0.16);
-  color: #ffe39e;
-  border: 1px solid rgba(240, 201, 117, 0.32);
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  background: #fff2cc;
+  color: #8c4d08;
+  border: 1.5px solid #f4cf7a;
+}
+
+.game-room-badge[data-game="tien-len"] {
+  background: linear-gradient(135deg, #dff8ee, #d8f0ff);
+  color: #13684e;
+  border-color: #8adbb9;
 }
 
 .game-room-badge[data-game="baccarat"] {
-  background: linear-gradient(135deg, rgba(196, 35, 59, 0.34), rgba(240, 201, 117, 0.2));
-  color: #ffe0a8;
-  border-color: rgba(244, 186, 98, 0.54);
-  box-shadow: 0 0 10px rgba(212, 54, 82, 0.22);
+  background: linear-gradient(135deg, #ffe2ed, #fff0cc);
+  color: #b32652;
+  border-color: #f7a6c2;
 }
 
 .game-room-badge[data-game="nhip-pho"] {
-  background: rgba(56, 178, 132, 0.18);
-  color: #8bf2c8;
-  border-color: rgba(72, 224, 157, 0.34);
+  background: #dcf8ea;
+  color: #137246;
+  border-color: #93e3bc;
 }
 
 .game-room-badge[data-game="co-ca-ngua"] {
-  background: rgba(255, 118, 152, 0.2);
-  color: #ffc2d4;
-  border-color: rgba(255, 138, 170, 0.42);
+  background: #ffe4ee;
+  color: #b52f5e;
+  border-color: #f9b0ca;
 }
 
 .game-room-badge[data-game="mystery-box"] {
-  background: rgba(168, 108, 245, 0.22);
-  color: #e4c6ff;
-  border-color: rgba(196, 152, 255, 0.38);
+  background: #efe4ff;
+  color: #6936b3;
+  border-color: #cab0f8;
 }
 
 .game-room-badge[data-game="xo"] {
-  background: rgba(94, 162, 224, 0.18);
-  color: #b7dcff;
-  border-color: rgba(122, 186, 244, 0.34);
+  background: #e2f2ff;
+  color: #1f64a3;
+  border-color: #a6d4fa;
 }
 
 .game-room-stake {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #ffe39e;
+  color: #9c590c;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
 }
 
 .game-room-host {
-  font-size: 0.92rem;
-  color: #fff7e6;
+  font-size: 0.93rem;
+  font-weight: 850;
+  color: #3c261c;
   overflow-wrap: anywhere;
 }
 
 .game-room-detail {
-  color: var(--casino-muted);
+  color: #7c5c4a;
   font-size: 0.76rem;
+  font-weight: 600;
 }
 
 .game-room-right {
@@ -620,41 +747,46 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(255, 244, 214, 0.06);
-  color: #c8d8cf;
+  background: #fff3e6;
+  border: 1.5px solid #edd6c4;
+  color: #6b4938;
   font-size: 0.76rem;
-  font-weight: 700;
+  font-weight: 800;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .game-room-right .btn {
   min-height: 36px;
-  padding-inline: 12px;
+  padding-inline: 14px;
   font-size: 0.82rem;
 }
 
-/* Unified 6-Game 3x2 Casino Floor Grid */
+/* 9 Trò Chơi Muôn Màu — 3x3 Glossy 3D Clay Catalog Grid */
 .game-hub-catalog {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
 .game-hub-catalog-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
+}
+
+.game-hub-catalog-head h2 {
+  margin-top: 4px;
 }
 
 .game-tile-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 18px;
 }
 
 .game-tile {
@@ -663,25 +795,38 @@
   min-width: 0;
   overflow: hidden;
   padding: 0;
-  border: 1px solid rgba(232, 196, 122, 0.22);
-  border-radius: 18px;
-  background: linear-gradient(175deg, #132821 0%, #0b1814 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf4 100%);
   color: var(--casino-ink);
   text-align: start;
   cursor: pointer;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
-  transition: transform 0.22s cubic-bezier(0.2, 0.75, 0.3, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+  box-shadow:
+    0 12px 26px rgba(155, 112, 82, 0.14),
+    0 5px 0 rgba(226, 198, 174, 0.72),
+    inset 0 2px 0 rgba(255, 255, 255, 0.98);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
 }
 
 .game-tile:hover {
-  transform: translateY(-4px);
-  border-color: rgba(246, 212, 134, 0.6);
-  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(246, 212, 134, 0.2);
+  transform: translateY(-5px);
+  border-color: #ffffff;
+  box-shadow:
+    0 20px 36px rgba(155, 112, 82, 0.22),
+    0 7px 0 rgba(226, 192, 162, 0.8),
+    inset 0 2px 0 rgba(255, 255, 255, 1);
+}
+
+.game-tile:active {
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 18px rgba(155, 112, 82, 0.16),
+    0 3px 0 rgba(226, 192, 162, 0.75);
 }
 
 .game-tile:focus-visible,
 .game-hub button:focus-visible {
-  outline: 2px solid var(--casino-gold);
+  outline: 3px solid rgba(100, 184, 247, 0.65);
   outline-offset: 2px;
 }
 
@@ -689,7 +834,7 @@
   position: relative;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #0a1b16;
+  background: #fff1e2;
 }
 
 .game-tile-media img {
@@ -704,11 +849,13 @@
   transform: scale(1.06);
 }
 
+/* Soft subtle bottom scrim only behind bottom pill so artwork stays bright and vibrant */
 .game-tile-media::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(6, 16, 13, 0.16) 0%, transparent 45%, rgba(8, 20, 16, 0.84) 100%);
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(180deg, transparent 0%, rgba(56, 32, 20, 0.42) 100%);
   pointer-events: none;
 }
 
@@ -720,49 +867,49 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.7rem;
-  font-weight: 800;
-  backdrop-filter: blur(8px);
+  font-weight: 850;
+  box-shadow: 0 3px 8px rgba(64, 38, 22, 0.18);
 }
 
 .game-tile-tag {
   top: 10px;
   left: 10px;
-  border: 1px solid rgba(255, 240, 200, 0.22);
-  background: rgba(7, 18, 15, 0.74);
-  color: #f6ead1;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 252, 247, 0.94);
+  color: #5b3826;
 }
 
 .game-tile-live {
   top: 10px;
   right: 10px;
-  border: 1px solid rgba(72, 224, 157, 0.45);
-  background: rgba(12, 46, 34, 0.86);
-  color: #9ff8d1;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: rgba(226, 252, 238, 0.96);
+  color: #117545;
 }
 
 .game-tile-live i {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #48e09d;
+  background: #22c574;
 }
 
 .game-tile-payout {
   bottom: 10px;
   left: 10px;
-  border: 1px solid rgba(244, 208, 128, 0.42);
-  background: rgba(20, 16, 8, 0.8);
-  color: #ffe299;
+  border: 1.5px solid #fff4c4;
+  background: rgba(255, 245, 204, 0.95);
+  color: #7c4208;
 }
 
 .game-tile-body {
   display: grid;
   align-content: space-between;
-  gap: 6px;
-  padding: 13px 15px 15px;
+  gap: 7px;
+  padding: 14px 16px 16px;
   min-width: 0;
 }
 
@@ -774,27 +921,35 @@
 }
 
 .game-tile-head strong {
-  font-size: 1rem;
-  font-weight: 780;
-  color: #fff8e8;
+  font-size: 1.02rem;
+  font-weight: 900;
+  color: #3c261c;
   line-height: 1.25;
 }
 
 .game-tile-go {
-  color: rgba(240, 201, 117, 0.56);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff2e6;
+  color: #c26f32;
   flex: none;
-  transition: transform 0.18s ease, color 0.18s ease;
+  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
 }
 
 .game-tile:hover .game-tile-go {
-  color: var(--casino-gold-bright);
+  background: #ff6b94;
+  color: #ffffff;
   transform: translateX(3px);
 }
 
 .game-tile-body p {
   margin: 0;
-  color: #a6bbb0;
-  font-size: 0.81rem;
+  color: #7c5c4a;
+  font-size: 0.82rem;
+  font-weight: 600;
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -806,14 +961,18 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  width: fit-content;
   margin-top: 2px;
-  color: #d7c79f;
-  font-size: 0.75rem;
-  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff5eb;
+  color: #8c5a3c;
+  font-size: 0.74rem;
+  font-weight: 750;
 }
 
 [data-game-room-focused="true"] {
-  outline: 2px solid var(--casino-gold);
+  outline: 3px solid #64b8f7;
   outline-offset: 3px;
   scroll-margin: 16px;
 }
@@ -829,7 +988,7 @@
 
   .game-tile-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: 14px;
   }
 }
 
@@ -838,9 +997,20 @@
     gap: 16px;
   }
 
+  .game-hub-heading {
+    padding: 14px;
+    border-radius: 22px;
+  }
+
+  .game-hub-welcome {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
   .game-hub-hero {
-    min-height: 256px;
-    border-radius: 18px;
+    min-height: 270px;
+    border-radius: 22px;
   }
 
   .game-hub-credits-list {
@@ -861,12 +1031,21 @@
     gap: 10px;
   }
 
+  .game-tile {
+    border-radius: 20px;
+  }
+
   .game-tile-body {
     padding: 10px 11px 12px;
   }
 
   .game-tile-head strong {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
+  }
+
+  .game-tile-go {
+    width: 24px;
+    height: 24px;
   }
 
   .game-tile-body p {

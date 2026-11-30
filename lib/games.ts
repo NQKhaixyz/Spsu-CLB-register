@@ -22,9 +22,22 @@ import {
   type CityCommand, type CityFunds, type CityIdentity, type CityState, type CityView,
 } from "./nhip-pho";
 import {
-  applyLudoCommand, LUDO_MAX_STAKE, ludoRandom, ludoRoomFor, ludoView, removeLudoMember, tickLudoRoom, tickLudoRooms,
+  applyLudoCommand, LUDO_BOT_PAYOUT_PERCENT, LUDO_MAX_STAKE, ludoRandom, ludoRoomFor, ludoRoomPotCents,
+  ludoView, removeLudoMember, tickLudoRoom, tickLudoRooms,
   type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
 } from "./co-ca-ngua";
+import type { GameChatMessage } from "./game-chat";
+import {
+  buildDailyQuestsView, DAILY_QUEST_MAX_CENTS, DailyQuestError,
+  ensureDailyQuestBucket, recordDailyQuestMetric,
+  type DailyQuestClaimReceipt, type DailyQuestCommand, type DailyQuestGame,
+  type DailyQuestsView, type StoredDailyQuestState,
+} from "./daily-quests";
+import {
+  applyTienLenCommand, removeTienLenMember, TIEN_LEN_MAX_STAKE, tickTienLenRoom, tickTienLenRooms,
+  tienLenRandom, tienLenRoomFor, tienLenView,
+  type TienLenCommand, type TienLenFunds, type TienLenIdentity, type TienLenRoom, type TienLenView,
+} from "./tien-len";
 import {
   BACCARAT_BET_MS, BACCARAT_CUT_CARD, BACCARAT_CYCLE_MS, BACCARAT_REVEAL_MS, BACCARAT_SHOE_SIZE,
   baccaratMaxGrossReturnCents, baccaratSameBets, baccaratTotalStake, baccaratZoneSummary,
@@ -215,6 +228,12 @@ export type LudoCreditsView = LudoView & {
   cupidPartnerId?: string;
 };
 
+export type TienLenCreditsView = TienLenView & {
+  balanceCents: number;
+  maxStake: number;
+  cupidPartnerId?: string;
+};
+
 export type BaccaratView = {
   revision: number;
   balanceCents: number;
@@ -268,6 +287,9 @@ export type GamesState = {
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
   ludoRooms?: LudoRoom[];
+  tienLenRooms?: TienLenRoom[];
+  chat?: GameChatMessage[];
+  dailyQuests?: Record<string, StoredDailyQuestState>;
   baccaratShoe?: BaccaratShoeState;
   baccaratTable?: BaccaratLiveTable;
   mysterySettlements?: Record<string, StoredMysterySettlement>;
@@ -533,17 +555,20 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
   const mysteryReserved = reservedMysteryCredits(games, one) > zero || reservedMysteryCredits(games, other) > zero;
   const cityReserved = reservedCityCredits(club.cityGame, one) > zero || reservedCityCredits(club.cityGame, other) > zero;
   const ludoReserved = reservedLudoCredits(games, one) > zero || reservedLudoCredits(games, other) > zero;
+  const tienLenReserved = reservedTienLenCredits(games, one) > zero || reservedTienLenCredits(games, other) > zero;
   const baccaratReserved = reservedBaccaratCredits(games, one) > zero || reservedBaccaratCredits(games, other) > zero;
-  if (mysteryReserved || cityReserved || ludoReserved || baccaratReserved) {
+  if (mysteryReserved || cityReserved || ludoReserved || tienLenReserved || baccaratReserved) {
     const oneReserve = reservedCredits(club, one), otherReserve = reservedCredits(club, other);
     if (total > (maxCreditBalance - (oneReserve > otherReserve ? oneReserve : otherReserve)) * two)
       throw new GameRuleError(mysteryReserved
         ? "Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits"
         : ludoReserved
           ? "Hãy hoàn tất bàn Cờ Cá Ngựa trước khi gộp hai ví credits"
-          : baccaratReserved
-            ? "Hãy hoàn tất ván Baccarat VIP đang cược trước khi gộp hai ví credits"
-            : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
+          : tienLenReserved
+            ? "Hãy hoàn tất bàn Tiến Lên Miền Nam trước khi gộp hai ví credits"
+            : baccaratReserved
+              ? "Hãy hoàn tất ván Baccarat VIP đang cược trước khi gộp hai ví credits"
+              : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
   }
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
@@ -850,6 +875,21 @@ function reservedCityCredits(cityGame: CityState | undefined, memberId: string) 
 function reservedLudoCredits(games: GamesState | undefined, memberId: string) {
   let reserve = zero;
   for (const room of games?.ludoRooms ?? []) {
+    if (room.status !== "playing" || room.settled || room.stake <= 0) continue;
+    const potCents = room.potCents ?? ludoRoomPotCents(room.stake, room.players);
+    if (potCents <= 0) continue;
+    const wagered = room.wageredBy ? room.wageredBy.includes(memberId) : room.players.some(player => player.id === memberId && !player.bot);
+    if (!wagered) continue;
+    const player = room.players.find(item => item.id === memberId);
+    const stake = BigInt(room.stake) * BigInt(creditCents);
+    reserve += player && !player.out ? BigInt(potCents) : stake;
+  }
+  return reserve;
+}
+
+function reservedTienLenCredits(games: GamesState | undefined, memberId: string) {
+  let reserve = zero;
+  for (const room of games?.tienLenRooms ?? []) {
     if (room.status !== "playing" || room.settled || !room.potCents || room.potCents <= 0) continue;
     const wagered = room.wageredBy ? room.wageredBy.includes(memberId) : room.players.some(player => player.id === memberId && !player.bot);
     if (!wagered) continue;
@@ -878,7 +918,8 @@ function reservedCredits(club: Club, memberId: string) {
   return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
     BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
-    reservedLudoCredits(games, memberId) + reservedBaccaratCredits(games, memberId);
+    reservedLudoCredits(games, memberId) + reservedTienLenCredits(games, memberId) +
+    reservedBaccaratCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -1018,7 +1059,12 @@ function mysteryOptions(club: Club, now: number, random?: MysteryDraw) {
 
 export function applyMysteryBoxCommand(club: Club, memberId: string, command: MysteryCommand, now: number, random?: MysteryDraw) {
   const games: GamesState = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  const drawTargetRoom = command.kind === "draw" ? games.mysteryRooms?.find(room => room.id === command.roomId) : undefined;
+  const alreadyProcessed = command.kind === "draw" && !!drawTargetRoom?.receipts.some(entry => entry.requestId === command.requestId);
   applyMysteryCommand(games.mysteryRooms ??= [], memberId, command, mysteryOptions(club, now, random));
+  if (command.kind === "draw" && !alreadyProcessed) {
+    trackDailyQuest(club, memberId, "mystery-box", now);
+  }
   pruneMysterySettlements(games);
 }
 
@@ -1100,7 +1146,7 @@ type BoardWagerRoom = {
 function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
   club: Club,
   at: number,
-  options: { kind: CreditHistoryKind; title: string; maxStake: number },
+  options: { kind: CreditHistoryKind; title: string; maxStake: number; botPayoutPercent?: number },
 ) {
   return {
     checkAffordable(memberId: string, stake: number) {
@@ -1116,10 +1162,17 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
       const stakeUnits = room.stake ?? 0;
       if (stakeUnits <= 0) return;
       const humans = room.players.filter(player => !player.bot);
+      const botCount = room.players.length - humans.length;
       const participants = new Set(humans.map(player => player.id));
       const stake = BigInt(stakeUnits) * BigInt(creditCents);
-      const pot = stake * BigInt(participants.size);
-      if (pot > maxCreditBalance || participants.size !== humans.length || humans.length < 2)
+      const allowBots = options.botPayoutPercent !== undefined && options.botPayoutPercent > 0;
+      const pot = allowBots
+        ? stake * BigInt(participants.size) + BigInt(stakeUnits) * BigInt(options.botPayoutPercent!) * BigInt(botCount)
+        : stake * BigInt(participants.size);
+      const minPlayersValid = allowBots
+        ? humans.length >= 1 && room.players.length >= 2
+        : humans.length >= 2;
+      if (pot > maxCreditBalance || participants.size !== humans.length || !minPlayersValid)
         throw new GameRuleError("Mức cược vượt giới hạn tính toán", 409);
       club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
       // Validate every seated player, including two seats sharing a Cupid wallet, before debiting.
@@ -1169,6 +1222,23 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
       const beforeBalances: Record<string, number> = {};
       for (const id of wageredIds) beforeBalances[id] = creditWalletBalance(club, id);
 
+      const botWinner = options.botPayoutPercent !== undefined && winnerId
+        ? room.players.find(player => player.id === winnerId && player.bot)
+        : undefined;
+      if (botWinner) {
+        const walletChanges: Record<string, number> = {};
+        for (const id of wageredIds) {
+          if (club.members.some(member => member.id === id)) {
+            walletChanges[id] = room.stakeDebits?.[id] ?? -stakeCents;
+          }
+        }
+        return {
+          winnerId: botWinner.id,
+          potCents,
+          walletChanges,
+        };
+      }
+
       const validWinner = winnerId && club.members.some(member => member.id === winnerId) ? winnerId : undefined;
       if (validWinner) {
         const partner = cupidCreditPartnerId(club, validWinner);
@@ -1215,7 +1285,16 @@ function cityFunds(club: Club, at: number): CityFunds {
 }
 
 function ludoFunds(club: Club, at: number): LudoFunds {
-  return createBoardRoomFunds(club, at, { kind: "coCaNgua", title: "Cờ Cá Ngựa", maxStake: LUDO_MAX_STAKE });
+  return createBoardRoomFunds(club, at, {
+    kind: "coCaNgua",
+    title: "Cờ Cá Ngựa",
+    maxStake: LUDO_MAX_STAKE,
+    botPayoutPercent: LUDO_BOT_PAYOUT_PERCENT,
+  });
+}
+
+function tienLenFunds(club: Club, at: number): TienLenFunds {
+  return createBoardRoomFunds(club, at, { kind: "tienLen", title: "Tiến Lên Miền Nam", maxStake: TIEN_LEN_MAX_STAKE });
 }
 
 function cityActiveIds(club: Club) {
@@ -1233,6 +1312,9 @@ export function applyCityCreditsCommand(
   const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
   const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
   applyCityCommand(club.cityGame ??= { rooms: [] }, member, command, available, now, random, cityFunds(club, now));
+  if (command.kind === "roll") {
+    trackDailyQuest(club, member.id, "nhip-pho", now);
+  }
 }
 
 export function tickCityCreditsRoom(club: Club, memberId: string, now: number, random?: (max: number) => number) {
@@ -1269,6 +1351,9 @@ export function applyLudoCreditsCommand(
   const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
   const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
   applyLudoCommand(games.ludoRooms ??= [], member, command, available, now, random, ludoFunds(club, now));
+  if (command.kind === "roll") {
+    trackDailyQuest(club, member.id, "co-ca-ngua", now);
+  }
 }
 
 export function tickLudoCreditsRoom(club: Club, memberId: string, now: number, random?: (max: number) => number) {
@@ -1287,6 +1372,45 @@ export function ludoCreditsView(club: Club, memberId: string, now: number): Ludo
     ...ludoView(club.games?.ludoRooms, memberId, now),
     balanceCents: creditWalletBalance(club, memberId),
     maxStake: maxLudoStake(club, memberId),
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+  };
+}
+
+function maxTienLenStake(club: Club, memberId: string) {
+  const balanceCents = creditWalletBalance(club, memberId);
+  return Math.max(0, Math.min(Math.floor(balanceCents / creditCents), TIEN_LEN_MAX_STAKE));
+}
+
+export function applyTienLenCreditsCommand(
+  club: Club, member: TienLenIdentity, command: TienLenCommand, now: number, random?: (max: number) => number,
+) {
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const target = command.kind !== "create" ? games.tienLenRooms?.find(room => room.id === command.id) : undefined;
+  const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
+  const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
+  const result = applyTienLenCommand(games.tienLenRooms ??= [], member, command, available, now, random ?? tienLenRandom, tienLenFunds(club, now));
+  if (command.kind === "play") {
+    trackDailyQuest(club, member.id, "tien-len", now);
+  }
+  return result;
+}
+
+export function tickTienLenCreditsRoom(club: Club, memberId: string, now: number) {
+  const room = tienLenRoomFor(club.games?.tienLenRooms, memberId, now);
+  if (!room) return false;
+  return tickTienLenRoom(room, now, tienLenFunds(club, now));
+}
+
+export function settleExpiredTienLenRooms(club: Club, now: number) {
+  return tickTienLenRooms(club.games?.tienLenRooms, now, tienLenFunds(club, now));
+}
+
+export function tienLenCreditsView(club: Club, memberId: string, now: number): TienLenCreditsView {
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  return {
+    ...tienLenView(club.games?.tienLenRooms, memberId, now),
+    balanceCents: creditWalletBalance(club, memberId),
+    maxStake: maxTienLenStake(club, memberId),
     ...(cupidPartnerId ? { cupidPartnerId } : {}),
   };
 }
@@ -1578,6 +1702,7 @@ export function applyBaccaratDeal(
     ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: afterCents - beforeCents } : {}),
   };
   next.baccarat = [round, ...(wallet.baccarat ?? [])].slice(0, 12);
+  trackDailyQuest(club, memberId, "baccarat", at);
   return round;
 }
 
@@ -1699,6 +1824,7 @@ export function tickBaccaratTable(club: Club, now: number, drawIndex = drawUnifo
           ...(repaidCents || walletChangeCents !== resolution.netCents ? { walletChangeCents } : {}),
         };
         wallet.baccarat = [roundRecord, ...(wallet.baccarat ?? [])].slice(0, 12);
+        trackDailyQuest(club, seat.memberId, "baccarat", settledAt);
         if (resolution.netCents > 0) {
           roundWinners.push({ round: table.roundNumber, name: seat.name, netCents: resolution.netCents, winner: outcome.winner });
         }
@@ -1892,6 +2018,7 @@ export function applyCoinFlip(club: Club, memberId: string, command: CoinFlipCom
     ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
     ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - wallet.balanceCents } : {}) };
   next.flips = [flip, ...(wallet.flips ?? [])].slice(0, gameResultHistoryLimit);
+  trackDailyQuest(club, memberId, "coinflip", at);
   return flip;
 }
 
@@ -1986,6 +2113,7 @@ function payBlackjackPlayer(club: Club, memberId: string, player: BlackjackPlaye
     balance = income.wallet.balanceCents;
     repaidCents = income.repaidCents;
   }
+  trackDailyQuest(club, memberId, "blackjack", at);
   return {
     ...result, walletChangeCents: player.walletChangeCents + (balance - wallet.balanceCents),
     ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
@@ -2363,6 +2491,8 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   pruneMysterySettlements(games);
   if (games.ludoRooms?.length)
     removeLudoMember(games.ludoRooms, memberId, at, ludoFunds(club, at), erase);
+  if (games.tienLenRooms?.length)
+    removeTienLenMember(games.tienLenRooms, memberId, at, tienLenFunds(club, at), erase);
   const baccaratSeat = games.baccaratTable && Object.hasOwn(games.baccaratTable.bets, memberId)
     ? games.baccaratTable.bets[memberId]
     : undefined;
@@ -2386,6 +2516,8 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
     const memberName = club.members.find(member => member.id === memberId)?.name;
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
+    if (games.chat) games.chat = games.chat.filter(msg => msg.memberId !== memberId);
+    if (games.dailyQuests) delete games.dailyQuests[memberId];
     if (games.exchangeReceipts) games.exchangeReceipts = games.exchangeReceipts.filter(row => row.memberId !== memberId);
     if (games.loanOperations) games.loanOperations = games.loanOperations.filter(row => row.memberId !== memberId);
     if (games.baccaratTable) {
@@ -2477,6 +2609,7 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
       ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - wallet.balanceCents } : {}),
     };
     next.spins = [spin, ...next.spins].slice(0, gameResultHistoryLimit);
+    trackDailyQuest(club, memberId, "wheel", at);
     return spin;
   }
   const room = games.rooms.find(room => room.id === command.id);
@@ -2529,6 +2662,90 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
   if (room.moves.includes(command.cell)) throw new GameRuleError("Ô này đã được đánh", 409);
   room.moves.push(command.cell);
   room.updatedAt = at;
+  trackDailyQuest(club, memberId, "xo", at);
   if (xoWinningLine(xoBoard(room.moves, size), size, command.cell)) finishRoom(club, room, at, "won", memberId);
   else if (room.moves.length === size * size) finishRoom(club, room, at, "draw");
+}
+
+function trackDailyQuest(club: Club, memberId: string, metric: DailyQuestGame | "chat", now: number) {
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const store = games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>;
+  recordDailyQuestMetric(store, memberId, metric, now);
+}
+
+export function dailyQuestsView(club: Club, memberId: string, now: number): DailyQuestsView {
+  const member = club.members.find(item => item.id === memberId);
+  const canClaim = !!member && canReceiveCredits(club, member);
+  const stored = club.games?.dailyQuests && Object.hasOwn(club.games.dailyQuests, memberId)
+    ? club.games.dailyQuests[memberId]
+    : undefined;
+  return buildDailyQuestsView(stored, creditWalletBalance(club, memberId), canClaim, now);
+}
+
+export function applyDailyQuestCommand(
+  club: Club,
+  memberId: string,
+  command: DailyQuestCommand,
+  now: number,
+): DailyQuestClaimReceipt {
+  const member = club.members.find(item => item.id === memberId && item.active);
+  if (!member || !canReceiveCredits(club, member)) {
+    throw new DailyQuestError("Tài khoản chưa thể nhận thưởng nhiệm vụ credits", 403);
+  }
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const store = games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>;
+  const bucket = ensureDailyQuestBucket(store, memberId, now);
+  const view = buildDailyQuestsView(bucket, creditWalletBalance(club, memberId), true, now);
+
+  let toClaim = view.quests.filter(q => q.claimable);
+  if (command.kind === "claim") {
+    const target = view.quests.find(q => q.id === command.questId);
+    if (!target) {
+      throw new DailyQuestError("Không tìm thấy nhiệm vụ này hôm nay", 404);
+    }
+    if (target.claimed) {
+      throw new DailyQuestError("Bạn đã nhận thưởng nhiệm vụ này hôm nay rồi", 409);
+    }
+    if (!target.completed) {
+      throw new DailyQuestError("Hãy hoàn thành đủ mục tiêu trước khi nhận thưởng", 409);
+    }
+    if (!target.claimable) {
+      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+    }
+    toClaim = [target];
+  } else if (toClaim.length === 0) {
+    if (bucket.claimedCents >= DAILY_QUEST_MAX_CENTS) {
+      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+    }
+    throw new DailyQuestError("Chưa có nhiệm vụ nào sẵn sàng để nhận thưởng", 409);
+  }
+
+  const totalRewardCents = toClaim.reduce((sum, q) => sum + q.rewardCredits * creditCents, 0);
+  if (bucket.claimedCents + totalRewardCents > DAILY_QUEST_MAX_CENTS) {
+    throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+  }
+  if (BigInt(totalRewardCents) > creditHeadroom(club, memberId)) {
+    throw new DailyQuestError("Số dư sẽ vượt giới hạn ví credits", 409);
+  }
+
+  for (const quest of toClaim) {
+    if (!bucket.claimedIds.includes(quest.id)) {
+      bucket.claimedIds.push(quest.id);
+    }
+  }
+  bucket.claimedCents += totalRewardCents;
+
+  const movements: CreditMovement[] = toClaim.map(quest => ({
+    kind: "quest",
+    label: `Nhiệm vụ hằng ngày · ${quest.title}`,
+    changeCents: quest.rewardCredits * creditCents,
+  }));
+  const { repaidCents } = updateCreditIncome(club, memberId, now, movements, totalRewardCents);
+
+  return {
+    claimedIds: toClaim.map(q => q.id),
+    claimedCredits: Math.floor(totalRewardCents / creditCents),
+    claimedCents: totalRewardCents,
+    ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+  };
 }

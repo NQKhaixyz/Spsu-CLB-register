@@ -43,6 +43,7 @@ import {
   type BaccaratZone,
 } from "../lib/baccarat";
 import { formatCredits, type BaccaratLiveView } from "../lib/games";
+import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
 import { Button, Dialog } from "./ui";
 
@@ -68,11 +69,11 @@ const suitFaces = {
 } as const;
 
 const zoneMeta: Record<BaccaratZone, { label: string; short: string; odds: string; sub: string }> = {
-  playerPair: { label: "Đôi Con", short: "Đôi Con", odds: "11:1", sub: "2 lá đầu Con đồng hạng" },
-  bankerPair: { label: "Đôi Cái", short: "Đôi Cái", odds: "11:1", sub: "2 lá đầu Cái đồng hạng" },
-  player: { label: "CON · PLAYER", short: "Con", odds: "1:1", sub: "Hòa hoàn cược" },
-  tie: { label: "HÒA · TIE", short: "Hòa", odds: "8:1", sub: "Bằng điểm nhau" },
-  banker: { label: "CÁI · BANKER", short: "Cái", odds: "0,95:1", sub: "Hòa hoàn cược" },
+  playerPair: { label: "Đôi Cánh Cụt", short: "Đôi Cụt", odds: "11:1", sub: "2 lá đầu Cánh Cụt đồng hạng" },
+  bankerPair: { label: "Đôi Sóc Nâu", short: "Đôi Sóc", odds: "11:1", sub: "2 lá đầu Sóc Nâu đồng hạng" },
+  player: { label: "Đội Cánh Cụt (Con)", short: "Cánh Cụt", odds: "1:1", sub: "Hòa hoàn cược" },
+  tie: { label: "Bắt Tay Hòa (Hòa)", short: "Hòa", odds: "8:1", sub: "Bằng điểm nhau" },
+  banker: { label: "Đội Chị Sóc Nâu (Cái)", short: "Sóc Nâu", odds: "0,95:1", sub: "Hòa hoàn cược" },
 };
 
 const orderedZones: readonly BaccaratZone[] = ["playerPair", "bankerPair", "player", "tie", "banker"];
@@ -293,14 +294,14 @@ const BettingCountdownRing = memo(function BettingCountdownRing({
         <svg className="bac-ring-svg" viewBox="0 0 112 112" aria-hidden="true">
           <defs>
             <linearGradient id="bac-ring-normal" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#46f0a5" />
-              <stop offset="55%" stopColor="#f5cf78" />
-              <stop offset="100%" stopColor="#d99a32" />
+              <stop offset="0%" stopColor="#18c982" />
+              <stop offset="55%" stopColor="#2fa8f5" />
+              <stop offset="100%" stopColor="#f5a623" />
             </linearGradient>
             <linearGradient id="bac-ring-urgent" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#ffb347" />
-              <stop offset="50%" stopColor="#ff4d6d" />
-              <stop offset="100%" stopColor="#ff1e42" />
+              <stop offset="0%" stopColor="#ff8b2b" />
+              <stop offset="50%" stopColor="#ff3b6b" />
+              <stop offset="100%" stopColor="#d91b42" />
             </linearGradient>
           </defs>
           <circle className="bac-ring-track" cx="56" cy="56" r={RING_RADIUS} />
@@ -327,7 +328,7 @@ const BettingCountdownRing = memo(function BettingCountdownRing({
         <div className="bac-last-summary" data-winner={lastResult.winner}>
           <span>Ván #{lastResult.round}:</span>
           <strong>
-            {lastResult.winner === "banker" ? "Cái" : lastResult.winner === "player" ? "Con" : "Hòa"}{" "}
+            {lastResult.winner === "banker" ? "Sóc Nâu" : lastResult.winner === "player" ? "Cánh Cụt" : "Hòa"}{" "}
             {lastResult.bankerPoints}-{lastResult.playerPoints}
           </strong>
         </div>
@@ -348,10 +349,10 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
   const tiePct = roadmap.counts.total ? Math.max(0, 100 - bankerPct - playerPct) : 0;
 
   return (
-    <section className="bac-roadmap-panel" aria-label="Bảng soi cầu Baccarat">
+    <section className="bac-roadmap-panel" aria-label="Bảng soi cầu Muôn Màu">
       <div className="bac-road-header">
         <div className="bac-road-title">
-          <h2>Bảng Soi Cầu Macau</h2>
+          <h2>Bảng Soi Cầu Muôn Màu</h2>
           {roadmap.hotStreak && (
             <span className="bac-streak-pill">
               <Flame size={13} aria-hidden="true" /> {roadmap.hotStreak}
@@ -360,8 +361,8 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
         </div>
 
         <div className="bac-road-stats">
-          <span data-side="banker">Cái <strong>{roadmap.counts.banker}</strong> ({bankerPct}%)</span>
-          <span data-side="player">Con <strong>{roadmap.counts.player}</strong> ({playerPct}%)</span>
+          <span data-side="banker">Sóc Nâu (Cái) <strong>{roadmap.counts.banker}</strong> ({bankerPct}%)</span>
+          <span data-side="player">Cánh Cụt (Con) <strong>{roadmap.counts.player}</strong> ({playerPct}%)</span>
           <span data-side="tie">Hòa <strong>{roadmap.counts.tie}</strong> ({tiePct}%)</span>
           <span data-side="meta">Natural {roadmap.counts.naturals} · Đôi {roadmap.counts.pairs}</span>
         </div>
@@ -401,7 +402,7 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
                   data-winner={cell.winner}
                   data-natural={cell.natural || undefined}
                   style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1 }}
-                  title={`Ván #${cell.round}: ${cell.winner === "banker" ? "Cái" : cell.winner === "player" ? "Con" : "Hòa"} (${cell.pointsLabel})`}
+                  title={`Ván #${cell.round}: ${cell.winner === "banker" ? "Sóc Nâu (Cái)" : cell.winner === "player" ? "Cánh Cụt (Con)" : "Bắt Tay Hòa"} (${cell.pointsLabel})`}
                 >
                   <span className="bac-big-ring" />
                   {cell.ties > 0 && (
@@ -409,8 +410,8 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
                       {cell.ties > 1 ? cell.ties : ""}
                     </span>
                   )}
-                  {cell.playerPair && <i className="bac-dot-pp" title="Đôi Con" />}
-                  {cell.bankerPair && <i className="bac-dot-bp" title="Đôi Cái" />}
+                  {cell.playerPair && <i className="bac-dot-pp" title="Đôi Cánh Cụt" />}
+                  {cell.bankerPair && <i className="bac-dot-bp" title="Đôi Sóc Nâu" />}
                 </div>
               ))}
             </div>
@@ -432,9 +433,9 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
                   className="bac-bead-cell"
                   data-winner={entry.winner}
                   style={{ gridColumn: entry.col + 1, gridRow: entry.row + 1 }}
-                  title={`Ván #${entry.round}: ${entry.playerPoints}-${entry.bankerPoints}`}
+                  title={`Ván #${entry.round}: ${entry.winner === "banker" ? "Sóc Nâu (Cái)" : entry.winner === "player" ? "Cánh Cụt (Con)" : "Bắt Tay Hòa"} (${entry.playerPoints}-${entry.bankerPoints})`}
                 >
-                  <span>{entry.winner === "banker" ? "C" : entry.winner === "player" ? "P" : "H"}</span>
+                  <span>{entry.winner === "banker" ? "S" : entry.winner === "player" ? "C" : "H"}</span>
                   {entry.playerPair && <i className="bac-dot-pp" />}
                   {entry.bankerPair && <i className="bac-dot-bp" />}
                 </div>
@@ -461,7 +462,7 @@ const RecentHandsLedger = memo(function RecentHandsLedger({
           <li key={item.id} data-winner={item.winner}>
             <div className="bac-recent-main">
               <span className="bac-recent-badge" data-winner={item.winner}>
-                {item.winner === "banker" ? "CÁI" : item.winner === "player" ? "CON" : "HÒA"} · {item.bankerPoints}-{item.playerPoints}
+                {item.winner === "banker" ? "SÓC NÂU (CÁI)" : item.winner === "player" ? "CÁNH CỤT (CON)" : "BẮT TAY HÒA"} · {item.bankerPoints}-{item.playerPoints}
               </span>
               <small>
                 Ván #{item.round} · Cược {numberFmt.format(item.totalStake)} cr
@@ -610,14 +611,14 @@ export default function BaccaratGame() {
       const res = await fetch(endpoint, { cache: "no-store", signal });
       const reqEnd = Date.now();
       const data = await res.json() as BaccaratLiveView & { error?: string };
-      if (!res.ok) throw new Error(data.error || "Chưa tải được bàn Baccarat VIP");
+      if (!res.ok) throw new Error(data.error || "Chưa tải được bàn Baccarat Cánh Cụt & Sóc Nâu");
       if (!signal?.aborted) {
         applyIncomingView(data, "get", Math.round((reqStart + reqEnd) / 2));
         setError(prev => (prev.startsWith("Chưa tải được") ? "" : prev));
       }
     } catch (problem) {
       if (!signal?.aborted) {
-        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Baccarat VIP");
+        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Baccarat Cánh Cụt & Sóc Nâu");
       }
     } finally {
       getInFlightRef.current = false;
@@ -1065,7 +1066,7 @@ export default function BaccaratGame() {
 
   return (
     <div className="bac-shell game-active-stage" onPointerDownCapture={unlockSound}>
-      {/* Live Broadcast Salon Privé Header */}
+      {/* Live Broadcast Header — Thế Giới Muôn Màu */}
       <header className="bac-header">
         <div className="bac-brand">
           <div className="bac-eyebrow-row">
@@ -1074,7 +1075,7 @@ export default function BaccaratGame() {
               LIVE · PHÒNG CHUNG 20s
             </span>
             <span className="bac-eyebrow">
-              <Crown size={13} aria-hidden="true" /> SALON PRIVÉ
+              <Crown size={13} aria-hidden="true" /> THẾ GIỚI MUÔN MÀU
             </span>
             {view && (
               <span className="bac-round-pill">Ván #{view.table.roundNumber}</span>
@@ -1082,7 +1083,7 @@ export default function BaccaratGame() {
           </div>
 
           <div className="bac-title-row">
-            <h1>Baccarat VIP</h1>
+            <h1>Baccarat Cánh Cụt &amp; Sóc Nâu</h1>
             {view && (
               <span className="bac-shoe-pill" title="Còn lại trong hộp 8 bộ bài (tự tráo dưới 48 lá)">
                 <Layers size={14} aria-hidden="true" />
@@ -1100,7 +1101,7 @@ export default function BaccaratGame() {
 
         <div className="bac-header-actions">
           <Button variant="secondary" onClick={() => setGuide(true)}>
-            <BookOpen size={15} aria-hidden="true" /> Luật & Tỉ lệ
+            <BookOpen size={15} aria-hidden="true" /> Luật &amp; Tỉ lệ
           </Button>
 
           {view && (
@@ -1123,26 +1124,29 @@ export default function BaccaratGame() {
         </p>
       )}
 
-      {/* Centerpiece Luxury Emerald-Velvet Live Felt Table */}
-      <section className="bac-table" aria-label="Bàn Baccarat VIP Live 20 giây">
+      {/* Centerpiece Sunlit Storybook Mint-Meadow 3D Felt Table */}
+      <section className="bac-table" aria-label="Bàn Baccarat Cánh Cụt và Sóc Nâu Live 20 giây">
         <div className="bac-shoe-bar" aria-hidden="true">
           <div className="bac-shoe-fill" style={{ width: `${shoePct}%` }} />
         </div>
 
         <div className="bac-watermark" aria-hidden="true">
-          SALON PRIVÉ LIVE · 20s CONTINUOUS TABLE · TIE PAYS 8 TO 1
+          ĐỘI CÁNH CỤT VS CHỊ SÓC NÂU · HÒA THƯỞNG 8:1
         </div>
 
         {/* Dual Card Reveal Stage + Center 60fps SVG Countdown / Verdict */}
         <div className="bac-arena">
-          {/* PLAYER SIDE */}
+          {/* PLAYER SIDE — ĐỘI CÁNH CỤT (CON) */}
           <div
             className="bac-side bac-side-player"
             data-winner={settledResult?.winner === "player" || undefined}
             data-natural={(settledResult?.natural && settledResult.playerPoints >= 8) || undefined}
           >
             <div className="bac-side-head">
-              <span className="bac-side-tag">CON · PLAYER</span>
+              <span className="bac-side-tag">
+                <PenguinMascot size={28} className="bac-mascot-inline" />
+                <span>Đội Cánh Cụt (Con)</span>
+              </span>
               <span className="bac-score-medallion">
                 {isRevealing && activeReveal && activeReveal.pUp > 0 ? livePlayerPoints : "—"}
               </span>
@@ -1199,10 +1203,10 @@ export default function BaccaratGame() {
                 )}
                 <strong>
                   {settledResult.winner === "player"
-                    ? "CON THẮNG!"
+                    ? "CÁNH CỤT THẮNG!"
                     : settledResult.winner === "banker"
-                      ? "CÁI THẮNG!"
-                      : "HÒA · ×9!"}
+                      ? "SÓC NÂU THẮNG!"
+                      : "BẮT TAY HÒA · ×9!"}
                 </strong>
 
                 {myRevealingRound ? (
@@ -1224,7 +1228,7 @@ export default function BaccaratGame() {
 
                 {(settledResult.playerPair || settledResult.bankerPair) && (
                   <small className="bac-pair-hit">
-                    {[settledResult.playerPair ? "Đôi Con ×12" : "", settledResult.bankerPair ? "Đôi Cái ×12" : ""]
+                    {[settledResult.playerPair ? "Đôi Cánh Cụt ×12" : "", settledResult.bankerPair ? "Đôi Sóc Nâu ×12" : ""]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
@@ -1245,7 +1249,7 @@ export default function BaccaratGame() {
             )}
           </div>
 
-          {/* BANKER SIDE */}
+          {/* BANKER SIDE — ĐỘI CHỊ SÓC NÂU (CÁI) */}
           <div
             className="bac-side bac-side-banker"
             data-winner={settledResult?.winner === "banker" || undefined}
@@ -1255,7 +1259,10 @@ export default function BaccaratGame() {
               <span className="bac-score-medallion">
                 {isRevealing && activeReveal && activeReveal.bUp > 0 ? liveBankerPoints : "—"}
               </span>
-              <span className="bac-side-tag">CÁI · BANKER</span>
+              <span className="bac-side-tag">
+                <span>Đội Chị Sóc Nâu (Cái)</span>
+                <SquirrelMascot size={28} className="bac-mascot-inline" />
+              </span>
             </div>
             <div className="bac-cards-row">
               {isRevealing && revealResult && activeReveal ? (
@@ -1278,7 +1285,7 @@ export default function BaccaratGame() {
           </div>
         </div>
 
-        {/* 5 Multi-Spot Betting Zones with Public Pool Totals, Crowd Heat Bars & Personal Chip Towers */}
+        {/* 5 Multi-Spot Betting Zones with Mascots, Public Pool Totals, Crowd Heat Bars & Personal Chip Towers */}
         <div className="bac-felt-zones" role="group" aria-label="Các cửa đặt cược Baccarat">
           {orderedZones.map(zone => {
             const myAmount = displayMyBets[zone];
@@ -1315,7 +1322,11 @@ export default function BaccaratGame() {
                 onClick={() => placeChip(zone)}
               >
                 <div className="bac-zone-head">
-                  <strong>{zoneMeta[zone].label}</strong>
+                  <span className="bac-zone-title">
+                    {zone === "player" && <PenguinMascot size={28} className="bac-mascot-inline" />}
+                    {zone === "banker" && <SquirrelMascot size={28} className="bac-mascot-inline" />}
+                    <strong>{zoneMeta[zone].label}</strong>
+                  </span>
                   <span className="bac-zone-odds">{zoneMeta[zone].odds}</span>
                 </div>
                 <small className="bac-zone-sub">{zoneMeta[zone].sub}</small>
@@ -1535,19 +1546,19 @@ export default function BaccaratGame() {
       <RecentHandsLedger recent={visibleRecent} />
 
       {guide && (
-        <Dialog onClose={() => setGuide(false)} title="Luật chơi & Tỉ lệ trả thưởng Baccarat VIP Live">
+        <Dialog onClose={() => setGuide(false)} title="Luật chơi & Tỉ lệ Baccarat Cánh Cụt & Sóc Nâu">
           <div className="bac-guide-body">
             <ul>
-              <li><strong>Phòng chung 24/7 xoay tua 20s:</strong> Bàn tự mở cược <strong>20 giây</strong> rồi tự chia bài và nặn đồng bộ <strong>8 giây</strong> cho toàn bộ thành viên trong CLB (kể cả khi không ai đặt cược).</li>
-              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chỉ cần chọn phỉnh và chạm vào cửa cược — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% credits bất kỳ lúc nào trước khi hết 20 giây!</li>
+              <li><strong>Phòng chung 24/7 xoay tua 20s:</strong> Bàn tự mở cược <strong>20 giây</strong> rồi tự chia bài và lật đồng bộ <strong>8 giây</strong> cho toàn bộ thành viên trong CLB (kể cả khi không ai đặt cược).</li>
+              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chọn phỉnh và chạm vào cửa của Đội Cánh Cụt hoặc Chị Sóc Nâu — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% credits bất kỳ lúc nào trước khi hết 20 giây!</li>
               <li><strong>Cách tính điểm:</strong> A = 1 điểm; 2–9 = đúng số nút; 10, J, Q, K = 0 điểm. Tổng chỉ lấy hàng đơn vị (ví dụ 7 + 8 = 15 tính <strong>5 điểm</strong>), tối đa <strong>9 điểm</strong>.</li>
-              <li><strong>Thắng tự nhiên (Natural):</strong> Nếu 2 lá đầu của Con hoặc Cái đạt <strong>8 hoặc 9 điểm</strong>, ván đấu kết thúc ngay lập tức không cần rút lá thứ 3.</li>
-              <li><strong>Rút lá thứ 3 chuẩn Macau:</strong> Con rút khi 0–5 điểm, dừng ở 6–7. Cái rút theo bảng chuẩn Punto Banco phụ thuộc điểm Cái và lá thứ 3 của Con.</li>
+              <li><strong>Thắng tự nhiên (Natural):</strong> Nếu 2 lá đầu của Đội Cánh Cụt (Con) hoặc Đội Chị Sóc Nâu (Cái) đạt <strong>8 hoặc 9 điểm</strong>, ván đấu kết thúc ngay lập tức không cần rút lá thứ 3.</li>
+              <li><strong>Rút lá thứ 3 chuẩn Punto Banco:</strong> Đội Cánh Cụt (Con) rút khi 0–5 điểm, dừng ở 6–7. Đội Chị Sóc Nâu (Cái) rút theo bảng chuẩn phụ thuộc điểm Cái và lá thứ 3 của Con.</li>
               <li><strong>Tỉ lệ trả thưởng:</strong>
-                <br />• <strong>Con (Player):</strong> 1 ăn 1 (Hòa hoàn tiền).
-                <br />• <strong>Cái (Banker):</strong> 1 ăn 0,95 (Hòa hoàn tiền).
-                <br />• <strong>Hòa (Tie):</strong> 1 ăn 8 (nhận tổng ×9).
-                <br />• <strong>Đôi Con / Đôi Cái (Pair):</strong> 1 ăn 11 (nhận tổng ×12) khi 2 lá đầu của cửa đó cùng hạng.
+                <br />• <strong>Đội Cánh Cụt (Con):</strong> 1 ăn 1 (Hòa hoàn tiền).
+                <br />• <strong>Đội Chị Sóc Nâu (Cái):</strong> 1 ăn 0,95 (Hòa hoàn tiền).
+                <br />• <strong>Bắt Tay Hòa (Hòa):</strong> 1 ăn 8 (nhận tổng ×9).
+                <br />• <strong>Đôi Cánh Cụt / Đôi Sóc Nâu:</strong> 1 ăn 11 (nhận tổng ×12) khi 2 lá đầu của đội đó cùng hạng.
               </li>
             </ul>
             <Button onClick={() => setGuide(false)}>Đã hiểu</Button>

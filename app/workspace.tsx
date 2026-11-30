@@ -40,6 +40,7 @@ import { DirectNoticeComposer } from "./direct-notice-composer";
 import GamesPage from "./games";
 import GameLobby from "./game-lobby";
 import GameTopBar, { type GameNavTab } from "./game-topbar";
+import GameChat from "./game-chat";
 import CreditExchange from "./credit-exchange";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
@@ -172,6 +173,7 @@ type Tab =
   | "coinflip"
   | "blackjack"
   | "baccarat"
+  | "tien-len"
   | "nhip-pho"
   | "co-ca-ngua"
   | "mystery-box"
@@ -200,10 +202,11 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: ["personal", "feedback"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
+const TienLen = lazy(() => import("./tien-len"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -749,7 +752,7 @@ export default function Workspace() {
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameTabs.includes(activeTab);
   const headerTitle = activeSidebarTab ? sidebarTabLabels[activeSidebarTab]
-    : inGames ? "Trò chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
+    : inGames ? "Thế Giới Trò Chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
   const accountRole = memberRoleLabel(me);
   const week =
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
@@ -3496,8 +3499,12 @@ export default function Workspace() {
               ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
                 <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
               ) : activeTab === "baccarat" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Baccarat VIP</p>}>
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Baccarat Cánh Cụt &amp; Sóc Nâu</p>}>
                   <Baccarat key={me.id} />
+                </Suspense>
+              ) : activeTab === "tien-len" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Tiến Lên Miền Nam</p>}>
+                  <TienLen key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "nhip-pho" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Phố Mèo Tỷ Phú</p>}>
@@ -3508,7 +3515,7 @@ export default function Workspace() {
                   <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "mystery-box" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Russian Roulette 3D</p>}>
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Roulette 3D Thú Cưng</p>}>
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "exchange" ? (
@@ -3520,6 +3527,7 @@ export default function Workspace() {
               ) : (
                 <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
               )}
+              <GameChat memberId={me.id} currentGame={activeTab} />
             </div>
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()

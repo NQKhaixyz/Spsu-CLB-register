@@ -10,6 +10,12 @@ export const LUDO_MAX_STAKE = Math.floor(Number.MAX_SAFE_INTEGER / (100 * LUDO_M
 export const LUDO_TURN_MS = 30_000;
 export const LUDO_BOT_DELAY_MS = 950;
 export const LUDO_MAX_STREAK = 2;
+export const LUDO_BOT_PAYOUT_PERCENT = 80;
+
+export function ludoRoomPotCents(stake: number, players: readonly { bot?: boolean }[]): number {
+  if (stake <= 0) return 0;
+  return stake * players.reduce((sum, player) => sum + (player.bot ? LUDO_BOT_PAYOUT_PERCENT : 100), 0);
+}
 
 export type LudoSeat = 0 | 1 | 2 | 3;
 
@@ -197,6 +203,7 @@ export type LudoOpenRoom = {
   count: number;
   seats: number;
   stake?: number;
+  botCount?: number;
 };
 
 export type LudoRoomView = Omit<LudoRoom, "wageredBy" | "stakeDebits" | "dismissedBy">;
@@ -207,9 +214,9 @@ export type LudoView = {
 };
 
 export type LudoCommand =
-  | { kind: "create"; seats: 2 | 3 | 4; solo: boolean; stake?: number }
+  | { kind: "create"; seats: 2 | 3 | 4; solo: boolean; stake?: number; bots?: number }
   | { kind: "join"; id: string }
-  | { kind: "start" | "roll" | "leave" | "rematch"; id: string; version: number }
+  | { kind: "start" | "roll" | "leave" | "rematch" | "addBot" | "removeBot"; id: string; version: number }
   | { kind: "move"; id: string; version: number; horseIndex: number };
 
 export type LudoFunds = {
@@ -251,14 +258,26 @@ export function parseLudoCommand(body: unknown): LudoCommand {
       );
       stake = data.stake;
     }
-    if (data.solo) stake = 0;
-    return { kind: "create", seats: data.seats, solo: data.solo, ...(stake ? { stake } : {}) };
+    let bots = 0;
+    if (data.bots !== undefined) {
+      requireLudo(
+        typeof data.bots === "number" && Number.isSafeInteger(data.bots) && data.bots >= 0 && data.bots <= data.seats - 1,
+        `Số lượng máy phải từ 0 đến ${data.seats - 1}`,
+        400,
+      );
+      bots = data.bots;
+    }
+    if (data.solo) {
+      stake = 0;
+      bots = 0;
+    }
+    return { kind: "create", seats: data.seats, solo: data.solo, ...(stake ? { stake } : {}), ...(bots ? { bots } : {}) };
   }
   requireLudo(typeof data.id === "string" && roomPattern.test(data.id), "Mã phòng chưa hợp lệ", 400);
   if (data.kind === "join") return { kind: "join", id: data.id };
   requireLudo(Number.isSafeInteger(data.version), "Thao tác không hợp lệ", 400);
   const version = data.version as number;
-  if (data.kind === "start" || data.kind === "roll" || data.kind === "leave" || data.kind === "rematch") {
+  if (data.kind === "start" || data.kind === "roll" || data.kind === "leave" || data.kind === "rematch" || data.kind === "addBot" || data.kind === "removeBot") {
     return { kind: data.kind, id: data.id, version };
   }
   if (data.kind === "move") {
@@ -605,6 +624,22 @@ function makePlayer(id: string, name: string, seat: LudoSeat, bot?: true): LudoP
   };
 }
 
+function firstFreeSeat(seats: number, players: readonly LudoPlayer[]): LudoSeat {
+  const taken = new Set(players.map(p => p.seat));
+  const free = ludoSeatsForCount(seats).find(seat => !taken.has(seat));
+  requireLudo(free !== undefined, "Phòng đã đủ người chơi");
+  return free;
+}
+
+function nextBotPlayer(seats: number, players: readonly LudoPlayer[]): LudoPlayer {
+  const takenIds = new Set(players.map(p => p.id));
+  const takenNames = new Set(players.map(p => p.name));
+  let index = 1;
+  while (takenIds.has(`bot-${index}`)) index += 1;
+  const name = botNames.find(candidate => !takenNames.has(candidate)) ?? botNames[(index - 1) % botNames.length];
+  return makePlayer(`bot-${index}`, name, firstFreeSeat(seats, players), true);
+}
+
 function startPlayingRoom(room: LudoRoom, now: number, funds?: LudoFunds) {
   if (!room.solo && room.stake > 0 && funds) {
     const funded = funds.start(room);
@@ -751,10 +786,14 @@ export function applyLudoCommand(
 
     const seatMap = ludoSeatsForCount(command.seats);
     const players: LudoPlayer[] = [makePlayer(member.id, member.name, seatMap[0])];
-    if (command.solo) {
-      for (let idx = 1; idx < command.seats; idx++) {
-        players.push(makePlayer(`bot-${idx}`, botNames[(idx - 1) % botNames.length], seatMap[idx], true));
-      }
+    const requestedBots = command.solo ? command.seats - 1 : (command.bots ?? 0);
+    requireLudo(
+      Number.isSafeInteger(requestedBots) && requestedBots >= 0 && requestedBots <= command.seats - 1,
+      `Số lượng máy phải từ 0 đến ${command.seats - 1}`,
+      400,
+    );
+    for (let idx = 0; idx < requestedBots; idx++) {
+      players.push(nextBotPlayer(command.seats, players));
     }
     const room: LudoRoom = {
       id: generateRoomId(rooms, draw),
@@ -778,7 +817,8 @@ export function applyLudoCommand(
     if (command.solo) {
       startPlayingRoom(room, now, funds);
     } else {
-      addLog(room, `${member.name} đã mở phòng Cờ Cá Ngựa (${command.seats} chỗ${stake ? ` · ${stake} credits` : " · Miễn phí"}).`);
+      const botNote = requestedBots > 0 ? ` · ${requestedBots} Máy` : "";
+      addLog(room, `${member.name} đã mở phòng Cờ Cá Ngựa (${command.seats} chỗ${botNote}${stake ? ` · ${stake} credits` : " · Miễn phí"}).`);
     }
     return room;
   }
@@ -795,8 +835,7 @@ export function applyLudoCommand(
     requireLudo(room.players.length < room.seats, "Phòng đã đủ người chơi");
     if (room.stake > 0 && funds) funds.checkAffordable(member.id, room.stake);
 
-    const seatMap = ludoSeatsForCount(room.seats);
-    const seat = seatMap[room.players.length];
+    const seat = firstFreeSeat(room.seats, room.players);
     if (existing) existing.dismissedBy = [...(existing.dismissedBy ?? []), member.id];
     room.players.push(makePlayer(member.id, member.name, seat));
     room.version += 1;
@@ -810,6 +849,36 @@ export function applyLudoCommand(
   requireLudo(ludoRoomFor(rooms, member.id, now)?.id === room.id, "Bàn chơi vừa thay đổi, đang đồng bộ lại");
   requireLudo(command.version === room.version, "Bàn chơi vừa thay đổi, đang đồng bộ lại", 409);
 
+  if (command.kind === "addBot") {
+    requireLudo(room.status === "waiting" && !room.solo, "Chỉ thêm máy khi phòng đang chờ");
+    requireLudo(room.host === member.id, "Chỉ chủ phòng mới thêm máy được", 403);
+    requireLudo(room.players.length < room.seats, "Phòng đã đủ chỗ");
+    const bot = nextBotPlayer(room.seats, room.players);
+    room.players.push(bot);
+    room.version += 1;
+    room.updatedAt = now;
+    addLog(room, `${bot.name} (${LUDO_TEAMS[bot.seat].short} · Máy) đã vào bàn.`);
+    return room;
+  }
+
+  if (command.kind === "removeBot") {
+    requireLudo(room.status === "waiting" && !room.solo, "Chỉ bớt máy khi phòng đang chờ");
+    requireLudo(room.host === member.id, "Chỉ chủ phòng mới bớt máy được", 403);
+    let lastBotIdx = -1;
+    for (let i = room.players.length - 1; i >= 0; i--) {
+      if (room.players[i].bot) {
+        lastBotIdx = i;
+        break;
+      }
+    }
+    requireLudo(lastBotIdx >= 0, "Hiện chưa có máy nào trong phòng");
+    const [removed] = room.players.splice(lastBotIdx, 1);
+    room.version += 1;
+    room.updatedAt = now;
+    addLog(room, `${removed.name} (Máy) đã rời bàn.`);
+    return room;
+  }
+
   if (command.kind === "leave") {
     if (room.status === "finished") {
       room.dismissedBy = [...(room.dismissedBy ?? []), member.id];
@@ -819,13 +888,12 @@ export function applyLudoCommand(
     }
     if (room.status === "waiting") {
       room.players.splice(playerIndex, 1);
-      if (!room.players.some(p => !p.bot)) {
+      const nextHuman = room.players.find(p => !p.bot);
+      if (!nextHuman) {
         rooms.splice(roomIndex, 1);
         return room;
       }
-      const seatMap = ludoSeatsForCount(room.seats);
-      room.players.forEach((p, i) => { p.seat = seatMap[i]; });
-      if (room.host === member.id) room.host = room.players[0].id;
+      if (room.host === member.id) room.host = nextHuman.id;
       room.version += 1;
       room.updatedAt = now;
       addLog(room, `${member.name} đã rời phòng.`);
@@ -839,14 +907,14 @@ export function applyLudoCommand(
     const remaining = room.players.filter(p => !p.out);
     const remainingHumans = remaining.filter(p => !p.bot);
     if (remaining.length <= 1 || remainingHumans.length === 0) {
-      const winner = remaining.length === 1 && !remaining[0].bot ? remaining[0] : remainingHumans[0];
+      const winner = remaining[0];
       finishLudoRoom(
         room,
         winner?.id,
         now,
         funds,
         winner
-          ? `${leaver.name} rời bàn — ${winner.name} thắng trọn bàn Cờ Cá Ngựa!`
+          ? `${leaver.name} rời bàn — ${winner.name}${winner.bot ? " (Máy)" : ""} thắng trọn bàn Cờ Cá Ngựa!`
           : `${leaver.name} rời bàn — ván chơi kết thúc.`,
       );
     } else {
@@ -872,10 +940,9 @@ export function applyLudoCommand(
     if (stake > 0 && funds) funds.checkAffordable(member.id, stake);
     const seatMap = ludoSeatsForCount(seats);
     const players: LudoPlayer[] = [makePlayer(member.id, member.name, seatMap[0])];
-    if (solo) {
-      for (let idx = 1; idx < seats; idx++) {
-        players.push(makePlayer(`bot-${idx}`, botNames[(idx - 1) % botNames.length], seatMap[idx], true));
-      }
+    const botCount = solo ? seats - 1 : Math.min(seats - 1, room.players.filter(p => p.bot).length);
+    for (let idx = 0; idx < botCount; idx++) {
+      players.push(nextBotPlayer(seats, players));
     }
     const fresh: LudoRoom = {
       id: generateRoomId(rooms, draw),
@@ -954,13 +1021,12 @@ export function removeLudoMember(
     let changed = false;
     if (room.status === "waiting") {
       room.players.splice(pIdx, 1);
-      if (!room.players.some(p => !p.bot)) {
+      const nextHuman = room.players.find(p => !p.bot);
+      if (!nextHuman) {
         rooms.splice(i, 1);
         continue;
       }
-      const seatMap = ludoSeatsForCount(room.seats);
-      room.players.forEach((p, idx) => { p.seat = seatMap[idx]; });
-      if (room.host === memberId) room.host = room.players[0].id;
+      if (room.host === memberId) room.host = nextHuman.id;
       changed = true;
     }
     if (room.status === "playing" && !leaver.out) {
@@ -969,7 +1035,7 @@ export function removeLudoMember(
       const remaining = room.players.filter(p => !p.out);
       const remainingHumans = remaining.filter(p => !p.bot);
       if (remaining.length <= 1 || !remainingHumans.length) {
-        const winner = remaining.length === 1 && !remaining[0].bot ? remaining[0] : remainingHumans[0];
+        const winner = remaining[0];
         finishLudoRoom(room, winner?.id, now, funds, "Một người chơi rời Đội — kết thúc bàn Cờ Cá Ngựa.");
       } else if (room.turn === pIdx) {
         advanceTurn(room, now);
@@ -984,7 +1050,7 @@ export function removeLudoMember(
         continue;
       }
       room.turn = Math.max(0, room.players.findIndex(p => p.id === turnId));
-      if (room.host === memberId) room.host = (room.players.find(p => !p.bot && !p.out) ?? room.players[0]).id;
+      if (room.host === memberId) room.host = (room.players.find(p => !p.bot && !p.out) ?? room.players.find(p => !p.bot) ?? room.players[0]).id;
       if (room.dismissedBy) room.dismissedBy = room.dismissedBy.filter(id => id !== memberId);
       if (room.wageredBy) room.wageredBy = room.wageredBy.filter(id => id !== memberId);
       if (room.stakeDebits) delete room.stakeDebits[memberId];
@@ -1009,13 +1075,17 @@ export function ludoView(rooms: LudoRoom[] | undefined, memberId: string, now: n
   const active = (rooms ?? []).filter(r => freshRoom(r, now));
   const open: LudoOpenRoom[] = active
     .filter(r => r.status === "waiting" && !r.solo && r.players.length < r.seats && !r.players.some(p => p.id === memberId))
-    .map(r => ({
-      id: r.id,
-      host: r.players.find(p => p.id === r.host)?.name ?? r.players[0]?.name ?? "Thành viên",
-      count: r.players.length,
-      seats: r.seats,
-      ...(r.stake > 0 ? { stake: r.stake } : {}),
-    }));
+    .map(r => {
+      const botCount = r.players.filter(p => p.bot).length;
+      return {
+        id: r.id,
+        host: r.players.find(p => p.id === r.host)?.name ?? r.players.find(p => !p.bot)?.name ?? r.players[0]?.name ?? "Thành viên",
+        count: r.players.length,
+        seats: r.seats,
+        ...(r.stake > 0 ? { stake: r.stake } : {}),
+        ...(botCount > 0 ? { botCount } : {}),
+      };
+    });
   const room = ludoRoomFor(active, memberId, now);
   if (!room) return { open, room: null };
   const publicRoom: LudoRoom = { ...room };

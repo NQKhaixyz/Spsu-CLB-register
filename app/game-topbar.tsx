@@ -10,6 +10,7 @@ import {
   Gem,
   Grid3X3,
   Landmark,
+  Layers,
   RotateCw,
   Shield,
   Spade,
@@ -25,6 +26,7 @@ export type GameNavTab =
   | "games"
   | "nhip-pho"
   | "co-ca-ngua"
+  | "tien-len"
   | "blackjack"
   | "baccarat"
   | "mystery-box"
@@ -41,19 +43,20 @@ type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIc
 const playItems: readonly NavItem[] = [
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
   { id: "co-ca-ngua", label: "Cá Ngựa", icon: Dices },
-  { id: "blackjack", label: "Blackjack", icon: Spade },
+  { id: "tien-len", label: "Tiến Lên", icon: Layers },
   { id: "baccarat", label: "Baccarat", icon: Gem },
-  { id: "mystery-box", label: "Roulette 3D", icon: Disc3 },
-  { id: "xo", label: "XO", icon: Grid3X3 },
-  { id: "coinflip", label: "Coinflip", icon: Coins },
-  { id: "wheel", label: "Vòng quay", icon: RotateCw },
+  { id: "blackjack", label: "Blackjack", icon: Spade },
+  { id: "mystery-box", label: "Roulette", icon: Disc3 },
+  { id: "xo", label: "Cờ XO", icon: Grid3X3 },
+  { id: "coinflip", label: "Tung Xu", icon: Coins },
+  { id: "wheel", label: "Vòng Quay", icon: RotateCw },
 ];
 
 const economyItems: readonly NavItem[] = [
   { id: "exchange", label: "Đổi điểm", icon: ArrowRightLeft },
-  { id: "creditLoans", label: "Vay credits", icon: Landmark },
+  { id: "creditLoans", label: "Vay Hạt Dẻ", icon: Landmark },
   { id: "creditItems", label: "Vật phẩm", icon: Shield },
-  { id: "creditsRank", label: "Xếp hạng", icon: Trophy },
+  { id: "creditsRank", label: "Bảng vàng", icon: Trophy },
 ];
 
 export default function GameTopBar({
@@ -77,14 +80,14 @@ export default function GameTopBar({
   const SoundIcon = soundEnabled ? Volume2 : VolumeX;
 
   return (
-    <nav className="game-topbar" aria-label="Điều hướng Trò chơi" data-theme={activeTab === "mystery-box" ? "obsidian" : undefined}>
+    <nav className="game-topbar" aria-label="Điều hướng Thế Giới Trò Chơi">
       <button type="button" className="game-topbar-back" onClick={() => onSelect("games")}>
         <ArrowLeft size={16} aria-hidden="true" />
-        <span>Sảnh</span>
+        <span>Thế giới</span>
       </button>
 
       <div className="game-topbar-rail" ref={railRef}>
-        <div className="game-topbar-group" role="group" aria-label="Các trò chơi">
+        <div className="game-topbar-group" role="group" aria-label="Các trò chơi muôn màu">
           {playItems.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -99,7 +102,7 @@ export default function GameTopBar({
           ))}
         </div>
         <span className="game-topbar-divider" aria-hidden="true" />
-        <div className="game-topbar-group" role="group" aria-label="Tiện ích Credits">
+        <div className="game-topbar-group" role="group" aria-label="Kho Hạt Dẻ & Credits">
           {visibleEconomy.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

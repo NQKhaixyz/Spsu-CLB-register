@@ -3,7 +3,7 @@ import { createClub, removeInactiveDutyAssignments, syncWeeks, weekId, today, ty
 import { pruneBulletinState } from "./bulletin";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
-import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns } from "./games";
+import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
 import { removeWithdrawnEventRegistrations, settleEndedEventRegistrations } from "./activity";
 import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
@@ -35,11 +35,12 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedMystery = settleExpiredMysteryTurns(club, now);
   const advancedCity = settleExpiredCityRooms(club, now);
   const advancedLudo = settleExpiredLudoRooms(club, now);
+  const advancedTienLen = settleExpiredTienLenRooms(club, now);
   const advancedBaccarat = settleExpiredBaccaratTable(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents ||
     removedInactiveDuties || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedBaccarat || initializedDebt;
+    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt;
 }
 
 type Row = { payload: string; revision: number };

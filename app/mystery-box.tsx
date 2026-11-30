@@ -270,12 +270,12 @@ function SeatDisplayName({ memberId, seats, as }: {
 
 function Rules() {
   return <details className="roulette-rules">
-    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Russian Roulette 3D</summary>
+    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Roulette 3D Thú Cưng</summary>
     <ol>
       <li>Phòng cần từ 2 đến 6 chỗ (chơi cùng bạn bè hoặc thêm 1–5 Máy Bot; mỗi Máy góp {MYSTERY_BOT_PAYOUT_PERCENT}% mức cược vào quỹ thưởng). Trưởng phòng chọn số viên đạn ảo (1–11/12 ngăn) và mức cược mỗi người.</li>
       <li>Tất cả người chơi xác nhận sẵn sàng (Máy luôn sẵn sàng). Credits được trừ khi trưởng phòng khóa ổ đạn và bắt đầu ván.</li>
-      <li>Đến lượt, bạn phải bấm Bóp cò tối thiểu 1 lần. Nếu an toàn, bạn có thể tiếp tục Bóp cò bao nhiêu lần tùy thích trong lượt hoặc bấm Chuyền súng cho người kế tiếp. Hết giờ sau khi đã bắn ít nhất 1 phát sẽ tự động chuyền súng; chưa bắn phát nào sẽ bị loại.</li>
-      <li>Ổ đạn được nạp &amp; xáo lại khi đã mở hết đạn ảo và ván còn tiếp tục. Người trụ lại cuối cùng nhận toàn bộ quỹ thưởng.</li>
+      <li>Đến lượt, bạn phải bấm Bóp cò tối thiểu 1 lần. Nếu an toàn, bạn có thể tiếp tục Bóp cò bao nhiêu lần tùy thích trong lượt hoặc bấm Chuyền súng cho bạn thú kế tiếp. Hết giờ sau khi đã bắn ít nhất 1 phát sẽ tự động chuyền súng; chưa bắn phát nào sẽ bị loại.</li>
+      <li>Ổ đạn được nạp &amp; xáo lại khi đã mở hết đạn ảo và ván còn tiếp tục. Bạn thú trụ lại cuối cùng nhận toàn bộ quỹ thưởng.</li>
     </ol>
   </details>;
 }
@@ -564,11 +564,11 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
   const gunY = activeSeat ? Math.sin(activeSeat.rad) * 14 : 0;
   const gunRot = activeSeat ? activeSeat.deg + 180 : -22;
 
-  return <div className="revolver-table-wrap" aria-label="Bàn chơi Russian Roulette">
+  return <div className="revolver-table-wrap" aria-label="Bàn tiệc thú cưng Roulette 3D">
     <div className="revolver-table-felt">
       <div className="revolver-table-rim" aria-hidden="true" />
       <div className="revolver-table-emblem" aria-hidden="true">
-        <span>12 CHAMBERS</span>
+        <span>HỘI THÚ CƯNG</span>
       </div>
 
       <div className="revolver-gun-track" aria-hidden="true">
@@ -1090,8 +1090,8 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   return <div className="roulette-page" onPointerDownCapture={unlock}>
     <header className="roulette-heading">
       <div>
-        <span className="roulette-eyebrow">Ổ ĐẠN SINH TỒN · 12 NGĂN 3D</span>
-        <h1><Crosshair size={27} aria-hidden="true" /> Russian Roulette 3D</h1>
+        <span className="roulette-eyebrow">HỘI THÚ CƯNG 3D · 12 NGĂN</span>
+        <h1><Crosshair size={27} aria-hidden="true" /> Roulette 3D Thú Cưng</h1>
       </div>
       {balance !== undefined && <div className="games-wallet" data-roulette-balance={balance}>
         <Coins size={19} aria-hidden="true" />
@@ -1110,9 +1110,9 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
     {!room && <>
       <section className="roulette-hero" aria-labelledby="roulette-intro">
         <div>
-          <span className="roulette-hero-badge">WINNER TAKES ALL · 12 CHAMBERS</span>
-          <h2 id="roulette-intro">Ổ đạn sinh tồn</h2>
-          <p>2–6 người · Nạp đạn ảo vào ổ 12 ngăn · Kéo cò từng lượt — người trụ lại cuối cùng gom trọn quỹ cược</p>
+          <span className="roulette-hero-badge">HỘI THÚ CƯNG · 12 NGĂN 3D</span>
+          <h2 id="roulette-intro">Bàn tiệc thú cưng 12 ngăn</h2>
+          <p>2–6 chỗ cùng bạn bè hoặc Thú Máy · Kéo cò từng lượt — bạn thú trụ lại cuối cùng gom trọn quỹ thưởng!</p>
           <Button className="roulette-primary" disabled={!view || blocked || maxStake < 1} onClick={openCreateDialog}>
             Tạo phòng mới
           </Button>
@@ -1244,7 +1244,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       </div>
     </div>}
     <Rules />
-    {create && <Dialog title="Tạo phòng Russian Roulette 3D" onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
+    {create && <Dialog title="Tạo phòng Roulette 3D Thú Cưng" onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
       <form className="roulette-create-form" onSubmit={createRoom}>
         <Field label="Số viên đạn ảo trong ổ">
           <select name="traps" value={createTraps} onChange={event => setCreateTraps(Number(event.target.value))}>
@@ -1338,7 +1338,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <FormFooter label="Tạo phòng" busy={blocked} disabled={parsedCreateStake === undefined} onCancel={() => setCreate(false)} />
       </form>
     </Dialog>}
-    {requested && <Dialog title="Vào phòng Russian Roulette 3D" onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
+    {requested && <Dialog title="Vào phòng Roulette 3D Thú Cưng" onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
       <div className="roulette-join-summary">
         <span className="roulette-stake-badge">
           <Coins size={13} aria-hidden="true" /> {creditLabel(requested.stake)} / người
