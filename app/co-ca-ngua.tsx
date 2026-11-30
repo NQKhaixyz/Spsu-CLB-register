@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
+  LUDO_BOT_PAYOUT_PERCENT,
   LUDO_GATE_INDEX,
   LUDO_HOME_COORDS,
   LUDO_HORSES_PER_PLAYER,
@@ -28,6 +29,7 @@ import {
   ludoHorseCoord,
   ludoHorsePathCoords,
   ludoLegalMoves,
+  ludoRoomPotCents,
   ludoSeatsForCount,
   type LudoMoveOption,
   type LudoPlayer,
@@ -323,6 +325,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"solo" | "multi">("solo");
   const [seats, setSeats] = useState<2 | 3 | 4>(4);
+  const [botCount, setBotCount] = useState(0);
   const [stakeText, setStakeText] = useState("50");
   const [code, setCode] = useState(() =>
     requestedRoomId && invitePattern.test(requestedRoomId) ? requestedRoomId : "");
@@ -527,6 +530,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
   const balanceCents = snapshot?.balanceCents;
   const stakeValid = mode === "solo" || (Number.isSafeInteger(parsedStake) && parsedStake >= 0 && parsedStake <= maxStake);
   const activeStake = mode === "solo" ? 0 : (Number.isSafeInteger(parsedStake) ? parsedStake : 0);
+  const effectiveBotCount = mode === "multi" ? Math.min(botCount, seats - 1) : 0;
 
   const turnRemainingPct = useMemo(() => {
     if (!room || room.status !== "playing" || !room.deadline) return 100;
@@ -547,6 +551,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
       seats,
       solo: mode === "solo",
       ...(mode === "multi" && activeStake > 0 ? { stake: activeStake } : {}),
+      ...(mode === "multi" && effectiveBotCount > 0 ? { bots: effectiveBotCount } : {}),
     });
   }
 
@@ -581,6 +586,9 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
     if (!room || room.status !== "finished" || !room.settlement) return null;
     const potCents = room.settlement.potCents;
     const stakeCents = room.stake * 100;
+    const winnerPlayer = room.settlement.winnerId
+      ? room.players.find(p => p.id === room.settlement!.winnerId)
+      : undefined;
     const isWinner = room.settlement.winnerId === memberId;
     const payoutCents = room.settlement.refunded ? stakeCents : isWinner ? potCents : 0;
     const walletChangeCents = room.settlement.walletChanges[memberId] ?? 0;
@@ -592,8 +600,9 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
       walletChangeCents,
       loanRepaidCents,
       refunded: !!room.settlement.refunded,
+      winnerIsBot: !!winnerPlayer?.bot,
       winnerName: room.settlement.winnerId
-        ? room.players.find(p => p.id === room.settlement!.winnerId)?.name ?? "Người thắng"
+        ? winnerPlayer?.name ?? "Người thắng"
         : undefined,
     };
   }, [room, memberId]);
@@ -649,12 +658,38 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                 <span>Số người chơi:</span>
                 <div className="ludo-chip-group" role="group" aria-label="Chọn số chỗ">
                   {([2, 3, 4] as const).map(count => (
-                    <button key={count} type="button" aria-pressed={seats === count} onClick={() => setSeats(count)}>
+                    <button
+                      key={count}
+                      type="button"
+                      aria-pressed={seats === count}
+                      onClick={() => {
+                        setSeats(count);
+                        setBotCount(prev => Math.min(prev, count - 1));
+                      }}
+                    >
                       {count} nhà
                     </button>
                   ))}
                 </div>
               </div>
+
+              {mode === "multi" && (
+                <div className="ludo-seats-row">
+                  <span>Thêm Máy (trả {LUDO_BOT_PAYOUT_PERCENT}%):</span>
+                  <div className="ludo-chip-group" role="group" aria-label="Chọn số Máy thêm vào bàn">
+                    {Array.from({ length: seats }, (_, count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        aria-pressed={effectiveBotCount === count}
+                        onClick={() => setBotCount(count)}
+                      >
+                        {count === 0 ? "0 Máy" : `${count} Máy`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {mode === "multi" && (
                 <div className="ludo-stake-box">
@@ -686,12 +721,42 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       placeholder="0"
                     />
                   </Field>
-                  {activeStake > 0 && (
-                    <p className="ludo-pot-preview">
-                      <Coins size={14} aria-hidden="true" /> Quỹ thưởng ({seats} người):{" "}
-                      <strong>{numberFmt.format(activeStake * seats)} credits</strong> · Winner takes all
-                    </p>
-                  )}
+                  {activeStake > 0 && (() => {
+                    const immediatePotCents = ludoRoomPotCents(activeStake, [
+                      { bot: false },
+                      ...Array.from({ length: effectiveBotCount }, () => ({ bot: true })),
+                    ]);
+                    const fullHumanCount = seats - effectiveBotCount;
+                    const fullPotCents = ludoRoomPotCents(activeStake, [
+                      ...Array.from({ length: fullHumanCount }, () => ({ bot: false })),
+                      ...Array.from({ length: effectiveBotCount }, () => ({ bot: true })),
+                    ]);
+                    return (
+                      <p className="ludo-pot-preview">
+                        <Coins size={14} aria-hidden="true" />
+                        <span>
+                          {effectiveBotCount > 0 ? (
+                            <>
+                              Quỹ thưởng (1 người + {effectiveBotCount} Máy {LUDO_BOT_PAYOUT_PERCENT}%):{" "}
+                              <strong>{formatCredits(immediatePotCents)} cr</strong>
+                              {fullHumanCount > 1 && (
+                                <>
+                                  {" · "}Đủ {seats} nhà ({fullHumanCount} người + {effectiveBotCount} Máy):{" "}
+                                  <strong>{formatCredits(fullPotCents)} cr</strong>
+                                </>
+                              )}
+                              {" · "}Mỗi Máy góp {LUDO_BOT_PAYOUT_PERCENT}% tiền cược
+                            </>
+                          ) : (
+                            <>
+                              Quỹ thưởng ({seats} người):{" "}
+                              <strong>{formatCredits(fullPotCents)} credits</strong> · Winner takes all
+                            </>
+                          )}
+                        </span>
+                      </p>
+                    );
+                  })()}
                   {snapshot?.cupidPartnerId && (
                     <p className="ludo-cupid-note">
                       <Heart size={13} aria-hidden="true" /> Ví chung Cupid đang bật — hệ thống tự kiểm tra tổng hạn mức ví đôi khi khóa cược.
@@ -706,8 +771,8 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                   {mode === "solo"
                     ? `Chơi ngay với ${seats - 1} Bot`
                     : activeStake > 0
-                      ? `Mở bàn cược ${numberFmt.format(activeStake)} cr`
-                      : "Mở bàn miễn phí"}
+                      ? `Mở bàn cược ${numberFmt.format(activeStake)} cr${effectiveBotCount > 0 ? ` (+${effectiveBotCount} Máy)` : ""}`
+                      : `Mở bàn miễn phí${effectiveBotCount > 0 ? ` (+${effectiveBotCount} Máy)` : ""}`}
                 </Button>
                 <Button type="button" variant="secondary" onClick={() => setGuide(true)}>
                   <BookOpen size={16} aria-hidden="true" /> Luật chơi
@@ -747,6 +812,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       <strong>Bàn của {openRoom.host}</strong>
                       <small>
                         Mã {openRoom.id} · {openRoom.count}/{openRoom.seats} người
+                        {openRoom.botCount ? ` · ${openRoom.botCount} Máy (${LUDO_BOT_PAYOUT_PERCENT}%)` : ""}
                         {openRoom.stake ? ` · Cược ${numberFmt.format(openRoom.stake)} cr` : " · Miễn phí"}
                       </small>
                     </div>
@@ -855,27 +921,69 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                     {team.name}
                   </span>
                   <strong>{player ? player.name : "Đang chờ người chơi…"}</strong>
-                  <small>{player ? (player.id === room.host ? "Chủ bàn" : "Đã vào chuồng") : team.accessory}</small>
+                  <small>
+                    {player
+                      ? player.bot
+                        ? <><Bot size={12} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />Máy · góp {LUDO_BOT_PAYOUT_PERCENT}%</>
+                        : player.id === room.host
+                          ? "Chủ bàn"
+                          : "Đã vào chuồng"
+                      : team.accessory}
+                  </small>
                 </article>
               );
             })}
           </div>
 
           <div className="ludo-waiting-footer">
-            <p>
-              Đã vào <strong>{room.players.length}/{room.seats}</strong> nhà.{" "}
-              {room.stake > 0
-                ? `Mỗi người cược ${numberFmt.format(room.stake)} credits khi chủ bàn bấm Bắt đầu.`
-                : "Bàn chơi miễn phí."}
-            </p>
+            {(() => {
+              const waitingBots = room.players.filter(p => p.bot).length;
+              const waitingHumans = room.players.length - waitingBots;
+              const projectedPotCents = ludoRoomPotCents(room.stake, room.players);
+              return (
+                <p>
+                  Đã vào <strong>{room.players.length}/{room.seats}</strong> nhà
+                  {" "}({waitingHumans} người{waitingBots > 0 ? ` + ${waitingBots} Máy` : ""}).{" "}
+                  {room.stake > 0 ? (
+                    <>
+                      Mỗi người cược {numberFmt.format(room.stake)} credits
+                      {waitingBots > 0 ? ` · Mỗi Máy góp ${LUDO_BOT_PAYOUT_PERCENT}%` : ""}
+                      {" · "}Quỹ dự kiến: <strong>{formatCredits(projectedPotCents)} credits</strong>.
+                    </>
+                  ) : (
+                    "Bàn chơi miễn phí."
+                  )}
+                </p>
+              );
+            })()}
             <div className="ludo-form-actions">
               {isHost ? (
-                <Button
-                  disabled={room.players.length < 2 || busy}
-                  onClick={() => send("start", { id: room.id, version: room.version })}
-                >
-                  <Dices size={17} aria-hidden="true" /> Bắt đầu cuộc đua!
-                </Button>
+                <>
+                  <Button
+                    disabled={room.players.length < 2 || busy}
+                    onClick={() => send("start", { id: room.id, version: room.version })}
+                  >
+                    <Dices size={17} aria-hidden="true" /> Bắt đầu cuộc đua!
+                  </Button>
+                  {!room.solo && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        disabled={room.players.length >= room.seats || busy}
+                        onClick={() => send("addBot", { id: room.id, version: room.version })}
+                      >
+                        <Bot size={15} aria-hidden="true" /> + Thêm Máy ({LUDO_BOT_PAYOUT_PERCENT}%)
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={!room.players.some(p => p.bot) || busy}
+                        onClick={() => send("removeBot", { id: room.id, version: room.version })}
+                      >
+                        − Bớt Máy
+                      </Button>
+                    </>
+                  )}
+                </>
               ) : (
                 <span className="ludo-wait-hint">Chờ chủ bàn bắt đầu…</span>
               )}
@@ -1130,6 +1238,11 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                 {viewerSettlement && (
                   <div className="ludo-settlement-receipt">
                     <h3><Coins size={15} aria-hidden="true" /> Quyết toán Credits</h3>
+                    {viewerSettlement.winnerIsBot && room.stake > 0 && (
+                      <p className="ludo-cupid-note" style={{ marginBottom: 8 }}>
+                        <Bot size={14} aria-hidden="true" /> Máy chiến thắng — không hoàn cược
+                      </p>
+                    )}
                     <dl>
                       <div>
                         <dt>Tiền cược vào bàn</dt>
@@ -1195,6 +1308,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       <HorseMascot seat={player.seat} mood={player.out ? "dizzy" : "idle"} className="ludo-roster-icon" />
                       <div className="ludo-roster-info">
                         <strong>
+                          {player.bot && <Bot size={13} aria-hidden="true" />}
                           {player.name}
                           {player.id === memberId && <small>Bạn</small>}
                         </strong>
@@ -1263,6 +1377,7 @@ function LudoGuideDialog({ onClose }: { onClose: () => void }) {
           <li><strong>Lượt cộng thêm:</strong> Tung được <strong>6</strong> hoặc <strong>đá ngựa</strong> được tặng thêm 1 lượt (tối đa 2 lượt liên tiếp).</li>
           <li><strong>Không nhảy qua đầu:</strong> Trên đường đua chung, ngựa không thể nhảy vượt qua chú ngựa đang đứng chắn phía trước.</li>
           <li><strong>Về thềm vàng & Chiến thắng:</strong> Bấm thẳng vào ngựa đang sáng hoặc nút gợi ý bên cạnh để leo 6 bậc về Lâu đài Sao Vàng. Nhà nào đưa đủ <strong>4 ngựa vào thềm vàng</strong> trước sẽ thắng trọn quỹ cược!</li>
+          <li><strong>Bàn cược có Máy ({LUDO_BOT_PAYOUT_PERCENT}%):</strong> Chủ bàn có thể thêm Máy ngay khi tạo bàn cược hoặc trong phòng chờ. Mỗi Máy đóng góp <strong>{LUDO_BOT_PAYOUT_PERCENT}%</strong> mức cược vào quỹ thưởng cho người thắng (nếu Máy về nhất trước, tiền cược sẽ không hoàn lại).</li>
         </ul>
         <div className="ludo-form-actions">
           <Button onClick={onClose}>Đã hiểu</Button>

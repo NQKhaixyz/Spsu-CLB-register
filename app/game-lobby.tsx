@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowRightLeft,
   Coins,
-  Crown,
   Landmark,
   Shield,
   Sparkles,
@@ -16,18 +15,21 @@ import {
 import { useEffect, useState } from "react";
 import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
 import { formatCredits } from "../lib/games";
+import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
+import DailyQuestsPanel from "./daily-quests";
 import { useGameSound } from "./game-sound";
 import { Button } from "./ui";
 
 const titles = {
   "nhip-pho": "Phố Mèo Tỷ Phú",
-  "co-ca-ngua": "Cờ Cá Ngựa",
-  "mystery-box": "Russian Roulette 3D",
-  blackjack: "Blackjack",
-  baccarat: "Baccarat VIP",
-  xo: "XO",
-  coinflip: "Coinflip",
-  wheel: "Vòng quay may mắn",
+  "co-ca-ngua": "Cờ Cá Ngựa Cute",
+  "tien-len": "Tiến Lên Miền Nam",
+  baccarat: "Baccarat Cánh Cụt & Sóc Nâu",
+  blackjack: "Xì Dách Chị Sóc Nâu",
+  "mystery-box": "Roulette 3D Thú Cưng",
+  xo: "Cờ XO Gỗ Xinh",
+  coinflip: "Tung Xu Cầu Vồng",
+  wheel: "Vòng Quay Muôn Màu",
 } as const;
 
 type Game = keyof typeof titles;
@@ -42,88 +44,108 @@ type GameCatalogEntry = {
   payout: string;
   mode: "multi" | "solo";
   cover: string;
+  accent: string;
 };
 
 const catalog: readonly GameCatalogEntry[] = [
   {
-    id: "blackjack",
-    title: "Blackjack",
-    subtitle: "Đấu điểm 21 trên bàn nỉ xanh với chip cược và chia bài 3:2",
-    tag: "Game bài VIP",
-    players: "1–6 người",
-    payout: "Thắng 3:2",
-    mode: "multi",
-    cover: "/games/covers/blackjack.jpg",
-  },
-  {
-    id: "baccarat",
-    title: "Baccarat VIP",
-    subtitle: "Bàn chung 24/7 xoay tua 20s/ván, công khai tổng cược 5 cửa, nặn bài & soi cầu Đường Lớn Macau",
-    tag: "LIVE 20s · VIP",
-    players: "Phòng chung · Xoay tua 20s",
-    payout: "Thưởng tới 11:1",
-    mode: "multi",
-    cover: "/games/covers/baccarat.jpg",
-  },
-  {
     id: "nhip-pho",
     title: "Phố Mèo Tỷ Phú",
-    subtitle: "Tung xúc xắc 3D, mua phố mèo đèn lồng, xây nhà và đấu giá kín ăn trọn pot",
+    subtitle: "Tung xúc xắc 3D, dắt linh vật dạo phố đèn lồng, xây nhà xinh và tranh quỹ Hạt Dẻ Credits",
     tag: "Cờ tỷ phú",
     players: "2–4 người · Có máy",
     payout: "24 ô · Cược Credits",
     mode: "multi",
     cover: "/games/covers/pho-meo-cover.jpg",
+    accent: "mint",
   },
   {
     id: "co-ca-ngua",
-    title: "Cờ Cá Ngựa",
-    subtitle: "4 chú ngựa cute tung xúc xắc 3D, đá ngựa giành lượt và đua về Lâu đài Sao Vàng",
+    title: "Cờ Cá Ngựa Cute",
+    subtitle: "4 chú ngựa chibi tung xúc xắc 3D, đá ngựa vui nhộn và đua về Lâu đài Sao Vàng",
     tag: "Dân gian cute",
     players: "2–4 người · Có máy",
     payout: "Đá ngựa · Cược Credits",
     mode: "multi",
     cover: "/games/covers/co-ca-ngua-cover.jpg",
+    accent: "peach",
+  },
+  {
+    id: "tien-len",
+    title: "Tiến Lên Miền Nam",
+    subtitle: "Bé Cánh Cụt, Chị Sóc Nâu, Mèo Trắng & Cáo Nhỏ tranh tài 13 lá, chặt Heo gom Hạt Dẻ Credits",
+    tag: "MỚI · 13 lá",
+    players: "2–4 người · Có Bot",
+    payout: "Chặt Heo · Tới trắng",
+    mode: "multi",
+    cover: "/games/covers/tien-len-cover.jpg",
+    accent: "sky",
+  },
+  {
+    id: "baccarat",
+    title: "Baccarat Cánh Cụt & Sóc Nâu",
+    subtitle: "Bàn chung 24/7 xoay tua 20s/ván cùng Bé Cánh Cụt và Chị Sóc Nâu, nặn bài 3D & soi cầu sáng rõ",
+    tag: "LIVE 20s",
+    players: "Phòng chung · Xoay tua 20s",
+    payout: "Thưởng tới 11:1",
+    mode: "multi",
+    cover: "/games/covers/baccarat.jpg",
+    accent: "berry",
+  },
+  {
+    id: "blackjack",
+    title: "Xì Dách Chị Sóc Nâu",
+    subtitle: "Ngồi cùng bàn tối đa 6 ghế để Chị Sóc Nâu chia bài 21 điểm, thả chip kẹo ngọt thắng 3:2",
+    tag: "Game bài vui",
+    players: "1–6 người",
+    payout: "Thắng 3:2",
+    mode: "multi",
+    cover: "/games/covers/blackjack.jpg",
+    accent: "honey",
   },
   {
     id: "mystery-box",
-    title: "Russian Roulette 3D",
-    subtitle: "Ổ đạn 12 ngăn 3D — bóp cò từng lượt, người trụ lại cuối cùng gom trọn quỹ cược",
-    tag: "Sinh tồn 3D",
+    title: "Roulette 3D Thú Cưng",
+    subtitle: "Vòng quay hộp quà 12 ngăn 3D hồi hộp cực vui — bạn thú trụ lại cuối cùng gom trọn quỹ Hạt Dẻ",
+    tag: "Tiệc 3D",
     players: "2–6 người",
-    payout: "Ăn trọn pot",
+    payout: "Gom trọn quỹ",
     mode: "multi",
     cover: "/games/covers/russian-roulette-revolver.jpg",
+    accent: "lavender",
   },
   {
     id: "xo",
-    title: "XO · Caro 20×20",
-    subtitle: "Đấu trí 5 quân liên tiếp trên bàn gỗ 20 × 20 sắc nét",
+    title: "Cờ XO Gỗ Xinh",
+    subtitle: "Đấu trí 5 quân liên tiếp trên bàn gỗ ấm áp 20 × 20 dễ thương, thắng gọn ăn thưởng ×1,95",
     tag: "Chiến thuật",
     players: "2 người",
     payout: "Thưởng ×1,95",
     mode: "multi",
     cover: "/games/covers/xo.jpg",
+    accent: "sky",
   },
   {
     id: "coinflip",
-    title: "Coinflip",
-    subtitle: "Tung đồng xu 3D phân định 50/50 nhanh gọn trong tích tắc",
+    title: "Tung Xu Cầu Vồng",
+    subtitle: "Chọn mặt đồng xu 3D cầu vồng lấp lánh, phân định 50/50 siêu nhanh trong một cú tung",
     tag: "Chơi nhanh",
     players: "1 người",
     payout: "Thưởng ×1,9",
     mode: "solo",
     cover: "/games/covers/coinflip.jpg",
+    accent: "honey",
   },
   {
     id: "wheel",
-    title: "Vòng quay may mắn",
-    subtitle: "11 ô đồng xác suất từ ×−4 đến ×6, hoàn 19% mỗi chu kỳ 10 lượt",
+    title: "Vòng Quay Muôn Màu",
+    subtitle: "11 ô cầu vồng đồng xác suất từ ×−4 đến ×6, hoàn 19% Hạt Dẻ mỗi chu kỳ 10 lượt quay",
     tag: "Hoàn cược 19%",
     players: "1 người",
     payout: "Lên tới ×6",
     mode: "solo",
     cover: "/games/covers/wheel.jpg",
+    accent: "mint",
   },
 ];
 
@@ -137,69 +159,96 @@ const spotlights: readonly {
   cover: string;
 }[] = [
   {
-    game: "blackjack",
-    eyebrow: "BÀN BÀI CHỦ LỰC",
-    title: "Blackjack VIP",
-    description: "Ngồi cùng bàn tối đa 6 ghế, thả chip cược trực tiếp trên nỉ xanh và rút bài chạm mốc 21.",
-    cta: "Vào bàn Blackjack",
-    chips: ["Trả lãi 3:2", "1–6 ghế cược", "Tách & Gấp đôi"],
-    cover: "/games/covers/blackjack.jpg",
+    game: "tien-len",
+    eyebrow: "MỚI RA MẮT · ĐẤU BÀI 13 LÁ",
+    title: "Tiến Lên Miền Nam",
+    description: "Bé Cánh Cụt, Chị Sóc Nâu, Mèo Trắng và Cáo Nhỏ cùng mở hội đánh bài 13 lá — chặt Heo, tứ quý, ba đôi thông và gom trọn Hạt Dẻ Credits!",
+    cta: "Chơi Tiến Lên ngay",
+    chips: ["2–4 người · Có Bot", "Chặt Heo ×2", "Tới trắng ăn lớn"],
+    cover: "/games/covers/tien-len-cover.jpg",
   },
   {
     game: "baccarat",
-    eyebrow: "LIVE 24/7 · PHÒNG CHUNG 20s",
-    title: "Baccarat VIP",
-    description: "Phòng chung Salon Privé tự xoay tua 20 giây mỗi ván — công khai tổng cược cả bàn trên 5 cửa, nặn bài 3D đồng bộ và soi cầu Đường Lớn Macau.",
+    eyebrow: "LIVE 24/7 · BÀN CHUNG 20 GIÂY",
+    title: "Baccarat Cánh Cụt & Sóc Nâu",
+    description: "Cổ vũ Bé Cánh Cụt hay Chị Sóc Nâu trong bàn chung xoay tua 20 giây mỗi ván — công khai tổng cược 5 cửa, nặn bài 3D và soi cầu Đường Lớn.",
     cta: "Vào bàn Baccarat LIVE",
-    chips: ["Xoay tua 20s/ván", "Công khai tổng cược", "Đôi 11:1 · Hòa 8:1"],
+    chips: ["Xoay tua 20s/ván", "Nặn bài 3D", "Đôi 11:1 · Hòa 8:1"],
     cover: "/games/covers/baccarat.jpg",
   },
   {
     game: "nhip-pho",
     eyebrow: "PHỐ MÈO · CỜ TỶ PHÚ 3D",
     title: "Phố Mèo Tỷ Phú",
-    description: "Tung xúc xắc 3D, dắt linh vật dạo phố đèn lồng, dựng tầng, đấu giá kín và tranh quỹ thưởng Credits.",
+    description: "Tung xúc xắc 3D, dắt linh vật dạo phố đèn lồng, xây nhà xinh, đấu giá kín và tranh quỹ thưởng Hạt Dẻ Credits.",
     cta: "Mở Phố Mèo Tỷ Phú",
     chips: ["2–4 người", "Cược Credits", "Xúc xắc 3D"],
     cover: "/games/covers/pho-meo-cover.jpg",
   },
   {
     game: "co-ca-ngua",
-    eyebrow: "MỚI · DÂN GIAN CUTE 3D",
-    title: "Cờ Cá Ngựa",
-    description: "Tung xúc xắc 3D xuất chuồng 4 chú ngựa chibi, đá ngựa đối thủ ăn thêm lượt và đua về thềm sao vàng.",
+    eyebrow: "DÂN GIAN CUTE 3D",
+    title: "Cờ Cá Ngựa Cute",
+    description: "Tung xúc xắc 3D xuất chuồng 4 chú ngựa chibi, đá ngựa đối thủ ăn thêm lượt và đua về Lâu đài Sao Vàng.",
     cta: "Chơi Cờ Cá Ngựa",
     chips: ["2–4 người · Bot", "Đá ngựa +1 lượt", "Cược Credits"],
     cover: "/games/covers/co-ca-ngua-cover.jpg",
   },
   {
+    game: "blackjack",
+    eyebrow: "BÀN BÀI XÌ DÁCH · TRẢ 3:2",
+    title: "Xì Dách Chị Sóc Nâu",
+    description: "Ngồi cùng bàn tối đa 6 ghế để Chị Sóc Nâu chia bài, thả chip kẹo ngọt trực tiếp trên mặt bàn và chạm mốc 21 điểm.",
+    cta: "Vào bàn Xì Dách",
+    chips: ["Trả lãi 3:2", "1–6 ghế cược", "Tách & Gấp đôi"],
+    cover: "/games/covers/blackjack.jpg",
+  },
+  {
     game: "mystery-box",
-    eyebrow: "Ổ ĐẠN 12 NGĂN · SINH TỒN",
-    title: "Russian Roulette 3D",
-    description: "Ổ đạn revolver 12 ngăn 3D với đạn ảo kịch tính — xoay ổ, bóp cò từng lượt, người trụ lại cuối cùng ôm trọn quỹ.",
+    eyebrow: "VÒNG QUAY 12 NGĂN · TIỆC 3D",
+    title: "Roulette 3D Thú Cưng",
+    description: "Vòng quay tiệc thú cưng 12 ngăn 3D hồi hộp vui nhộn — xoay vòng từng lượt, bạn nào trụ lại cuối cùng ôm trọn quỹ Hạt Dẻ.",
     cta: "Vào phòng Roulette 3D",
-    chips: ["2–6 người", "Ổ đạn 12 ngăn", "Winner takes all"],
+    chips: ["2–6 người", "12 ngăn 3D", "Gom trọn quỹ"],
     cover: "/games/covers/russian-roulette-revolver.jpg",
   },
 ];
 
 const creditsLinks = [
-  { id: "exchange", label: "Đổi điểm tháng", detail: "Quy đổi điểm Đội ↔ Credits", icon: ArrowRightLeft },
-  { id: "creditLoans", label: "Vay credits", detail: "Hạn mức 1.000.000 · Lãi 20%", icon: Landmark },
-  { id: "creditItems", label: "Vật phẩm", detail: "Khiên bảo vệ & Búa cướp", icon: Shield },
-  { id: "creditsRank", label: "Hạng credits", detail: "Bảng vinh danh đại gia Đội", icon: Trophy },
+  { id: "exchange", label: "Đổi điểm tháng", detail: "Quy đổi điểm Đội ↔ Hạt Dẻ Credits", icon: ArrowRightLeft, tone: "sky" },
+  { id: "creditLoans", label: "Vay Hạt Dẻ", detail: "Hạn mức 1.000.000 · Lãi 20%", icon: Landmark, tone: "honey" },
+  { id: "creditItems", label: "Vật phẩm xinh", detail: "Khiên bảo vệ & Búa vui nhộn", icon: Shield, tone: "mint" },
+  { id: "creditsRank", label: "Bảng vàng Thú cưng", detail: "Top thành viên tích nhiều Hạt Dẻ", icon: Trophy, tone: "berry" },
 ] as const;
 
-const roomGames: GameLobbyRoom["game"][] = ["blackjack", "baccarat", "nhip-pho", "co-ca-ngua", "mystery-box", "xo"];
+const roomGames: GameLobbyRoom["game"][] = [
+  "tien-len",
+  "baccarat",
+  "blackjack",
+  "nhip-pho",
+  "co-ca-ngua",
+  "mystery-box",
+  "xo",
+];
+
 const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
-  blackjack: "Blackjack",
+  "tien-len": "Tiến Lên",
+  blackjack: "Xì Dách",
   baccarat: "Baccarat",
   "nhip-pho": "Phố Mèo",
   "co-ca-ngua": "Cá Ngựa",
   "mystery-box": "Roulette 3D",
-  xo: "XO",
+  xo: "Cờ XO",
 };
+
 const numberFormat = new Intl.NumberFormat("vi-VN");
+
+function friendlyRoomTitle(room: GameLobbyRoom) {
+  if (room.game === "baccarat") {
+    return "Bàn Baccarat Cánh Cụt & Sóc Nâu";
+  }
+  return `Bàn của ${room.name || "Thành viên Nhịp Đội"}`;
+}
 
 export default function GameLobby({ isAdmin, onOpen }: {
   isAdmin: boolean;
@@ -256,9 +305,17 @@ export default function GameLobby({ isAdmin, onOpen }: {
 
   return <div className="game-hub">
     <header className="game-hub-heading">
-      <div className="game-hub-title">
-        <span className="game-hub-eyebrow"><Crown size={13} aria-hidden="true" /> VIP CLUB LOUNGE</span>
-        <h1>Sòng chơi Nhịp Đội</h1>
+      <div className="game-hub-welcome">
+        <PenguinAndSquirrelDuo className="game-hub-duo" />
+        <div className="game-hub-title">
+          <span className="game-hub-eyebrow">
+            <Sparkles size={13} aria-hidden="true" /> KHU VUI CHƠI THÚ CƯNG 3D
+          </span>
+          <h1>Thế Giới Muôn Màu của Cánh Cụt và Chị Sóc Nâu</h1>
+          <p className="game-hub-subtitle">
+            Cùng Bé Cánh Cụt và Chị Sóc Nâu vui hết mình với 9 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều Hạt Dẻ Credits!
+          </p>
+        </div>
       </div>
       <div className="game-hub-heading-right">
         <button
@@ -274,7 +331,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
         {view && <div className="game-hub-wallet" data-game-balance={view.balanceCents}>
           <Coins size={19} aria-hidden="true" />
           <div>
-            <span>Số dư credits</span>
+            <span>Hạt Dẻ Credits</span>
             <strong>{formatCredits(view.balanceCents)}</strong>
           </div>
         </div>}
@@ -300,7 +357,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
             </Button>
           </div>
         </div>
-        <div className="game-hub-hero-switcher" role="tablist" aria-label="Bàn nổi bật">
+        <div className="game-hub-hero-switcher" role="tablist" aria-label="Trò chơi nổi bật">
           {spotlights.map((item, index) => (
             <button
               key={item.game}
@@ -315,15 +372,18 @@ export default function GameLobby({ isAdmin, onOpen }: {
         </div>
       </section>
 
-      <nav className="game-hub-credits" aria-label="Quầy Credits">
+      <nav className="game-hub-credits" aria-label="Kho Hạt Dẻ · Quà và Credits">
         <div className="game-hub-credits-head">
-          <span>QUẦY GIAO DỊCH</span>
-          <h2>Credits VIP</h2>
+          <div>
+            <span>TIỆN ÍCH CHỊ SÓC NÂU</span>
+            <h2>Kho Hạt Dẻ · Quà &amp; Credits</h2>
+          </div>
+          <SquirrelMascot size={46} className="game-hub-dock-mascot" />
         </div>
         <div className="game-hub-credits-list">
-          {creditsLinks.filter(link => !isAdmin || link.id !== "exchange").map(({ id, label, detail, icon: Icon }) =>
-            <button key={id} type="button" onClick={() => onOpen(id)}>
-              <span className="game-hub-credit-icon"><Icon size={17} aria-hidden="true" /></span>
+          {creditsLinks.filter(link => !isAdmin || link.id !== "exchange").map(({ id, label, detail, icon: Icon, tone }) =>
+            <button key={id} type="button" data-tone={tone} onClick={() => onOpen(id)}>
+              <span className="game-hub-credit-icon" data-tone={tone}><Icon size={17} aria-hidden="true" /></span>
               <span className="game-hub-credit-copy">
                 <strong>{label}</strong>
                 <small>{detail}</small>
@@ -334,18 +394,23 @@ export default function GameLobby({ isAdmin, onOpen }: {
       </nav>
     </div>
 
+    <DailyQuestsPanel
+      onOpenGame={game => onOpen(game)}
+      onBalanceChange={() => setRetry(count => count + 1)}
+    />
+
     {myActiveRooms.length > 0 && (
       <section className="game-hub-resume" aria-label="Bàn bạn đang tham gia">
         <div className="game-hub-resume-head">
           <span className="game-live-dot" aria-hidden="true" />
-          <strong>Bạn đang ở trong bàn chơi</strong>
+          <strong>Bạn đang có mặt trong bàn chơi</strong>
         </div>
         <ul>
           {myActiveRooms.map(room => (
             <li key={`own-${room.game}-${room.id}`}>
               <span className="game-room-badge" data-game={room.game}>{roomShortLabels[room.game]}</span>
               <div className="game-room-info">
-                <strong>{room.game === "baccarat" ? (room.name || "Salon Privé 24/7") : `Bàn của ${room.name || "Thành viên Nhịp Đội"}`}</strong>
+                <strong>{friendlyRoomTitle(room)}</strong>
                 <small>
                   {[
                     room.game === "baccarat" ? "Phòng chung LIVE" : room.status === "playing" ? "Đang diễn ra" : "Đang chờ",
@@ -374,8 +439,14 @@ export default function GameLobby({ isAdmin, onOpen }: {
     <section className="game-hub-rooms" aria-labelledby="game-hub-rooms-heading">
       <div className="game-hub-rooms-top">
         <div className="game-hub-rooms-title">
-          <span className="game-live-dot" aria-hidden="true" />
-          <h2 id="game-hub-rooms-heading">Bàn đang mở</h2>
+          <PenguinMascot size={36} />
+          <div>
+            <div className="game-hub-rooms-heading-row">
+              <span className="game-live-dot" aria-hidden="true" />
+              <h2 id="game-hub-rooms-heading">Góc chơi đang vui</h2>
+            </div>
+            <small>Nhấn vào bất kỳ bàn nào để tham gia ngay cùng mọi người</small>
+          </div>
         </div>
         <div className="game-room-status-tabs" role="group" aria-label="Trạng thái phòng">
           <button type="button" aria-pressed={roomStatus === "waiting"} onClick={() => setRoomStatus("waiting")}>
@@ -406,11 +477,11 @@ export default function GameLobby({ isAdmin, onOpen }: {
         <span>{error}</span>
         <Button variant="secondary" onClick={() => setRetry(count => count + 1)}>Thử lại</Button>
       </div>}
-      {!view && !error && <p className="game-room-empty" role="status">Đang tải danh sách bàn chơi…</p>}
+      {!view && !error && <p className="game-room-empty" role="status">Đang tải danh sách góc chơi…</p>}
       {view && rooms.length === 0 && !error && <p className="game-room-empty">
         {roomStatus === "waiting"
-          ? "Chưa có bàn chờ nào phù hợp. Chọn một trò bên dưới để mở bàn mới."
-          : "Hiện chưa có bàn nào đang đấu mà bạn có thể vào xem hoặc chơi tiếp."}
+          ? "Chưa có bàn chờ nào ở mục này. Chọn một trò bên dưới để rủ Bé Cánh Cụt mở bàn mới nhé!"
+          : "Hiện chưa có bàn nào đang đấu mà bạn có thể ghé xem hoặc chơi tiếp."}
       </p>}
       {rooms.length > 0 && <ul className="game-room-list">{rooms.map(room => <li key={room.game + room.id} data-member={room.member || undefined}>
         <div className="game-room-meta-col">
@@ -422,7 +493,9 @@ export default function GameLobby({ isAdmin, onOpen }: {
               </span>
             )}
           </div>
-          <strong className="game-room-host">{room.name || "Thành viên Nhịp Đội"}</strong>
+          <strong className="game-room-host">
+            {room.game === "baccarat" ? "Bàn chung Cánh Cụt & Sóc Nâu" : (room.name || "Thành viên Nhịp Đội")}
+          </strong>
           {room.meta && <small className="game-room-detail">{room.meta}</small>}
         </div>
         <div className="game-room-right">
@@ -458,7 +531,10 @@ export default function GameLobby({ isAdmin, onOpen }: {
 
     <section className="game-hub-catalog" aria-labelledby="game-catalog-heading">
       <div className="game-hub-catalog-head">
-        <h2 id="game-catalog-heading">Sảnh trò chơi</h2>
+        <div>
+          <span className="game-hub-section-eyebrow">BỘ SƯU TẬP THÚ CƯNG 3D</span>
+          <h2 id="game-catalog-heading">9 Trò Chơi Muôn Màu</h2>
+        </div>
         <div className="game-catalog-filters" role="group" aria-label="Lọc danh mục trò chơi">
           <button type="button" aria-pressed={catalogFilter === "all"} onClick={() => setCatalogFilter("all")}>
             Tất cả <small>{catalog.length}</small>
@@ -477,7 +553,13 @@ export default function GameLobby({ isAdmin, onOpen }: {
           const openCount = allRooms.filter(room => room.game === item.id && room.status === "waiting").length;
           const liveBaccarat = item.id === "baccarat" ? allRooms.find(room => room.game === "baccarat") : undefined;
           return (
-            <button className={`game-tile game-tile-${item.id}`} type="button" key={item.id} onClick={() => onOpen(item.id)}>
+            <button
+              className={`game-tile game-tile-${item.id}`}
+              data-accent={item.accent}
+              type="button"
+              key={item.id}
+              onClick={() => onOpen(item.id)}
+            >
               <div className="game-tile-media">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.cover} alt="" loading="lazy" />
@@ -494,7 +576,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
               <div className="game-tile-body">
                 <div className="game-tile-head">
                   <strong>{item.title}</strong>
-                  <ArrowRight size={16} className="game-tile-go" aria-hidden="true" />
+                  <span className="game-tile-go" aria-hidden="true"><ArrowRight size={15} /></span>
                 </div>
                 <p>{item.subtitle}</p>
                 <span className="game-tile-players"><Users size={13} aria-hidden="true" /> {item.players}</span>

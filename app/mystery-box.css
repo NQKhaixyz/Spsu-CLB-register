@@ -1,20 +1,28 @@
 /* ==========================================================================
-   Russian Roulette 3D — VIP Noir Velvet, Gunmetal Steel & Burnished Gold
+   Roulette 3D Thú Cưng — Bright 3D Kawaii Berry-Blush Pastel Claymorphism
    ========================================================================== */
 
 .roulette-page {
-  --roulette-ink: #fbf5ee;
-  --roulette-muted: #cbb9be;
-  --roulette-border: rgba(232, 190, 120, 0.24);
-  --roulette-panel: rgba(24, 12, 19, 0.94);
-  --roulette-accent: #f1c97b;
-  --roulette-gold: #ffd995;
-  --roulette-crimson: #c63646;
+  --roulette-ink: #3e2034;
+  --roulette-muted: #754e66;
+  --roulette-border: #f3cde0;
+  --roulette-panel: #fff6fb;
+  --roulette-accent: #d84374;
+  --roulette-gold: #b86c08;
+  --roulette-crimson: #d93855;
+  --roulette-clay-shadow:
+    0 8px 0 rgba(226, 178, 206, 0.48),
+    0 16px 32px rgba(128, 72, 102, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.94);
   display: grid;
   gap: 16px;
   width: 100%;
   min-width: 0;
   color: var(--roulette-ink);
+}
+
+.roulette-page .member-name[data-weekly-rank] {
+  filter: none;
 }
 
 .roulette-heading {
@@ -27,12 +35,17 @@
 }
 
 .roulette-eyebrow {
-  display: block;
-  margin-bottom: 3px;
-  color: #f1c676;
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #f4c2db;
+  background: #fff0f7;
+  color: #be3364;
   font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  font-weight: 850;
+  letter-spacing: 0.14em;
 }
 
 .roulette-heading h1 {
@@ -44,122 +57,189 @@
   font-size: clamp(1.65rem, 3.6vw, 2.35rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
-  color: #fff8ef;
+  color: #3e2034;
 }
 
 .roulette-heading h1 svg {
-  color: #f3c874;
+  color: #d84374;
   flex: none;
 }
 
-/* Hero Banner — Luxury Revolver Noir Key Art */
+/* Hero Banner — Bright Pastel Berry-Cream Toy Parlor */
 .roulette-hero {
   position: relative;
   display: grid;
   align-items: center;
   min-height: clamp(232px, 30vw, 336px);
   padding: clamp(20px, 4vw, 42px);
-  border: 1px solid rgba(236, 194, 120, 0.34);
-  border-radius: 22px;
+  border: 2px solid #f2c6dc;
+  border-radius: 26px;
   color: var(--roulette-ink);
   background:
-    linear-gradient(96deg, rgba(13, 6, 10, 0.96) 6%, rgba(20, 8, 14, 0.9) 38%, rgba(20, 8, 14, 0.38) 68%, rgba(12, 6, 10, 0.12) 100%),
-    linear-gradient(180deg, rgba(14, 6, 10, 0.12) 0%, rgba(14, 6, 10, 0.42) 100%),
+    linear-gradient(96deg, rgba(255, 249, 252, 0.97) 8%, rgba(255, 241, 248, 0.92) 42%, rgba(255, 232, 244, 0.42) 72%, rgba(255, 224, 240, 0.14) 100%),
+    linear-gradient(180deg, rgba(255, 248, 252, 0.18) 0%, rgba(255, 235, 245, 0.45) 100%),
     url("/games/covers/russian-roulette-revolver.jpg") right 56% / cover no-repeat,
-    #14090f;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 186, 0.2);
+    #fff3f9;
+  box-shadow:
+    0 9px 0 rgba(226, 178, 206, 0.52),
+    0 20px 40px rgba(128, 72, 102, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
 }
 
 .roulette-hero > div {
   display: grid;
   justify-items: start;
   gap: 11px;
-  max-width: min(30rem, 68%);
+  max-width: min(31rem, 70%);
 }
 
 .roulette-hero-badge {
-  padding: 4px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(246, 212, 134, 0.44);
-  background: rgba(44, 14, 24, 0.82);
-  color: var(--roulette-gold);
+  border: 1.5px solid #f0c267;
+  background: linear-gradient(180deg, #fff9e6 0%, #ffefc0 100%);
+  color: #8f5305;
   font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  backdrop-filter: blur(6px);
+  font-weight: 850;
+  letter-spacing: 0.12em;
+  box-shadow: 0 3px 0 rgba(218, 166, 72, 0.32);
 }
 
 .roulette-hero h2 {
   margin: 0;
   font-family: "Spectral", Georgia, serif;
-  color: #fff8ee;
-  font-size: clamp(1.75rem, 4.4vw, 3.15rem);
-  line-height: 1.05;
+  color: #3e2034;
+  font-size: clamp(1.75rem, 4.3vw, 3.05rem);
+  line-height: 1.06;
   letter-spacing: -0.02em;
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
 }
 
 .roulette-hero p,
 .roulette-hero small {
   margin: 0;
-  color: #dfd0d4;
-  font-size: 0.92rem;
+  color: #664259;
+  font-size: 0.93rem;
+  font-weight: 550;
   line-height: 1.55;
 }
 
-/* Primary Burnished Gold CTA & Crimson Trigger Pull CTA */
-.roulette-page .btn.roulette-primary {
-  min-height: 44px;
-  border: 1px solid #ffebb6;
-  background: linear-gradient(135deg, #fbe4a4 0%, #dca341 58%, #b37820 100%);
-  color: #1f1204;
-  font-weight: 850;
-  box-shadow: 0 6px 20px rgba(220, 160, 56, 0.34), inset 0 1px 0 rgba(255, 253, 240, 0.72);
+/* Chunky 3D Kawaii Clay Buttons */
+.roulette-page .btn {
+  border-radius: 15px;
+  font-weight: 800;
 }
 
-.roulette-page .btn.roulette-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ffefb9 0%, #eab452 58%, #c6892a 100%);
-  box-shadow: 0 8px 26px rgba(238, 182, 74, 0.46);
+.roulette-page .btn.secondary {
+  min-height: 42px;
+  border: 2px solid #e9c4d9;
+  background: linear-gradient(180deg, #ffffff 0%, #faedf5 100%);
+  color: #4c233d;
+  box-shadow: 0 4px 0 rgba(214, 168, 196, 0.65), 0 8px 16px rgba(128, 72, 102, 0.08);
+}
+
+.roulette-page .btn.secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #fff4fa 100%);
+  border-color: #df9fc4;
+  color: #3a182d;
   transform: translateY(-1px);
+  box-shadow: 0 5px 0 rgba(214, 168, 196, 0.72), 0 10px 20px rgba(128, 72, 102, 0.12);
+}
+
+.roulette-page .btn.secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(214, 168, 196, 0.65);
+}
+
+.roulette-page .btn.danger {
+  min-height: 42px;
+  border: 2px solid #ffc0c8;
+  background: linear-gradient(180deg, #ff707f 0%, #db344a 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #9f1d30, 0 8px 16px rgba(202, 42, 64, 0.24);
+}
+
+.roulette-page .btn.danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ff8190 0%, #e64156 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 #9f1d30, 0 10px 20px rgba(202, 42, 64, 0.3);
+}
+
+.roulette-page .btn.danger:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #9f1d30;
+}
+
+.roulette-page .btn.primary,
+.roulette-page .btn.roulette-primary {
+  min-height: 46px;
+  border: 2px solid #fff2ba;
+  background: linear-gradient(180deg, #ffe47d 0%, #f5b332 100%);
+  color: #4a2800;
+  font-weight: 850;
+  box-shadow: 0 5px 0 #c78314, 0 10px 22px rgba(206, 138, 24, 0.28), inset 0 2px 0 rgba(255, 255, 240, 0.75);
+}
+
+.roulette-page .btn.primary:hover:not(:disabled),
+.roulette-page .btn.roulette-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffeb96 0%, #f9c046 100%);
+  box-shadow: 0 6px 0 #c78314, 0 12px 26px rgba(218, 148, 28, 0.36);
+  transform: translateY(-1px);
+}
+
+.roulette-page .btn.primary:active:not(:disabled),
+.roulette-page .btn.roulette-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #c78314;
 }
 
 .roulette-page .btn.roulette-primary.roulette-trigger-btn {
-  border-color: #f6cb80;
-  background: linear-gradient(135deg, #e04a59 0%, #b52436 58%, #7f1422 100%);
-  color: #fff7f2;
+  border-color: #ffc8d4;
+  background: linear-gradient(180deg, #ff6c88 0%, #dd2e53 100%);
+  color: #ffffff;
   letter-spacing: 0.02em;
   box-shadow:
-    0 8px 24px rgba(196, 42, 58, 0.48),
-    inset 0 1px 0 rgba(255, 224, 186, 0.4);
+    0 5px 0 #a21a38,
+    0 12px 24px rgba(214, 44, 80, 0.34),
+    inset 0 2px 0 rgba(255, 224, 232, 0.55);
 }
 
 .roulette-page .btn.roulette-primary.roulette-trigger-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ee5a68 0%, #c82e40 58%, #931928 100%);
+  background: linear-gradient(180deg, #ff7e96 0%, #ea3a5e 100%);
   box-shadow:
-    0 10px 28px rgba(224, 58, 74, 0.6),
-    inset 0 1px 0 rgba(255, 232, 200, 0.52);
+    0 6px 0 #a21a38,
+    0 14px 28px rgba(226, 52, 88, 0.42);
   transform: translateY(-1px);
 }
 
-.roulette-page .btn.roulette-primary:disabled {
-  background: #3d2c35;
-  border-color: #5b4651;
-  color: #cab8c0;
-  opacity: 0.62;
+.roulette-page .btn.roulette-primary.roulette-trigger-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #a21a38;
+}
+
+.roulette-page .btn.primary:disabled,
+.roulette-page .btn.roulette-primary:disabled,
+.roulette-page .btn.secondary:disabled {
+  background: #f2e5ec;
+  border-color: #e2cfd9;
+  color: #9e8293;
+  opacity: 0.85;
+  filter: none;
   box-shadow: none;
   transform: none;
 }
 
+/* Creamy Berry-Blush 3D Clay Cards */
 .roulette-card,
 .roulette-rules {
   display: grid;
   min-width: 0;
   gap: 12px;
   padding: clamp(14px, 2vw, 20px);
-  border: 1px solid var(--roulette-border);
-  border-radius: 18px;
-  background: linear-gradient(175deg, rgba(34, 17, 26, 0.92), rgba(16, 9, 14, 0.96));
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 232, 186, 0.08);
+  border: 2px solid var(--roulette-border);
+  border-radius: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff6fb 100%);
+  box-shadow: var(--roulette-clay-shadow);
+  color: var(--roulette-ink);
 }
 
 .roulette-card-heading {
@@ -175,18 +255,23 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.06rem;
+  font-weight: 800;
   line-height: 1.3;
-  color: #fff6ec;
+  color: #3e2034;
 }
 
 .roulette-card-heading h2 svg {
-  color: #f0c878;
+  color: #d84374;
 }
 
 .roulette-card-heading > span {
-  color: var(--roulette-gold);
-  font-size: 0.82rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #f4d28b;
+  background: #fff7df;
+  color: #915505;
+  font-size: 0.78rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -196,23 +281,24 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 10px 14px;
-  border-radius: 13px;
-  border: 1px solid rgba(255, 168, 204, 0.34);
-  background: linear-gradient(92deg, rgba(164, 48, 96, 0.24), rgba(34, 15, 26, 0.84));
-  color: #fce9f2;
-  font-size: 0.84rem;
+  padding: 11px 15px;
+  border-radius: 18px;
+  border: 2px solid #f7bdd6;
+  background: linear-gradient(92deg, #fff0f7 0%, #fff7fb 100%);
+  color: #5c2544;
+  font-size: 0.85rem;
   line-height: 1.5;
+  box-shadow: 0 4px 0 rgba(235, 174, 204, 0.42);
 }
 
 .roulette-cupid-note svg {
-  color: #ff9ec4;
+  color: #e0467e;
   flex: none;
   margin-top: 2px;
 }
 
 .roulette-cupid-note strong {
-  color: var(--roulette-gold);
+  color: #9e2254;
 }
 
 /* Open Rooms List & Roster */
@@ -221,7 +307,7 @@
   display: grid;
   padding: 0;
   margin: 0;
-  gap: 8px;
+  gap: 9px;
   list-style: none;
 }
 
@@ -233,19 +319,21 @@
   gap: 8px 12px;
   min-width: 0;
   padding: 11px 13px;
-  border: 1px solid rgba(226, 186, 120, 0.16);
-  border-radius: 13px;
-  background: rgba(15, 8, 13, 0.78);
-  transition: border-color 0.16s ease, background 0.16s ease;
+  border: 1.5px solid #f2d2e3;
+  border-radius: 16px;
+  background: #fffbfd;
+  box-shadow: 0 3px 0 rgba(232, 192, 214, 0.38);
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
 .roulette-room-list li:hover {
-  border-color: rgba(244, 208, 128, 0.38);
+  border-color: #eaadc9;
+  background: #ffffff;
 }
 
 .roulette-room-list li[data-unaffordable="true"] {
-  border-color: rgba(255, 126, 117, 0.28);
-  background: rgba(36, 12, 18, 0.72);
+  border-color: #f4bec5;
+  background: #fff6f7;
 }
 
 .roulette-room-meta {
@@ -270,19 +358,19 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 223, 144, 0.58);
-  background: linear-gradient(135deg, rgba(255, 226, 145, 0.24), rgba(186, 128, 36, 0.3));
-  color: #ffeab2;
+  border: 1.5px solid #ebb64e;
+  background: linear-gradient(180deg, #fff8de 0%, #ffe69f 100%);
+  color: #7c4602;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
-  box-shadow: 0 2px 10px rgba(242, 192, 92, 0.18), inset 0 1px 0 rgba(255, 248, 220, 0.28);
+  box-shadow: 0 2px 0 rgba(214, 158, 52, 0.32);
   white-space: nowrap;
 }
 
 .roulette-stake-badge svg {
-  color: #ffd978;
+  color: #c97a06;
   flex: none;
 }
 
@@ -296,14 +384,14 @@
 
 .roulette-room-list li strong,
 .roulette-player-name strong {
-  font-size: 0.92rem;
-  color: #fff6ec;
+  font-size: 0.93rem;
+  color: #3e2034;
 }
 
 .roulette-room-list li small,
 .roulette-roster li small,
 .roulette-vacant {
-  color: #bba9af;
+  color: #775169;
   font-size: 0.79rem;
 }
 
@@ -313,10 +401,10 @@
 }
 
 .roulette-page .btn.roulette-insufficient-btn:disabled {
-  background: rgba(128, 32, 44, 0.38);
-  border-color: rgba(255, 134, 126, 0.44);
-  color: #ffc5bf;
-  opacity: 0.94;
+  background: #ffecef;
+  border-color: #f3b0ba;
+  color: #b52b3c;
+  opacity: 1;
   filter: none;
   cursor: not-allowed;
 }
@@ -328,17 +416,18 @@
   gap: 8px;
   max-width: none;
   margin: 0;
-  padding: 9px 12px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 138, 122, 0.44);
-  background: rgba(134, 32, 42, 0.36);
-  color: #ffd6d0;
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 1.5px solid #f4acb6;
+  background: #fff0f2;
+  color: #9e1f30;
   font-size: 0.83rem;
+  font-weight: 650;
   line-height: 1.45;
 }
 
 .roulette-page .roulette-balance-warn svg {
-  color: #ff9c92;
+  color: #d9384a;
   flex: none;
   margin-top: 2px;
 }
@@ -346,9 +435,10 @@
 .roulette-empty {
   margin: 0;
   color: var(--roulette-muted);
-  font-size: 0.875rem;
+  font-size: 0.88rem;
 }
 
+/* Room Roster */
 .roulette-roster li {
   justify-content: flex-start;
   align-items: center;
@@ -373,9 +463,9 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--mascot-accent, #f0c878) 72%, #ffffff 10%);
-  background: radial-gradient(circle at 40% 35%, #3d1828, #160a10);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  border: 2px solid #ffffff;
+  background: color-mix(in srgb, var(--mascot-accent, #f7a8c4) 24%, #ffffff);
+  box-shadow: 0 2px 6px rgba(110, 56, 86, 0.28);
   pointer-events: none;
 }
 
@@ -386,27 +476,30 @@
 }
 
 .roulette-roster li[data-active="true"] {
-  border-color: rgba(244, 198, 114, 0.62);
-  background: rgba(154, 44, 58, 0.24);
-  box-shadow: inset 3px 0 #f4c872;
+  border-color: #f0b748;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff3d2 100%);
+  box-shadow: inset 4px 0 #eca324, 0 4px 0 rgba(224, 174, 78, 0.36);
 }
 
 .roulette-roster li[data-winner="true"] {
-  border-color: rgba(246, 212, 134, 0.62);
-  background: rgba(240, 201, 117, 0.16);
+  border-color: #ebb23e;
+  background: linear-gradient(180deg, #fffdf2 0%, #ffefc0 100%);
+  box-shadow: 0 4px 0 rgba(222, 168, 56, 0.42);
 }
 
 .roulette-roster li[data-out="true"] {
-  opacity: 0.62;
-  background: rgba(62, 18, 28, 0.44);
-  border-color: rgba(235, 118, 122, 0.26);
+  opacity: 0.72;
+  background: #faf1f5;
+  border-color: #ebd0dd;
+  box-shadow: none;
 }
 
 .roulette-roster .roulette-vacant {
   min-height: 44px;
-  border: 1px dashed rgba(226, 186, 120, 0.2);
-  background: transparent;
-  color: #9b8890;
+  border: 1.5px dashed #e6c2d6;
+  background: #fffafd;
+  color: #9b778e;
+  box-shadow: none;
 }
 
 .roulette-bot-avatar {
@@ -415,9 +508,9 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--mascot-accent, #7bd4ff) 72%, #ffffff 10%);
-  background: radial-gradient(circle at 38% 32%, #29384a, #121822);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.56), inset 0 1px 2px rgba(210, 240, 255, 0.24);
+  border: 2px solid #8fd2f6;
+  background: radial-gradient(circle at 38% 32%, #ffffff, #e2f5ff);
+  box-shadow: 0 3px 0 rgba(126, 188, 224, 0.45);
 }
 
 .roulette-bot-avatar .mascot-svg {
@@ -443,39 +536,43 @@
 
 .roulette-player-title > strong,
 .roulette-player-body > strong {
-  font-size: 0.92rem;
+  font-size: 0.93rem;
   line-height: 1.3;
-  color: #fff6ec;
+  color: #3e2034;
   word-break: normal;
   overflow-wrap: break-word;
+}
+
+.roulette-bot-name {
+  color: #2f1a2d;
 }
 
 .roulette-bot-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(126, 212, 255, 0.45);
-  background: linear-gradient(135deg, rgba(44, 108, 146, 0.34), rgba(22, 46, 68, 0.72));
-  color: #c7ecff;
-  font-size: 0.68rem;
-  font-weight: 800;
+  border: 1.5px solid #96d3f5;
+  background: linear-gradient(180deg, #f2fbff 0%, #daf1ff 100%);
+  color: #0b537e;
+  font-size: 0.69rem;
+  font-weight: 850;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .roulette-bot-badge svg {
-  color: #7cd8ff;
+  color: #167db8;
   flex: none;
 }
 
 .roulette-stat-bot-sub {
   display: block;
   margin-top: 2px;
-  color: #d6c3a4;
+  color: #845824;
   font-size: 0.72rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .roulette-stage-actions {
@@ -486,38 +583,47 @@
 }
 
 .roulette-page .btn.roulette-pass-btn {
-  min-height: 44px;
-  border: 1px solid rgba(114, 242, 188, 0.56);
-  background: linear-gradient(135deg, rgba(28, 114, 80, 0.85), rgba(16, 66, 48, 0.92));
-  color: #d6ffec;
-  font-weight: 800;
-  box-shadow: 0 6px 18px rgba(32, 142, 98, 0.32), inset 0 1px 0 rgba(190, 255, 224, 0.25);
+  min-height: 46px;
+  border: 2px solid #b8f9dd;
+  background: linear-gradient(180deg, #4ce0a2 0%, #1cb377 100%);
+  color: #063b25;
+  font-weight: 850;
+  box-shadow: 0 5px 0 #108053, 0 10px 20px rgba(24, 162, 108, 0.28), inset 0 2px 0 rgba(226, 255, 242, 0.65);
 }
 
 .roulette-page .btn.roulette-pass-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(36, 138, 96, 0.94), rgba(20, 84, 60, 0.96));
-  border-color: rgba(154, 255, 212, 0.82);
-  color: #ffffff;
+  background: linear-gradient(180deg, #62eab1 0%, #24c685 100%);
+  color: #042e1c;
   transform: translateY(-1px);
+  box-shadow: 0 6px 0 #108053, 0 12px 24px rgba(24, 162, 108, 0.34);
+}
+
+.roulette-page .btn.roulette-pass-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #108053;
 }
 
 .roulette-page .btn.roulette-pass-btn-locked:disabled {
-  min-height: 44px;
-  background: rgba(30, 18, 26, 0.62);
-  border-color: rgba(226, 186, 120, 0.22);
-  color: #a9959e;
-  opacity: 0.72;
+  min-height: 46px;
+  background: #f5ebf1;
+  border: 2px dashed #e2cad8;
+  color: #937387;
+  opacity: 0.9;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .roulette-page .btn.roulette-bot-btn {
-  border-color: rgba(126, 212, 255, 0.38);
-  color: #d8f1ff;
+  border-color: #9bd4f5;
+  background: linear-gradient(180deg, #f5fcff 0%, #dff3ff 100%);
+  color: #0d4f78;
+  box-shadow: 0 4px 0 rgba(126, 188, 224, 0.58);
 }
 
 .roulette-page .btn.roulette-bot-btn:hover:not(:disabled) {
-  border-color: rgba(152, 224, 255, 0.68);
-  background: linear-gradient(180deg, rgba(36, 72, 96, 0.92), rgba(20, 44, 62, 0.94));
+  border-color: #6bbde9;
+  background: linear-gradient(180deg, #ffffff 0%, #e7f6ff 100%);
+  color: #083e61;
 }
 
 .revolver-seat-bot-tag {
@@ -526,13 +632,13 @@
   right: -7px;
   padding: 1px 5px;
   border-radius: 999px;
-  border: 1px solid rgba(126, 212, 255, 0.68);
-  background: linear-gradient(135deg, #1d4e6e, #0e2638);
-  color: #cdefff;
+  border: 1.5px solid #ffffff;
+  background: linear-gradient(180deg, #32a8e8 0%, #1579b8 100%);
+  color: #ffffff;
   font-size: 0.56rem;
   font-weight: 900;
   line-height: 1.25;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 2px 6px rgba(16, 62, 96, 0.45);
 }
 
 .roulette-player-sub {
@@ -545,39 +651,39 @@
 }
 
 .roulette-player-sub small {
-  color: #cbb8bf;
+  color: #775169;
   font-size: 0.77rem;
   line-height: 1.3;
 }
 
 .roulette-player-status {
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(232, 194, 132, 0.22);
-  background: rgba(34, 16, 24, 0.75);
-  color: #e4d2d8;
+  border: 1.5px solid #ead0df;
+  background: #fff5fa;
+  color: #69415a;
   font-size: 0.73rem;
-  font-weight: 750;
+  font-weight: 800;
   line-height: 1.25;
   white-space: nowrap;
 }
 
 .roulette-roster li[data-active="true"] .roulette-player-status {
-  border-color: rgba(255, 222, 144, 0.56);
-  background: rgba(240, 194, 98, 0.18);
-  color: #ffe8ad;
+  border-color: #eeb544;
+  background: #ffebb0;
+  color: #7a4502;
 }
 
 .roulette-player-status[data-ready="true"] {
-  border-color: rgba(95, 230, 171, 0.42);
-  background: rgba(30, 108, 76, 0.28);
-  color: #79f2be;
+  border-color: #7be0b4;
+  background: #e5faef;
+  color: #0f6b46;
 }
 
 .roulette-roster li[data-out="true"] .roulette-player-status {
-  border-color: rgba(255, 134, 126, 0.38);
-  background: rgba(128, 32, 44, 0.34);
-  color: #ffb2ab;
+  border-color: #f2b4bd;
+  background: #ffecef;
+  color: #a82839;
 }
 
 .roulette-room {
@@ -593,16 +699,19 @@
   gap: 14px;
 }
 
-/* Living 3D Revolver Waiting Room */
+/* Living 3D Pastel Toy Parlor Waiting Room */
 .roulette-ready {
   position: relative;
   overflow: hidden;
   align-content: start;
   justify-items: start;
-  border-color: rgba(236, 194, 120, 0.34);
+  border: 2.5px solid #ecc0dc;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(114, 24, 44, 0.46), rgba(18, 9, 14, 0.96) 72%),
-    #14090f;
+    radial-gradient(ellipse 80% 55% at 50% 0%, #fff6fb 0%, #fdeaf5 50%, #f5e2f4 100%);
+  box-shadow:
+    0 10px 0 rgba(218, 168, 202, 0.52),
+    0 20px 40px rgba(128, 72, 108, 0.14),
+    inset 0 2px 0 rgba(255, 255, 255, 0.94);
   color: var(--roulette-ink);
 }
 
@@ -619,15 +728,15 @@
 
 .roulette-ready-dots i {
   width: 28px;
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(182, 128, 160, 0.28);
   transition: background 0.25s ease;
 }
 
 .roulette-ready-dots i[data-ready="true"] {
-  background: linear-gradient(90deg, #48e09d, #a5f8d0);
-  box-shadow: 0 0 10px rgba(72, 224, 157, 0.5);
+  background: linear-gradient(90deg, #22c584, #6ef0ba);
+  box-shadow: 0 0 10px rgba(34, 197, 132, 0.45);
 }
 
 .roulette-ready-preview {
@@ -647,37 +756,38 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(246, 206, 126, 0.38);
-  background: rgba(28, 14, 20, 0.86);
-  color: #ffe3a3;
-  font-size: 0.76rem;
-  font-weight: 750;
+  border: 1.5px solid #f2c374;
+  background: #fff9e6;
+  color: #874c04;
+  font-size: 0.77rem;
+  font-weight: 800;
   text-align: center;
+  box-shadow: 0 3px 0 rgba(224, 174, 86, 0.34);
 }
 
 .roulette-ready-load-pill svg {
-  color: #ffab66;
+  color: #e67628;
   flex: none;
 }
 
 .roulette-ready p {
   max-width: 34rem;
   margin: 0;
-  color: var(--roulette-muted);
+  color: #623f56;
   font-size: 0.9rem;
   line-height: 1.55;
 }
 
 .roulette-ready p strong {
-  color: var(--roulette-gold);
+  color: #a25b02;
 }
 
 .roulette-invite-status {
-  color: #82f0be;
-  font-size: 0.8rem;
-  font-weight: 650;
+  color: #117a50;
+  font-size: 0.82rem;
+  font-weight: 750;
 }
 
 .roulette-buttons {
@@ -687,7 +797,7 @@
   gap: 8px;
 }
 
-/* Stake & Locked Gold Pot Summary */
+/* Stake & Locked Sunny Gold Pot Summary */
 .roulette-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -697,60 +807,63 @@
 }
 
 .roulette-stats > div {
-  padding: 11px clamp(10px, 2vw, 18px);
-  border: 1px solid rgba(226, 186, 120, 0.22);
-  border-radius: 14px;
-  background: linear-gradient(175deg, rgba(35, 19, 28, 0.92), rgba(18, 10, 15, 0.96));
-  color: #fff6ec;
+  padding: 12px clamp(11px, 2vw, 18px);
+  border: 2px solid #f2cde0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff6fb 100%);
+  box-shadow: 0 6px 0 rgba(226, 178, 206, 0.44), 0 12px 22px rgba(128, 72, 102, 0.08);
+  color: #3e2034;
   min-width: 0;
 }
 
 .roulette-stats > .roulette-stat-pot {
-  border-color: rgba(244, 208, 128, 0.44);
+  border-color: #f2ca74;
   background:
-    radial-gradient(ellipse at 90% 0%, rgba(244, 208, 128, 0.16), transparent 65%),
-    linear-gradient(175deg, rgba(44, 24, 30, 0.94), rgba(20, 11, 16, 0.96));
+    radial-gradient(ellipse at 90% 0%, rgba(255, 224, 126, 0.42), transparent 65%),
+    linear-gradient(180deg, #fffdf4 0%, #fff4d6 100%);
+  box-shadow: 0 6px 0 rgba(228, 176, 78, 0.48), 0 12px 24px rgba(182, 124, 24, 0.12);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .roulette-stats > .roulette-stat-pot[data-locked="true"] {
-  border-color: rgba(255, 222, 138, 0.72);
+  border-color: #eba932;
   background:
-    radial-gradient(ellipse at 86% 0%, rgba(255, 214, 118, 0.28), transparent 64%),
-    linear-gradient(175deg, rgba(56, 30, 32, 0.96), rgba(24, 12, 16, 0.98));
+    radial-gradient(ellipse at 86% 0%, rgba(255, 212, 98, 0.48), transparent 64%),
+    linear-gradient(180deg, #fffdf2 0%, #ffeab0 100%);
   box-shadow:
-    0 0 0 1px rgba(255, 224, 144, 0.2),
-    0 10px 28px rgba(218, 158, 48, 0.24),
-    inset 0 1px 0 rgba(255, 246, 210, 0.3);
+    0 6px 0 rgba(212, 146, 36, 0.56),
+    0 12px 28px rgba(218, 152, 36, 0.24),
+    inset 0 2px 0 rgba(255, 255, 244, 0.9);
   animation: roulette-pot-pulse 2.8s ease-in-out infinite;
 }
 
 @keyframes roulette-pot-pulse {
   0%, 100% {
-    border-color: rgba(255, 219, 132, 0.56);
+    border-color: #e8a730;
     box-shadow:
-      0 0 0 1px rgba(255, 223, 142, 0.16),
-      0 8px 22px rgba(212, 152, 46, 0.18),
-      inset 0 1px 0 rgba(255, 244, 206, 0.24);
+      0 6px 0 rgba(212, 146, 36, 0.52),
+      0 10px 22px rgba(212, 152, 46, 0.2),
+      inset 0 2px 0 rgba(255, 255, 244, 0.88);
   }
   50% {
-    border-color: rgba(255, 234, 170, 0.92);
+    border-color: #f6bd42;
     box-shadow:
-      0 0 0 1px rgba(255, 234, 170, 0.38),
-      0 10px 32px rgba(244, 186, 74, 0.36),
-      inset 0 1px 0 rgba(255, 248, 222, 0.4);
+      0 6px 0 rgba(218, 152, 36, 0.64),
+      0 12px 32px rgba(240, 176, 48, 0.36),
+      inset 0 2px 0 rgba(255, 255, 248, 0.96);
   }
 }
 
 .roulette-stats > .roulette-stat-pot[data-cancelled="true"] {
-  border-color: rgba(226, 186, 120, 0.2);
-  background: linear-gradient(175deg, rgba(30, 17, 24, 0.9), rgba(16, 9, 14, 0.94));
+  border-color: #e9cedd;
+  background: linear-gradient(180deg, #ffffff 0%, #f9f0f5 100%);
+  box-shadow: 0 5px 0 rgba(216, 182, 200, 0.4);
 }
 
 .roulette-stats dt {
-  color: #c6b1b8;
-  font-size: 0.76rem;
-  font-weight: 650;
+  color: #7c546d;
+  font-size: 0.74rem;
+  font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   line-height: 1.3;
@@ -762,6 +875,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 6px;
+  color: #7d4a08;
 }
 
 .roulette-locked-badge {
@@ -770,9 +884,9 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 226, 146, 0.58);
-  background: linear-gradient(135deg, rgba(255, 224, 138, 0.26), rgba(188, 130, 38, 0.34));
-  color: #fff1c2;
+  border: 1.5px solid #e2a22a;
+  background: linear-gradient(180deg, #fff5cc 0%, #ffe082 100%);
+  color: #724002;
   font-size: 0.64rem;
   font-weight: 850;
   letter-spacing: 0.05em;
@@ -782,27 +896,26 @@
 
 .roulette-stats dd {
   margin: 4px 0 0;
-  font-size: clamp(0.95rem, 2vw, 1.24rem);
+  font-size: clamp(0.96rem, 2vw, 1.24rem);
   font-weight: 850;
-  color: #fff8f0;
+  color: #3e2034;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .roulette-stats > .roulette-stat-pot dd {
-  color: var(--roulette-gold);
+  color: #9e5600;
 }
 
 .roulette-stats > .roulette-stat-pot[data-locked="true"] dd {
-  color: #ffecae;
-  text-shadow: 0 0 18px rgba(255, 210, 108, 0.36);
+  color: #8c4800;
 }
 
 .roulette-stats > .roulette-stat-pot[data-cancelled="true"] dd {
-  color: #baa7ae;
+  color: #8c6c7f;
 }
 
-/* Live 3D Revolver Noir Stage */
+/* Live 3D Berry-Plush Toy Parlor Stage */
 .roulette-stage {
   position: relative;
   isolation: isolate;
@@ -811,14 +924,16 @@
   gap: 12px;
   overflow: hidden;
   padding: clamp(14px, 2.2vw, 22px);
-  border: 1px solid rgba(236, 194, 120, 0.34);
-  border-radius: 22px;
+  border: 2.5px solid #ecc0dc;
+  border-radius: 26px;
   background:
-    radial-gradient(ellipse 68% 48% at 50% 10%, rgba(255, 206, 128, 0.14), transparent 70%),
-    radial-gradient(ellipse at 50% 48%, #4b1526 0%, #240c16 52%, #0e060b 88%),
-    #11070c;
+    radial-gradient(ellipse 74% 48% at 50% 4%, rgba(255, 255, 255, 0.92), transparent 68%),
+    radial-gradient(ellipse at 50% 52%, #fff3fa 0%, #fde6f3 52%, #f2dcf2 100%);
   color: var(--roulette-ink);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 232, 186, 0.16);
+  box-shadow:
+    0 10px 0 rgba(216, 166, 200, 0.52),
+    0 22px 44px rgba(128, 72, 108, 0.16),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
 }
 
 .roulette-stage[data-impact="risk"] {
@@ -857,42 +972,45 @@
   align-items: center;
   gap: 6px;
   font-size: 0.86rem;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  color: #461f38;
 }
 
 .roulette-stage-pot {
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 220, 136, 0.45);
-  background: linear-gradient(135deg, rgba(250, 208, 114, 0.18), rgba(44, 18, 24, 0.84));
-  color: #ffe8ab;
+  border: 1.5px solid #ebb64e;
+  background: linear-gradient(180deg, #fff9e2 0%, #ffe69e 100%);
+  color: #7c4602;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 850;
+  box-shadow: 0 2px 0 rgba(214, 158, 52, 0.32);
 }
 
 .roulette-stage-pot[data-locked="true"] {
-  border-color: rgba(255, 228, 152, 0.68);
-  box-shadow: 0 0 16px rgba(242, 188, 80, 0.24);
+  border-color: #e49e22;
+  box-shadow: 0 2px 0 rgba(214, 150, 34, 0.44), 0 4px 12px rgba(232, 168, 48, 0.22);
 }
 
 .roulette-stage-pot svg {
-  color: #ffd875;
+  color: #c97a06;
   flex-shrink: 0;
 }
 
 .roulette-stage-clock {
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 217, 149, 0.32);
-  background: rgba(18, 8, 13, 0.78);
-  color: var(--roulette-gold);
+  border: 1.5px solid #e9c0d8;
+  background: #ffffff;
+  color: #6b2449;
+  box-shadow: 0 2px 0 rgba(214, 168, 196, 0.4);
 }
 
 .roulette-stage-clock[data-urgent="true"] {
-  border-color: rgba(255, 126, 117, 0.65);
-  background: rgba(158, 36, 48, 0.5);
-  color: #ffd5d1;
+  border-color: #f08a98;
+  background: #ffe6ea;
+  color: #a4182c;
 }
 
 .roulette-stage-top > span > svg,
@@ -902,27 +1020,27 @@
 }
 
 .roulette-stage-feature > span {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #f4c872;
-  box-shadow: 0 0 10px rgba(244, 200, 114, 0.85);
+  background: #e2487c;
+  box-shadow: 0 0 10px rgba(226, 72, 124, 0.55);
 }
 
 .roulette-timer {
   width: 100%;
-  height: 6px;
+  height: 8px;
   display: block;
   border-radius: 999px;
   overflow: hidden;
-  border: 0;
-  accent-color: #f0c268;
-  background: rgba(255, 240, 216, 0.12);
+  border: 1px solid #ecc6dc;
+  accent-color: #e0467a;
+  background: rgba(255, 255, 255, 0.8);
 }
 
-.roulette-timer::-webkit-progress-bar { background: rgba(255, 240, 216, 0.12); }
-.roulette-timer::-webkit-progress-value { background: linear-gradient(90deg, #b83344, #f7d68d); transition: width 0.22s linear; }
-.roulette-timer::-moz-progress-bar { background: #e8b860; }
+.roulette-timer::-webkit-progress-bar { background: rgba(255, 255, 255, 0.8); }
+.roulette-timer::-webkit-progress-value { background: linear-gradient(90deg, #f5b332, #e64678); transition: width 0.22s linear; }
+.roulette-timer::-moz-progress-bar { background: #e64678; }
 
 .roulette-turn {
   min-width: 0;
@@ -934,24 +1052,26 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  font-size: clamp(1.08rem, 2.2vw, 1.35rem);
+  font-size: clamp(1.06rem, 2.2vw, 1.32rem);
   line-height: 1.28;
+  color: #3e2034;
   overflow-wrap: anywhere;
 }
 
 .roulette-turn strong svg {
-  color: var(--roulette-gold);
+  color: #d88a0c;
   flex: none;
 }
 
 .roulette-stage .member-name[data-weekly-rank] {
   background-image: none;
-  color: color-mix(in srgb, var(--weekly-name-ink) 27%, #fff6e5);
+  color: #6b244e;
 }
 
 .roulette-turn small {
-  color: var(--roulette-muted);
+  color: #6e4860;
   font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .roulette-last {
@@ -963,43 +1083,49 @@
   align-items: center;
   margin: 0;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(94, 224, 173, 0.36);
-  border-radius: 12px;
-  background: rgba(16, 46, 38, 0.82);
-  color: #ccffe6;
+  padding: 10px 13px;
+  border: 2px solid #82dfb3;
+  border-radius: 15px;
+  background: #eafcf3;
+  color: #0e583a;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 700;
   overflow-wrap: anywhere;
+  box-shadow: 0 3px 0 rgba(108, 212, 162, 0.35);
 }
 
-.roulette-last svg { flex-shrink: 0; }
+.roulette-last svg { flex-shrink: 0; color: #169462; }
 
 .roulette-last-tag {
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid rgba(114, 244, 190, 0.45);
-  background: rgba(72, 224, 157, 0.18);
-  color: #a8ffda;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1.5px solid #6bd6a4;
+  background: #c4f7de;
+  color: #094a2f;
   font-size: 0.7rem;
   font-weight: 900;
   letter-spacing: 0.08em;
 }
 
 .roulette-last[data-result="risk"] {
-  border-color: rgba(255, 134, 96, 0.54);
-  background: rgba(108, 24, 34, 0.86);
-  color: #ffe3cc;
+  border-color: #f49da8;
+  background: #ffedf0;
+  color: #8c1b2c;
+  box-shadow: 0 3px 0 rgba(235, 138, 152, 0.38);
+}
+
+.roulette-last[data-result="risk"] svg {
+  color: #d9364a;
 }
 
 .roulette-last[data-result="risk"] .roulette-last-tag {
-  border-color: rgba(255, 192, 114, 0.65);
-  background: linear-gradient(135deg, rgba(240, 74, 62, 0.55), rgba(212, 112, 34, 0.55));
-  color: #fff2cc;
+  border-color: #ef8678;
+  background: linear-gradient(180deg, #ffe2a6 0%, #ffc4c8 100%);
+  color: #821422;
 }
 
 /* ==========================================================================
-   Arena Split: Cute Animal Parlor Table + 3D Mechanical Revolver Cylinder
+   Arena Split: Berry-Plush Toy Parlor Table + 3D Mechanical Revolver Cylinder
    ========================================================================== */
 
 .revolver-arena-split {
@@ -1018,12 +1144,12 @@
   margin: 0;
 }
 
-/* Circular Crimson Velvet Parlor Table & Animated Revolver Passing */
+/* Circular Berry-Plush Toy Parlor Table & Animated Revolver Passing */
 .revolver-table-wrap {
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: 8px 6px 6px;
+  padding: 8px 6px 8px;
   box-sizing: border-box;
   min-width: 0;
   width: 100%;
@@ -1035,23 +1161,23 @@
   width: min(100%, 342px);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 5px solid #4d281b;
+  border: 6px solid #f7ca72;
   background:
-    radial-gradient(circle at 50% 44%, rgba(162, 34, 58, 0.56) 0%, rgba(92, 16, 34, 0.84) 48%, rgba(36, 7, 16, 0.96) 82%, #18050b 100%);
+    radial-gradient(circle at 50% 40%, #da6594 0%, #b53f70 50%, #832750 86%, #621b3b 100%);
   box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.62),
-    0 0 0 1.5px rgba(240, 198, 118, 0.48),
-    inset 0 0 36px rgba(8, 2, 5, 0.78),
-    inset 0 2px 12px rgba(255, 224, 162, 0.14);
+    0 9px 0 #c98c2e,
+    0 18px 36px rgba(124, 52, 86, 0.3),
+    inset 0 0 32px rgba(74, 16, 44, 0.48),
+    inset 0 3px 14px rgba(255, 224, 238, 0.28);
   isolation: isolate;
 }
 
 .revolver-table-rim {
   position: absolute;
-  inset: 7%;
+  inset: 6.5%;
   border-radius: 50%;
-  border: 1px solid rgba(244, 206, 128, 0.34);
-  box-shadow: inset 0 0 0 4px rgba(244, 206, 128, 0.05);
+  border: 1.5px solid rgba(255, 232, 174, 0.5);
+  box-shadow: inset 0 0 0 4px rgba(255, 236, 192, 0.08);
   pointer-events: none;
 }
 
@@ -1059,7 +1185,7 @@
   position: absolute;
   inset: 31%;
   border-radius: 50%;
-  border: 1px dashed rgba(244, 206, 128, 0.22);
+  border: 1.5px dashed rgba(255, 232, 178, 0.38);
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -1068,13 +1194,13 @@
 .revolver-table-emblem span {
   font-size: 0.58rem;
   font-weight: 850;
-  letter-spacing: 0.22em;
-  color: rgba(248, 214, 142, 0.26);
+  letter-spacing: 0.18em;
+  color: rgba(255, 238, 206, 0.44);
   text-transform: uppercase;
   user-select: none;
 }
 
-/* Sliding & Rotating Gunmetal Revolver Rig */
+/* Sliding & Rotating Gunmetal-Gold Revolver Rig */
 .revolver-gun-track {
   position: absolute;
   inset: 0;
@@ -1104,13 +1230,13 @@
   position: relative;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 6px 10px rgba(48, 12, 28, 0.56));
   transition: transform 200ms ease, filter 240ms ease;
 }
 
 .revolver-gun-slide[data-passing="true"] .revolver-gun-body {
   transform: scale(1.09);
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 10px rgba(248, 206, 118, 0.35));
+  filter: drop-shadow(0 12px 16px rgba(48, 12, 28, 0.62)) drop-shadow(0 0 10px rgba(255, 230, 148, 0.55));
 }
 
 .revolver-gun-body[data-strike="safe"] {
@@ -1150,14 +1276,14 @@
 }
 
 .revolver-gun-muzzle[data-mode="safe"] {
-  border: 2px solid rgba(146, 252, 206, 0.85);
-  background: radial-gradient(circle, rgba(206, 255, 234, 0.65), rgba(72, 224, 157, 0.16) 58%, transparent 76%);
+  border: 2px solid rgba(154, 255, 212, 0.95);
+  background: radial-gradient(circle, rgba(224, 255, 240, 0.8), rgba(72, 224, 157, 0.22) 58%, transparent 76%);
   animation: gun-dry-puff 0.46s ease-out forwards;
 }
 
 .revolver-gun-muzzle[data-mode="risk"] {
-  background: radial-gradient(circle, #ffffff 0%, #ffe285 30%, #ff5e3a 58%, transparent 78%);
-  box-shadow: 0 0 26px rgba(255, 108, 52, 0.95);
+  background: radial-gradient(circle, #ffffff 0%, #ffe68c 32%, #ff5e3a 60%, transparent 78%);
+  box-shadow: 0 0 26px rgba(255, 114, 58, 0.95);
   animation: gun-muzzle-flare 0.52s ease-out forwards;
 }
 
@@ -1172,7 +1298,7 @@
   100% { opacity: 0; transform: translateX(26%) scale(1.85); }
 }
 
-/* Seated Animal Mascots Around Table Perimeter */
+/* Seated Cute Animal Mascots Around Table Perimeter */
 .revolver-seat {
   position: absolute;
   z-index: 3;
@@ -1192,9 +1318,9 @@
   width: clamp(44px, 9.6vw, 56px);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--mascot-accent, #f0c878) 65%, #ffffff 10%);
-  background: radial-gradient(circle at 38% 30%, #3a1826 0%, #1b0b13 78%);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.62), inset 0 1px 2px rgba(255, 240, 210, 0.2);
+  border: 2.5px solid #fff8fc;
+  background: radial-gradient(circle at 38% 30%, #ffffff 0%, color-mix(in srgb, var(--mascot-accent, #f7a8c4) 30%, #fff4fa) 82%);
+  box-shadow: 0 5px 12px rgba(62, 14, 36, 0.42), inset 0 1px 2px rgba(255, 255, 255, 0.85);
   transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
@@ -1209,29 +1335,30 @@
   position: absolute;
   inset: -6px;
   border-radius: 50%;
-  border: 2px solid transparent;
+  border: 2.5px solid transparent;
   pointer-events: none;
 }
 
 .revolver-seat-name {
   max-width: 114px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(236, 198, 128, 0.3);
-  background: rgba(16, 7, 12, 0.92);
-  color: #fff5e8;
+  border: 1.5px solid #f4c8dc;
+  background: #fffdfb;
+  color: #451e36;
   font-size: 0.68rem;
-  font-weight: 800;
+  font-weight: 850;
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.54);
+  box-shadow: 0 3px 8px rgba(64, 16, 40, 0.34);
 }
 
 .revolver-seat[data-self="true"] .revolver-seat-name {
-  border-color: rgba(255, 222, 144, 0.56);
-  color: #ffe8ad;
+  border-color: #f0b53e;
+  background: #fff8de;
+  color: #7c4400;
 }
 
 /* Expressive Animal Mood Animations */
@@ -1245,17 +1372,17 @@
 }
 
 .revolver-seat[data-mood="holding"] .revolver-seat-avatar {
-  border-color: #ffe396;
+  border-color: #ffe27a;
   box-shadow:
-    0 0 0 3px rgba(255, 214, 114, 0.28),
-    0 0 22px rgba(255, 196, 86, 0.55),
-    0 8px 18px rgba(0, 0, 0, 0.7);
+    0 0 0 3px rgba(255, 224, 118, 0.5),
+    0 0 22px rgba(255, 212, 92, 0.72),
+    0 8px 18px rgba(64, 16, 40, 0.45);
   animation: mascot-nervous 0.85s ease-in-out infinite;
 }
 
 .revolver-seat[data-mood="holding"] .revolver-seat-ring {
-  border-color: rgba(255, 224, 134, 0.82);
-  box-shadow: 0 0 18px rgba(255, 206, 98, 0.58);
+  border-color: #ffe68a;
+  box-shadow: 0 0 18px rgba(255, 216, 102, 0.75);
   animation: seat-spotlight 1.6s ease-in-out infinite;
 }
 
@@ -1266,7 +1393,7 @@
 }
 
 @keyframes seat-spotlight {
-  0%, 100% { transform: scale(0.96); opacity: 0.65; }
+  0%, 100% { transform: scale(0.96); opacity: 0.72; }
   50% { transform: scale(1.09); opacity: 1; }
 }
 
@@ -1283,12 +1410,12 @@
 
 .revolver-seat[data-mood="safe"] .revolver-seat-avatar {
   border-color: #6df2ba;
-  box-shadow: 0 0 0 3px rgba(72, 224, 157, 0.28), 0 0 20px rgba(72, 224, 157, 0.48);
+  box-shadow: 0 0 0 3px rgba(96, 240, 178, 0.45), 0 0 20px rgba(72, 224, 157, 0.6);
   animation: mascot-safe-pop 0.52s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .revolver-seat[data-mood="safe"] .revolver-seat-ring {
-  border-color: rgba(114, 248, 192, 0.8);
+  border-color: rgba(138, 255, 206, 0.9);
 }
 
 @keyframes mascot-safe-pop {
@@ -1302,35 +1429,35 @@
 }
 
 @keyframes mascot-sparkle-pop {
-  from { opacity: 0.45; transform: scale(0.86); }
-  to { opacity: 1; transform: scale(1.1); }
+  from { opacity: 0.55; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1.12); }
 }
 
 .revolver-seat[data-mood="out"] {
-  opacity: 0.56;
+  opacity: 0.62;
   filter: saturate(0.5);
 }
 
 .revolver-seat[data-mood="out"] .revolver-seat-avatar {
-  border-color: rgba(255, 126, 117, 0.46);
+  border-color: #f6b6c0;
   transform: rotate(-8deg) translateY(3px);
 }
 
 .revolver-seat[data-mood="out"] .revolver-seat-ring {
-  border: 1.5px dashed rgba(255, 126, 117, 0.45);
+  border: 2px dashed rgba(255, 198, 206, 0.72);
 }
 
 .revolver-seat[data-mood="winner"] .revolver-seat-avatar {
   border-color: #ffea9c;
   box-shadow:
-    0 0 0 3px rgba(255, 224, 128, 0.36),
-    0 0 26px rgba(255, 206, 92, 0.72);
+    0 0 0 3px rgba(255, 226, 128, 0.55),
+    0 0 26px rgba(255, 212, 96, 0.82);
   animation: mascot-win-bounce 1.2s ease-in-out infinite;
 }
 
 .revolver-seat[data-mood="winner"] .revolver-seat-ring {
-  border-color: #ffe494;
-  box-shadow: 0 0 18px rgba(255, 212, 102, 0.65);
+  border-color: #ffea9c;
+  box-shadow: 0 0 18px rgba(255, 218, 108, 0.75);
 }
 
 @keyframes mascot-win-bounce {
@@ -1352,28 +1479,29 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 218, 134, 0.48);
-  background: linear-gradient(135deg, rgba(64, 24, 34, 0.92), rgba(24, 10, 16, 0.94));
-  color: #ffe8b2;
+  border: 1.5px solid #f0be5b;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff0c6 100%);
+  color: #6b3c04;
   font-size: 0.78rem;
-  font-weight: 700;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
+  font-weight: 750;
+  box-shadow: 0 3px 0 rgba(214, 162, 62, 0.36);
   animation: roulette-receipt-in 0.22s ease-out;
 }
 
 .revolver-handoff-pill svg {
-  color: #ffd672;
+  color: #d4820a;
   flex: none;
 }
 
-.revolver-handoff-pill strong {
-  color: #fff8e4;
+.revolver-handoff-pill strong,
+.revolver-handoff-pill .roulette-bot-name {
+  color: #462300;
 }
 
 /* ==========================================================================
-   True 3D Mechanical 12-Chamber Revolver Cylinder
+   True 3D Mechanical 12-Chamber Revolver Cylinder (Metallic Pearl-Steel & Gold)
    ========================================================================== */
 
 .revolver-scene {
@@ -1388,26 +1516,25 @@
 
 .revolver-spotlight {
   position: absolute;
-  width: min(96%, calc(var(--drum-size) * 1.38));
-  height: 54%;
+  width: min(94%, calc(var(--drum-size) * 1.32));
+  height: 50%;
   bottom: 2%;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse, rgba(0, 0, 0, 0.78) 0%, rgba(16, 4, 9, 0.55) 48%, transparent 74%);
+    radial-gradient(ellipse, rgba(132, 64, 102, 0.28) 0%, rgba(164, 98, 134, 0.14) 50%, transparent 74%);
   filter: blur(8px);
   pointer-events: none;
 }
 
 .revolver-felt-dial {
   position: absolute;
-  width: min(98%, calc(var(--drum-size) * 1.32));
-  height: 56%;
+  width: min(96%, calc(var(--drum-size) * 1.28));
+  height: 54%;
   bottom: 7%;
   border-radius: 50%;
-  border: 1px dashed rgba(242, 206, 134, 0.2);
-  box-shadow:
-    0 0 0 8px rgba(242, 206, 134, 0.03),
-    inset 0 0 24px rgba(0, 0, 0, 0.45);
+  border: 2px dashed rgba(216, 148, 184, 0.45);
+  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.48), transparent 70%);
+  box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.25);
   transform: rotate(-4deg);
   pointer-events: none;
 }
@@ -1437,24 +1564,24 @@
   border-radius: 50%;
 }
 
-/* Stacked Blued Gunmetal Steel Cylinder Depth Layers */
+/* Stacked Satin Pearl-Gunmetal Steel Cylinder Depth Layers */
 .revolver-steel-layer {
-  border: 1px solid #596373;
+  border: 1px solid #7f8fa8;
   background: linear-gradient(
     122deg,
-    #7a8596 0%,
-    #282e38 22%,
-    #535c6b 42%,
-    #14181f 66%,
-    #6e7888 89%,
-    #252a33 100%
+    #b6c2d4 0%,
+    #4c586b 24%,
+    #8694aa 44%,
+    #2e3645 68%,
+    #a8b6ca 90%,
+    #455062 100%
   );
-  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.62);
+  box-shadow: 0 7px 16px rgba(84, 42, 68, 0.28);
 }
 
 .revolver-steel-layer[data-trim="true"] {
-  border-color: #d9ac56;
-  box-shadow: 0 0 10px rgba(232, 182, 84, 0.28), 0 6px 14px rgba(0, 0, 0, 0.52);
+  border-color: #f6c762;
+  box-shadow: 0 0 10px rgba(246, 198, 92, 0.4), 0 6px 12px rgba(84, 42, 68, 0.24);
 }
 
 /* Rotating 12-Chamber Drum */
@@ -1472,33 +1599,33 @@
   to { transform: translateZ(6px) rotateZ(360deg); }
 }
 
-/* Machined Gunmetal Steel Faceplate with Filigree Gold Inlay */
+/* Machined Satin Steel Faceplate with Glossy Honey-Gold Inlay */
 .revolver-face {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2.5px solid #8a95a6;
+  border: 2.5px solid #c0cce0;
   background:
-    radial-gradient(circle at 34% 26%, rgba(255, 240, 206, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 34% 26%, rgba(255, 250, 236, 0.36) 0%, transparent 46%),
     radial-gradient(
       circle,
-      #161a21 0 21%,
-      #3b4452 22% 23.5%,
-      #232933 24.5% 89%,
-      #7c8799 91% 94%,
-      #21262f 96% 100%
+      #2a3240 0 21%,
+      #606e84 22% 23.5%,
+      #3d4758 24.5% 89%,
+      #a8b6ca 91% 94%,
+      #3b4454 96% 100%
     ),
     repeating-conic-gradient(
       from -15deg,
-      rgba(255, 255, 255, 0.055) 0deg 2deg,
-      rgba(0, 0, 0, 0.18) 3deg 15deg,
-      rgba(255, 255, 255, 0.025) 16deg 30deg
+      rgba(255, 255, 255, 0.1) 0deg 2deg,
+      rgba(22, 28, 38, 0.18) 3deg 15deg,
+      rgba(255, 255, 255, 0.05) 16deg 30deg
     );
   box-shadow:
-    inset 0 0 0 4px #171b22,
-    inset 0 0 0 5.5px rgba(224, 180, 96, 0.48),
-    inset 0 0 24px rgba(0, 0, 0, 0.82),
-    0 0 26px rgba(0, 0, 0, 0.68);
+    inset 0 0 0 4px #2a3240,
+    inset 0 0 0 6px rgba(247, 202, 102, 0.7),
+    inset 0 0 20px rgba(18, 22, 30, 0.65),
+    0 10px 24px rgba(84, 42, 68, 0.3);
 }
 
 /* 12 Machined Scalloped Flutes Between Chambers */
@@ -1509,8 +1636,8 @@
   width: 7%;
   height: 4.6%;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 62%, #080a0e 0%, #1b2029 66%, #6a7485 100%);
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.92), 0 1px 1px rgba(255, 255, 255, 0.18);
+  background: radial-gradient(circle at 50% 62%, #1d232e 0%, #384252 66%, #99a7bd 100%);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.72), 0 1px 1px rgba(255, 255, 255, 0.35);
   transform: rotate(var(--flute-angle)) translateY(-1060%);
   pointer-events: none;
 }
@@ -1535,52 +1662,52 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 1.5px solid #6b7688;
-  background: radial-gradient(circle at 42% 36%, #1f242e 0%, #0b0e13 58%, #040507 100%);
+  border: 1.5px solid #96a4ba;
+  background: radial-gradient(circle at 42% 36%, #2c3545 0%, #161b24 60%, #0b0e14 100%);
   box-shadow:
-    inset 0 4px 8px rgba(0, 0, 0, 0.95),
-    inset 0 -1px 3px rgba(190, 206, 232, 0.22),
-    0 1px 2px rgba(255, 255, 255, 0.16);
+    inset 0 4px 8px rgba(0, 0, 0, 0.88),
+    inset 0 -1px 3px rgba(214, 228, 248, 0.3),
+    0 1px 2px rgba(255, 255, 255, 0.28);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .revolver-chamber-num {
   font: 800 clamp(0.54rem, 1.45vw, 0.78rem)/1 ui-monospace, monospace;
-  color: #cbd3e0;
+  color: #edf2fb;
   letter-spacing: -0.02em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 /* Chamber State: Safe (Dry-Fire Empty) */
 .revolver-chamber[data-chamber="safe"] .revolver-bore {
-  border-color: #5ce4aa;
-  background: radial-gradient(circle at 45% 40%, #12362b 0%, #071713 68%, #030a08 100%);
+  border-color: #5eeea8;
+  background: radial-gradient(circle at 45% 40%, #154d39 0%, #0a261c 68%, #05140f 100%);
   box-shadow:
-    inset 0 4px 8px rgba(0, 0, 0, 0.9),
-    0 0 10px rgba(72, 224, 157, 0.36);
+    inset 0 4px 8px rgba(0, 0, 0, 0.75),
+    0 0 10px rgba(72, 224, 157, 0.5);
 }
 
 .revolver-empty-bore {
   display: grid;
   place-items: center;
-  color: #9bf9cf;
-  filter: drop-shadow(0 0 4px rgba(72, 224, 157, 0.6));
+  color: #a4ffd5;
+  filter: drop-shadow(0 0 4px rgba(72, 224, 157, 0.65));
 }
 
-/* Chamber State: Loaded Brass Shell (Waiting Room Preview) & Live Ignited Round */
+/* Chamber State: Loaded Brass Shell & Live Ignited Round */
 .revolver-chamber[data-chamber="loaded"] .revolver-bore {
-  border-color: rgba(242, 200, 114, 0.72);
+  border-color: #f6c96a;
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.85),
-    0 0 8px rgba(240, 188, 86, 0.28);
+    inset 0 2px 6px rgba(0, 0, 0, 0.72),
+    0 0 8px rgba(246, 200, 96, 0.45);
 }
 
 .revolver-chamber[data-chamber="live"] .revolver-bore {
-  border-color: #ffb86c;
-  background: radial-gradient(circle, #5e1810 0%, #240808 74%);
+  border-color: #ffbd72;
+  background: radial-gradient(circle, #7a1f16 0%, #340b0b 74%);
   box-shadow:
-    0 0 16px rgba(255, 92, 62, 0.82),
-    inset 0 0 6px rgba(255, 168, 76, 0.75);
+    0 0 16px rgba(255, 92, 62, 0.85),
+    inset 0 0 6px rgba(255, 168, 76, 0.78);
 }
 
 .revolver-shell {
@@ -1589,42 +1716,42 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 34% 30%, #fff4c6 0%, #dfa944 48%, #96641b 84%, #56370b 100%);
-  border: 1px solid #ffebb3;
+  background: radial-gradient(circle at 34% 30%, #fff7d4 0%, #ebb444 48%, #a6701e 84%, #64400c 100%);
+  border: 1px solid #fff0be;
   box-shadow:
-    0 2px 5px rgba(0, 0, 0, 0.85),
-    inset 0 1px 2px rgba(255, 255, 255, 0.72);
+    0 2px 5px rgba(0, 0, 0, 0.75),
+    inset 0 1px 2px rgba(255, 255, 255, 0.8);
 }
 
 .revolver-primer {
   width: 42%;
   height: 42%;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 32%, #f4be96 0%, #be6e42 58%, #6d361a 100%);
-  border: 1px solid rgba(56, 26, 10, 0.7);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  background: radial-gradient(circle at 35% 32%, #f8c8a2 0%, #c87446 58%, #743a1c 100%);
+  border: 1px solid rgba(56, 26, 10, 0.62);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.48);
 }
 
 .revolver-shell[data-ignited="true"] {
-  background: radial-gradient(circle at 36% 32%, #fff6d0 0%, #f59c42 46%, #b43424 86%, #5c120d 100%);
-  border-color: #ffe29e;
-  box-shadow: 0 0 12px rgba(255, 114, 62, 0.88);
+  background: radial-gradient(circle at 36% 32%, #fff8d6 0%, #fa9e40 46%, #c23626 86%, #68140e 100%);
+  border-color: #ffe6a4;
+  box-shadow: 0 0 12px rgba(255, 114, 62, 0.9);
 }
 
 .revolver-shell[data-ignited="true"] .revolver-primer {
-  background: radial-gradient(circle, #ffffff 0%, #ffdf7e 42%, #ff5432 82%);
-  border-color: #ffd37a;
+  background: radial-gradient(circle, #ffffff 0%, #ffe284 42%, #ff5432 82%);
+  border-color: #ffd882;
   box-shadow: 0 0 10px #ff7b3b;
 }
 
 .revolver-chamber[data-selected="true"] .revolver-bore {
   box-shadow:
-    0 0 0 2px #ffe6a3,
-    0 0 16px rgba(255, 220, 130, 0.68),
-    inset 0 3px 6px rgba(0, 0, 0, 0.85);
+    0 0 0 2.5px #ffea9e,
+    0 0 16px rgba(255, 214, 102, 0.78),
+    inset 0 3px 6px rgba(0, 0, 0, 0.72);
 }
 
-/* Central Stainless Steel Ejector Star & Pin */
+/* Central Satin Stainless Ejector Star & Honey-Gold Pin */
 .revolver-ejector {
   position: absolute;
   inset: 38.5%;
@@ -1632,13 +1759,13 @@
   place-items: center;
   transform: translateZ(7px);
   border-radius: 50%;
-  border: 1.5px solid #9aa4b5;
-  background: radial-gradient(circle at 34% 30%, #7f8a9c 0%, #3a4250 48%, #181c24 88%);
+  border: 1.5px solid #cbd6e6;
+  background: radial-gradient(circle at 34% 30%, #a5b2c4 0%, #566378 48%, #28303d 88%);
   box-shadow:
-    0 0 0 4px #161a21,
-    0 0 0 5.5px rgba(218, 174, 92, 0.52),
-    0 6px 14px rgba(0, 0, 0, 0.72),
-    inset 0 1px 3px rgba(255, 255, 255, 0.35);
+    0 0 0 4px #2a3240,
+    0 0 0 6px rgba(246, 200, 102, 0.72),
+    0 6px 14px rgba(0, 0, 0, 0.55),
+    inset 0 1px 3px rgba(255, 255, 255, 0.52);
 }
 
 .revolver-ejector-star {
@@ -1647,12 +1774,12 @@
   border-radius: 50%;
   background: repeating-conic-gradient(
     from -15deg,
-    #b7c1d1 0deg 14deg,
-    #1f242e 16deg 46deg,
-    #8893a5 48deg 60deg
+    #d6e0ee 0deg 14deg,
+    #303948 16deg 46deg,
+    #a5b2c6 48deg 60deg
   );
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.58);
 }
 
 .revolver-ejector-pin {
@@ -1660,12 +1787,12 @@
   width: 38%;
   height: 38%;
   border-radius: 50%;
-  border: 1.5px solid #ffebb3;
-  background: radial-gradient(circle at 35% 30%, #fff1be 0%, #d49d3c 55%, #6e4a12 100%);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.7);
+  border: 1.5px solid #fff2c2;
+  background: radial-gradient(circle at 35% 30%, #fff6cc 0%, #e4ac40 55%, #845814 100%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.8);
 }
 
-/* Machined Steel Top-Strap Barrel Sight at 12 O'Clock */
+/* Machined Satin Steel Top-Strap Sight at 12 O'Clock */
 .revolver-topstrap {
   position: absolute;
   left: 50%;
@@ -1677,33 +1804,33 @@
   align-items: center;
   justify-content: center;
   gap: 14%;
-  border-radius: 7px 7px 4px 4px;
-  border: 1px solid #8a94a6;
-  background: linear-gradient(180deg, #626c7d 0%, #2a303b 48%, #161a21 100%);
+  border-radius: 8px 8px 5px 5px;
+  border: 1.5px solid #b8c5d8;
+  background: linear-gradient(180deg, #8694aa 0%, #444f61 50%, #262d3a 100%);
   box-shadow:
-    0 6px 14px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 0 0 1px rgba(218, 174, 92, 0.35);
+    0 6px 14px rgba(68, 30, 52, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    0 0 0 1.5px rgba(246, 200, 102, 0.56);
 }
 
 .revolver-sight-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #ffe8a6;
-  box-shadow: 0 0 6px rgba(255, 224, 134, 0.9);
+  background: #ffefaa;
+  box-shadow: 0 0 6px rgba(255, 224, 134, 0.95);
 }
 
 .revolver-sight-notch {
   width: 26%;
   height: 56%;
   border-radius: 2px;
-  background: #0a0c10;
-  border: 1px solid rgba(255, 222, 148, 0.45);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+  background: #141820;
+  border: 1px solid rgba(255, 226, 152, 0.65);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85);
 }
 
-/* Articulated Brushed-Gold Firing Hammer */
+/* Articulated Honey-Gold Firing Hammer */
 .revolver-hammer {
   position: absolute;
   left: 50%;
@@ -1722,12 +1849,12 @@
 .revolver-hammer-spur {
   width: 100%;
   height: 58%;
-  border-radius: 5px 5px 3px 3px;
-  border: 1px solid #fff0be;
+  border-radius: 6px 6px 3px 3px;
+  border: 1.5px solid #fff4c6;
   background:
-    repeating-linear-gradient(0deg, rgba(84, 52, 12, 0.38) 0 2px, transparent 2px 4px),
-    linear-gradient(180deg, #fff1c0 0%, #deb050 56%, #94651c 100%);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.68);
+    repeating-linear-gradient(0deg, rgba(114, 68, 12, 0.3) 0 2px, transparent 2px 4px),
+    linear-gradient(180deg, #fff5c8 0%, #ebba4c 56%, #aa7218 100%);
+  box-shadow: 0 4px 10px rgba(72, 34, 52, 0.45);
 }
 
 .revolver-hammer-pin {
@@ -1735,8 +1862,8 @@
   height: 46%;
   margin-top: -2px;
   clip-path: polygon(10% 0, 90% 0, 68% 100%, 32% 100%);
-  background: linear-gradient(180deg, #ffe7a6 0%, #c88d30 100%);
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65));
+  background: linear-gradient(180deg, #ffeaad 0%, #d4942e 100%);
+  filter: drop-shadow(0 3px 5px rgba(72, 34, 52, 0.42));
 }
 
 .revolver-hammer[data-cocked="true"] {
@@ -1754,7 +1881,7 @@
   100% { transform: translateX(-50%) translateY(0) translateZ(26px) rotateX(0deg); }
 }
 
-/* Muzzle Flash Burst & Safe Dry-Fire Spark at 12 O'Clock Chamber */
+/* Muzzle Flash Burst & Safe Dry-Fire Spark */
 .revolver-flash {
   position: absolute;
   left: 50%;
@@ -1769,9 +1896,9 @@
 .revolver-flash[data-mode="risk"] {
   background: radial-gradient(
     circle,
-    rgba(255, 252, 232, 0.95) 0%,
-    rgba(255, 198, 92, 0.82) 28%,
-    rgba(232, 62, 46, 0.56) 54%,
+    rgba(255, 252, 232, 0.96) 0%,
+    rgba(255, 198, 92, 0.85) 28%,
+    rgba(232, 62, 46, 0.62) 54%,
     transparent 74%
   );
   box-shadow: 0 0 38px rgba(255, 108, 52, 0.9);
@@ -1779,8 +1906,8 @@
 }
 
 .revolver-flash[data-mode="safe"] {
-  border: 2px solid rgba(124, 248, 196, 0.85);
-  background: radial-gradient(circle, rgba(162, 255, 218, 0.35), transparent 68%);
+  border: 2.5px solid rgba(56, 214, 152, 0.9);
+  background: radial-gradient(circle, rgba(162, 255, 218, 0.52), transparent 68%);
   animation: revolver-safe-spark 0.42s ease-out forwards;
 }
 
@@ -1796,7 +1923,7 @@
 }
 
 .revolver-scene[data-spinning="true"] .revolver-felt-dial {
-  border-color: rgba(255, 216, 134, 0.42);
+  border-color: rgba(232, 134, 178, 0.72);
 }
 
 /* Rules Details */
@@ -1806,47 +1933,44 @@
   width: fit-content;
   align-items: center;
   gap: 8px;
-  font-size: 0.92rem;
-  font-weight: 750;
-  color: #f6dcb0;
+  font-size: 0.93rem;
+  font-weight: 800;
+  color: #542241;
   cursor: pointer;
   list-style: none;
 }
 .roulette-rules summary::-webkit-details-marker { display: none; }
-.roulette-rules summary svg { color: #f0c878; }
-.roulette-rules ol { margin: 8px 0 0; padding-inline-start: 22px; color: var(--roulette-muted); font-size: 0.86rem; line-height: 1.6; }
+.roulette-rules summary svg { color: #d84374; }
+.roulette-rules ol { margin: 8px 0 0; padding-inline-start: 22px; color: #5f3c52; font-size: 0.87rem; line-height: 1.62; }
 .roulette-rules li + li { margin-top: 5px; }
 
-/* Settlement Receipt — VIP Casino Cashier Ticket */
+/* Settlement Receipt — Bright Creamy 3D Cashier Ticket */
 .roulette-receipt {
   position: relative;
   z-index: 1;
   display: grid;
   gap: 11px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 218, 136, 0.42);
-  background:
-    radial-gradient(ellipse at 92% 0%, rgba(255, 212, 118, 0.14), transparent 58%),
-    linear-gradient(180deg, rgba(28, 15, 22, 0.94), rgba(14, 7, 12, 0.98));
+  padding: 15px 17px;
+  border-radius: 20px;
+  border: 2px solid #f0cfa0;
+  background: linear-gradient(180deg, #ffffff 0%, #fff9f2 100%);
   box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 240, 200, 0.16);
+    0 6px 0 rgba(224, 184, 138, 0.45),
+    0 14px 28px rgba(124, 78, 52, 0.12);
+  color: #3e2034;
   animation: roulette-receipt-in 0.28s ease-out;
 }
 
 .roulette-receipt[data-tone="win"] {
-  border-color: rgba(72, 224, 157, 0.5);
-  background:
-    radial-gradient(ellipse at 92% 0%, rgba(72, 224, 157, 0.16), transparent 60%),
-    linear-gradient(180deg, rgba(16, 32, 28, 0.94), rgba(11, 14, 16, 0.98));
+  border-color: #72dba9;
+  background: linear-gradient(180deg, #ffffff 0%, #effcf6 100%);
+  box-shadow: 0 6px 0 rgba(108, 206, 158, 0.45), 0 14px 28px rgba(24, 128, 86, 0.12);
 }
 
 .roulette-receipt[data-tone="loss"] {
-  border-color: rgba(255, 126, 117, 0.38);
-  background:
-    radial-gradient(ellipse at 92% 0%, rgba(212, 62, 74, 0.16), transparent 60%),
-    linear-gradient(180deg, rgba(36, 14, 20, 0.94), rgba(16, 8, 12, 0.98));
+  border-color: #f3aeb8;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4f6 100%);
+  box-shadow: 0 6px 0 rgba(228, 158, 170, 0.45), 0 14px 28px rgba(164, 52, 72, 0.1);
 }
 
 @keyframes roulette-receipt-in {
@@ -1861,7 +1985,7 @@
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 9px;
-  border-bottom: 1px dashed rgba(244, 208, 128, 0.24);
+  border-bottom: 1.5px dashed #ebd0de;
 }
 
 .roulette-receipt-head h3 {
@@ -1869,14 +1993,14 @@
   align-items: center;
   gap: 7px;
   margin: 0;
-  font-size: 0.92rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #fff6e5;
+  font-size: 0.94rem;
+  font-weight: 850;
+  letter-spacing: 0.01em;
+  color: #3e2034;
 }
 
 .roulette-receipt-head h3 svg {
-  color: var(--roulette-gold);
+  color: #c97a06;
   flex: none;
 }
 
@@ -1886,30 +2010,30 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(232, 194, 126, 0.34);
-  background: rgba(154, 108, 42, 0.22);
-  color: #f6e1b8;
+  border: 1.5px solid #e9c9dc;
+  background: #fff2f8;
+  color: #6b3556;
   font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-weight: 850;
+  letter-spacing: 0.02em;
 }
 
 .roulette-receipt-badge[data-status="win"] {
-  border-color: rgba(72, 224, 157, 0.5);
-  background: rgba(24, 116, 80, 0.36);
-  color: #9bf9cf;
+  border-color: #70daa8;
+  background: #dff9ec;
+  color: #0d6642;
 }
 
 .roulette-receipt-badge[data-status="loss"] {
-  border-color: rgba(255, 134, 126, 0.44);
-  background: rgba(132, 34, 48, 0.36);
-  color: #ffc8c2;
+  border-color: #f2adb8;
+  background: #ffeaee;
+  color: #a62235;
 }
 
 .roulette-receipt-badge[data-status="refund"] {
-  border-color: rgba(255, 220, 138, 0.48);
-  background: rgba(188, 132, 40, 0.24);
-  color: #ffe8ad;
+  border-color: #efc268;
+  background: #fff4d4;
+  color: #874e04;
 }
 
 .roulette-receipt-rows {
@@ -1928,61 +2052,60 @@
 }
 
 .roulette-receipt-rows dt {
-  color: #cbb8bf;
-  font-size: 0.82rem;
-  font-weight: 600;
+  color: #755067;
+  font-size: 0.83rem;
+  font-weight: 650;
 }
 
 .roulette-receipt-rows dd {
   margin: 0;
-  color: #fff6ec;
-  font-size: 0.88rem;
-  font-weight: 750;
+  color: #3e2034;
+  font-size: 0.89rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: right;
   overflow-wrap: anywhere;
 }
 
 .roulette-receipt-rows dd[data-gold="true"] {
-  color: #ffe6a3;
+  color: #a65c02;
 }
 
 .roulette-receipt-loan dt {
-  color: #e5c394;
+  color: #8f5718;
 }
 
 .roulette-receipt-loan dd {
-  color: #ffc978;
+  color: #b56006;
 }
 
 .roulette-receipt-total {
   margin-top: 3px;
   padding-top: 9px;
-  border-top: 1px dashed rgba(244, 208, 128, 0.32);
+  border-top: 1.5px dashed #e9c8aa;
 }
 
 .roulette-receipt-total dt {
-  color: #fff2e0;
-  font-size: 0.88rem;
-  font-weight: 800;
+  color: #3e2034;
+  font-size: 0.9rem;
+  font-weight: 850;
 }
 
 .roulette-receipt-total dd {
-  font-size: 1.08rem;
+  font-size: 1.1rem;
   font-weight: 900;
 }
 
 .roulette-receipt-total[data-delta="win"] dd {
-  color: #48e09d;
-  text-shadow: 0 0 14px rgba(72, 224, 157, 0.32);
+  color: #0e8c5a;
 }
 
 .roulette-receipt-total[data-delta="loss"] dd {
-  color: #ff7e75;
+  color: #c82a3e;
 }
 
 .roulette-receipt-total[data-delta="neutral"] dd {
-  color: #e6d7dc;
+  color: #6a4a5e;
 }
 
 .roulette-receipt-cupid,
@@ -1991,62 +2114,92 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: #f3c1d8;
-  font-size: 0.78rem;
+  color: #8f2d5e;
+  font-size: 0.79rem;
+  font-weight: 650;
   line-height: 1.45;
 }
 
 .roulette-receipt-cupid svg,
 .roulette-page .dialog.roulette-dialog .roulette-dialog-cupid svg {
-  color: #ff9ec4;
+  color: #e0467e;
   flex: none;
 }
 
-/* VIP Noir Velvet & Gold Create/Join Dialogs */
+/* Bright 3D Kawaii Create / Join / Leave Dialogs */
+.roulette-page .dialog-overlay {
+  background: rgba(62, 26, 48, 0.46);
+  backdrop-filter: blur(8px);
+}
+
 .roulette-page .dialog.roulette-dialog {
-  background:
-    radial-gradient(ellipse at 86% 0%, rgba(182, 46, 68, 0.2), transparent 58%),
-    linear-gradient(165deg, #27121c 0%, #12090e 100%);
-  border-color: rgba(236, 194, 120, 0.36);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 232, 186, 0.16);
+  background: linear-gradient(180deg, #ffffff 0%, #fff6fb 100%);
+  border: 2.5px solid #f2c6dc;
+  border-radius: 26px;
+  color: #3e2034;
+  box-shadow:
+    0 10px 0 rgba(220, 170, 198, 0.56),
+    0 28px 64px rgba(84, 34, 64, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 .roulette-page .dialog.roulette-dialog .dialog-heading h2 {
-  color: #fff8ee;
+  color: #3e2034;
+}
+
+.roulette-page .dialog.roulette-dialog .icon-button {
+  background: #fff0f7;
+  border: 1.5px solid #f0c4da;
+  color: #6c2d52;
+  border-radius: 12px;
+}
+
+.roulette-page .dialog.roulette-dialog .icon-button:hover {
+  background: #ffe3f0;
+  color: #3e1830;
 }
 
 .roulette-page .dialog.roulette-dialog .dialog-copy {
-  color: #d0bfc5;
+  color: #664359;
 }
 
 .roulette-page .dialog.roulette-dialog .dialog-copy strong {
-  color: var(--roulette-gold);
+  color: #9e5600;
 }
 
 .roulette-page .dialog.roulette-dialog .form-footer {
-  border-top-color: rgba(236, 194, 120, 0.18);
+  border-top-color: #f2d2e3;
+}
+
+.roulette-page .dialog.roulette-dialog .field > span {
+  color: #4f2842;
+  font-weight: 750;
 }
 
 .roulette-page .dialog.roulette-dialog .field input,
 .roulette-page .dialog.roulette-dialog .field select {
-  background: #0e070b;
-  border-color: rgba(232, 190, 120, 0.3);
+  background: #ffffff;
+  border: 2px solid #ecc9dc;
+  border-radius: 14px;
+  color: #3e2034;
   min-height: 44px;
+  box-shadow: inset 0 2px 5px rgba(140, 82, 114, 0.08);
 }
 
 .roulette-page .dialog.roulette-dialog .field input:focus,
 .roulette-page .dialog.roulette-dialog .field select:focus {
-  outline: 2px solid rgba(244, 206, 128, 0.45);
-  border-color: #f3cb78;
+  outline: 2px solid rgba(226, 98, 146, 0.34);
+  border-color: #df5b8c;
 }
 
 .roulette-page .dialog.roulette-dialog .field select option {
-  background: #1c0e15;
-  color: #fff6ec;
+  background: #ffffff;
+  color: #3e2034;
 }
 
 .roulette-page .dialog.roulette-dialog .field small {
-  color: #c2aeb5;
+  color: #7c566e;
+  font-weight: 600;
 }
 
 .roulette-create-form {
@@ -2057,61 +2210,67 @@
 .roulette-quick-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
   margin-top: -2px;
 }
 
 .roulette-stake-chip {
   appearance: none;
   min-height: 36px;
-  padding: 5px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(244, 208, 128, 0.34);
-  background: rgba(244, 208, 128, 0.09);
-  color: #f6e0a8;
+  border: 1.5px solid #efc674;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff2cc 100%);
+  color: #7c4704;
   font: inherit;
   font-size: 0.8rem;
-  font-weight: 800;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  box-shadow: 0 3px 0 rgba(218, 166, 68, 0.36);
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .roulette-stake-chip:hover:not(:disabled) {
-  background: rgba(244, 208, 128, 0.22);
-  border-color: rgba(255, 224, 148, 0.72);
-  color: #fff8e2;
+  background: linear-gradient(180deg, #fffdf6 0%, #ffe69e 100%);
+  border-color: #e4a328;
+  color: #542d00;
   transform: translateY(-1px);
 }
 
 .roulette-stake-chip[data-active="true"] {
-  background: linear-gradient(135deg, #fbe29e 0%, #dca442 100%);
-  border-color: #fff0be;
-  color: #1f1304;
-  box-shadow: 0 4px 14px rgba(236, 182, 78, 0.34);
+  background: linear-gradient(180deg, #ffe27a 0%, #f4b230 100%);
+  border-color: #fff2be;
+  color: #422200;
+  box-shadow: 0 3px 0 #c68312;
 }
 
 .roulette-stake-chip-max {
-  border-color: rgba(234, 118, 132, 0.48);
-  background: rgba(176, 44, 62, 0.22);
-  color: #ffd4da;
+  border-color: #f2a8c6;
+  background: linear-gradient(180deg, #fff7fb 0%, #ffe3ef 100%);
+  color: #9e2256;
+  box-shadow: 0 3px 0 rgba(216, 128, 166, 0.36);
 }
 
 .roulette-stake-chip-max:hover:not(:disabled) {
-  background: rgba(196, 52, 72, 0.34);
-  border-color: rgba(255, 152, 164, 0.78);
-  color: #ffffff;
+  background: linear-gradient(180deg, #fff9fc 0%, #ffd2e6 100%);
+  border-color: #e26d9b;
+  color: #7c143f;
 }
 
 .roulette-stake-chip-max[data-active="true"] {
-  background: linear-gradient(135deg, #f36270 0%, #b82538 100%);
-  border-color: #ffccd2;
-  color: #fff8f6;
-  box-shadow: 0 4px 14px rgba(212, 52, 72, 0.42);
+  background: linear-gradient(180deg, #ff6c96 0%, #db3264 100%);
+  border-color: #ffc8da;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #a11c46;
 }
 
 .roulette-stake-chip:disabled {
-  opacity: 0.32;
+  background: #f5ebf0;
+  border-color: #e6d4de;
+  color: #a68b9b;
+  opacity: 0.72;
+  box-shadow: none;
   cursor: not-allowed;
   transform: none;
 }
@@ -2119,13 +2278,13 @@
 .roulette-pot-preview {
   display: grid;
   gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(248, 212, 130, 0.38);
+  padding: 13px 15px;
+  border-radius: 18px;
+  border: 2px solid #f2ce82;
   background:
-    radial-gradient(ellipse at 100% 0%, rgba(248, 210, 124, 0.16), transparent 62%),
-    rgba(14, 7, 11, 0.86);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.12);
+    radial-gradient(ellipse at 100% 0%, rgba(255, 226, 138, 0.35), transparent 62%),
+    linear-gradient(180deg, #fffdf7 0%, #fff6e0 100%);
+  box-shadow: 0 4px 0 rgba(224, 178, 86, 0.34);
 }
 
 .roulette-pot-preview-head {
@@ -2135,10 +2294,10 @@
   justify-content: space-between;
   gap: 6px;
   font-size: 0.75rem;
-  font-weight: 800;
+  font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #f3d796;
+  color: #8c5206;
 }
 
 .roulette-pot-preview-head > span:first-child {
@@ -2149,16 +2308,17 @@
 
 .roulette-page .dialog.roulette-dialog .roulette-pot-preview-line {
   margin: 0;
-  color: #fff6de;
-  font-size: 0.94rem;
-  font-weight: 800;
+  color: #3e2034;
+  font-size: 0.95rem;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
 
 .roulette-pot-preview small {
-  color: #c5b3b9;
-  font-size: 0.77rem;
+  color: #744e63;
+  font-size: 0.78rem;
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -2169,15 +2329,15 @@
 }
 
 .roulette-chamber-meter i {
-  height: 6px;
+  height: 7px;
   border-radius: 999px;
-  background: rgba(226, 186, 120, 0.18);
+  background: rgba(214, 168, 186, 0.36);
   transition: background 0.18s ease, box-shadow 0.18s ease;
 }
 
 .roulette-chamber-meter i[data-trap="true"] {
-  background: linear-gradient(90deg, #ff6c52, #ffd17a);
-  box-shadow: 0 0 8px rgba(255, 134, 82, 0.56);
+  background: linear-gradient(90deg, #ff6470, #f5ad32);
+  box-shadow: 0 0 8px rgba(242, 118, 92, 0.42);
 }
 
 .roulette-risk-pill {
@@ -2186,26 +2346,26 @@
   gap: 4px;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(242, 204, 132, 0.36);
-  background: rgba(164, 114, 42, 0.22);
-  color: #ffe6ad;
+  border: 1.5px solid #ecc676;
+  background: #fff4d2;
+  color: #7d4802;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 850;
   letter-spacing: 0.02em;
   text-transform: none;
   font-variant-numeric: tabular-nums;
 }
 
 .roulette-risk-pill[data-risk="high"] {
-  border-color: rgba(255, 186, 102, 0.48);
-  background: rgba(176, 98, 28, 0.3);
-  color: #ffdaa0;
+  border-color: #f3ad64;
+  background: #ffeed9;
+  color: #9e4704;
 }
 
 .roulette-risk-pill[data-risk="extreme"] {
-  border-color: rgba(255, 126, 117, 0.56);
-  background: rgba(158, 36, 48, 0.38);
-  color: #ffc8c2;
+  border-color: #f294a0;
+  background: #ffe6ea;
+  color: #a61b2e;
 }
 
 .roulette-join-summary {
@@ -2221,23 +2381,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 168, 130, 0.42);
-  background: rgba(112, 46, 36, 0.34);
-  color: #ffe2d4;
-  border-radius: 12px;
+  padding: 11px 14px;
+  border: 2px solid #f4acb6;
+  background: #fff0f2;
+  color: #9c1d2e;
+  border-radius: 16px;
   font-size: 0.875rem;
+  font-weight: 650;
+  box-shadow: 0 4px 0 rgba(235, 162, 174, 0.36);
 }
 
 .roulette-page button:focus-visible,
 .roulette-rules summary:focus-visible {
-  outline: 2px solid #f4c872;
+  outline: 2.5px solid #e0467a;
   outline-offset: 2px;
 }
 
 @media (max-width: 780px) {
   .roulette-match-layout { grid-template-columns: minmax(0, 1fr); }
-  .roulette-hero > div { max-width: min(22rem, 84%); }
+  .roulette-hero > div { max-width: min(23rem, 86%); }
   .roulette-stage .revolver-scene { --drum-size: clamp(172px, 50vw, 252px); }
 }
 
@@ -2261,8 +2423,8 @@
   .roulette-stage-controls .btn { flex-grow: 1; }
   .roulette-stats dt { font-size: 0.7rem; }
   .roulette-hero { background-position: center, center, 62% center; }
-  .roulette-receipt { padding: 12px 13px; }
-  .revolver-table-felt { width: min(100%, 286px); border-width: 4px; }
+  .roulette-receipt { padding: 13px 14px; }
+  .revolver-table-felt { width: min(100%, 286px); border-width: 5px; }
   .revolver-seat { max-width: 98px; }
   .revolver-seat-avatar { width: 42px; }
   .revolver-seat-name { max-width: 96px; font-size: 0.64rem; padding: 1.5px 7px; }

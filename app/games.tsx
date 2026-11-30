@@ -23,16 +23,16 @@ const creditNumber = new Intl.NumberFormat("vi-VN");
 const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const wheelDuration = 2_600;
 const coinDuration = 2_800;
-const gameLabels = { coinflip: "Coinflip", blackjack: "Blackjack", xo: "XO · Caro 20×20", wheel: "Vòng quay may mắn" } as const;
+const gameLabels = { coinflip: "Tung Xu Cầu Vồng", blackjack: "Xì Dách Chị Sóc Nâu", xo: "Cờ XO Gỗ Xinh", wheel: "Vòng Quay Muôn Màu" } as const;
 const gameEyebrows = {
-  coinflip: "TUNG XU 3D · 50 / 50",
-  blackjack: "BÀN BÀI VIP · TRẢ LÃI 3:2",
+  coinflip: "TUNG XU 3D · CÁNH CỤT & SÓC NÂU",
+  blackjack: "CHỊ SÓC NÂU CHIA BÀI · TRẢ LÃI 3:2",
   xo: "ĐẤU TRÍ 2 NGƯỜI · THƯỞNG ×1,95",
-  wheel: "MONEY WHEEL · HOÀN CƯỢC 19%",
+  wheel: "VÒNG QUAY CẦU VỒNG · HOÀN CƯỢC 19%",
 } as const;
 const coinFaces = {
-  one: { label: "Mặt 1", src: "/games/coinflip/mat-1.webp" },
-  two: { label: "Mặt 2", src: "/games/coinflip/dmn.jpg" },
+  one: { label: "Mặt 1 · Cánh Cụt", src: "/games/coinflip/mat-1.webp" },
+  two: { label: "Mặt 2 · Sóc Nâu", src: "/games/coinflip/dmn.jpg" },
 } as const;
 const wheelSectorCount = WHEEL_FACTORS.length;
 const wheelSectorAngle = 360 / wheelSectorCount;
@@ -351,7 +351,7 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
           </label>)}
         </fieldset>
         <div className="games-form">
-          <Field label="Mức cược Coinflip (credits)">
+          <Field label="Mức cược Tung Xu (credits)">
             <input name="stake" type="number" min="1" max={maxCoinflipStake} step="1" inputMode="numeric" value={wager}
               onChange={event => setWager(event.target.value)} required disabled={blocked} />
           </Field>
@@ -558,19 +558,19 @@ function XoMatch({ room, memberId, disabled, onSubmit, onSurrender }: {
   </section>;
 }
 
-// Rich luxury casino wheel palette: crimson/coral (loss) -> cream (neutral) -> emerald (win) -> liquid gold (jackpot ×6)
+// Sunny pastel kawaii toy wheel palette: berry-coral (loss) -> buttercream (neutral) -> mint/sky (win) -> honey gold (jackpot ×6)
 const wheelSectorStyles: Record<WheelFactor, { fill: string; ink: string }> = {
-  [-4]: { fill: "#7a232b", ink: "#ffe8e2" },
-  [-3]: { fill: "#963337", ink: "#ffece6" },
-  [-2]: { fill: "#b0483c", ink: "#fff2eb" },
-  [-1]: { fill: "#c96a4b", ink: "#fff8f2" },
-  0: { fill: "#e6d8bc", ink: "#241e12" },
-  1: { fill: "#d5e3d1", ink: "#163024" },
-  2: { fill: "#387c60", ink: "#f2fff7" },
-  3: { fill: "#286950", ink: "#f2fff7" },
-  4: { fill: "#1c5843", ink: "#f7fff9" },
-  5: { fill: "#134737", ink: "#ffe9a8" },
-  6: { fill: "#e6b34b", ink: "#1d1303" },
+  [-4]: { fill: "#e85d75", ink: "#ffffff" },
+  [-3]: { fill: "#f2798f", ink: "#ffffff" },
+  [-2]: { fill: "#ff99a8", ink: "#591d2b" },
+  [-1]: { fill: "#ffb8a6", ink: "#5c2719" },
+  0: { fill: "#fff2cc", ink: "#5c3b14" },
+  1: { fill: "#d4f5e2", ink: "#145735" },
+  2: { fill: "#8de4bd", ink: "#0f4c2f" },
+  3: { fill: "#62d2a8", ink: "#0c4228" },
+  4: { fill: "#5cc4f5", ink: "#0d3e66" },
+  5: { fill: "#9b89f6", ink: "#ffffff" },
+  6: { fill: "#ffc745", ink: "#4a2804" },
 };
 
 const wheelRimLayers = [-20, -14.5, -9, -3.5, 2] as const;
@@ -669,37 +669,37 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
               <div className="game-wheel-disc" data-moving={rotating}>
                 <svg viewBox="0 0 400 400" className="game-wheel-svg" aria-hidden="true">
                   <defs>
-                    <radialGradient id="wheel-sheen" cx="46%" cy="32%" r="68%">
-                      <stop offset="0%" stopColor="#fff9e6" stopOpacity="0.24" />
-                      <stop offset="58%" stopColor="#000000" stopOpacity="0.03" />
-                      <stop offset="100%" stopColor="#000000" stopOpacity="0.34" />
+                    <radialGradient id="wheel-sheen" cx="42%" cy="28%" r="70%">
+                      <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+                      <stop offset="60%" stopColor="#ffffff" stopOpacity="0.02" />
+                      <stop offset="100%" stopColor="#b5763a" stopOpacity="0.16" />
                     </radialGradient>
                     <linearGradient id="wheel-bezel-gold" x1="12%" y1="8%" x2="88%" y2="92%">
-                      <stop offset="0%" stopColor="#fff4c4" />
-                      <stop offset="32%" stopColor="#e4b75d" />
-                      <stop offset="68%" stopColor="#9c6c1c" />
-                      <stop offset="100%" stopColor="#f8dc92" />
+                      <stop offset="0%" stopColor="#fff9db" />
+                      <stop offset="35%" stopColor="#ffd36b" />
+                      <stop offset="70%" stopColor="#e89c32" />
+                      <stop offset="100%" stopColor="#ffebb0" />
                     </linearGradient>
                     <linearGradient id="wheel-jackpot-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#fff2b0" />
-                      <stop offset="46%" stopColor="#edb94a" />
-                      <stop offset="100%" stopColor="#c7831e" />
+                      <stop offset="0%" stopColor="#fff4b8" />
+                      <stop offset="48%" stopColor="#ffca4d" />
+                      <stop offset="100%" stopColor="#f29b24" />
                     </linearGradient>
                     <radialGradient id="wheel-peg-gold" cx="34%" cy="30%" r="68%">
-                      <stop offset="0%" stopColor="#fffbeb" />
-                      <stop offset="45%" stopColor="#f5ca69" />
-                      <stop offset="100%" stopColor="#7a4f12" />
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="50%" stopColor="#ffe18c" />
+                      <stop offset="100%" stopColor="#d4891e" />
                     </radialGradient>
                   </defs>
-                  <circle cx="200" cy="200" r="196" fill="#2b1b10" stroke="url(#wheel-bezel-gold)" strokeWidth="4.5" />
-                  <circle cx="200" cy="200" r="184" fill="#132921" stroke="#b38434" strokeWidth="2.2" />
+                  <circle cx="200" cy="200" r="196" fill="#fff5df" stroke="url(#wheel-bezel-gold)" strokeWidth="5.5" />
+                  <circle cx="200" cy="200" r="184" fill="#fffaf0" stroke="#f0b653" strokeWidth="2.5" />
                   {wheelWedges.map(wedge => (
                     <g key={wedge.factor} data-winning={!rotating && display?.factor === wedge.factor ? "true" : undefined}>
                       <path
                         d={wedge.path}
                         fill={wedge.factor === 6 ? "url(#wheel-jackpot-gold)" : wedge.fill}
-                        stroke="rgba(255, 236, 184, 0.42)"
-                        strokeWidth="1.5"
+                        stroke="rgba(255, 255, 255, 0.85)"
+                        strokeWidth="2"
                       />
                       <text
                         x={wedge.lx}

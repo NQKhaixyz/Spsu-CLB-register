@@ -51,18 +51,18 @@ export function blackjackRoomFrames(before: Room | undefined, after: Room | unde
         frames.push({
           hands: initial.map((hand, index) => ({ ...hand, cards: hand.cards.slice(0, pass + Number(index <= slot)) })),
           dealer: pass || house ? upcard : [], hole: pass === 1 && house,
-          motion: { seat: house ? "dealer" : slot, index: pass, phase: "deal" }, duration: 110, status: "Đang chia bài",
+          motion: { seat: house ? "dealer" : slot, index: pass, phase: "deal" }, duration: 110, status: "Chị Sóc Nâu đang chia bài",
         });
       }
     }
   }
   if (after.state === "finished") {
-    const flip = { hands, duration: 180, status: "Nhà cái lật bài" };
+    const flip = { hands, duration: 180, status: "Chị Sóc Nâu lật bài" };
     frames.push({ ...flip, dealer: upcard, hole: true, motion: { seat: "dealer", index: 1, phase: "flip-back" } });
     frames.push({ ...flip, dealer: after.dealer.slice(0, 2), hole: false, motion: { seat: "dealer", index: 1, phase: "flip-face" } });
     for (let index = 2; index < after.dealer.length; index++)
       frames.push({ hands, dealer: after.dealer.slice(0, index + 1), hole: false,
-        motion: { seat: "dealer", index, phase: "deal" }, duration: 230, status: "Nhà cái rút bài" });
+        motion: { seat: "dealer", index, phase: "deal" }, duration: 230, status: "Chị Sóc Nâu rút bài" });
   }
   return frames;
 }
@@ -262,11 +262,11 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
         {focusRoomId && room.id !== focusRoomId && <p className="games-note" role="status">
           {chosenRoomUnavailable ? "Phòng đã chọn vừa đóng. Bạn đang ở phòng của mình" : "Bạn đang ở phòng khác. Rời phòng này để vào phòng đã chọn"}
         </p>}
-        <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Blackjack chung">
-          <p className="blackjack-felt-watermark" aria-hidden="true">BLACKJACK TRẢ 3:2 · NHÀ CÁI RÚT TỚI 17</p>
+        <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Xì Dách Chị Sóc Nâu">
+          <p className="blackjack-felt-watermark" aria-hidden="true">XÌ DÁCH TRẢ 3:2 · CHỊ SÓC NÂU RÚT TỚI 17</p>
           <div className="blackjack-dealer">
             <div className="blackjack-seat">
-              <h2><Spade size={16} aria-hidden="true" /> Nhà cái</h2>
+              <h2><Spade size={16} aria-hidden="true" /> Chị Sóc Nâu chia bài</h2>
               {house.length > 0 && <span className="blackjack-score">{blackjackValue(house).total}{hole ? " + ?" : ""} điểm</span>}
             </div>
             <BlackjackCards cards={house} hole={hole} frame={frame} seat="dealer" />
@@ -332,7 +332,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
             {seat?.left && <p className="games-caption">Bạn đã rời bàn, kết quả sẽ được ghi khi ván kết thúc</p>}
           </>}
           {room.state === "finished" && <>
-            <h2>{finishing ? "Kết quả ván" : "Chờ nhà cái"}</h2>
+            <h2>{finishing ? "Kết quả ván" : "Chờ Chị Sóc Nâu"}</h2>
             {finishing && room.result && <div className="blackjack-room-actions">
               <span>Nhận về <strong>{formatCredits(room.result.payoutCents)} credits</strong></span>
               <span>Thay đổi từ phần cược <strong>{signed(room.result.walletChangeCents)} credits</strong></span>
@@ -379,7 +379,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
     <details className="games-card blackjack-rules">
       <summary><BookOpen size={17} aria-hidden="true" /> Luật phòng</summary>
       <ul>
-        <li>Mỗi người cược riêng và đấu với cùng một nhà cái. Kết quả tính riêng cho từng tay.</li>
+        <li>Mỗi người cược riêng và cùng đấu với Chị Sóc Nâu chia bài. Kết quả tính riêng cho từng tay.</li>
         <li>Phòng đang chơi mở cho người xem. Khi chủ phòng mở ván mới, người xem có thể đặt cược và vào ván.</li>
         <li>Mức cược được giữ cho các ván sau. Sau khi chia bài, thay đổi cược sẽ áp dụng từ ván tiếp theo.</li>
         <li>Có {BLACKJACK_ROOM_TURN_MS / 1000} giây cho mỗi thao tác. Hết giờ hoặc rời bàn giữa ván sẽ tự Dừng các tay còn lại.</li>

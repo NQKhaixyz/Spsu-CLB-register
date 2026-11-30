@@ -3,6 +3,7 @@
 import { Crown, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatCredits, type CreditsRanking } from "../lib/games";
+import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { RankNumber } from "./scoreboard";
 import { Avatar, Button } from "./ui";
@@ -48,11 +49,15 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
 
   const topThree = ranking && ranking.rows.length >= 3 ? [ranking.rows[1], ranking.rows[0], ranking.rows[2]] : [];
 
-  return <section className="games-page credits-leaderboard-page" aria-label="Xếp hạng credits">
+  return <section className="games-page credits-leaderboard-page" aria-label="Bảng vàng Thú cưng">
     <div className="games-heading">
-      <div>
-        <span className="games-eyebrow">BẢNG VINH DANH ĐẠI GIA ĐỘI</span>
-        <h1><Trophy size={26} aria-hidden="true" /> Xếp hạng credits</h1>
+      <div className="credits-leaderboard-title">
+        <PenguinMascot size={42} />
+        <div>
+          <span className="games-eyebrow">KHO HẠT DẺ · VINH DANH THÚ CƯNG</span>
+          <h1><Trophy size={26} aria-hidden="true" /> Bảng vàng Thú cưng</h1>
+        </div>
+        <SquirrelMascot size={42} />
       </div>
     </div>
     {error && <div className="games-message" role="status">

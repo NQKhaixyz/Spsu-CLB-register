@@ -1,54 +1,64 @@
 /* ==========================================================================
-   VIP Casino Lounge Foundation — Scoped exclusively to the Games section
+   Thế Giới Muôn Màu — 3D Kawaii Claymorphism Foundation
+   Scoped exclusively to the Games section (.casino-lounge)
    ========================================================================== */
 
 .main-content:has(> .casino-lounge) {
   background:
-    radial-gradient(ellipse 90% 440px at 50% -90px, rgba(25, 96, 70, 0.42), transparent 72%),
-    radial-gradient(ellipse 60% 340px at 88% 18%, rgba(214, 162, 68, 0.11), transparent 68%),
-    repeating-linear-gradient(125deg, rgba(245, 212, 138, 0.016) 0 1px, transparent 1px 8px),
-    #07110e;
-  color: #f8f3e6;
+    radial-gradient(ellipse 46% 320px at 10% 4%, rgba(133, 214, 255, 0.42), transparent 70%),
+    radial-gradient(ellipse 42% 300px at 90% 8%, rgba(255, 198, 218, 0.42), transparent 68%),
+    radial-gradient(ellipse 50% 340px at 78% 68%, rgba(182, 245, 214, 0.34), transparent 72%),
+    radial-gradient(ellipse 48% 300px at 18% 82%, rgba(255, 224, 178, 0.38), transparent 72%),
+    linear-gradient(180deg, #e0f6ff 0%, #fff8eb 48%, #ffeef5 100%);
+  color: #3c261c;
   min-height: calc(100svh - 78px);
 }
 
 .main-content:has(> .casino-lounge[data-game-view="mystery-box"]) {
   background:
-    radial-gradient(ellipse 90% 440px at 50% -90px, rgba(102, 52, 168, 0.38), transparent 72%),
-    radial-gradient(ellipse 60% 340px at 85% 22%, rgba(226, 174, 86, 0.1), transparent 68%),
-    repeating-linear-gradient(125deg, rgba(218, 178, 255, 0.016) 0 1px, transparent 1px 8px),
-    #090714;
+    radial-gradient(ellipse 48% 340px at 14% 6%, rgba(198, 178, 255, 0.42), transparent 70%),
+    radial-gradient(ellipse 44% 320px at 88% 12%, rgba(255, 196, 224, 0.45), transparent 68%),
+    radial-gradient(ellipse 52% 340px at 50% 86%, rgba(162, 228, 255, 0.36), transparent 72%),
+    linear-gradient(180deg, #ece8ff 0%, #fff6f2 50%, #e4f6ff 100%);
 }
 
 .main-content:has(> .casino-lounge) > .page-footer {
-  border-top-color: rgba(232, 196, 122, 0.14);
-  color: #8ca095;
+  border-top-color: rgba(196, 158, 132, 0.28);
+  color: #7c5c4a;
 }
 
 .casino-lounge {
-  --casino-bg: #07110e;
-  --casino-surface: rgba(14, 30, 25, 0.92);
-  --casino-surface-solid: #0f211b;
-  --casino-surface-2: #163028;
-  --casino-felt: #0e382b;
-  --casino-felt-light: #195440;
-  --casino-border: rgba(232, 196, 122, 0.22);
-  --casino-border-strong: rgba(242, 207, 132, 0.48);
-  --casino-gold: #f0c975;
-  --casino-gold-bright: #ffe5a6;
-  --casino-gold-deep: #b27d2b;
-  --casino-ink: #faf5e8;
-  --casino-muted: #9eb3a8;
-  --casino-win: #48e09d;
-  --casino-loss: #ff7e75;
-  --casino-ruby: #b8333e;
-  --ink: #faf5e8;
-  --muted: #9eb3a8;
-  --line: rgba(232, 196, 122, 0.2);
-  --paper: #0a1713;
-  --surface-warm: #0f211b;
-  --green: #d9a444;
-  --green-dark: #f4d68c;
+  --casino-bg: #fff8eb;
+  --casino-surface: rgba(255, 252, 247, 0.94);
+  --casino-surface-solid: #fffcf7;
+  --casino-surface-2: #fff3e4;
+  --casino-felt: #d8f5e5;
+  --casino-felt-light: #e8fbf0;
+  --casino-border: rgba(226, 194, 168, 0.68);
+  --casino-border-strong: rgba(214, 164, 126, 0.85);
+  --casino-gold: #e69b28;
+  --casino-gold-bright: #ffb83d;
+  --casino-gold-deep: #b86f12;
+  --casino-ink: #3c261c;
+  --casino-muted: #7c5c4a;
+  --casino-win: #148a54;
+  --casino-loss: #cf3658;
+  --casino-ruby: #e34b74;
+  --clay-shadow:
+    0 10px 24px rgba(155, 112, 82, 0.14),
+    0 4px 0 rgba(226, 198, 174, 0.65),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  --clay-shadow-sm:
+    0 6px 14px rgba(155, 112, 82, 0.11),
+    0 3px 0 rgba(226, 198, 174, 0.58),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  --ink: #3c261c;
+  --muted: #7c5c4a;
+  --line: rgba(216, 180, 152, 0.52);
+  --paper: #fffcf7;
+  --surface-warm: #fff5e8;
+  --green: #22a06b;
+  --green-dark: #157a4f;
   position: relative;
   display: grid;
   gap: 18px;
@@ -62,165 +72,222 @@
   min-width: 0;
 }
 
-/* Brighten weekly-ranked member names for crisp dark-velvet legibility */
-.casino-lounge .member-name[data-weekly-rank] {
-  filter: brightness(1.42) saturate(1.1);
+/* Animal Host Mascots */
+.animal-duo-crest {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  filter: drop-shadow(0 6px 10px rgba(135, 92, 64, 0.18));
 }
 
-/* Unified Luxury Casino Buttons */
-.casino-lounge .btn {
-  border-radius: 11px;
+.animal-host-svg {
+  display: block;
+  flex: none;
+}
+
+/* Clean pastel badges on light 3D clay surfaces (no brightness filter hacks) */
+.casino-lounge .badge {
+  background: #fff2dc;
+  border: 1.5px solid #f0d2a8;
+  color: #6b3f16;
   font-weight: 750;
+}
+
+/* Chunky Physical 3D Clay Toy Buttons */
+.casino-lounge .btn {
+  border-radius: 999px;
+  font-weight: 800;
   letter-spacing: 0.01em;
-  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.16s ease, border-color 0.16s ease, filter 0.16s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, background 0.16s ease, border-color 0.16s ease, filter 0.16s ease;
 }
 
 .casino-lounge .btn.primary {
-  background: linear-gradient(180deg, #fae2a3 0%, #dfb052 58%, #c68d30 100%);
-  border: 1px solid #ffe9b3;
-  color: #1c1304;
-  box-shadow: 0 4px 16px rgba(224, 174, 78, 0.28), inset 0 1px 0 rgba(255, 253, 240, 0.72);
+  background: linear-gradient(180deg, #ff96b2 0%, #ff6b94 56%, #ef507d 100%);
+  border: 2px solid #ffd2df;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(154, 34, 70, 0.35);
+  box-shadow:
+    0 4px 0 #d4426b,
+    0 10px 20px rgba(235, 86, 129, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.52);
 }
 
 .casino-lounge .btn.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #ffecbc 0%, #ecc062 58%, #d49b3a 100%);
-  box-shadow: 0 6px 22px rgba(238, 190, 94, 0.42), inset 0 1px 0 rgba(255, 255, 245, 0.85);
+  background: linear-gradient(180deg, #ffa6be 0%, #ff7a9f 56%, #f45c88 100%);
+  box-shadow:
+    0 5px 0 #d4426b,
+    0 14px 24px rgba(235, 86, 129, 0.34),
+    inset 0 2px 0 rgba(255, 255, 255, 0.62);
   transform: translateY(-1px);
 }
 
 .casino-lounge .btn.primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #d4426b,
+    0 5px 10px rgba(235, 86, 129, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.4);
 }
 
 .casino-lounge .btn.secondary {
-  background: linear-gradient(180deg, rgba(27, 56, 46, 0.92), rgba(16, 36, 30, 0.94));
-  border: 1px solid rgba(232, 196, 122, 0.28);
-  color: #f7efde;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08);
+  background: linear-gradient(180deg, #ffffff 0%, #fff4e8 100%);
+  border: 2px solid #f0dfd1;
+  color: #3c261c;
+  box-shadow:
+    0 3px 0 #e4c9b4,
+    0 6px 14px rgba(155, 112, 82, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 .casino-lounge .btn.secondary:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(35, 72, 59, 0.96), rgba(21, 46, 38, 0.96));
-  border-color: rgba(242, 207, 132, 0.54);
-  color: #fffaf0;
+  background: linear-gradient(180deg, #ffffff 0%, #ffebd6 100%);
+  border-color: #e4bfa4;
+  color: #2c1911;
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 0 #dfc0a8,
+    0 9px 18px rgba(155, 112, 82, 0.16),
+    inset 0 2px 0 rgba(255, 255, 255, 1);
+}
+
+.casino-lounge .btn.secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #dfc0a8,
+    0 3px 8px rgba(155, 112, 82, 0.1);
 }
 
 .casino-lounge .btn.danger {
-  background: linear-gradient(180deg, #cb404a, #94222c);
-  border: 1px solid #eb7780;
-  color: #fff6f6;
-  box-shadow: 0 4px 14px rgba(180, 42, 54, 0.3);
+  background: linear-gradient(180deg, #ff7892 0%, #e54366 60%, #c93052 100%);
+  border: 2px solid #ffc0ce;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(128, 18, 44, 0.35);
+  box-shadow:
+    0 4px 0 #a82442,
+    0 10px 18px rgba(201, 48, 82, 0.26),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
 }
 
 .casino-lounge .btn.danger:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.casino-lounge .btn.danger:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #a82442;
 }
 
 .casino-lounge .btn:disabled {
-  opacity: 0.42;
+  opacity: 0.48;
   filter: saturate(0.45);
   transform: none;
-  box-shadow: none;
+  box-shadow: 0 2px 0 rgba(196, 168, 146, 0.45);
 }
 
-/* Unified Luxury Inputs & Form Fields */
+/* Unified 3D Clay Inputs & Form Fields */
 .casino-lounge .field > span {
-  color: #d6dfd8;
+  color: #5e3e2f;
   font-size: 0.82rem;
-  font-weight: 650;
-  letter-spacing: 0.015em;
+  font-weight: 750;
+  letter-spacing: 0.01em;
 }
 
 .casino-lounge .field input:not([type="checkbox"]):not([type="radio"]),
 .casino-lounge .field select,
 .casino-lounge .field textarea {
-  background: #081511;
-  border: 1px solid rgba(232, 196, 122, 0.26);
-  border-radius: 10px;
-  color: #fbf5e7;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+  background: #fffdfb;
+  border: 2px solid #ebd7c6;
+  border-radius: 14px;
+  color: #3c261c;
+  box-shadow: inset 0 2px 5px rgba(168, 122, 88, 0.1), 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .casino-lounge .field input::placeholder,
 .casino-lounge .field textarea::placeholder {
-  color: #6d8479;
+  color: #a98b78;
 }
 
 .casino-lounge .field input:focus,
 .casino-lounge .field select:focus,
 .casino-lounge .field textarea:focus {
-  outline: 2px solid rgba(240, 201, 117, 0.42);
-  border-color: var(--casino-gold);
+  outline: 3px solid rgba(124, 201, 255, 0.45);
+  border-color: #64b8f7;
 }
 
 .casino-lounge .field select option {
-  background: #0f211b;
-  color: #faf5e8;
+  background: #fffaf3;
+  color: #3c261c;
 }
 
-/* Unified Casino Dialogs */
+/* Unified Creamy-White 3D Clay Dialogs */
 .casino-lounge .dialog-overlay {
-  background: rgba(3, 9, 7, 0.78);
+  background: rgba(68, 46, 36, 0.42);
   backdrop-filter: blur(8px);
 }
 
 .casino-lounge .dialog {
-  background: linear-gradient(165deg, #132821 0%, #0b1814 100%);
-  border: 1px solid rgba(236, 199, 124, 0.34);
-  border-radius: 20px;
-  color: #faf5e8;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 236, 186, 0.14);
+  background: linear-gradient(180deg, #fffdf9 0%, #fff5ea 100%);
+  border: 2.5px solid #ffffff;
+  border-radius: 26px;
+  color: #3c261c;
+  box-shadow:
+    0 24px 56px rgba(96, 62, 42, 0.26),
+    0 6px 0 rgba(226, 194, 168, 0.72),
+    inset 0 2px 0 rgba(255, 255, 255, 0.98);
 }
 
 .casino-lounge .dialog-head {
-  border-bottom: 1px solid rgba(232, 196, 122, 0.16);
+  border-bottom: 1.5px solid rgba(226, 194, 168, 0.5);
 }
 
 .casino-lounge .dialog-head h2,
 .casino-lounge .dialog h3 {
-  color: #fff6e2;
+  color: #3c261c;
 }
 
 .casino-lounge .dialog-close,
 .casino-lounge .dialog .icon-btn {
-  background: rgba(255, 240, 200, 0.08);
-  border-color: rgba(232, 196, 122, 0.22);
-  color: #f3dfb0;
+  background: #fff3e6;
+  border: 1.5px solid #ebd3bf;
+  color: #6b4938;
 }
 
 .casino-lounge .dialog-close:hover,
 .casino-lounge .dialog .icon-btn:hover {
-  background: rgba(255, 240, 200, 0.16);
+  background: #ffe5cf;
+  color: #3c261c;
 }
 
 .casino-lounge .dialog-copy,
 .casino-lounge .dialog .hint,
 .casino-lounge .dialog p {
-  color: #bfd0c6;
+  color: #6c4e3e;
 }
 
 .casino-lounge .form-footer {
-  border-top-color: rgba(232, 196, 122, 0.14);
+  border-top-color: rgba(226, 194, 168, 0.45);
 }
 
 .casino-lounge .empty {
-  background: rgba(10, 23, 19, 0.62);
-  border: 1px dashed rgba(232, 196, 122, 0.22);
-  border-radius: 14px;
-  color: #a6bab0;
+  background: rgba(255, 250, 242, 0.85);
+  border: 2px dashed rgba(218, 180, 152, 0.7);
+  border-radius: 20px;
+  color: #7c5c4a;
 }
 
 .casino-lounge .empty-icon {
-  background: rgba(240, 201, 117, 0.12);
-  color: var(--casino-gold);
+  background: #fff0d1;
+  color: #d9881d;
 }
 
 .casino-lounge .empty h3 {
-  color: #f6edd8;
+  color: #3c261c;
 }
 
 /* ==========================================================================
-   Unified GameTopBar (Zero-overflow horizontal pill rail + Back + Audio)
+   Unified GameTopBar (Puffy 3D Clay Floating Capsule Rail)
    ========================================================================== */
 
 .game-topbar {
@@ -230,17 +297,15 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 6px;
-  border: 1px solid rgba(235, 198, 118, 0.24);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(16, 36, 30, 0.92), rgba(10, 23, 19, 0.94));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 235, 185, 0.1);
-  backdrop-filter: blur(14px);
-}
-
-.game-topbar[data-theme="obsidian"] {
-  border-color: rgba(188, 146, 255, 0.28);
-  background: linear-gradient(180deg, rgba(28, 19, 46, 0.94), rgba(16, 11, 28, 0.95));
+  padding: 7px 8px;
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 253, 249, 0.96), rgba(255, 245, 236, 0.94));
+  box-shadow:
+    0 10px 24px rgba(145, 104, 76, 0.14),
+    0 4px 0 rgba(226, 198, 174, 0.68),
+    inset 0 2px 0 rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(12px);
 }
 
 .game-topbar-back,
@@ -252,26 +317,33 @@
   gap: 6px;
   min-height: 38px;
   padding: 6px 12px;
-  border-radius: 11px;
+  border-radius: 999px;
   font: inherit;
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: 0.83rem;
+  font-weight: 800;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   flex: none;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.14s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .game-topbar-back {
-  border: 1px solid rgba(235, 198, 118, 0.3);
-  background: rgba(240, 201, 117, 0.1);
-  color: #fae1a3;
+  border: 2px solid #bae2ff;
+  background: linear-gradient(180deg, #eff9ff 0%, #d4eeff 100%);
+  color: #1f5c91;
+  box-shadow: 0 3px 0 #9ccdf2, inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 .game-topbar-back:hover {
-  background: rgba(240, 201, 117, 0.2);
-  border-color: rgba(245, 214, 142, 0.55);
+  background: linear-gradient(180deg, #f5fbff 0%, #c5e6ff 100%);
+  border-color: #93cef8;
+  transform: translateY(-1px);
+}
+
+.game-topbar-back:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #9ccdf2;
 }
 
 .game-topbar-rail {
@@ -283,7 +355,7 @@
   overflow-y: hidden;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  padding-inline: 2px;
+  padding: 2px 4px 4px;
   mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }
 
@@ -294,76 +366,86 @@
 .game-topbar-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: none;
 }
 
 .game-topbar-divider {
-  width: 1px;
+  width: 2px;
   height: 20px;
   margin-inline: 4px;
+  border-radius: 999px;
   flex: none;
-  background: rgba(235, 198, 118, 0.22);
+  background: rgba(214, 178, 152, 0.55);
 }
 
 .game-topbar-pill {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #bfd1c7;
-  padding: 6px 11px;
+  border: 1.5px solid transparent;
+  background: rgba(255, 245, 234, 0.6);
+  color: #6b4c3b;
+  padding: 6px 12px;
 }
 
 .game-topbar-pill svg {
-  opacity: 0.78;
+  opacity: 0.85;
   flex: none;
 }
 
 .game-topbar-pill:hover {
-  background: rgba(255, 240, 200, 0.08);
-  color: #fff6e2;
+  background: #ffefe0;
+  border-color: #f0d3bc;
+  color: #3c261c;
 }
 
 .game-topbar-pill[aria-current="page"] {
-  background: linear-gradient(135deg, #f8df9c 0%, #d99f3f 100%);
-  border-color: #ffebb6;
-  color: #1b1204;
-  box-shadow: 0 4px 16px rgba(234, 184, 92, 0.34), inset 0 1px 0 rgba(255, 255, 240, 0.75);
+  background: linear-gradient(180deg, #74c9ff 0%, #44a5f2 100%);
+  border-color: #bfe4ff;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(18, 72, 128, 0.35);
+  box-shadow: 0 3px 0 #267dc9, 0 6px 14px rgba(68, 165, 242, 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
+
+.game-topbar-pill[data-economy="true"][aria-current="page"] {
+  background: linear-gradient(180deg, #ffce67 0%, #f0a429 100%);
+  border-color: #ffe8a8;
+  color: #4a2804;
+  text-shadow: none;
+  box-shadow: 0 3px 0 #c97f12, 0 6px 14px rgba(240, 164, 41, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.65);
 }
 
 .game-topbar-pill[aria-current="page"] svg {
   opacity: 1;
 }
 
-.game-topbar[data-theme="obsidian"] .game-topbar-pill[aria-current="page"] {
-  background: linear-gradient(135deg, #e7c9ff 0%, #b47cf4 100%);
-  border-color: #f3e2ff;
-  color: #1c0c2e;
-  box-shadow: 0 4px 16px rgba(178, 120, 245, 0.38);
-}
-
 .game-topbar-sound {
-  border: 1px solid rgba(235, 198, 118, 0.24);
-  background: rgba(255, 245, 220, 0.06);
-  color: #e6d7b6;
+  border: 2px solid #f0dfd1;
+  background: linear-gradient(180deg, #ffffff 0%, #fff3e6 100%);
+  color: #7c5c4a;
+  box-shadow: 0 3px 0 #e2c7b2;
 }
 
 .game-topbar-sound[aria-pressed="true"] {
-  border-color: rgba(72, 224, 157, 0.36);
-  background: rgba(34, 96, 72, 0.38);
-  color: #bff7db;
+  border-color: #a9ebc9;
+  background: linear-gradient(180deg, #e9fff3 0%, #c8f7df 100%);
+  color: #156e43;
+  box-shadow: 0 3px 0 #8bdba9;
 }
 
 .game-topbar-sound:hover {
-  border-color: rgba(242, 207, 132, 0.5);
-  color: #fff6e2;
+  transform: translateY(-1px);
+  color: #3c261c;
+}
+
+.game-topbar-sound[aria-pressed="true"]:hover {
+  color: #0e5934;
 }
 
 .game-topbar button:focus-visible {
-  outline: 2px solid var(--casino-gold);
+  outline: 3px solid rgba(100, 184, 247, 0.55);
   outline-offset: 2px;
 }
 
-/* Unified Gold Vault Balance Pill across all games & Credits pages */
+/* Unified Honey-Gold 3D Acorn Wallet Pill across all games & Credits pages */
 .casino-lounge .games-wallet,
 .casino-lounge .game-hub-wallet,
 .casino-lounge .roulette-wallet {
@@ -371,14 +453,15 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 8px 15px 8px 10px;
-  border: 1px solid rgba(244, 207, 125, 0.45);
+  padding: 7px 16px 7px 9px;
+  border: 2px solid #fff6cf;
   border-radius: 999px;
-  background:
-    radial-gradient(ellipse at 20% 0%, rgba(250, 214, 132, 0.2), transparent 65%),
-    linear-gradient(180deg, #1b2f27 0%, #101f19 100%);
-  color: #fdecc2;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 242, 202, 0.22);
+  background: linear-gradient(180deg, #fff5c8 0%, #ffe082 100%);
+  color: #5c370c;
+  box-shadow:
+    0 3px 0 #e0a938,
+    0 8px 18px rgba(214, 152, 42, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.85);
 }
 
 .casino-lounge .games-wallet svg,
@@ -390,10 +473,10 @@
   padding: 6px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 1px solid #ffe4a0;
-  background: linear-gradient(145deg, #fbe09a, #c2872a);
-  color: #261805;
-  box-shadow: 0 2px 8px rgba(230, 174, 68, 0.38);
+  border: 2px solid #fff7d4;
+  background: linear-gradient(145deg, #ffd45c, #e59318);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(196, 120, 14, 0.35);
 }
 
 .casino-lounge .games-wallet div,
@@ -405,24 +488,24 @@
 
 .casino-lounge .games-wallet span,
 .casino-lounge .game-hub-wallet span {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #b5c6bc;
+  color: #8a5616;
 }
 
 .casino-lounge .games-wallet strong,
 .casino-lounge .game-hub-wallet strong {
-  font-size: 1.18rem;
+  font-size: 1.16rem;
   line-height: 1.15;
-  color: #ffe5a3;
-  font-weight: 850;
+  color: #4f2c06;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-/* Quick Bet Chip Presets shared across Coinflip, Wheel, XO, Auction */
+/* Quick Bet Pastel 3D Chip Presets shared across games */
 .casino-quick-bets {
   display: flex;
   flex-wrap: wrap;
@@ -433,43 +516,50 @@
 .casino-quick-bets button {
   appearance: none;
   min-height: 34px;
-  padding: 5px 11px;
-  border: 1px solid rgba(236, 199, 124, 0.28);
+  padding: 5px 12px;
+  border: 1.5px solid #efd3b4;
   border-radius: 999px;
-  background: rgba(240, 201, 117, 0.09);
-  color: #f4dca1;
+  background: linear-gradient(180deg, #fffdf8 0%, #fff1dc 100%);
+  color: #6b421c;
   font: inherit;
   font-size: 0.78rem;
-  font-weight: 750;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 0 #e2be98;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 .casino-quick-bets button:hover:not(:disabled) {
-  background: rgba(240, 201, 117, 0.22);
-  border-color: rgba(248, 217, 144, 0.65);
-  color: #fff6dc;
+  background: linear-gradient(180deg, #fff7d6 0%, #ffe29e 100%);
+  border-color: #eab754;
+  color: #4a2a07;
   transform: translateY(-1px);
+  box-shadow: 0 3px 0 #d59d3a;
+}
+
+.casino-quick-bets button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #d59d3a;
 }
 
 .casino-quick-bets button:disabled {
-  opacity: 0.35;
+  opacity: 0.42;
   cursor: default;
 }
 
 @media (max-width: 640px) {
   .game-topbar {
     gap: 5px;
-    padding: 5px;
-    border-radius: 13px;
+    padding: 5px 6px;
+    border-radius: 18px;
   }
 
   .game-topbar-back,
   .game-topbar-sound,
   .game-topbar-pill {
     min-height: 36px;
-    padding: 5px 9px;
+    padding: 5px 10px;
     font-size: 0.8rem;
   }
 
