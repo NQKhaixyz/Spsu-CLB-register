@@ -112,6 +112,7 @@ import {
 } from "lucide-react";
 import {
   addDays,
+  canAssignDutyMember,
   canEditWeeklyScore,
   dateLabel,
   dutyLocationFor,
@@ -216,6 +217,7 @@ const scoreRateFields = [
   ["E", "Cộng mỗi phiếu điểm danh đạt"],
 ] as const;
 const digits = (number: number) => String(number).padStart(2, "0");
+const meetingFilterOrder: readonly Registration[] = ["attending", "absent", "unregistered", "pending"];
 const meetingRegistrationOrder: readonly Registration[] = ["absent", "pending", "unregistered", "attending"];
 const meetingRegistrationStatus = (entry: Entry): Registration => entry.absent ? "absent" : entry.status;
 
@@ -1298,7 +1300,7 @@ export default function Workspace() {
     const current = shift.assignments[position];
     const candidates = dutyMembers.filter(
       (m) =>
-        m.joined <= shift.date &&
+        canAssignDutyMember(m, shift.date) &&
         availabilityForDuty(club, m, shift.date, shift.period, shift)
           .available &&
         !shift.assignments.some(
@@ -1573,7 +1575,7 @@ export default function Workspace() {
           <div className="table-tabs">
             {[
               ["all", "Tất cả", week.entries.length],
-              ...meetingRegistrationOrder.map(status => [
+              ...meetingFilterOrder.map(status => [
                 status,
                 status === "absent" ? "Vắng" : statusNames[status],
                 week.entries.filter(entry => meetingRegistrationStatus(entry) === status).length,

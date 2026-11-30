@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { createClub, syncWeeks, weekId, today, type Club } from "./club";
+import { createClub, removeInactiveDutyAssignments, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
 import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
-import { settleEndedEventRegistrations } from "./activity";
+import { removeWithdrawnEventRegistrations, settleEndedEventRegistrations } from "./activity";
 import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
 import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-submissions";
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
@@ -24,6 +24,8 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
     retainLegacyDutyPhotoTimes(club, photos.results);
   }
   const absentDuties = settleMissedDutySubmissions(club, now);
+  const removedInactiveDuties = removeInactiveDutyAssignments(club, new Date(now));
+  const removedWithdrawals = removeWithdrawnEventRegistrations(club);
   const initializedHistory = initializeCreditHistory(club, now);
   const clearedInactivity = clearLegacyInactivity(club.games);
   const settledEvents = settleEndedEventRegistrations(club, now);
@@ -36,7 +38,8 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedBaccarat = settleExpiredBaccaratTable(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents ||
-    initializedHistory || clearedInactivity || changedRounds || changedSharing || advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedBaccarat || initializedDebt;
+    removedInactiveDuties || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
+    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedBaccarat || initializedDebt;
 }
 
 type Row = { payload: string; revision: number };
@@ -84,14 +87,20 @@ export async function mutate<T>(
   ownerId: string,
   operation: (club: Club) => T,
   canInitialize = false,
+  extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
 ) {
   for (let i = 0; i < 5; i++) {
     const { club, revision } = await readState(ownerId, canInitialize);
     const mediaBefore = bulletinMediaIds(club);
+    const photosBefore = extraPhotoKeys?.(club);
     syncWeeks(club);
     pruneBulletinState(club);
     const result = operation(club);
     const removedObjects = removedBulletinKeys(mediaBefore, club);
+    if (photosBefore?.size && extraPhotoKeys) {
+      const photosAfter = extraPhotoKeys(club);
+      for (const key of photosBefore) if (!photosAfter.has(key)) removedObjects.push(key);
+    }
     if (await writeState(club, revision, removedObjects))
       return { club, revision: revision + 1, result, removedObjects };
   }

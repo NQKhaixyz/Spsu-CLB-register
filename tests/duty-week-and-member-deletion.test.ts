@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { availabilityForDuty, personKey } from "../lib/availability";
-import { createClub, createDutyShiftSlots, isShiftPublished, isUpcomingShift, newEntry, reportMembers, scoreFor, type Member, type Shift } from "../lib/club";
+import { createClub, createDutyShiftSlots, isShiftPublished, isUpcomingShift, newEntry, removeInactiveDutyAssignments, reportMembers, scoreFor, type Member, type Shift } from "../lib/club";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { applyHistoricalDutyMorningStartCorrection, dutyWeekTimesFor, initializeDutyTimeInheritance } from "../lib/duty-times";
 import { makeReport } from "../lib/excel";
@@ -298,6 +298,32 @@ test("Replanning a full ca keeps a manual assignment even without compatible ava
   applyAction(club, owner, "schedule", { week: "2026-11-30", peoplePerShift: 2 });
   assert.equal(shift.assignments.filter(a => a.memberId === member.id && a.manual).length, 1);
   assert.equal(shift.assignments.length, 2);
+});
+
+test("Pausing a member clears upcoming duties and cancelled shift snapshots while keeping recorded results", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T10:00:00+07:00") });
+  const club = fixture();
+  const [, member, other] = club.members;
+  member.availability = other.availability = ["1-pm", "2-am", "3-am"];
+  const pending = { memberId: member.id, result: "unverified" as const, manual: true };
+  const before: Shift = { id: "started", date: "2026-12-14", period: "am", startTime: "08:00", assignments: [{ ...pending }] };
+  const today: Shift = { id: "afternoon", date: "2026-12-14", period: "pm", startTime: "14:00", assignments: [{ ...pending }] };
+  const draft: Shift = { id: "draft", date: "2026-12-15", period: "am", draft: true, assignments: [{ ...pending }] };
+  const cancelled: Shift = { id: "cancelled", date: "2026-12-16", period: "am", cancelled: true,
+    assignments: [{ ...pending, result: "cancelled" }], cancellationSnapshot: [{ ...pending }] };
+  const recorded: Shift = { id: "recorded", date: "2026-12-17", period: "am", assignments: [{ ...pending, result: "completed" }] };
+  club.schedules = [{ month: "2026-12", published: true, shifts: [before, today, draft, cancelled, recorded] }];
+  applyAction(club, owner, "member", { memberId: member.id, active: false });
+  assert.equal(before.assignments[0].memberId, member.id);
+  assert.equal(recorded.assignments[0].result, "completed");
+  for (const shift of [today, draft, cancelled]) assert.deepEqual(shift.assignments, []);
+  assert.deepEqual(cancelled.cancellationSnapshot, []);
+  assert.equal(removeInactiveDutyAssignments(club), false);
+  assert.throws(() => applyAction(club, owner, "addDutyMember", { month: "2026-12", shiftId: today.id, memberId: member.id }), /đang hoạt động/);
+  applyAction(club, owner, "schedule", { week: "2026-12-14", peoplePerShift: 1 });
+  assert.deepEqual(draft.assignments.map(item => item.memberId), [other.id]);
+  applyAction(club, owner, "restoreShift", { month: "2026-12", shiftId: cancelled.id });
+  assert.deepEqual(cancelled.assignments, []);
 });
 
 test("Meeting and duty views exclude legacy admin entries without changing regular role holders or history", () => {

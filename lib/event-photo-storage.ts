@@ -5,6 +5,16 @@ const prefix = "event-evidence/";
 export const eventPhotoStagingMs = 5 * 60 * 1000;
 export const eventPhotoKey = (id: string) => `${prefix}${id}.jpg`;
 
+export function eventPhotoKeys(club: Club) {
+  const keys = new Set<string>();
+  for (const row of club.activityRegistrations ?? []) {
+    if (row.evidence && !row.evidence.linkUrl && eventPhotoId.test(row.evidence.id)) {
+      keys.add(eventPhotoKey(row.evidence.id));
+    }
+  }
+  return keys;
+}
+
 export async function removeEventPhoto(bucket: R2Bucket, id: string) {
   try {
     await bucket.delete(eventPhotoKey(id));

@@ -193,7 +193,8 @@ test("Rút yêu cầu trở về vắng có phép với ô Vắng và điểm th
   assert.equal(entry.status, "absent");
   assert.equal(entry.absent, true);
   assert.equal(entry.excused, true);
-  assert.equal(entry.decision, "Thành viên rút yêu cầu");
+  assert.equal(entry.request, undefined);
+  assert.equal(entry.decision, undefined);
   applyAction(club, admin, "close", { week: week.id });
   assert.equal(scoreFor(club, memberId, week.meetingDate.slice(0, 7)).points, 0);
 });

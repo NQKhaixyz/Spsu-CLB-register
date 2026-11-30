@@ -155,6 +155,13 @@ export function eventEndsAt(event: Pick<ClubEvent, "endDate" | "endTime">) {
 export const isEventOpen = (event: ClubEvent, current: string | Date) =>
   !event.cancelledAt && (typeof current === "string" ? event.endDate >= current : current.getTime() < eventEndsAt(event));
 
+export function removeWithdrawnEventRegistrations(club: Club) {
+  const rows = club.activityRegistrations;
+  if (!rows?.some(row => row.kind === "event" && row.status === "withdrawn" && !row.supersededBy)) return false;
+  club.activityRegistrations = rows.filter(row => row.kind !== "event" || row.status !== "withdrawn" || row.supersededBy);
+  return true;
+}
+
 export function settleEndedEventRegistrations(club: Club, now = Date.now(), eventId?: string) {
   const events = new Map((club.events ?? []).filter(event => !event.cancelledAt && (!eventId || event.id === eventId))
     .map(event => [event.id, eventEndsAt(event)]));
@@ -791,17 +798,16 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   }
   if (action === "withdrawActivity") {
     requireValue(me.role === "member", "Đăng ký sự kiện dành cho tài khoản thành viên.");
-    const row = club.activityRegistrations?.find((r) => r.id === data.id && r.memberId === me.id);
+    const rows = club.activityRegistrations ?? [];
+    const row = rows.find(r => r.id === data.id && r.memberId === me.id);
     requireValue(row?.status === "pending" && !row.supersededBy, "Chỉ rút đăng ký của bạn khi đang chờ xác nhận.");
     const event = eventForActivity(club, row);
     requireValue(!event?.cancelledAt, "Sự kiện đã hủy.");
     if (event) requireEditableEventScores(event);
     const targets = event?.scoringMode === "perRound"
       ? memberEventRegistrations(club, event.id, me.id).filter(item => !item.supersededBy && item.status === "pending") : [row];
-    for (const pending of targets) {
-      pending.status = "withdrawn";
-      delete pending.evidence;
-    }
+    const removed = new Set(targets.map(target => target.id));
+    club.activityRegistrations = rows.filter(item => !removed.has(item.id));
     log(`Rút đăng ký ${activityName(club, row)} ngày ${row.date}`);
     return true;
   }

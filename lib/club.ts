@@ -416,6 +416,9 @@ export function isMemberOnDate(member: Member, date: string) {
   return member.joined <= date && (!member.left || member.left >= date) &&
     !member.pastPauses?.some(pause => pause.pausedOn < date && date < pause.resumedOn);
 }
+export const canAssignDutyMember = (member: Member, date: string) =>
+  member.active && isRosterMember(member) && isMemberOnDate(member, date);
+
 export function setMemberActive(member: Member, active: boolean, date = today()) {
   if (member.active === active) return;
   if (active && member.left && member.left < date)
@@ -502,9 +505,30 @@ export function isUpcomingShift(shift: Shift, now = new Date()) {
     Date.parse(shift.date + "T" + shift.startTime + ":00+07:00") > now.getTime()
   );
 }
+const isUnverifiedDutyAssignment = (assignment: Assignment) => assignment.result === "unverified" && !assignment.late;
+const inactiveDutyMemberIds = (club: Club) => new Set(club.members.filter(member => !member.active).map(member => member.id));
+
+export function removeInactiveDutyAssignments(club: Club, now = new Date()) {
+  const inactive = inactiveDutyMemberIds(club);
+  if (!inactive.size) return false;
+  const date = today(now);
+  let changed = false;
+  for (const schedule of club.schedules) {
+    for (const shift of schedule.shifts) {
+      if (shift.date < date || (shift.date === date && !isUpcomingShift(shift, now))) continue;
+      const originals = shift.cancellationSnapshot ?? shift.assignments;
+      const removed = new Set(originals.filter(a => inactive.has(a.memberId) && isUnverifiedDutyAssignment(a)).map(a => a.memberId));
+      if (!removed.size) continue;
+      shift.assignments = shift.assignments.filter(a => !removed.has(a.memberId));
+      if (shift.cancellationSnapshot) shift.cancellationSnapshot = shift.cancellationSnapshot.filter(a => !removed.has(a.memberId));
+      changed = true;
+    }
+  }
+  return changed;
+}
 const isUnverifiedDutyShift = (shift: Shift, adminIds?: ReadonlySet<string>) =>
   !shift.cancelled && shift.assignments.every(assignment =>
-    adminIds?.has(assignment.memberId) || (assignment.result === "unverified" && !assignment.late),
+    adminIds?.has(assignment.memberId) || isUnverifiedDutyAssignment(assignment),
   );
 export const canReplanDutyShift = (schedule: Schedule, shift: Shift, adminIds?: ReadonlySet<string>) =>
   !isShiftPublished(schedule, shift) && isUnverifiedDutyShift(shift, adminIds);
@@ -677,8 +701,10 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
 export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixedShifts: Shift[] = []) {
   const availableFor = createDutyAvailability(club);
   const adminIds = adminMemberIds(club);
+  const inactive = inactiveDutyMemberIds(club);
   for (const shift of shifts) {
-    if (!shift.cancelled) shift.assignments = rosterAssignments(shift.assignments, adminIds);
+    if (!shift.cancelled) shift.assignments = rosterAssignments(shift.assignments, adminIds)
+      .filter(assignment => !inactive.has(assignment.memberId) || !isUnverifiedDutyAssignment(assignment));
   }
   const members = club.members.filter(
     (m) => isRosterMember(m) && m.active && m.joined <= monthDays(month).at(-1)!,
@@ -694,7 +720,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
   }
   const available = (s: Shift) =>
     members.filter(
-      (m) => m.joined <= s.date && availableFor(m, s.date, s.period, s).available &&
+      (m) => canAssignDutyMember(m, s.date) && availableFor(m, s.date, s.period, s).available &&
         !s.assignments.some(a => a.memberId === m.id),
     );
   const sorted = [...shifts].sort(
@@ -720,7 +746,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
     members.map((member) => [
       member.id,
       seats.filter(({ shift }) =>
-        availableFor(member, shift.date, shift.period, shift).available,
+        canAssignDutyMember(member, shift.date) && availableFor(member, shift.date, shift.period, shift).available,
       ),
     ]),
   );

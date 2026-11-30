@@ -4,6 +4,7 @@ import { dropMemberFromGames } from "./games";
 import {
   addDays,
   adminMemberIds,
+  canAssignDutyMember,
   canEditWeeklyScore,
   closeWeek,
   reopenWeek,
@@ -23,6 +24,7 @@ import {
   isUpcomingShift,
   newEntry,
   monthDays,
+  removeInactiveDutyAssignments,
   rosterAssignments,
   rulesFor,
   scoreFor,
@@ -274,7 +276,8 @@ function applyClubAction(
       check(e.status === "pending", "Yêu cầu đã được xử lý.");
       e.status = "absent";
       e.absent = true;
-      e.decision = "Thành viên rút yêu cầu";
+      delete e.request;
+      delete e.decision;
     } else throw new Error("Lựa chọn không hợp lệ.");
     note(`Đăng ký họp: ${e.status}`);
     return;
@@ -867,6 +870,7 @@ function applyClubAction(
       delete shift.cancelReason;
       delete shift.cancelledAt;
       delete shift.cancellationSnapshot;
+      removeInactiveDutyAssignments(club);
       note(`Khôi phục cả ca ${shift.id}`);
     }
   } else if (action === "shift") {
@@ -906,10 +910,10 @@ function applyClubAction(
       check(!shift.draft || canEditDutyDraft(shift, new Date(), adminIds) ||
         canReplanDutyShift(s, shift, adminIds) || a?.manual, "Công bố lại ca trước khi đổi người đã xác minh.");
       const replacement = club.members.find(
-        (m) => m.id === data.replacementId && m.active && isRosterMember(m),
+        (m) => m.id === data.replacementId && canAssignDutyMember(m, shift.date),
       );
       check(
-        replacement && replacement.joined <= shift.date,
+        replacement,
         "Thành viên chưa hoạt động vào ngày trực.",
       );
       check(
@@ -1070,6 +1074,7 @@ function applyClubAction(
           dropMemberFromGames(club, m.id);
         }
         setMemberActive(m, !!data.active);
+        if (!m.active) removeInactiveDutyAssignments(club);
       }
       if (data.role) {
         check(["admin", "member"].includes(data.role), "Vai trò không hợp lệ.");

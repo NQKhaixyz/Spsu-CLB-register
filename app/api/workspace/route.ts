@@ -9,6 +9,7 @@ import { deleteMember } from "../../../lib/delete-member";
 import { AuthError } from "../../../lib/password";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
+import { eventPhotoKeys } from "../../../lib/event-photo-storage";
 
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
@@ -70,9 +71,10 @@ export async function POST(request: Request) {
       user.userId,
       (c) => applyAction(c, user, action, data),
       allowed,
+      action === "withdrawActivity" ? eventPhotoKeys : undefined,
     );
     if (removedObjects.length && env.BUCKET && env.DB)
-      await deleteQueuedPhotos(env.BUCKET, env.DB).catch(error => console.error("workspace:bulletin-media", error));
+      await deleteQueuedPhotos(env.BUCKET, env.DB).catch(error => console.error("workspace:photo-deletion", error));
     return json(view(club, user, revision));
   } catch (e) {
     return json(

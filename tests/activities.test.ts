@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, reviewEventRegistration, settleEndedEventRegistrations } from "../lib/activity";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, removeWithdrawnEventRegistrations, reviewEventRegistration, settleEndedEventRegistrations } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { activeRatedActivities, activeScoreCriteria, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, scoreCriteriaForRange } from "../lib/score-criteria";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -675,14 +675,18 @@ test("A direct confirmation reuses a pending registration and leaves its existin
   assert.throws(() => applyAction(c, admin, "addEventParticipant", args), /thay đổi/);
 });
 
-test("Direct confirmation can correct a withdrawal or rejection and preserves an actual photo rejection", () => {
+test("Direct confirmation creates a fresh result after withdrawal and preserves an actual photo rejection", () => {
   const c = fixture();
   const event = createEvent(c, { ...eventData(), requiresEvidence: true });
   const row = register(c);
   const args = { eventId: event.id, memberId: row.memberId };
+  const previousResult = resultVersion(c, event.id, row.memberId);
   applyAction(c, user, "withdrawActivity", { id: row.id });
-  applyAction(c, admin, "addEventParticipant", { ...args, previousStatus: "withdrawn", previousDecisionAt: row.submittedAt });
-  assert.equal(row.status, "confirmed");
+  assert.throws(() => applyAction(c, admin, "addEventParticipant", { ...args, previousResult }), /vừa thay đổi/);
+  applyAction(c, admin, "addEventParticipant", args);
+  const replacement = c.activityRegistrations![0];
+  assert.equal(replacement.status, "confirmed");
+  assert.notEqual(replacement.id, row.id);
   const other = register(c, event.id, { ...user, userId: "other-activity" });
   other.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
   reviewEventRegistration(c, c.members[0], { id: other.id, confirmed: false, reason: "Ảnh mờ" }, () => {}, other.evidence.id);
@@ -818,16 +822,36 @@ test("One registration per member/event, approved once at event points, ignoring
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại",previousResult:resultVersion(c,"event-test-1","a1")});
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
 });
-test("Member cannot review, create free-form activity, or withdraw another member; own withdraw/rejoin reuses row",()=>{
+test("Only the owner can withdraw a pending registration; the row and its proof are deleted",()=>{
  const c=fixture();createEvent(c);const r=register(c);
  assert.throws(()=>applyAction(c,user,"reviewActivity",{id:r.id,confirmed:true}),/BĐH/);
  assert.throws(()=>applyAction(c,user,"saveManualActivity",{memberId:"a1"}),/BĐH/);
  assert.throws(()=>applyAction(c,user,"registerActivity",{kind:"lecture",quantity:1000}),/sự kiện do BĐH/);
  assert.throws(()=>applyAction(c,{...user,userId:"other-activity"},"withdrawActivity",{id:r.id}),/của bạn/);
- applyAction(c,user,"withdrawActivity",{id:r.id});assert.throws(()=>applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true}),/đã rút/);
- assert.equal(register(c).id,r.id);assert.equal(c.activityRegistrations?.length,1);assert.equal(r.status,"pending");
+ r.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
+ applyAction(c,user,"withdrawActivity",{id:r.id});
+ assert.deepEqual(c.activityRegistrations, []);
+ assert.equal(eventEvidenceTarget(c,c.members[0],r.id),null);
+ assert.throws(()=>applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true}),/Không tìm thấy đăng ký/);
+ const fresh = register(c);
+ assert.notEqual(fresh.id,r.id);assert.equal(c.activityRegistrations?.length,1);assert.equal(fresh.status,"pending");
+ assert.equal(fresh.evidence,undefined);
  assert.throws(()=>applyAction(c,user,"registerEvent",{eventId:"missing"}),/Không tìm thấy/);
  c.members[1].needsStudentId=true;assert.throws(()=>register(c),/MSSV/);
+});
+test("Withdrawal removes just the pending rounds and clears legacy withdrawn registrations", () => {
+  const club = fixture();
+  const event = createEvent(club, { ...eventData(), scoringMode: "perRound" });
+  const confirmed = { ...register(club, event.id), status: "confirmed" as const };
+  const pending = { ...confirmed, id: "pending-round", status: "pending" as const };
+  const legacy = { ...confirmed, id: "legacy-withdrawn", status: "withdrawn" as const };
+  const other = { ...pending, id: "other-round", memberId: club.members[2].id };
+  const extra = { ...pending, id: "extra-pending-round" };
+  club.activityRegistrations = [confirmed, pending, legacy, other, extra];
+  assert.equal(removeWithdrawnEventRegistrations(club), true);
+  assert.equal(removeWithdrawnEventRegistrations(club), false);
+  applyAction(club, user, "withdrawActivity", { id: pending.id });
+  assert.deepEqual(club.activityRegistrations, [confirmed, other]);
 });
 test("Registration closes after end date in Vietnam; future events are available; no registration means no absence",()=>{
  const c=fixture();const future=createEvent(c,eventData("event-future",5,addDays(today(),5),addDays(today(),10)));
