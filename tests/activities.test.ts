@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
-import { createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
+import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
 import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, eventEvidenceExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
 import { committeeKinds } from "../lib/committees";
 import { detachExpiredEventPhotos, eventEvidenceLink, eventEvidenceTarget, eventEvidenceView } from "../lib/event-evidence";
@@ -835,7 +835,7 @@ test("Initiative counts replace the same week value and clear independently from
  applyAction(c,admin,"saveManualActivity",{...data,quantity:0});assert.equal(activityScoreFor(c,"a1",weekId(),true).activityTotal,3);
  assert.throws(()=>applyAction(c,admin,"saveManualActivity",{...data,quantity:1.2}),/số nguyên/);
 });
-test("Manual weekly points lock at Vietnam Monday midnight while historical scores and event review remain available", t => {
+test("Manual points for 23–29 November accept writes through Wednesday in Vietnam and lock at midnight", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T16:59:59Z") });
   const c = fixture();
   const previousWeek = "2026-11-23";
@@ -850,10 +850,28 @@ test("Manual weekly points lock at Vietnam Monday midnight while historical scor
   applyAction(c, admin, "deductPoints", deduction);
   assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 1.75);
 
-  t.mock.timers.tick(1000);
+  t.mock.timers.setTime(Date.parse("2026-12-02T16:59:59Z"));
   syncWeeks(c);
-  const change = /chỉ được sửa trong tuần hiện tại/;
-  assert.throws(() => applyAction(c, admin, "saveManualActivity", manual), change);
+  assert.equal(today(), "2026-12-02");
+  assert.equal(canEditWeeklyScore(previousWeek), true);
+  assert.equal(canEditWeeklyScore("2026-11-16"), false);
+  assert.equal(canEditWeeklyScore("2026-11-30"), true);
+  applyAction(c, admin, "saveManualActivity", {
+    ...manual, entryId: "lock-grace-edit", previousEntryId: manual.entryId, points: 2.75,
+  });
+  const graceDeduction = { ...deduction, id: "lock-grace-deduction", points: 0.25 };
+  applyAction(c, admin, "deductPoints", graceDeduction);
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2);
+  applyAction(c, admin, "cancelPointDeduction", { id: graceDeduction.id, reason: "Nhập nhầm" });
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2.25);
+
+  t.mock.timers.tick(1000);
+  assert.equal(today(), "2026-12-03");
+  assert.equal(canEditWeeklyScore(previousWeek), false);
+  const change = /đã khóa/;
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", {
+    ...manual, entryId: "lock-after-grace", previousEntryId: manual.entryId, points: 5,
+  }), change);
   assert.throws(() => applyAction(c, admin, "deductPoints", { ...deduction, id: "lock-new-old" }), change);
   assert.throws(() => applyAction(c, admin, "cancelPointDeduction", { id: deduction.id, reason: "Nhập nhầm" }), change);
   assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...manual, week: weekId() }), /Ngày hoạt động phải nằm trong tuần/);
@@ -863,12 +881,42 @@ test("Manual weekly points lock at Vietnam Monday midnight while historical scor
   assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...next,
     entryId: "lock-move-old-entry", previousEntryId: manual.entryId }), /Khoản điểm vừa thay đổi/);
   assert.equal(workspaceView(c, user, 1).weeklyScores.find(row => row.memberId === "a1" &&
-    row.week === previousWeek)?.points, 1.75);
+    row.week === previousWeek)?.points, 2.25);
   assert.equal(c.pointDeductions?.[0].cancelledAt, undefined);
   applyAction(c, admin, "saveManualActivity", { ...next, entryId: "lock-new-entry" });
   assert.equal(weeklyScoreFor(c, "a1", weekId()).points, 2.25);
   applyAction(c, admin, "reviewActivity", { id: registration.id, confirmed: true });
-  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2.75);
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 3.25);
+});
+test("The week starting 30 November locks at the ordinary Monday cutoff in Vietnam", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-06T16:59:59Z") });
+  const c = fixture();
+  const week = "2026-11-30";
+  const data = { memberId: "a1", week, date: "2026-12-06" };
+  const manual = { ...data, kind: "special", entryId: "normal-lock-manual", points: 3 };
+  const deduction = { ...data, id: "normal-lock-deduction", points: 0.5, reason: "Điều chỉnh tuần" };
+  assert.equal(today(), "2026-12-06");
+  assert.equal(canEditWeeklyScore(week), true);
+  applyAction(c, admin, "saveManualActivity", manual);
+  applyAction(c, admin, "deductPoints", deduction);
+  const corrected = { ...deduction, id: "normal-cancel-deduction", points: 0.25 };
+  applyAction(c, admin, "deductPoints", corrected);
+  applyAction(c, admin, "cancelPointDeduction", { id: corrected.id, reason: "Nhập nhầm" });
+  assert.equal(weeklyScoreFor(c, "a1", week).points, 2.5);
+
+  t.mock.timers.tick(1000);
+  syncWeeks(c);
+  assert.equal(today(), "2026-12-07");
+  assert.equal(canEditWeeklyScore(week), false);
+  assert.equal(canEditWeeklyScore("2026-12-07"), true);
+  const change = /đã khóa/;
+  assert.throws(() => applyAction(c, admin, "saveManualActivity", {
+    ...manual, entryId: "normal-lock-edit", previousEntryId: manual.entryId, points: 5,
+  }), change);
+  assert.throws(() => applyAction(c, admin, "deductPoints", { ...deduction, id: "normal-lock-new-deduction" }), change);
+  assert.throws(() => applyAction(c, admin, "cancelPointDeduction", { id: deduction.id, reason: "Nhập nhầm" }), change);
+  assert.equal(weeklyScoreFor(c, "a1", week).points, 2.5);
+  assert.equal(weeklyScoreFor(c, "a1", weekId()).points, 0);
 });
 test("Weekly public totals cover both months without double counting and do not expose private activity notes", t => {
  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-01T05:00:00Z") });

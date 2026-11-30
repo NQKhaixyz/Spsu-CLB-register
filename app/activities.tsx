@@ -1,7 +1,7 @@
 "use client";
 import { CalendarDays, ChevronDown, MapPin, Paperclip, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDays, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
+import { addDays, canEditWeeklyScore, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
@@ -499,7 +499,7 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const [deducting,setDeducting]=useState(false);
   const [search,setSearch]=useState("");
   const close=useCallback(()=>{setMember(null);setDeducting(false);},[]);
-  const canEditPoints = isAdmin && week === weekId();
+  const canEditPoints = isAdmin && canEditWeeklyScore(week);
   const scoresByMember = new Map(weeklyScores.map(score => [score.memberId, score]));
   const roster = club.members.filter(m => scoresByMember.has(m.id) && (isAdmin || m.id === me.id) && matchesCommittee(m, committeeFilter));
   const rosterIds = new Set(roster.map(m => m.id));

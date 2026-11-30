@@ -1,4 +1,4 @@
-import { addDays, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
+import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
 import { sharingSourceKey } from "./sharing-types";
 
@@ -316,13 +316,13 @@ function pointAmount(value: unknown, message: string) {
   return value;
 }
 export const eventContributionError = "Nhập điểm đóng góp từ 0 đến 100.000, tối đa 2 chữ số thập phân.";
-function requireCurrentPointsWeek(week: string) {
-  requireValue(week === weekId(), "Điểm tuần chỉ được sửa trong tuần hiện tại theo giờ Việt Nam.");
+function requireEditablePointsWeek(week: string) {
+  requireValue(canEditWeeklyScore(week), "Điểm tuần này đã khóa hoặc chưa đến hạn mở theo giờ Việt Nam.");
 }
 function datedWeek(club: Club, member: Member, data: Record<string, unknown>) {
   const { week, date } = data;
   requireValue(typeof week === "string" && club.weeks.some((w) => w.id === week), "Tuần hoạt động không hợp lệ.");
-  requireCurrentPointsWeek(week);
+  requireEditablePointsWeek(week);
   requireValue(typeof date === "string" && validDate(date) && date >= week && date <= addDays(week, 6),
     "Ngày hoạt động phải nằm trong tuần đang chọn.");
   requireValue(isMemberOnDate(member, date), "Thành viên chưa hoạt động tại ngày này.");
@@ -684,7 +684,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   if (action === "cancelPointDeduction") {
     const row = club.pointDeductions?.find(r => r.id === data.id);
     requireValue(row, "Không tìm thấy khoản trừ điểm.");
-    requireCurrentPointsWeek(row.week);
+    requireEditablePointsWeek(row.week);
     if (row.cancelledAt) return true;
     const reason = text(data.reason);
     requireValue(reason.length >= 3, "Nhập lý do hủy khoản trừ từ 3 ký tự.");

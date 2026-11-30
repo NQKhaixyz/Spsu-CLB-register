@@ -106,6 +106,7 @@ import {
 } from "lucide-react";
 import {
   addDays,
+  canEditWeeklyScore,
   dateLabel,
   dutyLocationFor,
   dutyLocationLabel,
@@ -124,6 +125,8 @@ import {
   isShiftPublished,
   statusNames,
   today,
+  weeklyScoreEditUntil,
+  weeklyScoreGraceWeek,
   weekId,
   weekday,
   type Entry,
@@ -316,7 +319,10 @@ export default function Workspace() {
     const firstOfNextMonth = new Date(`${currentMonth}-01T12:00:00Z`);
     firstOfNextMonth.setUTCMonth(firstOfNextMonth.getUTCMonth() + 1);
     const nextMonth = Date.parse(`${firstOfNextMonth.toISOString().slice(0, 10)}T00:00:00+07:00`);
-    const timer = setTimeout(() => { void load(); }, Math.max(1_000, Math.min(nextMonday, nextMonth) - Date.now() + 1_000));
+    const graceCutoff = Date.parse(`${addDays(weeklyScoreEditUntil(weeklyScoreGraceWeek), 1)}T00:00:00+07:00`);
+    const now = Date.now();
+    const nextRefresh = Math.min(nextMonday, nextMonth, graceCutoff > now ? graceCutoff : Infinity);
+    const timer = setTimeout(() => { void load(); }, Math.max(1_000, nextRefresh - now + 1_000));
     return () => clearTimeout(timer);
   }, [activeSession, currentMonday, currentMonth, load]);
   useEffect(() => {
@@ -2642,7 +2648,7 @@ export default function Workspace() {
   }
 
   function weeklyScorePage() {
-    const canEditPoints = week.id === currentMonday;
+    const canEditPoints = canEditWeeklyScore(week.id);
     const pointsPageLabel = canEditPoints ? "Nhập điểm / trừ điểm" : "Xem chi tiết điểm";
     return (
       <>
@@ -2656,7 +2662,10 @@ export default function Workspace() {
           </div>
         </div>
         {isAdmin && !canEditPoints && <p className="notice weekly-score-note">
-          Điểm tuần chỉ được sửa trong tuần hiện tại theo giờ Việt Nam
+          {week.id > currentMonday ? "Chưa đến tuần này để nhập điểm" : "Đã hết hạn chỉnh điểm thủ công. Bạn có thể xem chi tiết"}
+        </p>}
+        {isAdmin && canEditPoints && week.id === weeklyScoreGraceWeek && <p className="notice weekly-score-note">
+          BĐH có thể chỉnh điểm nhập thủ công đến hết thứ Tư {dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam
         </p>}
         {isAdmin && editingWeeklyPoints ? <>
           <div className="member-section-tools">{committeeSelect()}</div>

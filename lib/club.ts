@@ -252,6 +252,16 @@ export function weekday(date: string) {
 export function weekId(date = today()) {
   return addDays(date, -((weekday(date) + 6) % 7));
 }
+export const weeklyScoreGraceWeek = "2026-11-23";
+const weeklyScoreGraceLastDay = "2026-12-02";
+export function weeklyScoreEditUntil(week: string) {
+  return week === weeklyScoreGraceWeek ? weeklyScoreGraceLastDay : addDays(week, 6);
+}
+export function canEditWeeklyScore(week: string, now = new Date()) {
+  const day = today(now);
+  return week === weekId(day) ||
+    (week === weeklyScoreGraceWeek && day >= week && day <= weeklyScoreEditUntil(week));
+}
 export function dutyLocationFor(club: Pick<Club, "dutyLocations">, shift: Pick<Shift, "date" | "location">) {
   if (shift.location) return shift.location;
   const settings = club.dutyLocations?.[weekId(shift.date)];
