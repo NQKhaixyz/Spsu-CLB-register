@@ -1225,6 +1225,17 @@ tbody tr:hover {
   white-space: nowrap;
   overflow: hidden;
 }
+.meeting-status-reason {
+  display: block;
+  max-width: 13rem;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .meeting-table td input[type="checkbox"] {
   width: 13px;
   height: 13px;

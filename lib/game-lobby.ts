@@ -2,11 +2,12 @@ import { BLACKJACK_ROOM_CAPACITY } from "./blackjack-room";
 import type { Club } from "./club";
 import { gamesView, xoSize } from "./games";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
+import { ludoView } from "./co-ca-ngua";
 import { cityView } from "./nhip-pho";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "blackjack" | "xo" | "mystery-box";
+  game: "nhip-pho" | "co-ca-ngua" | "blackjack" | "xo" | "mystery-box";
   name: string;
   count: number;
   capacity: number;
@@ -36,6 +37,23 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
   for (const room of city.open) {
     if (room.id === cityRoom?.id) continue;
     rooms.push({ id: room.id, game: "nhip-pho", name: room.host || "Thành viên", count: room.count,
+      capacity: room.seats, status: "waiting", member: false,
+      ...(room.stake && room.stake > 0 ? { stake: room.stake } : {}),
+      meta: `Mã ${room.id}` });
+  }
+
+  const ludo = ludoView(club.games?.ludoRooms, memberId, now);
+  const ludoRoom = ludo.room;
+  if (ludoRoom && ludoRoom.status !== "finished") {
+    rooms.push({ id: ludoRoom.id, game: "co-ca-ngua", name: nameFor(ludoRoom.host),
+      count: ludoRoom.players.filter(player => !player.out).length, capacity: ludoRoom.seats,
+      status: ludoRoom.status === "waiting" ? "waiting" : "playing", member: true,
+      ...(ludoRoom.stake > 0 ? { stake: ludoRoom.stake } : {}),
+      meta: `Mã ${ludoRoom.id}` });
+  }
+  for (const room of ludo.open) {
+    if (room.id === ludoRoom?.id) continue;
+    rooms.push({ id: room.id, game: "co-ca-ngua", name: room.host || "Thành viên", count: room.count,
       capacity: room.seats, status: "waiting", member: false,
       ...(room.stake && room.stake > 0 ? { stake: room.stake } : {}),
       meta: `Mã ${room.id}` });

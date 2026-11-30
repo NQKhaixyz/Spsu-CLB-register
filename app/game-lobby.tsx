@@ -21,6 +21,7 @@ import { Button } from "./ui";
 
 const titles = {
   "nhip-pho": "Phố Mèo Tỷ Phú",
+  "co-ca-ngua": "Cờ Cá Ngựa",
   "mystery-box": "Russian Roulette 3D",
   blackjack: "Blackjack",
   xo: "XO",
@@ -62,6 +63,16 @@ const catalog: readonly GameCatalogEntry[] = [
     payout: "24 ô · Cược Credits",
     mode: "multi",
     cover: "/games/covers/pho-meo-cover.jpg",
+  },
+  {
+    id: "co-ca-ngua",
+    title: "Cờ Cá Ngựa",
+    subtitle: "4 chú ngựa cute tung xúc xắc 3D, đá ngựa giành lượt và đua về Lâu đài Sao Vàng",
+    tag: "Dân gian cute",
+    players: "2–4 người · Có máy",
+    payout: "Đá ngựa · Cược Credits",
+    mode: "multi",
+    cover: "/games/covers/co-ca-ngua-cover.jpg",
   },
   {
     id: "mystery-box",
@@ -133,6 +144,15 @@ const spotlights: readonly {
     cover: "/games/covers/pho-meo-cover.jpg",
   },
   {
+    game: "co-ca-ngua",
+    eyebrow: "MỚI · DÂN GIAN CUTE 3D",
+    title: "Cờ Cá Ngựa",
+    description: "Tung xúc xắc 3D xuất chuồng 4 chú ngựa chibi, đá ngựa đối thủ ăn thêm lượt và đua về thềm sao vàng.",
+    cta: "Chơi Cờ Cá Ngựa",
+    chips: ["2–4 người · Bot", "Đá ngựa +1 lượt", "Cược Credits"],
+    cover: "/games/covers/co-ca-ngua-cover.jpg",
+  },
+  {
     game: "mystery-box",
     eyebrow: "Ổ ĐẠN 12 NGĂN · SINH TỒN",
     title: "Russian Roulette 3D",
@@ -150,10 +170,11 @@ const creditsLinks = [
   { id: "creditsRank", label: "Hạng credits", detail: "Bảng vinh danh đại gia Đội", icon: Trophy },
 ] as const;
 
-const roomGames: GameLobbyRoom["game"][] = ["blackjack", "nhip-pho", "mystery-box", "xo"];
+const roomGames: GameLobbyRoom["game"][] = ["blackjack", "nhip-pho", "co-ca-ngua", "mystery-box", "xo"];
 const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
   blackjack: "Blackjack",
   "nhip-pho": "Phố Mèo",
+  "co-ca-ngua": "Cá Ngựa",
   "mystery-box": "Roulette 3D",
   xo: "XO",
 };

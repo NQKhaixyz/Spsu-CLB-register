@@ -563,6 +563,12 @@
   border-color: rgba(72, 224, 157, 0.34);
 }
 
+.game-room-badge[data-game="co-ca-ngua"] {
+  background: rgba(255, 118, 152, 0.2);
+  color: #ffc2d4;
+  border-color: rgba(255, 138, 170, 0.42);
+}
+
 .game-room-badge[data-game="mystery-box"] {
   background: rgba(168, 108, 245, 0.22);
   color: #e4c6ff;

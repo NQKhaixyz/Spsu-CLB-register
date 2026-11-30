@@ -24,6 +24,7 @@ import "./monthly-import-recap.test";
 import "./nhip-pho.test";
 import "./nhip-pho-credits.test";
 import "./nhip-pho-motion.test";
+import "./co-ca-ngua.test";
 import "./mystery-box.test";
 import "./executive-penalties.test";
 import assert from "node:assert/strict";

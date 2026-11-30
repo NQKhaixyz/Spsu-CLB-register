@@ -171,6 +171,7 @@ type Tab =
   | "coinflip"
   | "blackjack"
   | "nhip-pho"
+  | "co-ca-ngua"
   | "mystery-box"
   | "exchange"
   | "creditLoans"
@@ -197,8 +198,9 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: ["personal", "feedback"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
+const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -212,6 +214,8 @@ const scoreRateFields = [
   ["E", "Cộng mỗi phiếu điểm danh đạt"],
 ] as const;
 const digits = (number: number) => String(number).padStart(2, "0");
+const meetingRegistrationOrder: readonly Registration[] = ["absent", "pending", "unregistered", "attending"];
+const meetingRegistrationStatus = (entry: Entry): Registration => entry.absent ? "absent" : entry.status;
 
 export default function Workspace() {
   const [view, setView] = useState<View | null>(null);
@@ -1524,16 +1528,18 @@ export default function Workspace() {
     );
   }
   function meetingTable(preview = false) {
+    const searchText = search.trim().toLocaleLowerCase("vi");
     const result = week.entries.filter((e) => {
       const m = findMember(e.memberId);
       return (
-        (filter === "all" || e.status === filter) &&
-        (!search ||
+        (filter === "all" || meetingRegistrationStatus(e) === filter) &&
+        (!searchText ||
           `${m?.name} ${m?.studentId}`
             .toLocaleLowerCase("vi")
-            .includes(search.toLocaleLowerCase("vi")))
+            .includes(searchText))
       );
-    });
+    }).sort((a, b) => meetingRegistrationOrder.indexOf(meetingRegistrationStatus(a)) -
+      meetingRegistrationOrder.indexOf(meetingRegistrationStatus(b)));
     const perPage = preview ? 5 : 10;
     const pages = Math.max(1, Math.ceil(result.length / perPage));
     const safePage = Math.min(page, pages - 1);
@@ -1565,14 +1571,16 @@ export default function Workspace() {
           <div className="table-tabs">
             {[
               ["all", "Tất cả", week.entries.length],
-              ["attending", "Tham gia", count("attending")],
-              ["pending", "Chưa xử lý", count("pending")],
-              ["absent", "Xin vắng", count("absent")],
-              ["unregistered", "Chưa đăng ký", count("unregistered")],
+              ...meetingRegistrationOrder.map(status => [
+                status,
+                status === "absent" ? "Vắng" : statusNames[status],
+                week.entries.filter(entry => meetingRegistrationStatus(entry) === status).length,
+              ] as const),
             ].map(([id, label, n]) => (
               <button
                 key={id}
                 className={filter === id ? "selected" : ""}
+                aria-pressed={filter === id}
                 onClick={() => {
                   setFilter(String(id));
                   setPage(0);
@@ -1614,6 +1622,9 @@ export default function Workspace() {
               {rows.map((e, i) => {
                 const m = findMember(e.memberId);
                 if (!m) return null;
+                const status = meetingRegistrationStatus(e);
+                const statusLabel = status === "absent" && e.attendanceVerified ? "Đã ghi nhận vắng" : statusNames[status];
+                const reason = status === "pending" ? e.request || e.reason : status === "absent" ? e.reason : "";
                 return (
                   <tr key={e.memberId}>
                     <td className="number-cell">
@@ -1624,19 +1635,14 @@ export default function Workspace() {
                         <Avatar memberId={m.id} name={m.name} photoId={m.avatarId} index={club.members.indexOf(m)} />
                         <span>
                           <MemberName as="strong" memberId={m.id} />
-                          {e.reason ? (
-                            <small title={e.reason}>{e.reason}</small>
-                          ) : (
-                            <small>
-                              {memberRoleLabel(m)}
-                            </small>
-                          )}
+                          <small>{memberRoleLabel(m)}</small>
                         </span>
                       </div>
                     </td>
                     <td className="muted mono">{m.studentId}</td>
                     <td>
-                      <Badge status={e.status} />
+                      <Badge status={status}>{statusLabel}</Badge>
+                      {reason && <small className="meeting-status-reason" title={reason}>{reason}</small>}
                     </td>
                     <td className="center">
                       <input
@@ -1690,7 +1696,7 @@ export default function Workspace() {
                         onClick={() =>
                           setModal({
                             title: <MemberName memberId={m.id} />,
-                            description: `${m.studentId} · ${statusNames[e.status]}`,
+                            description: `${m.studentId} · ${statusLabel}`,
                             content: (
                               <>
                                 <div className="detail-lines">
@@ -3488,6 +3494,10 @@ export default function Workspace() {
               ) : activeTab === "nhip-pho" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Phố Mèo Tỷ Phú</p>}>
                   <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
+              ) : activeTab === "co-ca-ngua" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Cờ Cá Ngựa Cute</p>}>
+                  <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "mystery-box" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Russian Roulette 3D</p>}>

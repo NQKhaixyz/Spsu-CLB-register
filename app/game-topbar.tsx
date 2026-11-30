@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   Building2,
   Coins,
+  Dices,
   Disc3,
   Grid3X3,
   Landmark,
@@ -22,6 +23,7 @@ import { useGameSound } from "./game-sound";
 export type GameNavTab =
   | "games"
   | "nhip-pho"
+  | "co-ca-ngua"
   | "blackjack"
   | "mystery-box"
   | "xo"
@@ -36,6 +38,7 @@ type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIc
 
 const playItems: readonly NavItem[] = [
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
+  { id: "co-ca-ngua", label: "Cá Ngựa", icon: Dices },
   { id: "blackjack", label: "Blackjack", icon: Spade },
   { id: "mystery-box", label: "Roulette 3D", icon: Disc3 },
   { id: "xo", label: "XO", icon: Grid3X3 },

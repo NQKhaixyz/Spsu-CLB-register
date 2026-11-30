@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal" | "tick" | "coin" | "place" | "trap" | "cock" | "click";
+export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal" | "tick" | "coin" | "place" | "trap" | "cock" | "click" | "hop" | "bonk";
 type Tone = readonly [offset: number, duration: number, startHz: number, endHz: number, volume: number, wave: OscillatorType];
 type Noise = readonly [offset: number, duration: number, frequency: number, volume: number];
 const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[] }> = {
@@ -36,6 +36,14 @@ const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[
   click: {
     tones: [[0, .022, 2900, 1180, .085, "triangle"], [.012, .048, 1640, 920, .042, "sine"]],
     noise: [[0, .02, 5600, .24], [.014, .028, 3200, .12]],
+  },
+  hop: {
+    tones: [[0, .065, 520, 790, .06, "sine"], [.045, .055, 790, 660, .04, "triangle"]],
+    noise: [[0, .02, 2200, .05]],
+  },
+  bonk: {
+    tones: [[0, .09, 480, 165, .085, "triangle"], [.06, .14, 720, 310, .06, "sine"]],
+    noise: [[0, .06, 1200, .18]],
   },
 };
 
