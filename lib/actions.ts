@@ -3,6 +3,7 @@ import { dropMemberFromGames } from "./games";
 import {
   addDays,
   adminMemberIds,
+  canEditWeeklyScore,
   closeWeek,
   reopenWeek,
   shiftCapacity,
@@ -15,12 +16,15 @@ import {
   fillDutyShifts,
   canEditDutyDraft,
   canWithdrawDutyShift,
+  isDutyReportShift,
   isShiftPublished,
   isRosterMember,
   isUpcomingShift,
   newEntry,
+  monthDays,
   rosterAssignments,
   rulesFor,
+  scoreFor,
   syncWeeks,
   setMemberActive,
   today,
@@ -56,7 +60,8 @@ import { isFontId } from "./interface-fonts";
 import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
 import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
-import { planDutyWeek } from "./duty-week-plan";
+import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
+import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
@@ -70,6 +75,21 @@ const str = (value: unknown, max = 500) =>
   String(value ?? "")
     .trim()
     .slice(0, max);
+function changesLockedWeeklyScores(club: Club, rules: Club["rules"], month: string, now: Date) {
+  const currentWeek = weekId(today(now));
+  const weeks = [...new Set(monthDays(month).map(date => weekId(date)))];
+  const protectedWeeks = weeks.filter(week => week < currentWeek && !canEditWeeklyScore(week, now));
+  if (!protectedWeeks.length) return false;
+
+  const proposed = { ...club, rules };
+  const noSharing = new Map();
+  return protectedWeeks.some(week => club.members.some(member => {
+    const old = scoreFor(club, member.id, month, week, noSharing);
+    const updated = scoreFor(proposed, member.id, month, week, noSharing);
+    return JSON.stringify(old.attendancePoints) !== JSON.stringify(updated.attendancePoints) ||
+      JSON.stringify(old.activityPoints) !== JSON.stringify(updated.activityPoints);
+  }));
+}
 function bulletinCommentContent(value: unknown) {
   const content = typeof value === "string" ? value.trim() : "";
   check(content.length > 0 && content.length <= bulletinCommentLimit, `Nhập bình luận từ 1 đến ${bulletinCommentLimit} ký tự.`);
@@ -86,6 +106,9 @@ function dutyLocationInput(value: unknown) {
   check(location !== null && location.length <= dutyLocationLimit && !/[\x00-\x1f\x7f]/.test(location),
     `Nhập địa điểm trên một dòng, tối đa ${dutyLocationLimit} ký tự.`);
   return location;
+}
+function requireDutyResultChange(date: string) {
+  check(canChangeScoreThrough(addDays(weekId(date), 6)), "Đã hết hạn chỉnh kết quả trực của tuần này.");
 }
 export function applyAction(
   club: Club,
@@ -475,6 +498,7 @@ function applyClubAction(
   const getWeek = () => {
     const w = club.weeks.find((w) => w.id === data.week);
     check(w, "Không tìm thấy tuần.");
+    check(canChangeScoreThrough(addDays(w.id, 6)), "Đã hết hạn chỉnh kết quả họp của tuần này.");
     return w;
   };
   const getMember = () => {
@@ -708,6 +732,10 @@ function applyClubAction(
   } else if (action === "publish") {
     const week = str(data.week, 10);
     check(validDate(week) && weekId(week) === week, "Chọn tuần cần công bố.");
+    if (club.schedules.some(schedule => schedule.shifts.some(shift =>
+      weekId(shift.date) === week && dutyPublicationChangesScore(schedule, shift)))) {
+      requireDutyResultChange(week);
+    }
     let count = 0;
     for (const schedule of club.schedules) {
       const shifts = schedule.shifts.filter(shift => weekId(shift.date) === week && !isShiftPublished(schedule, shift));
@@ -766,7 +794,8 @@ function applyClubAction(
   } else if (action === "addDutyMember") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
-    check(shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
+    check(schedule && shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
+    if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
     const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item));
     check(member, "Chọn thành viên đang hoạt động.");
     check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong ca này.");
@@ -775,7 +804,8 @@ function applyClubAction(
   } else if (action === "cancelShift" || action === "restoreShift") {
     const schedule = club.schedules.find((s) => s.month === data.month),
       shift = schedule?.shifts.find((t) => t.id === data.shiftId);
-    check(shift, "Không tìm thấy ca trực.");
+    check(schedule && shift, "Không tìm thấy ca trực.");
+    if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
     if (action === "cancelShift") {
       check(!shift.cancelled, "Ca này đã hủy.");
       shift.cancellationSnapshot = structuredClone(shift.assignments);
@@ -812,6 +842,10 @@ function applyClubAction(
       s.shifts = s.shifts.filter((t) => t.id !== shift.id);
       note(`Bỏ ca ${shift.id}`);
       return;
+    }
+    if (data.result !== undefined || data.late !== undefined ||
+        (data.replacementId !== undefined && isDutyReportShift(s, shift))) {
+      requireDutyResultChange(shift.date);
     }
     const position = Number(data.position);
     const adminIds = adminMemberIds(club);
@@ -1270,8 +1304,11 @@ function applyClubAction(
           "Điểm mỗi lượt phải là số không âm, tối đa 100.000.");
         activities[kind] = value;
       }
-      club.rules = club.rules.filter((rule) => rule.month !== r.month);
-      club.rules.push({ month: r.month, A: r.A, B: r.B, C: r.C, D, E, activities, committees: previousRule.committees });
+      const rules = [...club.rules.filter(rule => rule.month !== r.month),
+        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, activities, committees: previousRule.committees }];
+      check(!changesLockedWeeklyScores(club, rules, r.month, new Date()),
+        "Hệ số này sẽ đổi điểm của tuần đã hết hạn 14 ngày. Chọn tháng áp dụng tiếp theo.");
+      club.rules = rules;
     }
     note("Cập nhật cấu hình Đội");
   } else if (action === "activateOfficialRoster") {

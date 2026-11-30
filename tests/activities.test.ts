@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, eventDescriptionLimit, eventEvidenceExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eventDescriptionLimit, eventEvidenceExpiry, eventEvidenceUploadExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { activeScoreCriteria, scoreCriteriaForRange } from "../lib/score-criteria";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -419,7 +419,7 @@ test("Event hours require a valid clock range and support events that run overni
   assert.equal(event.endDate, nextDay);
 });
 
-function createEvent(c:ReturnType<typeof fixture>, data: ReturnType<typeof eventData> & { requiresEvidence?: boolean } = eventData()) {
+function createEvent(c:ReturnType<typeof fixture>, data: ReturnType<typeof eventData> & { requiresEvidence?: boolean; scoringMode?: "single" | "perRound" | "contribution" } = eventData()) {
  applyAction(c,admin,"createEvent",data);return c.events!.find(e=>e.id===data.id)!;
 }
 function register(c:ReturnType<typeof fixture>,eventId="event-test-1",identity=user) {
@@ -640,18 +640,23 @@ test("Direct attendance is restricted to BĐH, eligible members and non-cancelle
   assert.equal(c.activityRegistrations!.length, 1);
 });
 
-test("Event photos expire at Vietnam midnight after two full days, across months", () => {
+test("Event evidence uploads stop after two days and reviews stop after fourteen days in Vietnam", () => {
   const c = fixture();
   const event = createEvent(c, { ...eventData(), requiresEvidence: true });
   const row = register(c);
   event.endDate = "2026-12-30";
   row.evidence = { id: crypto.randomUUID(), submittedAt: 100 };
-  const expires = Date.parse("2027-01-02T00:00:00+07:00");
+  const uploadExpires = Date.parse("2027-01-02T00:00:00+07:00");
+  const expires = Date.parse("2027-01-14T00:00:00+07:00");
+  assert.equal(eventEvidenceUploadExpiry(event), uploadExpires);
   assert.equal(eventEvidenceExpiry(event), expires);
+  assert.equal(eventEvidenceView(row, event, c.members[1], uploadExpires - 1).canUpload, true);
+  assert.equal(eventEvidenceView(row, event, c.members[1], uploadExpires).canUpload, false);
+  assert.equal(eventEvidenceView(row, event, c.members[1], uploadExpires).evidence?.id, row.evidence.id);
+  assert.ok(detachExpiredEventPhotos(c, uploadExpires).retained.has(row.evidence.id));
   assert.equal(eventEvidenceView(row, event, c.members[0], expires - 1).canReview, true);
-  assert.equal(eventEvidenceView(row, event, c.members[1], expires - 1).canUpload, true);
   assert.deepEqual(eventEvidenceView(row, event, c.members[1], expires), {
-    evidence: null, expiresAt: expires, expired: true, canUpload: false, canReview: false,
+    evidence: null, expiresAt: expires, uploadExpiresAt: uploadExpires, expired: true, canUpload: false, canReview: false,
   });
 });
 
@@ -848,11 +853,68 @@ test("Restoring an event reinstates approved points and unexpired evidence witho
   assert.equal(isEventOpen(event, today()), true);
   assert.equal(isEventOpen(event, addDays(event.endDate, 1)), false);
 
+  // Existing events may have already had evidence removed by the older retention rule.
   applyAction(club, admin, "cancelEvent", { id: event.id });
-  assert.ok(detachExpiredEventPhotos(club, eventEvidenceExpiry(event)).detached.has(photo));
+  delete row.evidence;
   applyAction(club, admin, "restoreEvent", { id: event.id, cancelledAt: event.cancelledAt });
   assert.equal(row.evidence, undefined);
   assert.equal(score(), event.points);
+});
+test("Event scores can change until Vietnam midnight at the end of day fourteen", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T08:00:00+07:00") });
+  const club = fixture(), endDate = today();
+  const ordinary = createEvent(club, eventData("deadline-single", 1.25));
+  const rounds = createEvent(club, { ...eventData("deadline-rounds", 0.5), scoringMode: "perRound" });
+  const contribution = createEvent(club, { ...eventData("deadline-contributions"), scoringMode: "contribution" });
+  const evidenced = createEvent(club, { ...eventData("deadline-evidence", 2), requiresEvidence: true });
+  const cancelled = createEvent(club, eventData("deadline-cancelled", 3));
+  applyAction(club, admin, "cancelEvent", { id: cancelled.id });
+  const single = register(club, ordinary.id);
+  const round = register(club, rounds.id);
+  const proof = register(club, evidenced.id);
+  const photo = crypto.randomUUID();
+  proof.evidence = { id: photo, submittedAt: Date.now() };
+  const other = { ...user, userId: "other-activity" };
+  const pending = register(club, evidenced.id, other);
+  const otherPhoto = crypto.randomUUID();
+  pending.evidence = { id: otherPhoto, submittedAt: Date.now() };
+  assert.throws(() => applyAction(club, admin, "editEvent", { id: ordinary.id, name: ordinary.name,
+    startDate: "2026-12-01", endDate: "2026-12-02" }), /đã chốt điểm/);
+
+  t.mock.timers.setTime(Date.parse("2027-01-13T23:59:59.999+07:00"));
+  assert.equal(isEventOpen(ordinary, today()), false);
+  assert.equal(canChangeEventScores(ordinary), true);
+  assert.throws(() => register(club, ordinary.id, other), /đã kết thúc đăng ký/);
+  applyAction(club, admin, "reviewActivity", { id: single.id, confirmed: true });
+  applyAction(club, admin, "saveEventRounds", { eventId: rounds.id, memberId: round.memberId, quantity: 4, previousQuantity: 0 });
+  applyAction(club, admin, "addEventParticipant", { eventId: contribution.id, memberId: "a1", contributionPoints: 2.5 });
+  const contributionRow = club.activityRegistrations!.find(row => row.eventId === contribution.id)!;
+  applyAction(club, admin, "saveEventContribution", { id: contributionRow.id, contributionPoints: 3 });
+  assert.equal(eventEvidenceView(proof, evidenced, club.members[0]).canReview, true);
+  reviewEventRegistration(club, club.members[0], { id: proof.id, confirmed: true }, () => {}, photo);
+  assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 8.25);
+
+  t.mock.timers.tick(1);
+  assert.equal(today(), "2027-01-14");
+  assert.equal(canChangeEventScores(ordinary), false);
+  assert.equal(eventEvidenceView(pending, evidenced, club.members[0]).canReview, false);
+  assert.throws(() => reviewEventRegistration(club, club.members[0], { id: pending.id, confirmed: true }, () => {}, otherPhoto),
+    /đã chốt điểm/);
+  for (const [action, data] of [
+    ["reviewActivity", { id: single.id, confirmed: false, reason: "Điều chỉnh sau hạn" }],
+    ["addEventParticipant", { eventId: ordinary.id, memberId: "a2" }],
+    ["saveEventRounds", { eventId: rounds.id, memberId: round.memberId, quantity: 5, previousQuantity: 4 }],
+    ["saveEventContribution", { id: contributionRow.id, contributionPoints: 4 }],
+    ["cancelEvent", { id: ordinary.id }],
+    ["restoreEvent", { id: cancelled.id, cancelledAt: cancelled.cancelledAt }],
+    ["editEvent", { id: ordinary.id, name: ordinary.name, points: 5 }],
+    ["editEvent", { id: ordinary.id, name: ordinary.name, endDate: "2027-01-31" }],
+  ] as const) assert.throws(() => applyAction(club, admin, action, data), /đã chốt điểm/);
+  assert.throws(() => applyAction(club, other, "withdrawActivity", { id: pending.id }), /đã chốt điểm/);
+  applyAction(club, admin, "editEvent", { id: ordinary.id, name: "Tên đã cập nhật", description: "Thông tin mới", location: "C1" });
+  assert.deepEqual([ordinary.name, ordinary.description, ordinary.location, ordinary.endDate, ordinary.points],
+    ["Tên đã cập nhật", "Thông tin mới", "C1", endDate, 1.25]);
+  assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 8.25);
 });
 test("Published event details are visible to members while others' registrations and review notes stay private",()=>{
  const c=fixture();createEvent(c);const r=register(c,"event-test-1",{...user,userId:"other-activity"});applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"private decision"});
@@ -901,7 +963,7 @@ test("BĐH adds score criteria by effective date and rejects reserved names, dup
   assert.throws(() => applyAction(club, user, "retireScoreCriterion", { id: item.id }), /Chỉ BĐH/);
 });
 
-test("Custom criteria retain date-scoped totals after retirement and keep independent edits per criterion and week", t => {
+test("Custom criteria stay independent and deleting one removes points from an open week", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T17:00:00Z") });
   const club = fixture();
   const first = { id: "criterion-support", name: "Hỗ trợ học nhóm", pointsPerOccurrence: 0.3 };
@@ -932,7 +994,8 @@ test("Custom criteria retain date-scoped totals after retirement and keep indepe
   applyAction(club, admin, "retireScoreCriterion", { id: first.id });
   assert.equal(activeScoreCriteria(club).some(item => item.id === first.id), false);
   assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...row, quantity: 0 }), /ngừng sử dụng/);
-  assert.equal(weeklyScoreFor(club, "a1", week).points, 2.1);
+  assert.equal(weeklyScoreFor(club, "a1", week).points, 0.9);
+  assert.equal(club.manualActivities![0].voidedByCriterionRetirement, true);
   assert.equal(scoreCriteriaForRange(club, "2026-12-01", "2026-12-01")[0].id, first.id);
   assert.deepEqual(scoreCriteriaForRange(club, "2026-11-01", "2026-11-30"), []);
 
@@ -941,16 +1004,36 @@ test("Custom criteria retain date-scoped totals after retirement and keep indepe
   applyAction(club, admin, "addScoreCriterion", replacement);
   applyAction(club, admin, "saveManualActivity", { ...row, date: "2026-12-02", criterionId: replacement.id, entryId: "criterion-entry-03" });
   const monthly = monthlyScoreboard(club, "2026-12").find(item => item.memberId === "a1");
-  assert.deepEqual(monthly?.criterionPoints, { [first.id]: 1.2, [second.id]: 0.9, [replacement.id]: 0.45 });
-  assert.equal(monthly?.points, 2.55);
+  assert.deepEqual(monthly?.criterionPoints, { [second.id]: 0.9, [replacement.id]: 0.45 });
+  assert.equal(monthly?.points, 1.35);
 
-  t.mock.timers.setTime(Date.parse("2026-12-06T17:00:00Z"));
+  t.mock.timers.setTime(Date.parse("2026-12-20T17:00:00Z"));
   assert.throws(() => applyAction(club, admin, "saveManualActivity",
     { ...row, date: "2026-12-02", criterionId: replacement.id, entryId: "criterion-entry-04" }), /đã khóa/);
-  assert.equal(weeklyScoreFor(club, "a1", week).points, 2.55);
+  assert.equal(weeklyScoreFor(club, "a1", week).points, 1.35);
 });
 
-test("Manual points for 23–29 November accept writes through Wednesday in Vietnam and lock at midnight", t => {
+test("Deleting a criterion discards open points and keeps locked points without the deleted name", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T05:00:00Z") });
+  const club = fixture();
+  const id = "criterion-remove-history";
+  applyAction(club, admin, "addScoreCriterion", { id, name: "Hỗ trợ trực tuyến", pointsPerOccurrence: 0.3 });
+  const row = { memberId: "a1", week: weekId(), date: today(), kind: "criterion", criterionId: id, quantity: 3 };
+  applyAction(club, admin, "saveManualActivity", { ...row, entryId: "criterion-locked-row" });
+  t.mock.timers.setTime(Date.parse("2026-12-07T05:00:00Z"));
+  syncWeeks(club);
+  const openWeek = weekId();
+  applyAction(club, admin, "saveManualActivity", { ...row, week: openWeek, date: today(), entryId: "criterion-open-row" });
+  t.mock.timers.setTime(Date.parse("2026-12-20T17:00:00Z"));
+  applyAction(club, admin, "retireScoreCriterion", { id });
+  assert.deepEqual(weeklyScoreFor(club, "a1", row.week).criterionPoints, { "retired-score-criteria": 0.9 });
+  assert.equal(weeklyScoreFor(club, "a1", row.week).points, 0.9);
+  assert.equal(weeklyScoreFor(club, "a1", openWeek).points, 0);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, 0.9);
+  assert.equal(activityName(club, club.manualActivities![0]), "Điểm đã chốt từ tiêu chí đã xóa");
+});
+
+test("Manual points for 23–29 November accept writes through the 14th day in Vietnam", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T16:59:59Z") });
   const c = fixture();
   const previousWeek = "2026-11-23";
@@ -965,9 +1048,9 @@ test("Manual points for 23–29 November accept writes through Wednesday in Viet
   applyAction(c, admin, "deductPoints", deduction);
   assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 1.75);
 
-  t.mock.timers.setTime(Date.parse("2026-12-02T16:59:59Z"));
+  t.mock.timers.setTime(Date.parse("2026-12-13T16:59:59Z"));
   syncWeeks(c);
-  assert.equal(today(), "2026-12-02");
+  assert.equal(today(), "2026-12-13");
   assert.equal(canEditWeeklyScore(previousWeek), true);
   assert.equal(canEditWeeklyScore("2026-11-16"), false);
   assert.equal(canEditWeeklyScore("2026-11-30"), true);
@@ -979,9 +1062,12 @@ test("Manual points for 23–29 November accept writes through Wednesday in Viet
   assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2);
   applyAction(c, admin, "cancelPointDeduction", { id: graceDeduction.id, reason: "Nhập nhầm" });
   assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 2.25);
+  applyAction(c, admin, "reviewActivity", { id: registration.id, confirmed: true });
+  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 3.25);
 
   t.mock.timers.tick(1000);
-  assert.equal(today(), "2026-12-03");
+  syncWeeks(c);
+  assert.equal(today(), "2026-12-14");
   assert.equal(canEditWeeklyScore(previousWeek), false);
   const change = /đã khóa/;
   assert.throws(() => applyAction(c, admin, "saveManualActivity", {
@@ -996,21 +1082,20 @@ test("Manual points for 23–29 November accept writes through Wednesday in Viet
   assert.throws(() => applyAction(c, admin, "saveManualActivity", { ...next,
     entryId: "lock-move-old-entry", previousEntryId: manual.entryId }), /Khoản điểm vừa thay đổi/);
   assert.equal(workspaceView(c, user, 1).weeklyScores.find(row => row.memberId === "a1" &&
-    row.week === previousWeek)?.points, 2.25);
+    row.week === previousWeek)?.points, 3.25);
   assert.equal(c.pointDeductions?.[0].cancelledAt, undefined);
   applyAction(c, admin, "saveManualActivity", { ...next, entryId: "lock-new-entry" });
   assert.equal(weeklyScoreFor(c, "a1", weekId()).points, 2.25);
-  applyAction(c, admin, "reviewActivity", { id: registration.id, confirmed: true });
-  assert.equal(weeklyScoreFor(c, "a1", previousWeek).points, 3.25);
 });
-test("The week starting 30 November locks at the ordinary Monday cutoff in Vietnam", t => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-06T16:59:59Z") });
+test("A week spanning two months locks at midnight after its 14th day", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-20T16:59:59Z") });
   const c = fixture();
   const week = "2026-11-30";
+  syncWeeks(c, week);
   const data = { memberId: "a1", week, date: "2026-12-06" };
   const manual = { ...data, kind: "special", entryId: "normal-lock-manual", points: 3 };
   const deduction = { ...data, id: "normal-lock-deduction", points: 0.5, reason: "Điều chỉnh tuần" };
-  assert.equal(today(), "2026-12-06");
+  assert.equal(today(), "2026-12-20");
   assert.equal(canEditWeeklyScore(week), true);
   applyAction(c, admin, "saveManualActivity", manual);
   applyAction(c, admin, "deductPoints", deduction);
@@ -1021,9 +1106,10 @@ test("The week starting 30 November locks at the ordinary Monday cutoff in Vietn
 
   t.mock.timers.tick(1000);
   syncWeeks(c);
-  assert.equal(today(), "2026-12-07");
+  assert.equal(today(), "2026-12-21");
   assert.equal(canEditWeeklyScore(week), false);
-  assert.equal(canEditWeeklyScore("2026-12-07"), true);
+  assert.equal(canEditWeeklyScore("2026-12-21"), true);
+  assert.equal(canEditWeeklyScore("2026-12-28"), false);
   const change = /đã khóa/;
   assert.throws(() => applyAction(c, admin, "saveManualActivity", {
     ...manual, entryId: "normal-lock-edit", previousEntryId: manual.entryId, points: 5,
@@ -1032,6 +1118,20 @@ test("The week starting 30 November locks at the ordinary Monday cutoff in Vietn
   assert.throws(() => applyAction(c, admin, "cancelPointDeduction", { id: deduction.id, reason: "Nhập nhầm" }), change);
   assert.equal(weeklyScoreFor(c, "a1", week).points, 2.5);
   assert.equal(weeklyScoreFor(c, "a1", weekId()).points, 0);
+});
+
+test("Changing the current month's rates cannot reprice points from a locked week", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T05:00:00Z") });
+  const club = fixture();
+  club.manualActivities = [{ id: "closed-rate-row", memberId: "a1", week: "2026-11-02",
+    date: "2026-11-06", kind: "initiative", quantity: 2, note: "", updatedBy: "admin", updatedAt: "2026-11-06" }];
+  const before = weeklyScoreFor(club, "a1", "2026-11-02").points;
+  assert.notEqual(before, 0);
+  const rule = { month: "2026-11", A: 0, B: 0, C: 0, D: 0, E: 0, activities: { initiative: 25 } };
+  assert.throws(() => applyAction(club, admin, "settings", { rule }), /tuần đã hết hạn 14 ngày/);
+  assert.equal(weeklyScoreFor(club, "a1", "2026-11-02").points, before);
+  applyAction(club, admin, "settings", { rule: { ...rule, month: "2026-12" } });
+  assert.equal(weeklyScoreFor(club, "a1", "2026-11-02").points, before);
 });
 test("Weekly public totals cover both months without double counting and do not expose private activity notes", t => {
  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-01T05:00:00Z") });

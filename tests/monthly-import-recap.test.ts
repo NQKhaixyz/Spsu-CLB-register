@@ -22,7 +22,8 @@ function fixture() {
   return { club, admin, owner, peer, identity };
 }
 
-test("Month reconciliation is exact, atomic, idempotent, and absent from weekly scores", () => {
+test("Month reconciliation is exact, atomic, absent from weekly scores and closes after 14 days", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2020-11-14T16:59:59Z") });
   const { club, admin, owner, peer, identity } = fixture();
   const month = "2020-10";
   const rows = monthlyScoreboard(club, month);
@@ -39,6 +40,8 @@ test("Month reconciliation is exact, atomic, idempotent, and absent from weekly 
   assert.equal(scoreFor(club, peer.id, month).points, -0.5);
   assert.equal(weeklyScoreFor(club, owner.id, "2020-10-26").points, 0);
   assert.equal(semesterScores(club, "2020-10", "2020-11").rows[0].points, 4.25);
+  t.mock.timers.tick(1000);
+  assert.throws(() => applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows: preview.rows }), /14 ngày/);
 });
 
 test("Recap can be saved by a past shift's owner, is visible only to the owner and BĐH, and rejects stale edits", () => {

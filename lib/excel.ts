@@ -32,7 +32,7 @@ import {
 } from "./club";
 import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
-import { scoreCriteriaForRange } from "./score-criteria";
+import { retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
@@ -170,17 +170,19 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ...(imported ? [monthlyAdjustmentLabel] : []),
   ];
   const dates = monthDays(month);
-  const applicableCriteria = scoreCriteriaForRange(club, dates[0], dates.at(-1)!);
-  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns]);
+  const applicableCriteria = visibleScoreCriteriaForRange(club, dates[0], dates.at(-1)!);
+  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns, retiredScoreCriteriaLabel]);
   const criteria = applicableCriteria.map(criterion => ({
     ...criterion,
     label: criterionLabels.get(criterion.id) ?? criterion.name,
   }));
+  const includeRetired = scores.some(score => !!score.criterionPoints[retiredScoreCriteriaKey]);
+  const criterionColumns = includeRetired ? [...criteria, { id: retiredScoreCriteriaKey, label: retiredScoreCriteriaLabel }] : criteria;
   const summary = addSheet(
     "Tổng hợp tháng",
     [
       ...summaryColumns,
-      ...criteria.map(criterion => criterion.label),
+      ...criterionColumns.map(criterion => criterion.label),
       ...finalColumns,
     ],
     participants.map((m, i) => {
@@ -204,7 +206,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.attendancePoints.passed,
         ...countedActivities.flatMap(kind => [s.activityCounts[kind], s.activityPoints[kind]]),
         s.activityPoints.committee,
-        ...criteria.map(criterion => s.criterionPoints[criterion.id] ?? 0),
+        ...criterionColumns.map(criterion => s.criterionPoints[criterion.id] ?? 0),
         s.activityPoints.special,
         -s.activityPoints.deduction || 0,
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
@@ -212,7 +214,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ];
     }),
   );
-  criteria.forEach((_, index) => {
+  criterionColumns.forEach((_, index) => {
     const heading = summary.getCell(3, summaryColumns.length + index + 1);
     heading.alignment = { ...heading.alignment, wrapText: true };
   });
@@ -314,7 +316,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ),
   );
   const activityRows = creditedActivities(club)
-    .filter(row => row.date.slice(0, 7) === month && !hidden.has(row.memberId))
+    .filter(row => row.date.slice(0, 7) === month && !hidden.has(row.memberId) &&
+      (row.kind !== "criterion" || includeRetired || criterionLabels.has(row.criterionId ?? "")))
     .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
   addSheet("Chi tiết hoạt động",
     ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt", "Điểm/lượt", "Điểm cuối cùng", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh kết quả", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc"],
@@ -350,9 +353,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...criteria.map(criterion => [
         criterion.label,
         criterion.pointsPerOccurrence,
-        `Điểm mỗi lượt · Áp dụng từ ${dateLabel(criterion.startsOn, true)}${criterion.retiredOn
-          ? ` · Dừng nhập từ ${dateLabel(criterion.retiredOn, true)}` : ""}`,
+        `Điểm mỗi lượt · Áp dụng từ ${dateLabel(criterion.startsOn, true)}`,
       ]),
+      ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[

@@ -1,8 +1,13 @@
 import {
-  addDays, adminMemberIds, canReplanDutyShift, createDutyShiftSlots, fillDutyShifts, weekId,
-  type Club, type Schedule,
+  addDays, adminMemberIds, canReplanDutyShift, createDutyShiftSlots, fillDutyShifts, isChargeableLate, isDutyReportShift, weekId,
+  type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
+
+export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
+  return !isDutyReportShift(schedule, shift) && !shift.cancelled && shift.assignments.some(assignment =>
+    assignment.result === "completed" || assignment.result === "unexcused" || isChargeableLate(assignment));
+}
 
 export function planDutyWeek(club: Club, week: string, capacity: number) {
   const months = new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)]);

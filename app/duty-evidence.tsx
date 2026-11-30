@@ -99,23 +99,30 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   const preview = draft?.url;
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
-  const expiresAt = data && !data.expired && (data.canUpload || data.evidence) ? data.expiresAt : null;
+  const expiresAt = data && !data.expired && (event || data.canUpload || data.evidence) ? data.expiresAt : null;
+  const stopsUploadAt = data?.canUpload ? data.uploadExpiresAt ?? data.expiresAt : null;
   useEffect(() => {
     if (expiresAt === null) return;
     let timer: number;
+    const nextExpiry = Math.min(expiresAt, stopsUploadAt ?? expiresAt);
     const expire = () => {
-      const remaining = expiresAt - Date.now();
+      const now = Date.now();
+      const remaining = nextExpiry - now;
       if (remaining > 0) {
         timer = window.setTimeout(expire, Math.min(remaining, 2_147_000_000));
         return;
       }
       setDraft(null);
       setLinkDraft(null);
-      setData(current => current && { ...current, evidence: null, expired: true, canUpload: false, canReview: false });
+      setData(current => {
+        if (!current) return current;
+        if (now >= current.expiresAt) return { ...current, evidence: null, expired: true, canUpload: false, canReview: false };
+        return { ...current, canUpload: false };
+      });
     };
-    timer = window.setTimeout(expire, Math.max(0, Math.min(expiresAt - Date.now(), 2_147_000_000)));
+    timer = window.setTimeout(expire, Math.max(0, Math.min(nextExpiry - Date.now(), 2_147_000_000)));
     return () => window.clearTimeout(timer);
-  }, [expiresAt]);
+  }, [expiresAt, stopsUploadAt]);
 
   async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -129,7 +136,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     setError("");
     try {
       const photo = await preparePhoto(file);
-      if (!signal?.aborted) setDraft({ photo, url: URL.createObjectURL(photo) });
+      if (!signal?.aborted && stopsUploadAt !== null && Date.now() < stopsUploadAt) setDraft({ photo, url: URL.createObjectURL(photo) });
     } catch (reason) {
       setError(reason instanceof DOMException ? "Không đọc được ảnh, hãy thử ảnh JPG hoặc PNG" :
         reason instanceof Error ? reason.message : "Không đọc được ảnh");
@@ -194,7 +201,9 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     <div id={id} className="duty-evidence-panel">
       {!data && !error && <p className="hint" role="status">Đang tải minh chứng…</p>}
       {data?.expired && <p className="hint">{event ? "Minh chứng của sự kiện đã hết hạn lưu" : "Ảnh minh chứng của ca này đã hết hạn lưu"}</p>}
-      {data && !data.expired && !evidence && <p className="hint">Chưa gửi minh chứng</p>}
+      {data && !data.expired && !evidence && <p className="hint">
+        {event && Date.now() >= data.uploadExpiresAt ? "Đã hết hạn gửi minh chứng" : "Chưa gửi minh chứng"}
+      </p>}
       {evidence && status && (
         <>
           <div className="duty-evidence-meta">
@@ -225,7 +234,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         <p className="hint">Ảnh không còn khả dụng, mở lại minh chứng để kiểm tra</p>}
       {data?.canUpload && (
         <>
-          <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.expiresAt)} (giờ Việt Nam)` : "Gửi một ảnh cho ca trực, ảnh được lưu đến 00:00 thứ Hai"}</p>
+          <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)` : "Gửi một ảnh cho ca trực, ảnh được lưu đến 00:00 thứ Hai"}</p>
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={choosePhoto} />
           <input ref={filePicker} type="file" accept="image/*" hidden onChange={choosePhoto} />
           <div className="duty-evidence-actions">

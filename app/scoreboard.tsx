@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { activityLabels, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
-import type { ScoreCriterion } from "../lib/score-criteria";
+import { retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
 import { formatScore } from "../lib/score-format";
 import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
@@ -62,20 +62,25 @@ const reservedScoreHeadings = [
   ...visibleActivityKinds.map(kind => activityLabels[kind]),
   ...Object.values(sharingScoreLabels),
   monthlyAdjustmentLabel,
+  retiredScoreCriteriaLabel,
 ];
 
 type BuiltInActivity = (typeof visibleActivityKinds)[number];
 type ActivityScoreColumn = { key: string; label: string } &
   ({ kind: BuiltInActivity } | { kind: "criterion"; criterionId: string });
 
-export function activityScoreColumns(criteria: ScoreCriteriaProps["criteria"] = []): ActivityScoreColumn[] {
+export function activityScoreColumns(criteria: ScoreCriteriaProps["criteria"] = [], includeRetired = false): ActivityScoreColumn[] {
   const columnFor = (kind: BuiltInActivity) => ({ key: kind, label: activityLabels[kind], kind });
   const labels = scoreCriterionColumnLabels(criteria, reservedScoreHeadings);
+  const criterionColumns = criteria.map(({ id, name }) => ({
+    key: `criterion:${id}`, label: labels.get(id) ?? name, kind: "criterion" as const, criterionId: id,
+  }));
+  if (includeRetired) criterionColumns.push({
+    key: `criterion:${retiredScoreCriteriaKey}`, label: retiredScoreCriteriaLabel, kind: "criterion", criterionId: retiredScoreCriteriaKey,
+  });
   return [
     ...visibleActivityKinds.filter(kind => kind !== "special" && kind !== "deduction").map(columnFor),
-    ...criteria.map(({ id, name }) => ({
-      key: `criterion:${id}`, label: labels.get(id) ?? name, kind: "criterion" as const, criterionId: id,
-    })),
+    ...criterionColumns,
     columnFor("special"),
     columnFor("deduction"),
   ];
@@ -156,7 +161,8 @@ function MobileScoreList({ rows, memberId, period, activityColumns }: {
             {activityColumns.map(column => {
               const { kind, key, label } = column;
               return kind === "criterion"
-                ? <ScoreMetric key={key} label={label} count={row.criterionCounts?.[column.criterionId] ?? 0}
+                ? <ScoreMetric key={key} label={label} count={column.criterionId === retiredScoreCriteriaKey
+                    ? undefined : row.criterionCounts?.[column.criterionId] ?? 0}
                     unit="lượt" points={activityScoreColumnValue(row, column)} />
                 : <ScoreMetric key={key} label={label}
                     count={kind === "initiative" || kind === "ddv" ? row.activityCounts[kind] : undefined}
@@ -188,7 +194,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
   const sharingColumns = sharingKinds.filter(kind => visible.some(row => row.sharingAdjustment?.[kind]));
   const imported = visible.some(row => row.monthlyAdjustment !== undefined);
   const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
-  const activityColumns = activityScoreColumns(criteria);
+  const activityColumns = activityScoreColumns(criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]));
   return (
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}

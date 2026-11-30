@@ -1,6 +1,6 @@
 "use client";
 import Activities, { WeeklyActivityPoints } from "./activities";
-import { activityLabels, eventForActivity, isEventOpen, ratedActivityKinds } from "../lib/activity";
+import { activityLabels, canChangeEventScores, eventForActivity, ratedActivityKinds } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -8,7 +8,8 @@ import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
 import { formatScore, parseScoreInput } from "../lib/score-format";
-import { activeScoreCriteria, scoreCriteriaForRange, scoreCriterionNameLimit, type ScoreCriterion } from "../lib/score-criteria";
+import { activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
+import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
 import { displayMessage } from "../lib/display-message";
 import { resolveFont } from "../lib/interface-fonts";
 import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
@@ -50,6 +51,7 @@ import { indexSharingAdjustments } from "../lib/sharing-scores";
 import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
 import { activeAvailabilityDatasetFor, availabilityForDuty, profileAvailability, profileAvailabilityRows } from "../lib/availability";
 import {
   lazy,
@@ -130,7 +132,6 @@ import {
   today,
   uid,
   weeklyScoreEditUntil,
-  weeklyScoreGraceWeek,
   weekId,
   weekday,
   type Entry,
@@ -191,7 +192,8 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   scoreboard: { icon: ClipboardCheck, sections: ["weeklyScores", "reports", "semesterScores"] },
   activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
-  connection: { icon: Users, sections: ["members", "feedback", "personal"] },
+  personal: { icon: UserRound, sections: ["personal", "feedback"] },
+  members: { icon: Users, sections: ["members"] },
 };
 const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
@@ -331,16 +333,10 @@ export default function Workspace() {
   }, [view?.me?.role, workspaceRevision, noticeRevision, notifications, tab, selectedWeek, dutyWeek, meetingFocusWeek, currentMonday, readNotices]);
   useEffect(() => {
     if (!activeSession) return;
-    const nextMonday = Date.parse(`${addDays(currentMonday, 7)}T00:00:00+07:00`);
-    const firstOfNextMonth = new Date(`${currentMonth}-01T12:00:00Z`);
-    firstOfNextMonth.setUTCMonth(firstOfNextMonth.getUTCMonth() + 1);
-    const nextMonth = Date.parse(`${firstOfNextMonth.toISOString().slice(0, 10)}T00:00:00+07:00`);
-    const graceCutoff = Date.parse(`${addDays(weeklyScoreEditUntil(weeklyScoreGraceWeek), 1)}T00:00:00+07:00`);
-    const now = Date.now();
-    const nextRefresh = Math.min(nextMonday, nextMonth, graceCutoff > now ? graceCutoff : Infinity);
-    const timer = setTimeout(() => { void load(); }, Math.max(1_000, nextRefresh - now + 1_000));
+    const nextDay = Date.parse(`${addDays(currentDate, 1)}T00:00:00+07:00`);
+    const timer = setTimeout(() => { void load(); }, Math.max(1_000, nextDay - Date.now() + 1_000));
     return () => clearTimeout(timer);
-  }, [activeSession, currentMonday, currentMonth, load]);
+  }, [activeSession, currentDate, load]);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const id = query.get("tin");
@@ -745,13 +741,15 @@ export default function Workspace() {
   const accountRole = memberRoleLabel(me);
   const week =
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
+  const meetingResultThrough = addDays(week.id, 6);
+  const canEditMeetingResult = canChangeScoreThrough(meetingResultThrough);
   const weeklyScores = (view.weeklyScores ?? []).filter(score => score.week === week.id);
   const currentWeek = club.weeks.find((w) => w.id === currentMonday) ?? club.weeks.at(-1)!;
   const findMember = (id: string) => memberIdentity.members.get(id);
   const profileMember = profileId ? findMember(profileId) : undefined;
   const profileRows = profileMember ? view.directoryAvailability?.[profileMember.id] ?? profileAvailabilityRows(club, profileMember) : [];
   const pending = club.weeks.flatMap((w) =>
-    !w.closed && !w.cancelled
+    !w.closed && !w.cancelled && canChangeScoreThrough(addDays(w.id, 6))
       ? w.entries
           .filter((e) => e.status === "pending")
           .map((e) => ({ week: w, entry: e }))
@@ -761,7 +759,7 @@ export default function Workspace() {
   const pendingEventKeys = new Set((club.activityRegistrations ?? []).flatMap(row => {
     if (row.kind !== "event" || row.status !== "pending" || row.supersededBy) return [];
     const event = eventForActivity(club, row);
-    if (!event || !(event.requiresEvidence ? eventEvidenceView(row, event, me).canReview : isEventOpen(event, currentDay))) return [];
+    if (!event || event.cancelledAt || !(event.requiresEvidence ? eventEvidenceView(row, event, me).canReview : canChangeEventScores(event))) return [];
     return [event.scoringMode === "perRound" ? `${event.id}:${row.memberId}` : row.id];
   }));
   const activityPending = pendingEventKeys.size;
@@ -778,10 +776,9 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
-  ] : activeSidebarTab === "connection" ? [
-    { id: "members", label: "Thành viên" },
+  ] : activeSidebarTab === "personal" ? [
+    { id: "personal", label: "Cá nhân" },
     { id: "feedback", label: "Feedback", unread: noticeCounts.feedback },
-    { id: "personal", label: "Góc của tôi" },
   ] : [];
   const count = (s: Registration) =>
     week.entries.filter((e) => e.status === s).length;
@@ -1703,7 +1700,7 @@ export default function Workspace() {
                         type="checkbox"
                         aria-label={`Vắng: ${m.name}`}
                         checked={!!e.absent}
-                        disabled={busy || week.cancelled}
+                        disabled={busy || week.cancelled || !canEditMeetingResult}
                         onChange={(ev) =>
                           updateEntry(e, { absent: ev.target.checked })
                         }
@@ -1717,6 +1714,7 @@ export default function Workspace() {
                         disabled={
                           busy ||
                           week.cancelled ||
+                          !canEditMeetingResult ||
                           (!e.absent &&
                             !["absent", "pending"].includes(e.status))
                         }
@@ -1733,6 +1731,7 @@ export default function Workspace() {
                         disabled={
                           busy ||
                           week.cancelled ||
+                          !canEditMeetingResult ||
                           e.status !== "attending" ||
                           !!e.absent
                         }
@@ -1773,7 +1772,7 @@ export default function Workspace() {
                                       absent: false,
                                     });
                                   }}
-                                  disabled={week.cancelled}
+                                  disabled={week.cancelled || !canEditMeetingResult}
                                 >
                                   Ghi nhận có mặt
                                 </Button>
@@ -1826,6 +1825,7 @@ export default function Workspace() {
   function duties() {
     const thisDutyWeek = weekId();
     const dutyWeekEnd = addDays(dutyWeek, 6);
+    const canEditDutyResults = canChangeScoreThrough(dutyWeekEnd);
     const weekLabel = (start: string) => `${dateLabel(start)} – ${dateLabel(addDays(start, 6), true)}`;
     const weeks = [...new Set([
       dutyWeek,
@@ -1842,6 +1842,7 @@ export default function Workspace() {
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
     const draftEntries = entries.filter(({schedule, shift}) => !isShiftPublished(schedule, shift));
+    const canPublish = canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
     const missingSlots = [...new Set([dutyWeek.slice(0, 7), dutyWeekEnd.slice(0, 7)])].some(month =>
       !weeklySchedules.some(schedule => schedule.month === month) &&
@@ -1891,6 +1892,11 @@ export default function Workspace() {
             ) : null}
           </div>
         </div>
+        {isAdmin && <p className="activity-action-hint">
+          {canEditDutyResults
+            ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
+            : "Đã hết hạn chỉnh kết quả trực của tuần này"}
+        </p>}
         {isAdmin && <DutyLocationSettings key={`locations-${dutyWeek}`} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]} busy={busy}
           onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
             { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
@@ -1974,7 +1980,7 @@ export default function Workspace() {
               ) : null}
               {isAdmin && draftEntries.length > 0 ? (
                 <Button
-                  disabled={busy}
+                  disabled={busy || !canPublish}
                   onClick={() =>
                     setModal({
                       title: "Công bố tuần trực",
@@ -2033,6 +2039,7 @@ export default function Workspace() {
                         </span>
                         {shifts.map(({ schedule, shift }) => {
                           const location = dutyLocationFor(club, shift);
+                          const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
                           return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
                             aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${location ? ` · ${location}` : ""}`}
@@ -2128,7 +2135,7 @@ export default function Workspace() {
                                               <div className="shift-assignment-actions">
                                                 <Button
                                                   variant="secondary"
-                                                  disabled={busy || shift.cancelled || (!isShiftPublished(schedule, shift) && !canReplanDutyShift(schedule, shift) && !a?.manual)}
+                                                  disabled={busy || !canEditShift || shift.cancelled || (!isShiftPublished(schedule, shift) && !canReplanDutyShift(schedule, shift) && !a?.manual)}
                                                   onClick={() => changeAssignment(shift, schedule.month, position)}
                                                 >
                                                   {m ? "Đổi người" : "Chọn người"}
@@ -2136,7 +2143,7 @@ export default function Workspace() {
                                                 {a && (
                                                   <Button
                                                     variant="secondary"
-                                                    disabled={busy}
+                                                    disabled={busy || !canEditShift}
                                                     aria-label={`Gỡ ${m?.name ?? "thành viên"} khỏi ca`}
                                                     onClick={() => confirmDutyMemberRemoval(shift, schedule.month, a.memberId, m?.name ?? "Thành viên")}
                                                   >
@@ -2148,7 +2155,7 @@ export default function Workspace() {
                                                 <Field label="Kết quả xác minh">
                                                   <select
                                                     disabled={
-                                                      busy || shift.cancelled
+                                                      busy || !canEditDutyResults || shift.cancelled
                                                     }
                                                     defaultValue={a.result}
                                                     onChange={(e) =>
@@ -2190,7 +2197,7 @@ export default function Workspace() {
                                                     type="checkbox"
                                                     aria-label={`Đến muộn: ${m?.name}`}
                                                     defaultChecked={!!a.late}
-                                                    disabled={[
+                                                    disabled={busy || !canEditDutyResults || shift.cancelled || [
                                                       "unexcused",
                                                       "excused",
                                                       "cancelled",
@@ -2276,7 +2283,7 @@ export default function Workspace() {
                                       );
                                     })}
                                     {isAdmin && !shift.cancelled && (
-                                      <Button variant="secondary" disabled={busy} onClick={() => addDutyMember(shift, schedule.month)}>
+                                      <Button variant="secondary" disabled={busy || !canEditShift} onClick={() => addDutyMember(shift, schedule.month)}>
                                         <Plus size={16} /> Thêm người
                                       </Button>
                                     )}
@@ -2287,7 +2294,7 @@ export default function Workspace() {
                                             ? "secondary"
                                             : "danger"
                                         }
-                                        disabled={busy}
+                                        disabled={busy || !canEditShift}
                                         onClick={() =>
                                           act(
                                             shift.cancelled
@@ -2454,7 +2461,7 @@ export default function Workspace() {
   }
 
   function weekScoreTable() {
-    return <WeeklyScoreboard week={week.id} criteria={scoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
+    return <WeeklyScoreboard week={week.id} criteria={visibleScoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
       rows={weeklyScores.map(row => {
         const member = findMember(row.memberId);
         return { ...row, name: member?.name ?? "", committeeNames: memberCommitteeNames(member), avatarId: member?.avatarId };
@@ -2490,10 +2497,10 @@ export default function Workspace() {
           </div>
         </div>
         {isAdmin && !canEditPoints && <p className="notice weekly-score-note">
-          {week.id > currentMonday ? "Chưa đến tuần này để nhập điểm" : "Đã hết hạn chỉnh điểm thủ công. Bạn có thể xem chi tiết"}
+          {week.id > currentMonday ? "Chưa đến tuần này để nhập điểm" : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
         </p>}
-        {isAdmin && canEditPoints && week.id === weeklyScoreGraceWeek && <p className="notice weekly-score-note">
-          BĐH có thể chỉnh điểm nhập thủ công đến hết thứ Tư {dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam
+        {isAdmin && canEditPoints && <p className="notice weekly-score-note">
+          BĐH có thể chỉnh điểm đến hết {dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam
         </p>}
         {isAdmin && editingWeeklyPoints ? <>
           <div className="member-section-tools">{committeeSelect()}</div>
@@ -2760,7 +2767,7 @@ export default function Workspace() {
           <h1>Điểm tháng</h1>
           <div className="heading-actions">
             {monthSelect}
-            {month < currentDay.slice(0, 7) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
+            {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
               onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
             <Button disabled={busy} onClick={exportReport}>
               <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
@@ -2768,7 +2775,7 @@ export default function Workspace() {
           </div>
         </div>
         <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
-          criteria={scoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
+          criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           scope={scoreScope} onScopeChange={setScoreScope} />
         {reportSupport}
       </>
@@ -2798,13 +2805,13 @@ export default function Workspace() {
 
   function confirmScoreCriterionRemoval(criterion: ScoreCriterion) {
     setModal({
-      title: "Gỡ tiêu chí",
-      description: `Dừng nhập lượt cho “${criterion.name}”. Điểm và cột Excel của các kỳ đã áp dụng vẫn được lưu`,
+      title: "Xóa tiêu chí",
+      description: `Xóa “${criterion.name}” khỏi nhập điểm, bảng điểm và Excel. Điểm của các tuần còn trong hạn sẽ bị bỏ. Điểm đã khóa vẫn được tính vào tổng`,
       content: <div className="form-footer">
         <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
         <Button variant="danger" disabled={busy} onClick={() => void act(
-          "retireScoreCriterion", { id: criterion.id }, "Đã gỡ tiêu chí",
-        )}>Gỡ tiêu chí</Button>
+          "retireScoreCriterion", { id: criterion.id }, "Đã xóa tiêu chí",
+        )}>Xóa tiêu chí</Button>
       </div>,
     });
   }
@@ -2943,8 +2950,8 @@ export default function Workspace() {
                     <strong>{criterion.name}</strong>
                     <small>{formatScore(criterion.pointsPerOccurrence)} điểm/lượt · Từ {dateLabel(criterion.startsOn, true)}</small>
                   </div>
-                  <Button variant="secondary" disabled={busy} aria-label={`Gỡ tiêu chí ${criterion.name}`}
-                    onClick={() => confirmScoreCriterionRemoval(criterion)}>Gỡ</Button>
+                  <Button variant="secondary" disabled={busy} aria-label={`Xóa tiêu chí ${criterion.name}`}
+                    onClick={() => confirmScoreCriterionRemoval(criterion)}><Trash2 size={16} aria-hidden="true" /> Xóa</Button>
                 </li>)}
               </ul>}
             </section>
@@ -3097,17 +3104,22 @@ export default function Workspace() {
           </Badge>
           {!week.cancelled && <span>{count("attending")} thành viên đã đăng ký</span>}
         </div>
+        <p className="activity-action-hint">
+          {canEditMeetingResult
+            ? `BĐH có thể chỉnh kết quả họp đến hết ${dateLabel(scoreChangeThrough(meetingResultThrough), true)} theo giờ Việt Nam`
+            : "Đã hết hạn chỉnh kết quả họp của tuần này"}
+        </p>
         <div className="activity-primary-actions">
-          {(!week.closed || !week.meetingDate) && <Button disabled={busy}
+          {(!week.closed || !week.meetingDate) && <Button disabled={busy || !canEditMeetingResult}
             variant={week.meetingDate ? "secondary" : "primary"} onClick={editMeeting}>
             <CalendarDays size={16} aria-hidden="true" /> {week.closed ? "Bổ sung ngày họp" : "Đặt lịch"}
           </Button>}
           {week.closed ? (
-            <Button disabled={busy} variant="secondary" onClick={reopenWeekDialog}>
+            <Button disabled={busy || !canEditMeetingResult} variant="secondary" onClick={reopenWeekDialog}>
               <RefreshCw size={16} aria-hidden="true" /> Hủy chốt cuộc họp
             </Button>
           ) : (
-            <Button disabled={busy} variant={week.meetingDate ? "primary" : "secondary"} onClick={closeWeekDialog}>
+            <Button disabled={busy || !canEditMeetingResult} variant={week.meetingDate ? "primary" : "secondary"} onClick={closeWeekDialog}>
               <CheckCheck size={16} aria-hidden="true" /> Chốt cuộc họp
             </Button>
           )}
@@ -3322,10 +3334,14 @@ export default function Workspace() {
       <a className="skip-link" href="#main-content">
         Đến nội dung chính
       </a>
-      <aside className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
+      <aside id="primary-sidebar" className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
         <div className="sidebar-brand">
-          <Brand />
+          <div className="sidebar-identity">
+            <Brand />
+            <strong className="sidebar-team-name">{club.name}</strong>
+          </div>
           <button
+            type="button"
             className="icon-button mobile-close"
             onClick={() => setMobileNav(false)}
             aria-label="Đóng menu"
@@ -3333,24 +3349,11 @@ export default function Workspace() {
             <X size={19} />
           </button>
         </div>
-        <div className="workspace-label">
-          <span className="workspace-symbol">
-            <Leaf size={15} />
-          </span>
-          <div>
-            <strong>{club.name}</strong>
-            <span>
-              {isAdmin ? "Không gian ban điều hành" : "Không gian thành viên"}
-            </span>
-          </div>
-          <ChevronDown size={14} />
-        </div>
-        <span className="nav-label">KHÔNG GIAN LÀM VIỆC</span>
         <nav aria-label="Điều hướng chính">
           {navigationOrder.map(id => {
             const { icon: Icon, sections } = sidebarGroups[id];
             const active = id === activeSidebarTab;
-            const count = noticeCounts[id === "connection" ? "feedback" : id];
+            const count = id === "members" ? 0 : noticeCounts[id === "personal" ? "feedback" : id];
             const pending = id === "activity" && isAdmin ? pendingTotal : 0;
             const hasBadge = count > 0 || pending > 0;
             const description = [count ? count + (id === "bulletin" ? " bài chưa xác nhận" : " thông báo chưa đọc") : "",
@@ -3373,29 +3376,6 @@ export default function Workspace() {
             );
           })}
         </nav>
-        <div className="sidebar-week">
-          <div>
-            <span className="live-dot" /> TUẦN HIỆN TẠI
-          </div>
-          {view.currentAcademicWeek != null && (
-            <strong>Tuần {view.currentAcademicWeek}</strong>
-          )}
-          <strong>
-            {dateLabel(weekId())} — {dateLabel(addDays(weekId(), 6))}
-          </strong>
-          <p>
-            {currentWeek.closed
-              ? "Đã chốt đăng ký"
-              : `Đăng ký đến hết Chủ nhật`}
-          </p>
-          <div className="week-progress">
-            <span
-              style={{
-                width: `${Math.round(((((weekday(today()) + 6) % 7) + 1) / 7) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
         <div className="sidebar-bottom">
           <button className={activeTab === "preferences" ? "active" : ""} onClick={() => go("preferences")}>
             <Settings2 size={18} />
@@ -3439,16 +3419,40 @@ export default function Workspace() {
             <button
               className="icon-button mobile-menu"
               aria-label="Mở menu"
+              aria-expanded={mobileNav}
+              aria-controls="primary-sidebar"
               onClick={() => setMobileNav(true)}
             >
               <Menu size={22} />
             </button>
             <span>Không gian Đội</span>
-            <ChevronRight size={14} />
+            <ChevronRight size={14} aria-hidden="true" />
             <strong>{headerTitle}</strong>
           </div>
+          <details className="topbar-calendar"
+            onBlur={event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={event => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}>
+            <summary>
+              <CalendarDays size={16} aria-hidden="true" />
+              <time dateTime={currentDate}>{dateLabel(currentDate, true)}</time>
+              <strong>{view.currentAcademicWeek == null ? "Tuần này" : `Tuần ${view.currentAcademicWeek}`}</strong>
+              <ChevronDown size={13} className="topbar-calendar-chevron" aria-hidden="true" />
+            </summary>
+            <div className="topbar-calendar-detail">
+              <strong>{dateLabel(currentMonday)} – {dateLabel(addDays(currentMonday, 6))}</strong>
+              <span>{currentWeek.closed ? "Đã chốt đăng ký" : "Đăng ký đến hết Chủ nhật"}</span>
+              <progress aria-label="Tiến độ tuần hiện tại" value={(weekday(currentDate) + 6) % 7 + 1} max={7} />
+            </div>
+          </details>
           <div className="topbar-right">
-            <span className="today-label">{dateLabel(today(), true)}</span>
             <MusicPlayer obscured={Boolean(modal || profileMember) || avatarEditing} />
             <button type="button" className="icon-button header-games-button" aria-label="Trò chơi" title="Trò chơi"
               aria-current={inGames ? "page" : undefined} onClick={() => go("games")}>
@@ -3590,7 +3594,7 @@ export default function Workspace() {
             isAdmin ? reports() : <>
               <div className="page-heading score-page-heading"><h1>Điểm tháng</h1>{monthSelect}</div>
               <MemberMonthlyScoreboard key={`${me.id}:${month}:${view.revision}`} month={month} memberId={me.id} avatarForMember={id => findMember(id)?.avatarId}
-                criteria={scoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
+                criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
                 scope={scoreScope} onScopeChange={setScoreScope} />
             </>
           ) : activeTab === "preferences" ? (

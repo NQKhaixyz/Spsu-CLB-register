@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
 import type { Identity } from "./actions";
 import { captureWorkspaceNotifications } from "./activity-notifications";
-import { syncWeeks } from "./club";
+import { addDays, isDutyReportShift, syncWeeks, weekId } from "./club";
 import { queueDutyPhotoDeletions } from "./duty-photo-storage";
 import { AuthError } from "./password";
 import { deleteQueuedPhotos } from "./photo-deletion";
+import { canChangeScoreThrough } from "./score-deadlines";
 import { readState } from "./store";
 
 export async function removeDutyMember(identity: Identity, data: Record<string, unknown>) {
@@ -20,10 +21,14 @@ export async function removeDutyMember(identity: Identity, data: Record<string, 
     const { club, revision } = await readState(identity.userId, false);
     const admin = club.members.find(member => member.userId === identity.userId);
     if (!admin?.active || admin.role !== "admin") throw new AuthError("Chỉ BĐH được gỡ người khỏi ca trực.", 403);
-    const shift = club.schedules.find(schedule => schedule.month === month)?.shifts.find(item => item.id === shiftId);
-    if (!shift) throw new AuthError("Không tìm thấy ca trực.", 404);
+    const schedule = club.schedules.find(schedule => schedule.month === month);
+    const shift = schedule?.shifts.find(item => item.id === shiftId);
+    if (!schedule || !shift) throw new AuthError("Không tìm thấy ca trực.", 404);
     if (!shift.assignments.some(assignment => assignment.memberId === memberId)) {
       return { club, revision, photoDeleted: true };
+    }
+    if (isDutyReportShift(schedule, shift) && !canChangeScoreThrough(addDays(weekId(shift.date), 6))) {
+      throw new AuthError("Đã hết hạn chỉnh kết quả trực của tuần này.", 409);
     }
     const notify = captureWorkspaceNotifications(club, admin, "removeDutyMember", data);
     shift.assignments = shift.assignments.filter(assignment => assignment.memberId !== memberId);

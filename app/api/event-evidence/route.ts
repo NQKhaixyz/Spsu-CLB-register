@@ -32,8 +32,8 @@ async function readEvidenceLink(request: Request) {
   return url;
 }
 
-function viewFor(club: Club, row: ActivityRegistration, event: ClubEvent, member: Member) {
-  const view = eventEvidenceView(row, event, member);
+function viewFor(club: Club, row: ActivityRegistration, event: ClubEvent, member: Member, now = Date.now()) {
+  const view = eventEvidenceView(row, event, member, now);
   if (view.canReview && event.scoringMode === "perRound") {
     view.recordedRounds = recordedEventQuantity(memberEventRegistrations(club, event.id, row.memberId));
     view.pointsPerRound = event.points;
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
   try {
     verifyOrigin(request);
     const { user, view, search, registrationId } = await context(request);
-    if (view.expired) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
+    if (Date.now() >= view.uploadExpiresAt) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
     if (!view.canUpload) throw new AuthError("Đăng ký này không nhận thêm minh chứng.", 409);
     const expected = search.get("replace");
     if (expected !== (view.evidence?.id ?? null)) throw changed();
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     const bytes = bucket ? await readPhoto(request) : undefined;
     const id = crypto.randomUUID();
     const stagedAt = Date.now();
-    if (stagedAt >= view.expiresAt) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
+    if (stagedAt >= view.uploadExpiresAt) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
     if (bucket && bytes && !await bucket.put(eventPhotoKey(id), bytes, { httpMetadata: { contentType: "image/jpeg" } })) {
       throw new AuthError("Chưa lưu được ảnh. Vui lòng thử lại.", 503);
     }
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
         const { row, event } = target;
         const now = Date.now();
         const current = eventEvidenceView(row, event, member, now);
-        if (current.expired) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
+        if (now >= current.uploadExpiresAt) throw new AuthError("Đã hết hạn gửi minh chứng.", 410);
         if (!current.canUpload || (current.evidence?.id ?? null) !== expected ||
             (bucket && now >= stagedAt + eventPhotoStagingMs)) throw changed();
         row.evidence = { id, submittedAt: now, ...(linkUrl ? { linkUrl } : {}) };
@@ -151,7 +151,8 @@ export async function PATCH(request: Request) {
       const target = eventEvidenceTarget(club, member, registrationId);
       if (!target) throw changed();
       const { row, event } = target;
-      const current = viewFor(club, row, event, member);
+      const now = Date.now();
+      const current = viewFor(club, row, event, member, now);
       if (current.expired) throw new AuthError("Đã hết hạn duyệt minh chứng.", 410);
       if (!current.canReview || current.evidence?.id !== id) throw changed();
       if (status === "approved" && current.requiresContributionPoints && !isPointAmount(contributionPoints)) {
@@ -165,9 +166,9 @@ export async function PATCH(request: Request) {
       reviewEventRegistration(club, member, { id: row.id, confirmed: status === "approved", reason, contributionPoints, quantity, previousQuantity }, text => {
         club.logs.unshift({ at: new Date().toISOString(), actor: member.name, actorId: member.id, text });
         club.logs = club.logs.slice(0, 2000);
-      }, id);
+      }, id, now);
       updateNotices?.();
-      return eventEvidenceView(row, event, member);
+      return eventEvidenceView(row, event, member, now);
     });
     return json(result);
   } catch (error) {

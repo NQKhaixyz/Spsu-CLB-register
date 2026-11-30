@@ -61,6 +61,34 @@ test("Tuần cũ mở để sửa không tự chốt lại; dữ liệu cũ khô
   assert.ok(club.logs.some(l => l.text.includes("Hủy chốt")));
 });
 
+test("Kết quả họp có thể sửa đến hết 14 ngày sau Chủ nhật rồi tự chốt nếu đã mở lại", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-20T16:59:59Z") });
+  const { club, week } = fixture();
+  week.id = "2026-11-30";
+  week.meetingDate = "2026-12-01";
+  const scope = { week: week.id };
+  applyAction(club, admin, "close", scope);
+  assert.equal(scoreFor(club, "m1", "2026-12").points, -5);
+  applyAction(club, admin, "entry", { ...scope, memberId: "m1", status: "attending", passed: true, note: "Đã xác minh" });
+  assert.equal(scoreFor(club, "m1", "2026-12").points, 0);
+  applyAction(club, admin, "reopen", { ...scope, note: "Kiểm tra thêm" });
+  assert.equal(week.reopenedForCorrection, true);
+  syncWeeks(club);
+  assert.equal(week.closed, false);
+
+  t.mock.timers.tick(1_000);
+  const before = structuredClone(week);
+  for (const action of ["meeting", "close", "reopen", "review", "entry"]) {
+    assert.throws(() => applyAction(club, admin, action, { ...scope, memberId: "m1" }), /hết hạn chỉnh kết quả họp/);
+  }
+  assert.deepEqual(week, before);
+  syncWeeks(club);
+  assert.equal(week.closed, true);
+  assert.equal(week.reopenedForCorrection, undefined);
+  assert.equal(scoreFor(club, "m1", "2026-12").points, 0);
+  assert.equal(scoreFor(club, "m2", "2026-12").points, -5);
+});
+
 test("Hủy chốt yêu cầu admin, lý do, trạng thái đã chốt; snapshot riêng tư", () => {
   const { club, week } = fixture();
   closeWeek(week);

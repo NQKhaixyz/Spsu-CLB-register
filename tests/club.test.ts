@@ -416,7 +416,8 @@ test("Draft assignments do not earn points, only verified published duties do", 
   s.published = true;
   assert.equal(scoreFor(c, a.memberId, "2026-11").points, 10);
 });
-test("Replacing a member credits the replacement, preserves the original and resets verification", () => {
+test("Replacing a member credits the replacement, preserves the original and resets verification", context => {
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:00:00Z") });
   const c = schedulerFixture();
   const s = makeSchedule(c, "2026-11");
   s.published = true;
@@ -702,7 +703,8 @@ test("Activating detailed availability creates pending MSSV profiles, is repeata
   assert.ok(c.members.some((x) => x.id === m.id));
   assert.ok(c.availabilityDataset?.settings);
 });
-test("Late checkbox deducts D and is exported with notes and the net duty score", async () => {
+test("Late checkbox deducts D and is exported with notes and the net duty score", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:00:00Z") });
   const { c, m } = detailedFixture();
   c.rules = [{ month: "2000-01", A: 10, B: 15, C: 5, D: 5 }];
   c.schedules = [makeSchedule(c, "2026-11")];
@@ -749,7 +751,8 @@ test("Late checkbox deducts D and is exported with notes and the net duty score"
   assert.equal(scoreFor(c, m.id, s.month).points, before);
 });
 
-test("Manual late deduction works before result verification; notes do not automatically exempt it", () => {
+test("Manual late deduction works before result verification; notes do not automatically exempt it", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:00:00Z") });
   const { c, m } = detailedFixture();
   c.rules = [{ month: "2000-01", A: 10, B: 15, C: 5, D: 5 }];
   c.schedules = [makeSchedule(c, "2026-11")];
@@ -842,7 +845,8 @@ test("Official roster promotion archives sample data and preserves real members,
   assert.equal(JSON.stringify(c.weeks), weeks);
 });
 
-test("Cancelling a whole shift clears points for both people and restores their exact prior results", async () => {
+test("Cancelling a whole shift clears points for both people and restores their exact prior results", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:00:00Z") });
   const c = schedulerFixture();
   c.rules = [{ month: "2000-01", A: 10, B: 15, C: 5, D: 5 }];
   const s = makeSchedule(c, "2026-11");

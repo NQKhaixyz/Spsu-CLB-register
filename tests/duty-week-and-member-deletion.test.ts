@@ -28,7 +28,8 @@ function fixture() {
   return club;
 }
 
-test("Publishing or withdrawing a selected duty week includes both months and preserves other weeks and points", () => {
+test("Publishing or withdrawing a selected duty week includes both months and preserves other weeks and points", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T07:00:00Z") });
   const club = fixture();
   const scope = { week: "2026-11-30" };
   const [admin, member] = club.members;
@@ -58,6 +59,51 @@ test("Publishing or withdrawing a selected duty week includes both months and pr
   applyAction(club, owner, "publish", scope);
   assert.equal(scoreFor(club, member.id, dec.month).completed, 1);
   assert.equal(scoreFor(club, member.id, dec.month).points, points);
+});
+
+test("Duty result edits lock on the same Vietnamese cutoff across both months in a split week", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-20T16:59:59Z") });
+  const club = fixture();
+  const week = "2026-11-30";
+  const [, member, other] = club.members;
+  member.joined = other.joined = "2026-11-01";
+  const shifts = [
+    { month: "2026-11", shiftId: "2026-11-30-am" },
+    { month: "2026-12", shiftId: "2026-12-01-am" },
+  ];
+  const update = { position: 0, assignmentMemberId: member.id };
+  applyAction(club, owner, "publish", { week });
+  for (const target of shifts) {
+    applyAction(club, owner, "addDutyMember", { ...target, memberId: member.id });
+    applyAction(club, owner, "shift", { ...target, ...update, result: "completed" });
+    assert.ok(scoreFor(club, member.id, target.month).points > 0);
+  }
+  applyAction(club, owner, "cancelShift", shifts[0]);
+  applyAction(club, owner, "restoreShift", shifts[0]);
+
+  t.mock.timers.tick(1_000);
+  const totals = shifts.map(({ month }) => scoreFor(club, member.id, month).points);
+  for (const target of shifts) {
+    for (const change of [{ result: "unexcused" }, { late: true }, { replacementId: other.id }]) {
+      assert.throws(() => applyAction(club, owner, "shift", { ...target, ...update, ...change }), /hết hạn chỉnh kết quả trực/);
+    }
+    assert.throws(() => applyAction(club, owner, "addDutyMember", { ...target, memberId: other.id }), /hết hạn chỉnh kết quả trực/);
+    assert.throws(() => applyAction(club, owner, "cancelShift", target), /hết hạn chỉnh kết quả trực/);
+    assert.throws(() => applyAction(club, owner, "restoreShift", target), /hết hạn chỉnh kết quả trực/);
+    applyAction(club, owner, "shift", { ...target, ...update, note: "Ghi chú báo cáo" });
+  }
+  applyAction(club, owner, "withdrawDutyWeek", { week });
+  applyAction(club, owner, "publish", { week });
+  assert.deepEqual(shifts.map(({ month }) => scoreFor(club, member.id, month).points), totals);
+
+  const legacyDraft: Shift = {
+    id: "2026-12-05-pm", date: "2026-12-05", period: "pm", draft: true,
+    assignments: [{ memberId: member.id, result: "completed" }],
+  };
+  club.schedules[1].shifts.push(legacyDraft);
+  assert.throws(() => applyAction(club, owner, "publish", { week }), /hết hạn chỉnh kết quả trực/);
+  assert.equal(isShiftPublished(club.schedules[1], legacyDraft), false);
+  assert.deepEqual(shifts.map(({ month }) => scoreFor(club, member.id, month).points), totals);
 });
 
 test("Replanning a full ca keeps a manual assignment even without compatible availability", () => {

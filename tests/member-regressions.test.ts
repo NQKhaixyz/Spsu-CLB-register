@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { committeeKinds, committeeLabels, memberCommittees, matchesCommittee } from "../lib/committees";
 import { makeReport } from "../lib/excel";
+import { retiredScoreCriteriaLabel } from "../lib/score-criteria";
 import { workspaceView } from "../lib/workspace-view";
 import {
   addDays,
@@ -46,7 +47,8 @@ function askToReturn(club: Club) {
   });
 }
 
-test("Excel shows custom criterion totals and detail only in the months when they apply", async () => {
+test("Excel drops deleted criterion names and open points while keeping locked totals and detail", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-05T01:00:00Z") });
   const { club, memberId } = fixture();
   club.members.find(member => member.id === memberId)!.joined = "2026-10-01";
   const author = club.members.find(member => member.userId === admin.userId)!.id;
@@ -56,20 +58,20 @@ test("Excel shows custom criterion totals and detail only in the months when the
   ];
   async function workbook(month: string) {
     const book = new ExcelJS.Workbook();
-    await book.xlsx.load((await makeReport(club, month, "2027-01-31")).buffer);
+    const report = workspaceView(club, admin, 1).club;
+    await book.xlsx.load((await makeReport(report, month, "2027-01-31")).buffer);
     return book;
   }
   const baseline = (await workbook("2026-11")).getWorksheet("Tổng hợp tháng")!;
   club.scoreCriteria = [
-    { id: "export-visits", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.75, startsOn: "2026-12-01", retiredOn: "2026-12-20" },
-    { id: "export-visits-later", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.35, startsOn: "2026-12-21", retiredOn: "2026-12-31" },
-    { id: "export-groups", name: "Phối hợp nhóm", pointsPerOccurrence: 1.5, startsOn: "2026-12-21", retiredOn: "2026-12-31" },
+    { id: "export-visits", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.75, startsOn: "2026-12-01" },
+    { id: "export-groups", name: "Phối hợp nhóm", pointsPerOccurrence: 1.5, startsOn: "2026-12-21" },
   ];
   const date = "2026-12-20";
   club.manualActivities.push(
     { ...activityBase, id: "export-criterion-row", week: weekId(date), date, kind: "criterion", criterionId: "export-visits", quantity: 3 },
     { ...activityBase, id: "export-late-criterion-row", week: "2026-12-21", date: "2026-12-21",
-      updatedAt: "2026-12-21T02:00:00.000Z", kind: "criterion", criterionId: "export-visits-later", quantity: 2 },
+      updatedAt: "2026-12-21T02:00:00.000Z", kind: "criterion", criterionId: "export-visits", quantity: 2 },
     { ...activityBase, id: "export-special-row", week: weekId(date), date, kind: "special", quantity: 1, points: 1.25 },
   );
   club.pointDeductions = [
@@ -81,33 +83,37 @@ test("Excel shows custom criterion totals and detail only in the months when the
   assert.deepEqual(reopened.getRow(3).values, baseline.getRow(3).values);
   assert.deepEqual(reopened.getRow(4).values, baseline.getRow(4).values);
 
-  const current = await workbook("2026-12");
-  const summary = current.getWorksheet("Tổng hợp tháng")!;
+  const active = (await workbook("2026-12")).getWorksheet("Tổng hợp tháng")!;
+  assert.match(JSON.stringify(active.getRow(3).values), /Hỗ trợ tuyển sinh/);
+  assert.equal(active.getCell("I4").value, 4.5);
+  applyAction(club, admin, "retireScoreCriterion", { id: "export-visits" });
+
+  const updated = await workbook("2026-12");
+  const summary = updated.getWorksheet("Tổng hợp tháng")!;
   const headers = summary.getRow(3).values;
   assert.ok(Array.isArray(headers));
-  const firstCriterionLabel = "Hỗ trợ tuyển sinh (01/12/2026)";
-  const secondCriterionLabel = "Hỗ trợ tuyển sinh (21/12/2026)";
-  const criterionColumn = headers.indexOf(firstCriterionLabel);
+  const criterionColumn = headers.indexOf("Phối hợp nhóm");
   assert.ok(criterionColumn > 0);
-  assert.deepEqual(headers.slice(criterionColumn, criterionColumn + 5),
-    [firstCriterionLabel, secondCriterionLabel, "Phối hợp nhóm", "Điểm riêng", "Điểm trừ"]);
-  assert.deepEqual(Array.from({ length: 5 }, (_, offset) => summary.getCell(4, criterionColumn + offset).value),
-    [2.25, 0.7, 0, 1.25, 0.5]);
-  assert.equal(summary.getCell("I4").value, 3.7);
+  assert.deepEqual(headers.slice(criterionColumn, criterionColumn + 4),
+    ["Phối hợp nhóm", retiredScoreCriteriaLabel, "Điểm riêng", "Điểm trừ"]);
+  assert.deepEqual(Array.from({ length: 4 }, (_, offset) => summary.getCell(4, criterionColumn + offset).value),
+    [0, 2.25, 1.25, 0.5]);
+  assert.equal(summary.getCell("I4").value, 3);
   assert.equal(summary.getCell("I4").value, scoreFor(club, memberId, "2026-12").points);
 
-  const detail = current.getWorksheet("Chi tiết hoạt động")!;
-  const activity = detail.getRows(4, detail.rowCount - 3)!.find(row => row.getCell(5).text === firstCriterionLabel);
-  assert.ok(activity);
-  assert.deepEqual([6, 7, 8].map(index => activity.getCell(index).value), [3, 0.75, 2.25]);
-  const rules = current.getWorksheet("Quy tắc điểm")!;
-  const rule = rules.getRows(4, rules.rowCount - 3)!.find(row => row.getCell(1).text === firstCriterionLabel);
+  const detail = updated.getWorksheet("Chi tiết hoạt động")!;
+  const activities = detail.getRows(4, detail.rowCount - 3)!.filter(row => row.getCell(5).text === retiredScoreCriteriaLabel);
+  assert.equal(activities.length, 1);
+  assert.deepEqual([6, 7, 8].map(index => activities[0].getCell(index).value), [3, 0.75, 2.25]);
+  const rules = updated.getWorksheet("Quy tắc điểm")!;
+  const rule = rules.getRows(4, rules.rowCount - 3)!.find(row => row.getCell(1).text === "Phối hợp nhóm");
   assert.ok(rule);
-  assert.equal(rule.getCell(2).value, 0.75);
-  assert.match(rule.getCell(3).text, /Áp dụng từ 01\/12\/2026.*Dừng nhập từ 20\/12\/2026/);
+  assert.equal(rule.getCell(2).value, 1.5);
+  assert.match(rule.getCell(3).text, /Áp dụng từ 21\/12\/2026/);
+  assert.doesNotMatch(JSON.stringify(updated.worksheets.map(sheet => sheet.getSheetValues())), /Hỗ trợ tuyển sinh/);
 
   const after = (await workbook("2027-01")).getWorksheet("Tổng hợp tháng")!;
-  assert.deepEqual(after.getRow(3).values, baseline.getRow(3).values);
+  assert.doesNotMatch(JSON.stringify(after.getRow(3).values), /Tiêu chí đã xóa/iu);
   assert.equal(after.getCell("I4").value, 0);
 });
 

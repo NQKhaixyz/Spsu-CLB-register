@@ -1,4 +1,4 @@
-import { eventEvidenceExpiry, eventForActivity, type ActivityRegistration, type ClubEvent } from "./activity";
+import { eventEvidenceExpiry, eventEvidenceUploadExpiry, eventForActivity, type ActivityRegistration, type ClubEvent } from "./activity";
 import type { Club, Member } from "./club";
 import type { PhotoEvidenceView } from "./photo-evidence";
 import { sharedLinkUrl } from "./shared-links";
@@ -7,6 +7,7 @@ export const eventPhotoId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a
 export const eventEvidenceLinkLimit = 2048;
 export type EventEvidenceView = PhotoEvidenceView<"attached"> & {
   evidence: (NonNullable<PhotoEvidenceView<"attached">["evidence"]> & { linkUrl?: string }) | null;
+  uploadExpiresAt: number;
   requiresContributionPoints?: true;
   recordedRounds?: number;
   pointsPerRound?: number;
@@ -28,6 +29,7 @@ export function eventEvidenceTarget(club: Club, viewer: Member, registrationId: 
 
 export function eventEvidenceView(row: ActivityRegistration, event: ClubEvent, viewer: Member, now = Date.now()): EventEvidenceView {
   const expiresAt = eventEvidenceExpiry(event);
+  const uploadExpiresAt = eventEvidenceUploadExpiry(event);
   const expired = now >= expiresAt;
   const savedReview = row.evidence?.review;
   const reviewedAt = savedReview ? savedReview.at : row.reviewedAt;
@@ -42,9 +44,9 @@ export function eventEvidenceView(row: ActivityRegistration, event: ClubEvent, v
     reviewNote: (savedReview ? savedReview.note : row.decision) ?? "",
   } : null;
   return {
-    evidence, expiresAt, expired,
+    evidence, expiresAt, uploadExpiresAt, expired,
     ...(event.scoringMode === "contribution" && viewer.role === "admin" ? { requiresContributionPoints: true } : {}),
-    canUpload: !row.supersededBy && !event.cancelledAt && !expired && !!event.requiresEvidence && viewer.id === row.memberId &&
+    canUpload: !row.supersededBy && !event.cancelledAt && now < uploadExpiresAt && !!event.requiresEvidence && viewer.id === row.memberId &&
       (row.status === "pending" || row.status === "declined"),
     canReview: !row.supersededBy && !event.cancelledAt && !!event.requiresEvidence && !!evidence && viewer.role === "admin" && row.status === "pending",
   };

@@ -77,7 +77,8 @@ function activate(c: Club) {
   applyAction(c, admin, "activateAvailabilityDetails", settings);
 }
 
-test("Uploading a detailed replacement stages it without changing published-shift eligibility", () => {
+test("Uploading a detailed replacement stages it without changing published-shift eligibility", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-16T01:00:00Z") });
   const c = fixture();
   activate(c);
   const s = c.schedules.find((s) => s.month === settings.month)!;

@@ -159,6 +159,20 @@ test("Buying points from a Cupid wallet charges the shared balance once and awar
   assert.equal(creditWalletBalance(club, a.id), 750_000);
 });
 
+test("A month can be exchanged through the 14th day and remains fixed after midnight", () => {
+  const { club, a, month, addPoint } = fixture(CREDIT_EXCHANGE_START_AT);
+  addPoint("special", 1);
+  const last = Date.parse("2027-01-14T23:59:59+07:00");
+  const command = parseCreditExchange({
+    month, direction: POINTS_TO_CREDITS, units: 5, operationId: crypto.randomUUID(), rate: CREDIT_EXCHANGE_RATE,
+  });
+  const receipt = exchangeMonthlyCredits(club, a, command, last);
+  assert.equal(creditExchangeView(club, a, "2027-01-15").months.some(row => row.month === month), false);
+  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, last + 1000), /14 ngày/);
+  assert.deepEqual(exchangeMonthlyCredits(club, a, command, last + 1000), receipt);
+  assert.equal(scoreFor(club, a.id, month).points, 0.75);
+});
+
 test("Both directions open exactly at midnight on December 1 in Vietnam", () => {
   const { club, a, date, month, at, addPoint } = fixture(CREDIT_EXCHANGE_START_AT);
   const previousDate = today(new Date(at - 1));

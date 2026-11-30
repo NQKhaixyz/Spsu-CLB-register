@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { eraseEventFromHistory } from "./activity";
+import { canChangeEventScores, eraseEventFromHistory, eventScoreLockedMessage } from "./activity";
 import { removeEventNotices } from "./workspace-notifications";
 import type { Identity } from "./actions";
 import { syncWeeks } from "./club";
@@ -23,6 +23,7 @@ export async function deleteEvent(identity: Identity, data: Record<string, unkno
     if (!admin?.active || admin.role !== "admin") throw new AuthError("Chỉ BĐH được xóa sự kiện.", 403);
     const event = club.events?.find(item => item.id === id);
     if (!event) return { club, revision, photosDeleted: true };
+    if (!canChangeEventScores(event)) throw new AuthError(eventScoreLockedMessage(event), 409);
 
     const photoIds = eraseEventFromHistory(club, id);
     removeEventNotices(club, id);

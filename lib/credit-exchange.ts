@@ -2,6 +2,7 @@ import { dateLabel, monthLabel, reportMembers, scoreFor, today, type Club, type 
 import { awardGameCredits, creditLoanStatus, creditWalletBalance, cupidCreditPartnerId, GameRuleError, spendGameCredits } from "./games";
 import { isNoticeId } from "./notification-types";
 import { formatScore } from "./score-format";
+import { canChangeMonthlyScore } from "./score-deadlines";
 import { sharingScoreBook } from "./sharing-scores";
 
 export const POINTS_TO_CREDITS = "points-to-credits";
@@ -63,7 +64,7 @@ export function creditExchangeView(club: Club, member: Member, date = today()) {
     ...(club.monthlyCreditUses ?? []).map(use => use.month), ...(club.monthlyCreditAwards ?? []).map(award => award.month)]);
   const { index } = sharingScoreBook(club);
   const availableMonths = creditableMember(member) ? [...months].sort().reverse().flatMap(candidate => {
-    if (!monthPattern.test(candidate) || candidate > month || !reportMembers(club, candidate, date).some(row => row.id === member.id)) return [];
+    if (!canChangeMonthlyScore(candidate, date) || !reportMembers(club, candidate, date).some(row => row.id === member.id)) return [];
     const { points } = scoreFor(club, member.id, candidate, undefined, index);
     return [{ month: candidate, points, units: exchangeUnits(points) }];
   }) : [];
@@ -108,6 +109,8 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
     receipt = { operationId, memberId: member.id, month, at, pointCents, spentCents, balanceChangeCents: wallet.balanceCents - before };
   } else {
     const { units } = command;
+    if (month <= date.slice(0, 7) && !canChangeMonthlyScore(month, date))
+      throw new GameRuleError("Đã hết hạn 14 ngày để đổi điểm của tháng này", 409);
     const available = creditExchangeView(club, member, date).months.find(row => row.month === month);
     if (!available || units > available.units) throw new GameRuleError("Điểm tháng không đủ cho số điểm muốn đổi", 409);
     const earnedCents = units * CREDITS_PER_POINT_UNIT_CENTS;

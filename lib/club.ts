@@ -16,6 +16,7 @@ import type { ScoreStanding } from "./score-ranks";
 import type { SemesterScoreRange } from "./semester-scores";
 import type { MonthlyScoreAdjustment } from "./monthly-score-import";
 import type { ScoreCriterion } from "./score-criteria";
+import { canChangeScoreThrough, scoreChangeThrough } from "./score-deadlines";
 import { roundSharingScore, sharingAdjustmentFor, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import type { SharingAdjustment, SharingAmounts, SharingState, SharingView } from "./sharing-types";
 import {
@@ -256,15 +257,11 @@ export function weekday(date: string) {
 export function weekId(date = today()) {
   return addDays(date, -((weekday(date) + 6) % 7));
 }
-export const weeklyScoreGraceWeek = "2026-11-23";
-const weeklyScoreGraceLastDay = "2026-12-02";
 export function weeklyScoreEditUntil(week: string) {
-  return week === weeklyScoreGraceWeek ? weeklyScoreGraceLastDay : addDays(week, 6);
+  return scoreChangeThrough(addDays(week, 6));
 }
 export function canEditWeeklyScore(week: string, now = new Date()) {
-  const day = today(now);
-  return week === weekId(day) ||
-    (week === weeklyScoreGraceWeek && day >= week && day <= weeklyScoreEditUntil(week));
+  return week <= today(now) && canChangeScoreThrough(addDays(week, 6), now);
 }
 export function dutyLocationFor(club: Pick<Club, "dutyLocations">, shift: Pick<Shift, "date" | "location">) {
   if (shift.location) return shift.location;
@@ -352,7 +349,7 @@ export function syncWeeks(club: Club, date = today()) {
       changed = true;
     }
   for (const w of club.weeks)
-    if (!w.closed && !w.reopenedForCorrection && addDays(w.id, 7) <= date) {
+    if (!w.closed && addDays(w.id, 7) <= date && (!w.reopenedForCorrection || date > weeklyScoreEditUntil(w.id))) {
       closeWeek(w, adminIds);
       club.logs.unshift({
         at: new Date().toISOString(),

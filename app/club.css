@@ -188,10 +188,30 @@ input[type="checkbox"]:disabled {
   z-index: 30;
 }
 .sidebar-brand {
-  padding: 0 10px 28px;
+  margin-bottom: 12px;
+  padding: 0 5px 17px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sidebar-identity {
+  min-width: 0;
+}
+.sidebar-identity .brand small {
+  display: none;
+}
+.sidebar-team-name {
+  display: block;
+  padding-inline-start: 52px;
+  color: var(--ink);
+  font-size: .9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sidebar-brand .mobile-close {
+  flex: none;
 }
 .brand {
   display: flex;
@@ -222,53 +242,6 @@ input[type="checkbox"]:disabled {
   font-weight: 700;
   margin-top: 6px;
   color: #8b9687;
-}
-.workspace-label {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 11px 9px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 30px;
-  background: #fcfdfb;
-}
-.workspace-symbol {
-  width: 29px;
-  height: 31px;
-  display: grid;
-  place-items: center;
-  background: #e8eee3;
-  color: #597148;
-  border-radius: 7px;
-}
-.workspace-label > div {
-  flex: 1;
-  min-width: 0;
-}
-.workspace-label strong {
-  font-size: 14px;
-  font-weight: 700;
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.workspace-label span:not(.workspace-symbol) {
-  display: block;
-  font-size: 13px;
-  color: #8f978c;
-  margin-top: 3px;
-}
-.workspace-label > svg {
-  color: #879080;
-}
-.nav-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: #a4aa9e;
-  letter-spacing: 1.2px;
-  margin: 0 13px 14px;
 }
 .sidebar nav {
   display: flex;
@@ -325,54 +298,6 @@ input[type="checkbox"]:disabled {
   place-items: center;
   font-weight: 700;
 }
-.sidebar-week {
-  margin: 37px 8px 20px;
-  padding: 15px 13px 13px;
-  background: #f6f8f0;
-  border: 1px solid #e9eddf;
-  border-radius: 10px;
-}
-.sidebar-week > div:first-child {
-  font-size: 13px;
-  letter-spacing: 1px;
-  color: #8b9977;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.live-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: #7e9b66;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px #8ba36b15;
-  flex-shrink: 0;
-}
-.sidebar-week strong {
-  font-size: 17px;
-  font-weight: 700;
-  display: block;
-  margin: 10px 0 6px;
-  letter-spacing: 0.4px;
-  color: #5d7050;
-}
-.sidebar-week p {
-  color: #9aa48d;
-  font-size: 13px;
-}
-.week-progress {
-  height: 3px;
-  background: #e3e9d7;
-  border-radius: 4px;
-  margin-top: 14px;
-  overflow: hidden;
-}
-.week-progress > span {
-  display: block;
-  height: 100%;
-  background: #a8bd88;
-}
 .sidebar-bottom {
   margin-top: auto;
 }
@@ -419,11 +344,19 @@ input[type="checkbox"]:disabled {
   height: 73px;
   border-bottom: 1px solid var(--line);
   background: #fffffff0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "breadcrumb calendar actions";
   align-items: center;
-  justify-content: space-between;
   padding: 0 36px;
   gap: 15px;
+}
+.topbar > .breadcrumb {
+  grid-area: breadcrumb;
+  min-width: 0;
+}
+.topbar .mobile-menu {
+  flex: none;
 }
 .breadcrumb {
   display: flex;
@@ -439,16 +372,71 @@ input[type="checkbox"]:disabled {
   font-size: 14px;
   font-weight: 600;
   color: #616d5e;
+  overflow-wrap: anywhere;
 }
 .topbar-right {
+  grid-area: actions;
   display: flex;
   align-items: center;
   gap: 18px;
 }
-.today-label {
-  font-size: 13px;
-  color: #939b8b;
+.topbar-calendar {
+  grid-area: calendar;
+  position: relative;
+  justify-self: start;
+  font-size: .8125rem;
   font-variant-numeric: tabular-nums;
+}
+.topbar-calendar > summary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 7px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--green-dark);
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.topbar-calendar > summary::-webkit-details-marker {
+  display: none;
+}
+.topbar-calendar > summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.topbar-calendar > summary > strong {
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--line);
+}
+.topbar-calendar[open] .topbar-calendar-chevron {
+  transform: rotate(180deg);
+}
+.topbar-calendar-detail {
+  position: absolute;
+  z-index: 32;
+  inset-block-start: calc(100% + 7px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 5px;
+  width: min(14rem, calc(100vw - 4rem));
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-warm);
+  color: var(--ink);
+  box-shadow: 0 6px 22px #1d342018;
+}
+.topbar-calendar-detail > span {
+  color: var(--muted);
+}
+.topbar-calendar-detail > progress {
+  width: 100%;
+  height: 5px;
+  margin-top: 4px;
+  accent-color: var(--green);
 }
 .topbar-divider {
   height: 22px;
@@ -2748,7 +2736,7 @@ tbody tr:hover {
   .welcome h1 {
     font-size: 31px;
   }
-  .today-label {
+  .topbar .breadcrumb > :is(span, svg) {
     display: none;
   }
   .page-heading {
@@ -2773,14 +2761,20 @@ tbody tr:hover {
   }
 }
 @media (max-width: 760px) {
+  .club-interface:has(.sidebar.mobile-open) {
+    z-index: 80;
+  }
   .sidebar {
     transform: translateX(-100%);
+    visibility: hidden;
     transition: transform 0.2s;
     width: 235px;
     box-shadow: 10px 0 50px #20371410;
   }
   .sidebar.mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    z-index: 80;
   }
   .mobile-close {
     display: inline-flex;
@@ -2798,11 +2792,26 @@ tbody tr:hover {
     border: 0;
     background: #1a301340;
     backdrop-filter: blur(2px);
-    z-index: 20;
+    z-index: 79;
   }
   .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "breadcrumb actions"
+      "calendar calendar";
     height: 62px;
     padding: 0 20px;
+  }
+  .topbar-calendar {
+    margin-inline-start: 36px;
+  }
+  .topbar-calendar > summary {
+    min-height: 30px;
+    padding: 0;
+    border-color: transparent;
+  }
+  .topbar-calendar-detail {
+    inset-inline: 0 auto;
   }
   .topbar-right {
     gap: 12px;
