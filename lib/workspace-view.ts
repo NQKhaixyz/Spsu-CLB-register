@@ -178,6 +178,7 @@ export function workspaceView(
   // Return personal settings on the signed-in account only.
   for (const member of [...view.club.members, ...(view.club.demoArchive?.members ?? [])]) {
     delete member.fontPreference;
+    delete member.themePreference;
     delete member.sidebarOrder;
   }
   if (view.me) delete view.me.sidebarOrder;

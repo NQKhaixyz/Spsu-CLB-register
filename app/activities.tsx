@@ -1,7 +1,9 @@
 "use client";
 import { CalendarDays, ChevronDown, MapPin, Paperclip, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, canEditWeeklyScore, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
+import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
+import type { BulletinBody } from "../lib/bulletin";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
@@ -18,8 +20,9 @@ import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
 import { EventRoundField } from "./event-round-field";
 import { EventDescription } from "./event-description";
-import { TextEmphasisEditor } from "./text-emphasis-editor";
 import { TitleField } from "./title-field";
+
+const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
 type ActivityProps = {club:Club;me:Member;isAdmin:boolean;week:string;busy:boolean;onAction:Act};
 type Act = (action: string, data: Record<string, unknown>, message: string, close?: boolean) => Promise<boolean>;
 type EventChange = "cancel" | "restore" | "delete";
@@ -196,7 +199,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               </div>
               <Badge status={cancelled ? "absent" : "neutral"}>{status}</Badge>
             </header>
-            {event.description && <EventDescription content={event.description} contentFormat={event.descriptionFormat} />}
+            {event.description && <EventDescription content={event.description} contentFormat={event.descriptionFormat}
+              richContent={event.richDescription} />}
             <div className="activity-actions event-card-actions">
               {actionableProof && <Button disabled={busy} onClick={() => {
                 if (multiple || (isAdmin && proofRows.length > 1)) showRegistrations(event.id);
@@ -296,11 +300,9 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
       </article>;
       })}</div>:<Empty title="Chưa có người tham gia">Danh sách sẽ hiển thị khi có thành viên đăng ký hoặc được BĐH thêm vào sự kiện</Empty>}
     </section>
-    {(eventDialog?.mode === "create" || editingEvent) ? (
-      <Dialog title={editingEvent ? "Sửa sự kiện" : "Tạo sự kiện"} onClose={close} busy={busy} wide className="event-composer-dialog">
-        <EventForm event={editingEvent} busy={busy} onAction={onAction} onClose={close} />
-      </Dialog>
-    ) : null}
+    {(eventDialog?.mode === "create" || editingEvent) && (
+      <EventForm key={editingEvent?.id ?? "new"} event={editingEvent} busy={busy} onAction={onAction} onClose={close} />
+    )}
     {eventChange && (
       <EventChangeDialog mode={eventChange.mode} event={eventChange.event} busy={busy} onAction={onAction} onClose={close} />
     )}
@@ -542,7 +544,15 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
   const [id] = useState(uid);
   const [name, setName] = useState(event?.name ?? "");
   const [location, setLocation] = useState(event?.location ?? "");
-  const [draft, setDraft] = useState({ content: event?.description ?? "", contentFormat: event?.descriptionFormat });
+  const [initialBody] = useState<BulletinBody>(() => {
+    const content = event?.description ?? "";
+    const contentFormat = event?.descriptionFormat;
+    const richContent = event?.richDescription;
+    const imported = contentFormat || richContent ? undefined : pastedMarkdownEmphasis(content);
+    return { content: imported ?? content, contentFormat: imported ? "emphasis" : contentFormat, richContent };
+  });
+  const [draft, setDraft] = useState<BulletinBody | undefined>(initialBody);
+  const [editorExpanded, setEditorExpanded] = useState(false);
   const [scoreSource, setScoreSource] = useState<"shared" | "individual" | "legacy">(
     event?.scoringMode === "contribution" ? "individual" : event && !event.scoringMode ? "legacy" : "shared");
   const [participation, setParticipation] = useState<"single" | "perRound">(event?.scoringMode === "perRound" ? "perRound" : "single");
@@ -553,11 +563,16 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
   const [startTime, setStartTime] = useState(event?.startTime ?? "");
   const [endTime, setEndTime] = useState(event?.endTime ?? "");
   const minEndDate = event || startDate > currentDay ? startDate : currentDay;
-  return <form onSubmit={async e => {
+  return <Dialog title={event ? "Sửa sự kiện" : "Tạo sự kiện"} onClose={onClose} busy={busy} wide
+    className={editorExpanded ? "event-composer-dialog bulletin-editor-expanded" : "event-composer-dialog"}>
+  <form onSubmit={async e => {
     const fields = formData(e);
+    if (!draft || busy) return;
+    const body = !event || draft !== initialBody
+      ? { description: draft.content, descriptionFormat: draft.contentFormat, richDescription: draft.richContent ?? null } : {};
     const action = event ? "editEvent" : "createEvent";
     const message = event ? "Đã cập nhật sự kiện" : "Đã tạo sự kiện và mở đăng ký";
-    if (await onAction(action, { ...fields, id: event?.id ?? id, requiresEvidence: fields.requiresEvidence === "on",
+    if (await onAction(action, { ...fields, ...body, id: event?.id ?? id, requiresEvidence: fields.requiresEvidence === "on",
       scoringMode: scoreSource === "legacy" ? undefined : scoreSource === "individual" ? "contribution" : participation,
       points: scoreSource === "shared" ? parseScoreInput(sharedPoints) : undefined }, message, false)) onClose();
   }}>
@@ -580,10 +595,14 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
       </div>
       <div className="event-compose-writing">
       <div className="event-compose-description">
-        <TextEmphasisEditor label="Mô tả sự kiện (không bắt buộc)" name="description" formatName="descriptionFormat"
-          rows={10} maxLength={eventDescriptionLimit} initialText={event?.description} initialFormat={event?.descriptionFormat} busy={busy}
-          autoFormatPaste autoGrow
-          onDraftChange={(content, contentFormat) => setDraft({ content, contentFormat })} />
+        <Suspense fallback={<p className="hint" role="status">Đang mở trình soạn mô tả…</p>}>
+          <BulletinRichEditor label="Mô tả sự kiện (không bắt buộc)" contentLimit={eventDescriptionLimit}
+            initial={initialBody} busy={busy} expanded={editorExpanded} onExpand={() => setEditorExpanded(value => !value)}
+            onDraftChange={setDraft} />
+        </Suspense>
+        {!draft && <p className="form-error" role="alert">
+          Rút gọn mô tả hoặc giảm định dạng. Mô tả tối đa {eventDescriptionLimit} ký tự
+        </p>}
       </div>
       <div className="event-compose-settings">
         <Field label="Cách nhập điểm">
@@ -628,14 +647,15 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
             </div>
           </div>
           <div className="event-card-details">
-            {draft.content.trim() ? <EventDescription {...draft} /> :
+            {draft?.content.trim() ? <EventDescription {...draft} /> :
               <p className="hint">Mô tả sẽ hiện ở đây</p>}
           </div>
         </article>
       </section>
     </div>
-    <FormFooter label={event ? "Lưu thay đổi" : "Tạo và mở đăng ký"} onCancel={onClose} busy={busy} />
-  </form>;
+    <FormFooter label={event ? "Lưu thay đổi" : "Tạo và mở đăng ký"} onCancel={onClose} busy={busy} disabled={!draft} />
+  </form>
+  </Dialog>;
 }
 type ManualFormProps = { club: Club; member: Member; committeeFilter: CommitteeFilter; week: string; busy: boolean; onAction: Act;
   onClose: () => void; lockedManualKeys?: string[] };

@@ -1,4 +1,6 @@
 import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
+import type { BulletinBody } from "../lib/bulletin";
+import { bulletinRichText } from "../lib/bulletin-rich";
 import { BulletinText } from "./bulletin-text";
 
 function isDivider(line: string) {
@@ -6,22 +8,33 @@ function isDivider(line: string) {
   return /^-{3,}$/.test(dashes) || (/^[-–—]{2,}$/.test(dashes) && /[–—]/.test(dashes));
 }
 
-export function EventDescription({ content, contentFormat }: { content: string; contentFormat?: "emphasis" }) {
-  const lines = content.split(/\r?\n/);
-  const blocks: (string | null)[] = [];
+function divide<T>(items: T[], divider: (item: T) => boolean) {
+  const blocks: (T[] | null)[] = [];
   let start = 0;
-  lines.forEach((line, index) => {
-    if (!isDivider(line)) return;
-    if (start < index) blocks.push(lines.slice(start, index).join("\n"));
+  items.forEach((item, index) => {
+    if (!divider(item)) return;
+    if (start < index) blocks.push(items.slice(start, index));
     blocks.push(null);
     start = index + 1;
   });
-  if (start < lines.length) blocks.push(lines.slice(start).join("\n"));
+  if (start < items.length) blocks.push(items.slice(start));
+  return blocks;
+}
+
+export function EventDescription({ content, contentFormat, richContent }: BulletinBody) {
+  if (richContent) return <div className="event-description">
+    {divide(richContent.content, node => node.type === "paragraph" && isDivider(bulletinRichText(node))).map((block, index) =>
+      block ? <BulletinText key={index} content="" richContent={{ type: "doc", content: block }} /> : <hr key={index} />,
+    )}
+  </div>;
+
+  const lines = content.split(/\r?\n/);
   return <div className="event-description">
-    {blocks.map((block, index) => {
+    {divide(lines, isDivider).map((block, index) => {
       if (block === null) return <hr key={index} />;
-      const imported = contentFormat ? undefined : pastedMarkdownEmphasis(block);
-      return <div key={index}><BulletinText content={imported ?? block} contentFormat={imported ? "emphasis" : contentFormat} /></div>;
+      const source = block.join("\n");
+      const imported = contentFormat ? undefined : pastedMarkdownEmphasis(source);
+      return <div key={index}><BulletinText content={imported ?? source} contentFormat={imported ? "emphasis" : contentFormat} /></div>;
     })}
   </div>;
 }

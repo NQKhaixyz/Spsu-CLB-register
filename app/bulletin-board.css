@@ -418,32 +418,12 @@
 }
 .bulletin-format-preview small { color: var(--muted); }
 .bulletin-format-preview summary { cursor: pointer; color: var(--muted); font-size: .875rem; }
-.dialog.wide.bulletin-composer-dialog { width: min(80rem, 100%); max-width: none; }
-.bulletin-compose-layout { display: grid; gap: 16px; align-items: start; }
-.bulletin-compose-fields, .bulletin-compose-preview { min-width: 0; }
+.dialog.wide.bulletin-composer-dialog { width: min(57rem, 100%); max-width: none; }
+.bulletin-compose-fields { min-width: 0; }
 .bulletin-compose-schedule { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bulletin-compose-schedule :is(.field, input) { min-width: 0; }
-@media (max-width: 940px) {
+@media (max-width: 600px) {
   .bulletin-compose-schedule { grid-template-columns: minmax(0, 1fr); }
-}
-.bulletin-compose-preview-label { display: none; margin: 0 0 10px; color: var(--muted); font-size: .875rem; }
-.bulletin-compose-preview-body {
-  margin-top: 8px;
-  min-width: 0;
-  min-height: 10rem;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-warm);
-  overflow-wrap: anywhere;
-}
-.bulletin-compose-preview[data-preview-open="false"] .bulletin-compose-preview-body { display: none; }
-@media (min-width: 761px) {
-  .bulletin-compose-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bulletin-compose-preview { padding-inline-start: 16px; border-inline-start: 1px solid var(--line); align-self: stretch; }
-  .bulletin-compose-preview-label,
-  .bulletin-compose-preview[data-preview-open="false"] .bulletin-compose-preview-body { display: block; }
-  .bulletin-compose-preview .bulletin-compose-preview-toggle { display: none; }
 }
 .bulletin-editor {
   display: grid;
@@ -524,6 +504,11 @@
   overflow-wrap: anywhere;
 }
 .bulletin-rich-content p { margin: 0; }
+.bulletin-rich-content mark {
+  background: #ffe789;
+  color: #312806;
+  border-radius: 2px;
+}
 .bulletin-rich-content :is(ul, ol) {
   margin: 0;
   padding-inline-start: 1.55em;

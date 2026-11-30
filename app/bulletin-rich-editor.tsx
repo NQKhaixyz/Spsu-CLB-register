@@ -1,6 +1,6 @@
 "use client";
 
-import { Extension, type Editor, type RawCommands } from "@tiptap/core";
+import { Extension, Mark, type Editor, type RawCommands } from "@tiptap/core";
 import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { closeHistory } from "@tiptap/pm/history";
 import { Slice } from "@tiptap/pm/model";
@@ -8,7 +8,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
-  Bold, CaseUpper, Eraser, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2,
+  Bold, CaseUpper, Eraser, Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2,
   Minimize2, Redo2, Strikethrough, Underline, Undo2, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -36,19 +36,18 @@ const paragraphIndent = Extension.create({
   },
 });
 
+const highlight = Mark.create({
+  name: "highlight",
+  parseHTML: () => [{ tag: "mark" }],
+  renderHTML: () => ["mark", 0],
+});
+
 const extensions = [
   StarterKit.configure({ blockquote: false, code: false, codeBlock: false, heading: false, horizontalRule: false,
     link: false, trailingNode: false }),
-  TextStyle, Color, FontSize, paragraphIndent,
+  TextStyle, Color, FontSize, highlight, paragraphIndent,
 ];
 
-const textSizes = [
-  ["", "Cỡ chữ"],
-  ["13px", "Nhỏ"],
-  ["16px", "Vừa"],
-  ["21px", "Lớn"],
-  ["27px", "Rất lớn"],
-] as const;
 const textColors = [
   ["", "Màu chữ"],
   ["#316348", "Xanh rêu"],
@@ -86,7 +85,7 @@ function indent(editor: Editor, delta: 1 | -1) {
   return chain.command(indentParagraphs(delta)).run();
 }
 
-function uppercaseEditor(editor: Editor) {
+function uppercaseEditor(editor: Editor, contentLimit: number) {
   const { state, view } = editor;
   const { selection, doc, schema } = state;
   const from = selection.empty ? 0 : selection.from;
@@ -102,7 +101,7 @@ function uppercaseEditor(editor: Editor) {
     transaction.replaceWith(transaction.mapping.map(start), transaction.mapping.map(end), schema.text(upper, node.marks));
   });
   if (transaction.docChanged) {
-    if (!normalizeBulletinRichDocument(transaction.doc.toJSON())) return false;
+    if (!normalizeBulletinRichDocument(transaction.doc.toJSON(), contentLimit)) return false;
     if (selection instanceof TextSelection && !selection.empty) {
       const start = transaction.mapping.map(selection.from, -1);
       const end = transaction.mapping.map(selection.to, 1);
@@ -135,8 +134,8 @@ function FormatSelect({ label, value, disabled, options, onChange }: {
   </select>;
 }
 
-function EditorTools({ editor, disabled, expanded, onExpand }: {
-  editor: Editor; disabled: boolean; expanded: boolean; onExpand: () => void;
+function EditorTools({ editor, disabled, expanded, onExpand, contentLimit }: {
+  editor: Editor; disabled: boolean; expanded: boolean; onExpand: () => void; contentLimit: number;
 }) {
   const [uppercaseError, setUppercaseError] = useState(false);
   const state = useEditorState({ editor, selector: ({ editor }) => ({
@@ -144,6 +143,7 @@ function EditorTools({ editor, disabled, expanded, onExpand }: {
     italic: editor.isActive("italic"),
     underline: editor.isActive("underline"),
     strike: editor.isActive("strike"),
+    highlight: editor.isActive("highlight"),
     bullets: editor.isActive("bulletList"),
     numbers: editor.isActive("orderedList"),
     canUndo: editor.can().undo(),
@@ -151,7 +151,6 @@ function EditorTools({ editor, disabled, expanded, onExpand }: {
     inList: editor.isActive("listItem"),
     canNest: editor.can().sinkListItem("listItem"),
     canLift: editor.can().liftListItem("listItem"),
-    size: editor.getAttributes("textStyle").fontSize as string | undefined,
     color: editor.getAttributes("textStyle").color as string | undefined,
   }) });
   const tool = (label: string, icon: LucideIcon, onClick: () => void, active?: boolean, unavailable = false): ReactNode =>
@@ -163,11 +162,10 @@ function EditorTools({ editor, disabled, expanded, onExpand }: {
       {tool("In nghiêng", Italic, () => format(editor).toggleItalic().run(), state.italic)}
       {tool("Gạch dưới", Underline, () => format(editor).toggleUnderline().run(), state.underline)}
       {tool("Gạch ngang", Strikethrough, () => format(editor).toggleStrike().run(), state.strike)}
-      {tool("Viết hoa", CaseUpper, () => setUppercaseError(!uppercaseEditor(editor)))}
+      {tool("Viết hoa", CaseUpper, () => setUppercaseError(!uppercaseEditor(editor, contentLimit)))}
     </div>
     <div className="bulletin-rich-tool-group">
-      <FormatSelect label="Cỡ chữ" value={state.size ?? ""} options={textSizes} disabled={disabled}
-        onChange={value => (value ? format(editor).setFontSize(value) : format(editor).unsetFontSize()).run()} />
+      {tool("Tô sáng", Highlighter, () => format(editor).toggleMark("highlight").run(), state.highlight)}
       <FormatSelect label="Màu chữ" value={state.color ?? ""} options={textColors} disabled={disabled}
         onChange={value => (value ? format(editor).setColor(value) : format(editor).unsetColor()).run()} />
       {tool("Xóa định dạng", Eraser, () => format(editor).unsetAllMarks().clearNodes().command(indentParagraphs(0)).run())}
@@ -189,8 +187,12 @@ function EditorTools({ editor, disabled, expanded, onExpand }: {
   </>;
 }
 
-export default function BulletinRichEditor({ initial, busy, expanded, onExpand, onDraftChange }: {
+export default function BulletinRichEditor({
+  initial, busy, expanded, onExpand, onDraftChange, label = "Nội dung", contentLimit = bulletinContentLimit,
+}: {
   initial: BulletinBody; busy: boolean; expanded: boolean; onExpand: () => void;
+  label?: string;
+  contentLimit?: number;
   onDraftChange: (body: BulletinBody | undefined) => void;
 }) {
   const editor = useEditor({
@@ -200,11 +202,11 @@ export default function BulletinRichEditor({ initial, busy, expanded, onExpand, 
     content: bulletinEditorDocument(initial),
     editable: !busy,
     editorProps: {
-      attributes: { class: "bulletin-editable bulletin-rich-content", role: "textbox", "aria-label": "Nội dung",
+      attributes: { class: "bulletin-editable bulletin-rich-content", role: "textbox", "aria-label": label,
         "aria-multiline": "true", tabindex: "0" },
       handlePaste(view, event, slice) {
         const plain = event.clipboardData?.getData("text/plain");
-        if (!plain || plain.length > bulletinContentLimit) return false;
+        if (!plain || plain.length > contentLimit) return false;
         let styled = false;
         slice.content.descendants(node => {
           if (node.marks.length || node.type.name === "bulletList" || node.type.name === "orderedList") styled = true;
@@ -218,16 +220,16 @@ export default function BulletinRichEditor({ initial, busy, expanded, onExpand, 
       },
     },
     onUpdate({ editor }) {
-      const richContent = normalizeBulletinRichDocument(editor.getJSON());
+      const richContent = normalizeBulletinRichDocument(editor.getJSON(), contentLimit);
       onDraftChange(richContent ? { content: bulletinRichText(richContent), richContent } : undefined);
     },
   });
 
   useEffect(() => { editor?.setEditable(!busy, false); }, [editor, busy]);
 
-  return <section className="bulletin-editor" aria-label="Soạn nội dung">
-    <span className="bulletin-editor-label">Nội dung</span>
-    {editor && <EditorTools editor={editor} disabled={busy} expanded={expanded} onExpand={onExpand} />}
+  return <section className="bulletin-editor" aria-label={label}>
+    <span className="bulletin-editor-label">{label}</span>
+    {editor && <EditorTools editor={editor} disabled={busy} expanded={expanded} onExpand={onExpand} contentLimit={contentLimit} />}
     <EditorContent editor={editor} />
   </section>;
 }

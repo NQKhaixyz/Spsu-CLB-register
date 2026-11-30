@@ -10,9 +10,11 @@ import { rankScoreRows } from "../lib/score-ranks";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { displayMessage } from "../lib/display-message";
 import { resolveFont } from "../lib/interface-fonts";
+import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabs, sidebarTabLabels, teamSidebarOrder, type SidebarTab } from "../lib/workspace-navigation";
 import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabel } from "../lib/member-positions";
 import { FontSettings } from "./font-settings";
+import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
@@ -71,12 +73,10 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock3,
-  Coffee,
   FileSpreadsheet,
   Gamepad2,
   HeartHandshake,
   ImagePlus,
-  LayoutDashboard,
   Leaf,
   ListFilter,
   LoaderCircle,
@@ -153,7 +153,6 @@ import {
 
 type Tab =
   | "weeklyScores"
-  | "overview"
   | "meetings"
   | "requests"
   | "duties"
@@ -210,13 +209,27 @@ const digits = (number: number) => String(number).padStart(2, "0");
 export default function Workspace() {
   const [view, setView] = useState<View | null>(null);
   const savedFont = resolveFont(view?.me?.fontPreference);
+  const savedTheme = resolveInterfaceTheme(view?.me?.themePreference);
   useLayoutEffect(() => {
     document.documentElement.dataset.font = savedFont;
   }, [savedFont]);
+  useLayoutEffect(() => {
+    if (savedTheme === defaultInterfaceTheme) return;
+    const root = document.documentElement;
+    const palette = interfaceThemePalette(savedTheme);
+    root.dataset.interfaceTheme = savedTheme;
+    root.style.setProperty("--theme-swatch", palette.color);
+    root.style.setProperty("--theme-accent", palette.accent);
+    return () => {
+      delete root.dataset.interfaceTheme;
+      root.style.removeProperty("--theme-swatch");
+      root.style.removeProperty("--theme-accent");
+    };
+  }, [savedTheme]);
   const [loading, setLoading] = useState(true);
   const [auth, setAuth] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("bulletin");
   const [focusGameRoom, setFocusGameRoom] = useState<string>();
   const [linkedBulletin, setLinkedBulletin] = useState<string>();
   const [eventFocus, setEventFocus] = useState<{ id: string }>();
@@ -720,12 +733,12 @@ export default function Workspace() {
         </Button>
       </div>
     );
-  const activeTab = !isAdmin && (tab === "overview" || tab === "settings") ? "personal" : tab;
+  const activeTab = !isAdmin && tab === "settings" ? "personal" : tab;
   const activeSidebarTab = sidebarTabs.find(id => sidebarGroups[id].sections.includes(activeTab));
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameTabs.includes(activeTab);
   const headerTitle = activeSidebarTab ? sidebarTabLabels[activeSidebarTab]
-    : inGames ? "Trò chơi" : activeTab === "overview" ? "Tổng quan" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
+    : inGames ? "Trò chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
   const accountRole = memberRoleLabel(me);
   const week =
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
@@ -1505,59 +1518,6 @@ export default function Workspace() {
       </select>
     </label>
   );
-  function meetingCard() {
-    const w = week;
-    return (
-      <div className="meeting-card">
-        <div className="meeting-card-top">
-          <span className="eyebrow">
-            LỊCH HỌP TUẦN
-          </span>
-          <Badge
-            status={
-              w.cancelled ? "neutral" : w.closed ? "neutral" : "attending"
-            }
-          >
-            {w.cancelled
-              ? "Không họp"
-              : w.closed
-                ? "Đã chốt"
-                : "Đang mở đăng ký"}
-          </Badge>
-        </div>
-        <h2>
-          {w.cancelled ? "Không tổ chức họp" : "Thông tin buổi họp"}
-        </h2>
-        <p>{w.cancelled ? "Tuần này không yêu cầu đăng ký" : w.closed ? "Đăng ký tuần này đã được chốt" : "Đăng ký tham gia hoặc xin vắng trước khi chốt tuần"}</p>
-        <div className="meeting-info">
-          <span>
-            <CalendarDays size={16} />
-            {w.meetingDate
-              ? `${["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"][weekday(w.meetingDate)]}, ${dateLabel(w.meetingDate)}`
-              : "BĐH chưa đặt ngày họp"}
-            {w.meetingDate ? ` · ${w.time}` : ""}
-          </span>
-          <span>
-            <MapPin size={16} />
-            {w.location || "Địa điểm sẽ được cập nhật"}
-          </span>
-        </div>
-        <div className="meeting-card-bottom">
-          <div className="avatar-stack">
-            <span>
-              {`${count("attending")} thành viên đã đăng ký`}
-            </span>
-          </div>
-          {isAdmin ? (
-            <Button variant="light" onClick={editMeeting} disabled={w.closed && !!w.meetingDate}>
-              {w.closed ? "Bổ sung ngày họp" : "Đặt lịch họp"} <ArrowUpRightIcon />
-            </Button>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
-
   function meetingActivityFacts(w: Week) {
     return <div className="activity-meta">
       <span><CalendarDays size={17} aria-hidden="true" />
@@ -1869,132 +1829,6 @@ export default function Workspace() {
       </section>
     );
   }
-  function overview() {
-    return (
-      <>
-        <div className="page-heading">
-          <div>
-            <span className="eyebrow">QUẢN LÝ ĐỘI</span>
-            <h1>
-              Tổng quan
-            </h1>
-            <p>Tình hình đăng ký họp, lịch trực và yêu cầu cần xử lý</p>
-          </div>
-          {weekSelect}
-        </div>
-        <div className="stats-grid">
-          <Stat
-            title="Thành viên Đội"
-            value={liveMembers.length}
-            description="Đang cùng nhau hoạt động"
-            icon={Users}
-            onClick={() => go("members")}
-          />
-          <Stat
-            title="Đăng ký tham gia"
-            value={count("attending")}
-            description="Sẵn sàng cho buổi họp"
-            icon={UserCheck}
-            color="purple"
-            onClick={() => {
-              go("meetings");
-              setFilter("attending");
-            }}
-          />
-          <Stat
-            title="Yêu cầu chưa xử lý"
-            value={count("pending")}
-            description="Đang chờ BĐH phê duyệt"
-            icon={Clock3}
-            color="amber"
-            onClick={() => go("meetings")}
-          />
-          <Stat
-            title="Đăng ký xin vắng"
-            value={count("absent")}
-            description={`${count("unregistered")} thành viên chưa đăng ký`}
-            icon={Coffee}
-            color="rose"
-            onClick={() => {
-              go("meetings");
-              setFilter("absent");
-            }}
-          />
-        </div>
-        <div className="overview-middle">
-          {meetingCard()}
-          {requestsPanel()}
-        </div>
-        {meetingTable(true)}
-        <div className="bottom-grid">
-          <section className="panel next-duty">
-            <PanelHead
-              title="Lịch trực sắp tới"
-              action={
-                <LinkButton onClick={() => go("duties")}>
-                  Xem lịch trực
-                </LinkButton>
-              }
-            />
-            {club.schedules
-              .filter((s) => s.published)
-              .flatMap((s) => s.shifts.filter((t) => isShiftPublished(s, t)))
-              .filter((t) => t.date >= today() && !t.cancelled)
-              .sort((a, b) => a.id.localeCompare(b.id))
-              .slice(0, 2)
-              .map((shift) => (
-                <div className="upcoming-row" key={shift.id}>
-                  <div className="date-tile">
-                    <span>THÁNG {Number(shift.date.slice(5, 7))}</span>
-                    <strong>{shift.date.slice(8)}</strong>
-                  </div>
-                  <div>
-                    <strong>
-                      Ca trực {shift.period === "am" ? "sáng" : "chiều"}
-                    </strong>
-                    <span className="duty-shift-location">{dutyLocationLabel(shift, club)}</span>
-                    <span>
-                      <MemberNames memberIds={shift.assignments.map(a => a.memberId)} separator=" · " fallback="Chưa phân công" />
-                    </span>
-                  </div>
-                  <Badge status="neutral">
-                    {shift.assignments.length}/{shiftCapacity(shift)} người
-                  </Badge>
-                </div>
-              ))}
-            {!club.schedules.some(
-              (s) => s.shifts.some((t) => isShiftPublished(s, t) && t.date >= today() && !t.cancelled),
-            ) ? (
-              <div className="compact-empty">
-                <CalendarDays size={20} />
-                <span>
-                  Chưa có ca trực sắp tới, xếp lịch cho tháng mới nhé
-                </span>
-              </div>
-            ) : null}
-          </section>
-          <section className="note-card">
-            <div className="note-icon">
-              <Leaf size={23} />
-            </div>
-            <h3>
-              Đều đặn một chút
-              <br />
-              Gắn kết nhiều hơn
-            </h3>
-            <p>
-              Mỗi ca trực, mỗi buổi họp đều là một phần đóng góp của bạn cho
-              Đội
-            </p>
-            <span>
-              GIỮ NHỊP, CÙNG NHAU <ArrowRight size={15} />
-            </span>
-          </section>
-        </div>
-      </>
-    );
-  }
-
   function duties() {
     const thisDutyWeek = weekId();
     const dutyWeekEnd = addDays(dutyWeek, 6);
@@ -3522,10 +3356,6 @@ export default function Workspace() {
             <Settings2 size={18} />
             <span>Cài đặt cá nhân</span>
           </button>
-          {isAdmin && <button className={activeTab === "overview" ? "active" : ""} onClick={() => go("overview")}>
-            <LayoutDashboard size={18} />
-            <span>Tổng quan</span>
-          </button>}
           {isAdmin ? (
             <button
               className={activeTab === "settings" ? "active" : ""}
@@ -3646,9 +3476,7 @@ export default function Workspace() {
               ))}
             </nav>
           )}
-          {activeTab === "overview" ? (
-            overview()
-          ) : activeTab === "meetings" ? (
+          {activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
           ) : activeTab === "weeklyScores" ? (
             weeklyScorePage()
@@ -3709,8 +3537,12 @@ export default function Workspace() {
           ) : activeTab === "preferences" ? (
             <>
               <div className="page-heading"><h1>Cài đặt cá nhân</h1></div>
-              <FontSettings key={me.id + savedFont} current={savedFont} busy={busy}
-                onSave={font => { void act("setMyFont", { font }, "Đã lưu phông chữ của bạn", false); }} />
+              <div className="personal-preferences">
+                <InterfaceThemeSettings key={me.id + savedTheme} current={savedTheme} busy={busy}
+                  onSave={theme => { void act("setMyTheme", { theme }, "Đã lưu màu giao diện của bạn", false); }} />
+                <FontSettings key={me.id + savedFont} current={savedFont} busy={busy}
+                  onSave={font => { void act("setMyFont", { font }, "Đã lưu phông chữ của bạn", false); }} />
+              </div>
             </>
           ) : activeTab === "settings" ? (
             settings()
@@ -3785,19 +3617,5 @@ export default function Workspace() {
       ) : null}
     </div>
     </MemberIdentityContext.Provider>
-  );
-}
-function ArrowUpRightIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M7 17 17 7M7 7h10v10" />
-    </svg>
   );
 }

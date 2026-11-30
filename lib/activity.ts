@@ -1,4 +1,5 @@
 import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
+import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
 import { sharingSourceKey } from "./sharing-types";
 
@@ -46,6 +47,7 @@ export type ClubEvent = {
   name: string;
   description?: string;
   descriptionFormat?: "emphasis";
+  richDescription?: BulletinRichDocument;
   location?: string;
   requiresEvidence?: boolean;
   scoringMode?: EventScoringMode;
@@ -295,6 +297,20 @@ function requireValue(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 const text = (value: unknown, max = 500) => String(value ?? "").trim().slice(0, max);
+function eventDescriptionFields(data: Record<string, unknown>, previous?: ClubEvent) {
+  const { richDescription: postedRich, descriptionFormat: postedFormat } = data;
+  requireValue(postedFormat === undefined || postedFormat === "emphasis", "Định dạng mô tả không hợp lệ.");
+
+  const preserveRich = postedRich === undefined && postedFormat === undefined &&
+    (data.description === undefined || data.description === previous?.description);
+  const parsedRich = postedRich != null ? normalizeBulletinRichDocument(postedRich, eventDescriptionLimit) : undefined;
+  requireValue(postedRich == null || parsedRich, `Mô tả sự kiện có định dạng không hợp lệ hoặc vượt quá ${eventDescriptionLimit} ký tự.`);
+  const richDescription = preserveRich ? previous?.richDescription : parsedRich;
+  const description = richDescription ? bulletinRichText(richDescription).trim()
+    : previous && data.description === undefined ? previous.description ?? "" : text(data.description, eventDescriptionLimit);
+  const descriptionFormat = richDescription ? undefined : postedFormat ?? previous?.descriptionFormat;
+  return { description, descriptionFormat, richDescription };
+}
 const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
   !Number.isNaN(Date.parse(date)) && new Date(date + "T12:00:00Z").toISOString().slice(0, 10) === date;
 const optionalTime = (value: unknown): value is string =>
@@ -455,11 +471,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const schedule = { startDate, endDate, startTime: startTime || undefined, endTime: endTime || undefined };
     requireValue(data.requiresEvidence === undefined || typeof data.requiresEvidence === "boolean", "Chọn yêu cầu minh chứng hợp lệ.");
     const requiresEvidence = data.requiresEvidence ?? (action === "editEvent" && !!existing?.requiresEvidence);
-    const description = action === "editEvent" && data.description === undefined
-      ? existing?.description ?? ""
-      : text(data.description, eventDescriptionLimit);
-    requireValue(data.descriptionFormat === undefined || data.descriptionFormat === "emphasis", "Định dạng mô tả không hợp lệ.");
-    const descriptionFormat = data.descriptionFormat ?? existing?.descriptionFormat;
+    const body = eventDescriptionFields(data, action === "editEvent" ? existing : undefined);
     const location = action === "editEvent" && data.location === undefined
       ? existing?.location ?? ""
       : text(data.location, eventLocationLimit);
@@ -473,7 +485,9 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       : scoringMode ? `${eventScoringLabels[scoringMode]} · ${points} điểm` : `${points} điểm/lượt đầu`;
     if (existing) {
       requireValue(!existing.cancelledAt, "Sự kiện đã hủy.");
-      const same = existing.name === name && (existing.description ?? "") === description && existing.descriptionFormat === descriptionFormat &&
+      const same = existing.name === name && (existing.description ?? "") === body.description &&
+        existing.descriptionFormat === body.descriptionFormat &&
+        JSON.stringify(existing.richDescription) === JSON.stringify(body.richDescription) &&
         (existing.location ?? "") === location &&
         existing.startDate === startDate && existing.endDate === endDate && existing.points === points &&
         (existing.startTime ?? "") === startTime && (existing.endTime ?? "") === endTime &&
@@ -516,13 +530,13 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
           if (evidenceExpired) delete row.evidence;
         }
       }
-      Object.assign(existing, { name, description, descriptionFormat, location, ...schedule, ...scoring, requiresEvidence });
+      Object.assign(existing, { name, ...body, location, ...schedule, ...scoring, requiresEvidence });
       log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}, ${scoringLabel}`);
       return true;
     }
     requireValue(endDate >= today(), "Ngày kết thúc sự kiện không được trước hôm nay.");
     const createdAt = Date.now();
-    (club.events ??= []).push({ id, name, description, descriptionFormat, location, ...schedule, ...scoring,
+    (club.events ??= []).push({ id, name, ...body, location, ...schedule, ...scoring,
       requiresEvidence, createdAt: new Date(createdAt).toISOString(), createdBy: me.id });
     (club.eventAnnouncements ??= []).push({ id: crypto.randomUUID(), eventId: id, createdAt });
     log(`Tạo sự kiện ${name}: ${startDate} – ${endDate}, ${scoringLabel}`);

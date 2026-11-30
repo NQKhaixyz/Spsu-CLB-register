@@ -5,6 +5,7 @@ import { createClub, createDutyShiftSlots, type AvailabilityDataset } from "../l
 import { academicWeekForClub } from "../lib/availability";
 import { workspaceView } from "../lib/workspace-view";
 import { resolveFont, interfaceFonts } from "../lib/interface-fonts";
+import { interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabLabels, sidebarTabs, teamSidebarOrder } from "../lib/workspace-navigation";
 import { memberPositions, memberRoleLabel } from "../lib/member-positions";
 import { bulletinDateInput, bulletinView, parseBulletinDate, pruneBulletinState, pruneExpiredBulletinPosts } from "../lib/bulletin";
@@ -49,6 +50,34 @@ test("Members and admins save independent typefaces that follow their own accoun
   applyAction(c, owner, "setMyFont", { font: "inter" });
   assert.equal(saved(owner).me?.fontPreference, "inter");
   assert.equal(saved(member).me?.fontPreference, "spectral");
+});
+test("Interface colors are validated, follow the signed-in account and support readable light selections", () => {
+  const { c, pending } = fixture();
+  pending.userId = "theme-test-member";
+  const member = { userId: pending.userId, displayName: pending.name, email: "" };
+  const saved = (user: typeof owner) => workspaceView(JSON.parse(JSON.stringify(c)), user, 1);
+
+  assert.equal(resolveInterfaceTheme(saved(member).me?.themePreference), "default");
+  applyAction(c, owner, "setMyTheme", { theme: "#294e8d" });
+  applyAction(c, member, "setMyTheme", { theme: "#FBCFE8" });
+  assert.equal(saved(member).me?.themePreference, "#fbcfe8");
+  assert.equal(saved(owner).me?.themePreference, "#294e8d");
+  for (const user of [owner, member]) {
+    assert.ok(saved(user).club.members.every(item => item.themePreference === undefined));
+  }
+  assert.throws(() => applyAction(c, owner, "setMyTheme", { theme: "#111111", memberId: pending.id }), /tài khoản của mình/);
+  for (const theme of [null, false, "#fff", "#abcdef\n", "url(https://example.test)", "#ff000080", {}]) {
+    assert.throws(() => applyAction(c, member, "setMyTheme", { theme }), /Màu giao diện/);
+  }
+  applyAction(c, member, "setMyTheme", { theme: "default" });
+  assert.equal(saved(member).me?.themePreference, "default");
+  assert.equal(saved(owner).me?.themePreference, "#294e8d");
+
+  const palette = interfaceThemePalette("#ffffff");
+  assert.equal(palette.color, "#ffffff");
+  const gray = parseInt(palette.accent.slice(1, 3), 16) / 255;
+  const luminance = ((gray + 0.055) / 1.055) ** 2.4;
+  assert.ok(1.05 / (luminance + 0.05) >= 4.5);
 });
 function fixture() {
   const c=createClub(owner.userId);
@@ -153,7 +182,8 @@ test("Rich bulletin bodies preserve nested formatting through edits and member r
     type: "doc",
     content: [
       { type: "paragraph", attrs: { indent: 2 }, content: [{ type: "text", text: "Lời nhắc", marks: [
-        { type: "bold" }, { type: "underline" }, { type: "textStyle", attrs: { color: "#234f8d", fontSize: "21px" } },
+        { type: "bold" }, { type: "italic" }, { type: "underline" }, { type: "strike" }, { type: "highlight" },
+        { type: "textStyle", attrs: { color: "#234f8d", fontSize: "21px" } },
       ] }] },
       { type: "orderedList", attrs: { start: 3 }, content: [{ type: "listItem", content: [
         { type: "paragraph", content: [{ type: "text", text: "Mang tài liệu", marks: [{ type: "strike" }] }] },

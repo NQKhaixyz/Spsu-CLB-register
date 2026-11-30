@@ -53,6 +53,7 @@ import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
 import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
 import { isFontId } from "./interface-fonts";
+import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
 import { sidebarTabs, teamSidebarOrder } from "./workspace-navigation";
 import { planDutyWeek } from "./duty-week-plan";
@@ -190,6 +191,13 @@ function applyClubAction(
     check(data.memberId === undefined || data.memberId === me.id, "Bạn chỉ có thể đổi phông chữ cho tài khoản của mình.");
     check(isFontId(data.font), "Phông chữ không hợp lệ.");
     me.fontPreference = data.font;
+    return;
+  }
+  if (action === "setMyTheme") {
+    check(data.memberId === undefined || data.memberId === me.id, "Bạn chỉ có thể đổi màu giao diện cho tài khoản của mình.");
+    const theme = parseInterfaceTheme(data.theme);
+    check(theme, "Màu giao diện không hợp lệ.");
+    me.themePreference = theme;
     return;
   }
   if (action === "register") {

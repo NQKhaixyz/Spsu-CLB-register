@@ -1,0 +1,118 @@
+:root[data-interface-theme],
+.theme-preview {
+  --green: var(--theme-accent);
+  --green-dark: color-mix(in srgb, var(--green) 74%, #171b21);
+  --ink: color-mix(in srgb, var(--green) 24%, #1f2023);
+  --muted: color-mix(in srgb, var(--green) 21%, #5b6069);
+  --paper: color-mix(in srgb, var(--theme-swatch) 6%, #fcfbf9);
+  --surface-warm: color-mix(in srgb, var(--theme-swatch) 2%, #fffefd);
+  --mint: color-mix(in srgb, var(--green) 11%, #fff);
+  --line: color-mix(in srgb, var(--green) 17%, #fff);
+}
+:root[data-interface-theme], :root[data-interface-theme] body { background: var(--paper); }
+:root[data-interface-theme] .sidebar,
+:root[data-interface-theme] .topbar {
+  background: color-mix(in srgb, var(--paper) 84%, var(--surface-warm));
+  border-color: var(--line);
+}
+:root[data-interface-theme] :is(.brand, .workspace-symbol, .brand-mark, .sidebar-week strong) {
+  color: var(--green);
+}
+:root[data-interface-theme] :is(.sidebar-week, .workspace-section-nav, .workspace-symbol, .brand-mark) {
+  background: var(--mint);
+  border-color: var(--line);
+}
+:root[data-interface-theme] :is(.sidebar nav button, .sidebar-bottom > button):hover,
+:root[data-interface-theme] :is(.sidebar nav button.active, .sidebar-bottom > button.active) {
+  background: var(--mint);
+  color: var(--green-dark);
+}
+:root[data-interface-theme] .sidebar nav button.active { box-shadow: inset 3px 0 var(--green); }
+:root[data-interface-theme] .sidebar nav button.active::before { background: var(--green); }
+:root[data-interface-theme] :is(.page-heading, .panel, .stat-card) {
+  background: var(--surface-warm);
+  border-color: var(--line);
+}
+:root[data-interface-theme] :is(.meeting-card, .note-card) { background: var(--mint); }
+:root[data-interface-theme] .btn.primary {
+  background: var(--green);
+  border-color: var(--green);
+}
+:root[data-interface-theme] .btn.primary:hover:not(:disabled) { background: var(--green-dark); }
+:root[data-interface-theme] .btn.secondary {
+  color: var(--green-dark);
+  border-color: var(--line);
+}
+:root[data-interface-theme] .btn.secondary:hover:not(:disabled) { background: var(--mint); }
+:root[data-interface-theme] :is(button, a, input, select, textarea):focus-visible { outline-color: var(--green); }
+:root[data-interface-theme] ::selection { background: var(--mint); color: var(--ink); }
+
+.personal-preferences { display: grid; gap: 16px; }
+.settings-card.interface-theme-settings { min-width: 0; }
+.interface-theme-settings form { display: grid; gap: 14px; }
+.interface-theme-settings .btn { justify-self: start; }
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.theme-option:has(input:checked) { border-color: var(--green); background: var(--mint); }
+.theme-option input[type="radio"] { margin: 0 0 0 auto; accent-color: var(--green); flex: none; }
+.theme-swatch {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.theme-custom { justify-content: space-between; }
+.theme-custom input {
+  width: 40px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  cursor: pointer;
+}
+.theme-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--green);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.theme-preview > div { display: grid; gap: 2px; }
+.theme-preview small { color: var(--muted); }
+.theme-preview > span {
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: var(--green);
+  color: #fff;
+  font-size: .875rem;
+  font-weight: 600;
+}

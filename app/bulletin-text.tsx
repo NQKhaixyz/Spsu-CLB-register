@@ -19,6 +19,7 @@ function renderRich(node: BulletinRichNode): ReactNode {
         case "italic": return <em>{children}</em>;
         case "underline": return <u>{children}</u>;
         case "strike": return <s>{children}</s>;
+        case "highlight": return <mark>{children}</mark>;
         case "textStyle": return <span style={mark.attrs}>{children}</span>;
       }
     }, node.text);

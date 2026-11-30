@@ -14,6 +14,7 @@ import "./games.css";
 import "./game-lobby.css";
 import "./mystery-box.css";
 import "./nhip-pho.css";
+import "./interface-theme.css";
 import { ScreenCat } from "../components/screen-cat";
 import { SiteUpdateNotice } from "./site-update";
 

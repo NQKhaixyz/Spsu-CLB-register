@@ -10,7 +10,6 @@ import {
 } from "../lib/bulletin-media";
 import { displayMessage } from "../lib/display-message";
 import { BulletinAttachmentView } from "./bulletin-attachments";
-import { BulletinText } from "./bulletin-text";
 import { preparePhoto } from "./prepare-photo";
 import { TitleField } from "./title-field";
 import { Button, Dialog, Field, FormFooter } from "./ui";
@@ -96,7 +95,6 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
   }));
   const [draft, setDraft] = useState<BulletinBody | undefined>(initialBody);
   const [editorExpanded, setEditorExpanded] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(true);
   const [error, setError] = useState("");
   const [selection, setSelection] = useState(initialSelection);
   const photos = useRef<HTMLInputElement>(null);
@@ -189,75 +187,55 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
   return <Dialog title={original ? "Sửa tin" : "Đăng tin"} onClose={onClose} wide
     className={editorExpanded ? "bulletin-composer-dialog bulletin-editor-expanded" : "bulletin-composer-dialog"} busy={waiting}>
     <form onSubmit={save}>
-      <div className="bulletin-compose-layout">
-        <div className="bulletin-compose-fields">
-          <TitleField label="Tiêu đề" name="title" value={title} onChange={setTitle} maxLength={bulletinTitleLimit} busy={waiting} />
-          <Suspense fallback={<div className="bulletin-editable" role="status">Đang mở trình soạn thảo</div>}>
-            <BulletinRichEditor initial={initialBody} busy={waiting} expanded={editorExpanded}
-              onExpand={() => setEditorExpanded(open => !open)} onDraftChange={body => {
-                setDraft(body);
-                setError("");
-              }} />
-          </Suspense>
-          {!draft && <p className="form-error" role="alert">Rút gọn nội dung còn tối đa {bulletinContentLimit} ký tự hoặc giảm số cấp của danh sách để lưu</p>}
-          <div className="bulletin-picker">
-            <div className="bulletin-picker-actions">
-              <input ref={photos} type="file" accept="image/*" multiple hidden onChange={event => choose(event, "image")} />
-              <input ref={videos} type="file" accept={bulletinVideoAccept} multiple hidden onChange={event => choose(event, "video")} />
-              <input ref={documents} type="file" accept={bulletinDocumentAccept} multiple hidden onChange={event => choose(event, "document")} />
-              <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => photos.current?.click()}>
-                <ImagePlus size={16} aria-hidden="true" /> Thêm ảnh
-              </Button>
-              <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => videos.current?.click()}>
-                <Video size={16} aria-hidden="true" /> Thêm video
-              </Button>
-              <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => documents.current?.click()}>
-                <FileText size={16} aria-hidden="true" /> Thêm tài liệu
-              </Button>
-              <small>{files.length}/{bulletinMediaLimit} tệp</small>
-            </div>
-            <p className="hint">Video MP4, WebM hoặc MOV tối đa {bulletinVideoLimitMb} MB mỗi tệp</p>
-            <p className="hint">PDF, Word, Excel và PowerPoint tối đa {bulletinDocumentLimitMb} MB mỗi tệp</p>
-            {files.length > 0 && <ul className="bulletin-drafts">
-              {files.map(file => <li key={file.key}>
-                <div>
-                  <span title={file.label}>{file.label}</span>
-                  <button type="button" className="icon-button" disabled={waiting} aria-label={`Gỡ ${file.label}`}
-                    onClick={() => remove(file)}><X size={17} aria-hidden="true" /></button>
-                </div>
-              </li>)}
-            </ul>}
+      <div className="bulletin-compose-fields">
+        <TitleField label="Tiêu đề" name="title" value={title} onChange={setTitle} maxLength={bulletinTitleLimit} busy={waiting} />
+        <Suspense fallback={<div className="bulletin-editable" role="status">Đang mở trình soạn thảo</div>}>
+          <BulletinRichEditor initial={initialBody} busy={waiting} expanded={editorExpanded}
+            onExpand={() => setEditorExpanded(open => !open)} onDraftChange={body => {
+              setDraft(body);
+              setError("");
+            }} />
+        </Suspense>
+        {!draft && <p className="form-error" role="alert">Rút gọn nội dung còn tối đa {bulletinContentLimit} ký tự hoặc giảm số cấp của danh sách để lưu</p>}
+        <div className="bulletin-picker">
+          <div className="bulletin-picker-actions">
+            <input ref={photos} type="file" accept="image/*" multiple hidden onChange={event => choose(event, "image")} />
+            <input ref={videos} type="file" accept={bulletinVideoAccept} multiple hidden onChange={event => choose(event, "video")} />
+            <input ref={documents} type="file" accept={bulletinDocumentAccept} multiple hidden onChange={event => choose(event, "document")} />
+            <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => photos.current?.click()}>
+              <ImagePlus size={16} aria-hidden="true" /> Thêm ảnh
+            </Button>
+            <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => videos.current?.click()}>
+              <Video size={16} aria-hidden="true" /> Thêm video
+            </Button>
+            <Button variant="secondary" disabled={waiting || files.length >= bulletinMediaLimit} onClick={() => documents.current?.click()}>
+              <FileText size={16} aria-hidden="true" /> Thêm tài liệu
+            </Button>
+            <small>{files.length}/{bulletinMediaLimit} tệp</small>
           </div>
-          {isAdmin && <div className="form-grid bulletin-compose-schedule">
-            <Field label="Hẹn đăng" hint="Giờ Việt Nam · Để trống để đăng ngay">
-              <input name="publishAt" type="datetime-local" defaultValue={bulletinDateInput(original?.publishAt)} />
-            </Field>
-            <Field label="Hẹn tự xóa" hint="Giờ Việt Nam · Để trống để giữ tin">
-              <input name="deleteAt" type="datetime-local" defaultValue={bulletinDateInput(original?.deleteAt)} />
-            </Field>
-          </div>}
-          {(selection || status) && <p className="hint" role="status">{selection ? "Đang chuẩn bị tệp…" : status}</p>}
-          {error && <p className="bulletin-picker-error" role="alert">{error}</p>}
+          <p className="hint">Video MP4, WebM hoặc MOV tối đa {bulletinVideoLimitMb} MB mỗi tệp</p>
+          <p className="hint">PDF, Word, Excel và PowerPoint tối đa {bulletinDocumentLimitMb} MB mỗi tệp</p>
+          {files.length > 0 && <ul className="bulletin-drafts">
+            {files.map(file => <li key={file.key}>
+              {!isBulletinDocument(file.type) && <BulletinAttachmentView type={file.type} url={file.url} label={file.label} />}
+              <div>
+                <span title={file.label}>{file.label}</span>
+                <button type="button" className="icon-button" disabled={waiting} aria-label={`Gỡ ${file.label}`}
+                  onClick={() => remove(file)}><X size={17} aria-hidden="true" /></button>
+              </div>
+            </li>)}
+          </ul>}
         </div>
-        <section className="bulletin-compose-preview" aria-label="Xem trước bài đăng" data-preview-open={previewOpen}>
-          <h3 className="bulletin-compose-preview-label">Xem trước bài đăng</h3>
-          <button type="button" className="btn secondary bulletin-compose-preview-toggle" aria-expanded={previewOpen}
-            aria-controls="bulletin-draft-preview" onClick={() => setPreviewOpen(open => !open)}>
-            {previewOpen ? "Ẩn bản xem trước" : "Xem trước bài đăng"}
-          </button>
-          <article className="bulletin-compose-preview-body" id="bulletin-draft-preview">
-            <h4 className="bulletin-post-title">{title.trim() || "Tiêu đề bài đăng"}</h4>
-            <div className="bulletin-fulltext">
-              {draft?.content.trim() ? <BulletinText {...draft} /> : <span className="hint">Nội dung sẽ hiện ở đây</span>}
-            </div>
-            {files.length > 0 && <ul className="bulletin-media-gallery">
-              {files.map(file => <li key={file.key} className={isBulletinDocument(file.type) ? "bulletin-media-document" :
-                file.type === "image/jpeg" ? "bulletin-media-image" : "bulletin-media-video"}>
-                <BulletinAttachmentView type={file.type} url={file.url} label={file.label} />
-              </li>)}
-            </ul>}
-          </article>
-        </section>
+        {isAdmin && <div className="form-grid bulletin-compose-schedule">
+          <Field label="Hẹn đăng" hint="Giờ Việt Nam · Để trống để đăng ngay">
+            <input name="publishAt" type="datetime-local" defaultValue={bulletinDateInput(original?.publishAt)} />
+          </Field>
+          <Field label="Hẹn tự xóa" hint="Giờ Việt Nam · Để trống để giữ tin">
+            <input name="deleteAt" type="datetime-local" defaultValue={bulletinDateInput(original?.deleteAt)} />
+          </Field>
+        </div>}
+        {(selection || status) && <p className="hint" role="status">{selection ? "Đang chuẩn bị tệp…" : status}</p>}
+        {error && <p className="bulletin-picker-error" role="alert">{error}</p>}
       </div>
       <FormFooter label={original ? "Lưu thay đổi" : "Đăng tin"} busy={waiting} disabled={!draft} onCancel={onClose} />
     </form>

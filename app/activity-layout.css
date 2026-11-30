@@ -297,11 +297,11 @@
 .event-description :is(strong, em) { font-synthesis: weight style; }
 .event-description > hr { border: 0; border-block-start: 1px solid var(--line); margin-block: .7em; }
 .dialog.wide.event-composer-dialog { width: min(75rem, 100%); }
+.dialog.wide.event-composer-dialog.bulletin-editor-expanded { width: 100%; }
 .event-compose-layout { display: grid; row-gap: 14px; }
 .event-compose-layout > * { min-width: 0; }
 .event-compose-writing { display: grid; align-content: start; gap: 20px; }
-.event-compose-description > .field { margin-bottom: 10px; }
-.event-compose-description textarea.bulletin-grow-editor { min-height: 16rem; }
+.event-compose-description .bulletin-editor { margin-block: 0; min-width: 0; }
 .event-compose-preview { align-self: start; }
 .event-compose-preview h3 {
   margin: 0 0 10px;
@@ -325,6 +325,7 @@
     column-gap: 24px;
     align-items: start;
   }
+  .bulletin-editor-expanded .event-compose-layout { grid-template-columns: minmax(0, 1fr); }
   .event-compose-details { grid-column: 1 / -1; }
   .event-compose-overview {
     display: grid;

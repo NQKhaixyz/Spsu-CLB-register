@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, eventEvidenceExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, eventDescriptionLimit, eventEvidenceExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
+import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { committeeKinds } from "../lib/committees";
 import { detachExpiredEventPhotos, eventEvidenceLink, eventEvidenceTarget, eventEvidenceView } from "../lib/event-evidence";
 import { eventPhotoKey, purgeExpiredEventPhotos } from "../lib/event-photo-storage";
@@ -489,6 +490,46 @@ test("Formatted event descriptions survive editing by clients without the format
   assert.equal(event.description, data.description);
   assert.equal(event.descriptionFormat, "emphasis");
   assert.throws(() => applyAction(c, admin, "editEvent", { ...data, descriptionFormat: "html" }), /Định dạng mô tả/);
+});
+
+test("Rich event descriptions share bulletin formatting and preserve it when only event metadata changes", () => {
+  const club = fixture();
+  const event = eventData();
+  const body: BulletinRichDocument = {
+    type: "doc", content: [
+      { type: "paragraph", content: [{ type: "text", text: "Đến đúng giờ", marks: [
+        { type: "bold" }, { type: "italic" }, { type: "highlight" },
+      ] }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [
+        { type: "paragraph", content: [{ type: "text", text: "Mang thẻ sinh viên" }] },
+      ] }] },
+    ],
+  };
+  applyAction(club, admin, "createEvent", { ...event, richDescription: body, description: "Plain fallback" });
+  const saved = club.events![0];
+  assert.equal(saved.description, "Đến đúng giờ\nMang thẻ sinh viên");
+  assert.equal(saved.descriptionFormat, undefined);
+  assert.deepEqual(workspaceView(club, user, 1).club.events?.[0].richDescription, body);
+
+  applyAction(club, admin, "editEvent", { ...event, name: "Tên mới", location: "Phòng 3" });
+  assert.deepEqual(saved.richDescription, body);
+  const updated = { ...event, description: saved.description };
+  applyAction(club, admin, "editEvent", updated);
+  assert.deepEqual(saved.richDescription, body);
+
+  for (const richDescription of [
+    { type: "unknown" },
+    { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a".repeat(eventDescriptionLimit + 1) }] }] },
+  ]) {
+    assert.throws(() => applyAction(club, admin, "editEvent", { ...updated, richDescription }), /Mô tả sự kiện/);
+    assert.deepEqual(saved.richDescription, body);
+  }
+  applyAction(club, admin, "editEvent", { ...updated, description: "Thông tin mới" });
+  assert.equal(saved.description, "Thông tin mới");
+  assert.equal(saved.richDescription, undefined);
+  applyAction(club, admin, "editEvent", { ...updated, description: "", richDescription: null });
+  assert.equal(saved.description, "");
+  assert.equal(saved.richDescription, undefined);
 });
 
 test("BĐH can directly credit a roster member without an account, registration or photo after an event ends", async () => {

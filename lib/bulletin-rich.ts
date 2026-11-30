@@ -4,7 +4,7 @@ import { bulletinInline, type BulletinInline } from "./bulletin-format";
 export const bulletinMaxIndent = 4;
 
 type TextAppearance = { color?: string; fontSize?: string };
-type RichMark = { type: "bold" | "italic" | "underline" | "strike" }
+type RichMark = { type: "bold" | "italic" | "underline" | "strike" | "highlight" }
   | { type: "textStyle"; attrs: TextAppearance };
 type RichInline = { type: "text"; text: string; marks?: RichMark[] } | { type: "hardBreak" };
 type RichParagraph = { type: "paragraph"; attrs?: { indent: number }; content?: RichInline[] };
@@ -36,9 +36,9 @@ export function bulletinRichText(node: BulletinRichNode): string {
   return (node.content ?? []).map(bulletinRichText).join(node.type === "paragraph" ? "" : "\n");
 }
 
-export function normalizeBulletinRichDocument(value: unknown): BulletinRichDocument | undefined {
-  let remainingNodes = bulletinContentLimit + 1;
-  let remainingText = bulletinContentLimit;
+export function normalizeBulletinRichDocument(value: unknown, contentLimit = bulletinContentLimit): BulletinRichDocument | undefined {
+  let remainingNodes = contentLimit + 1;
+  let remainingText = contentLimit;
 
   function read(node: unknown, depth: number): BulletinRichNode | undefined {
     if (--remainingNodes < 0 || depth > 24) return;
@@ -46,12 +46,12 @@ export function normalizeBulletinRichDocument(value: unknown): BulletinRichDocum
     if (type === "hardBreak") return { type };
     if (type === "text") {
       if (typeof text !== "string" || !text || (remainingText -= text.length) < 0) return;
-      if (marks !== undefined && (!Array.isArray(marks) || marks.length > 5)) return;
+      if (marks !== undefined && (!Array.isArray(marks) || marks.length > 6)) return;
       const safe: RichMark[] = [];
       for (const mark of Array.isArray(marks) ? marks : []) {
         const { type, attrs } = fields(mark);
         if (safe.some(existing => existing.type === type)) return;
-        if (type === "bold" || type === "italic" || type === "underline" || type === "strike") {
+        if (type === "bold" || type === "italic" || type === "underline" || type === "strike" || type === "highlight") {
           safe.push({ type });
         } else if (type === "textStyle") {
           const appearance = textAppearance(attrs);
@@ -87,7 +87,7 @@ export function normalizeBulletinRichDocument(value: unknown): BulletinRichDocum
   }
 
   const doc = read(value, 0);
-  return doc?.type === "doc" && bulletinRichText(doc).length <= bulletinContentLimit ? doc : undefined;
+  return doc?.type === "doc" && bulletinRichText(doc).length <= contentLimit ? doc : undefined;
 }
 
 export function bulletinEditorDocument({ content, contentFormat, richContent }: BulletinBody): BulletinRichDocument {

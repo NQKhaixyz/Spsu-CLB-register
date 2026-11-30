@@ -8,6 +8,7 @@ import type { BulletinPost, BulletinPostView } from "./bulletin";
 import type { BulletinUpload } from "./bulletin-media";
 import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembership } from "./committees";
 import type { FontId } from "./interface-fonts";
+import type { InterfaceTheme } from "./interface-themes";
 import type { SidebarTab } from "./workspace-navigation";
 import type { MemberPosition } from "./member-positions";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
@@ -39,6 +40,7 @@ export type Member = CommitteeMembership & {
   position?: MemberPosition;
   avatarId?: string;
   fontPreference?: FontId;
+  themePreference?: InterfaceTheme;
   sidebarOrder?: (SidebarTab | "overview")[];
   active: boolean;
   joined: string;
