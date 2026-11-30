@@ -1,4 +1,4 @@
-import { dateLabel, monthLabel, reportMembers, scoreFor, today, type Club, type Member } from "./club";
+import { addDays, dateLabel, monthLabel, reportMembers, scoreFor, today, weekId, type Club, type Member } from "./club";
 import { awardGameCredits, creditLoanStatus, creditWalletBalance, cupidCreditPartnerId, GameRuleError, spendGameCredits } from "./games";
 import { isNoticeId } from "./notification-types";
 import { formatScore } from "./score-format";
@@ -11,6 +11,7 @@ export const POINT_EXCHANGE_UNIT_CENTS = 5;
 export const CREDIT_EXCHANGE_COST_CENTS = 500_000;
 export const CREDIT_EXCHANGE_BASE_POINT_CENTS = 25;
 export const CREDIT_EXCHANGE_FEE_PERCENT = 10;
+export const CREDIT_EXCHANGE_WEEKLY_LIMIT = 4;
 export const CREDIT_EXCHANGE_START_DATE = "2026-12-01";
 export const CREDIT_EXCHANGE_START_AT = Date.parse(CREDIT_EXCHANGE_START_DATE + "T00:00:00+07:00");
 export const creditExchangeOpeningMessage =
@@ -56,6 +57,16 @@ function exchangeUnits(points: number) {
   return Math.max(0, Math.min(maxUnits, Math.floor((points + 1e-12) * 20)));
 }
 
+function creditsToPointsWeek(club: Club, memberId: string, date: string) {
+  const monday = weekId(date);
+  const startedAt = Date.parse(monday + "T00:00:00+07:00");
+  const resetAt = Date.parse(addDays(monday, 7) + "T00:00:00+07:00");
+  const used = (club.games?.exchangeReceipts ?? []).filter(receipt =>
+    "spentCents" in receipt && receipt.memberId === memberId && receipt.at >= startedAt && receipt.at < resetAt,
+  ).length;
+  return { used, resetAt };
+}
+
 export function creditExchangeView(club: Club, member: Member, date = today()) {
   const month = date.slice(0, 7);
   const dates = [...club.weeks.map(week => week.meetingDate), ...(club.manualActivities ?? []).map(row => row.date),
@@ -74,6 +85,7 @@ export function creditExchangeView(club: Club, member: Member, date = today()) {
     balanceCents: creditWalletBalance(club, member.id),
     cupid: !!cupidCreditPartnerId(club, member.id),
     loan: creditLoanStatus(club, member.id),
+    creditsToPointsWeek: creditsToPointsWeek(club, member.id, date),
     months: availableMonths,
   };
 }
@@ -99,6 +111,8 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
     if (month !== date.slice(0, 7)) throw new GameRuleError("Chỉ cộng điểm đổi từ credits vào tháng hiện tại", 409);
     if (creditLoanStatus(club, member.id).exchangeBlocked)
       throw new GameRuleError("Trả hết dư nợ credits trước khi đổi sang điểm", 409);
+    if (creditsToPointsWeek(club, member.id, date).used >= CREDIT_EXCHANGE_WEEKLY_LIMIT)
+      throw new GameRuleError(`Tuần này đã dùng hết ${CREDIT_EXCHANGE_WEEKLY_LIMIT} lượt đổi credits sang điểm`, 409);
     const awards = club.monthlyCreditAwards ??= [];
     const previous = awards.find(row => row.memberId === member.id && row.month === month);
     const spentCents = CREDIT_EXCHANGE_COST_CENTS;

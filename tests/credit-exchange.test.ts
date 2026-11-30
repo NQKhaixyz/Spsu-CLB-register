@@ -104,7 +104,7 @@ test("A monthly exchange debits once and reconciles the monthly, semester and Ex
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm trừ")).value, 0.1);
 });
 
-test("5000-credit exchanges award exact 0.225 points after fees beyond the former two-exchange limit", async () => {
+test("5000-credit exchanges award exact 0.225 points after fees and retain archived awards", async () => {
   const { club, admin, a, b, week, month, at, addPoint } = fixture(CREDIT_EXCHANGE_START_AT);
   addPoint("special", 0.3);
   // Archived redemptions keep their original deduction in the same month.
@@ -141,6 +141,43 @@ test("5000-credit exchanges award exact 0.225 points after fees beyond the forme
   const nextMonth = today(next).slice(0, 7);
   assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, next.getTime()), /tháng hiện tại/);
   assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, month: nextMonth, operationId: crypto.randomUUID() }, next.getTime()), /không đủ credits/);
+});
+
+test("Credits-to-points allows four successful exchanges per VN week across months and resets on Monday", () => {
+  const first = Date.parse("2026-12-31T10:00:00+07:00");
+  const sunday = Date.parse("2027-01-03T23:59:59.999+07:00");
+  const monday = sunday + 1;
+  const { club, a, b, month } = fixture(first);
+  adjustGameCredits(club, { memberId: a.id, walletVersion: 0, operationId: crypto.randomUUID(),
+    mode: "set", amountCents: 2_600_000 }, "issuer", first);
+  const buyPoints = (month: string) => parseCreditExchange({
+    month, direction: CREDITS_TO_POINTS, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
+  });
+  const weekState = (at: number, member = a) => creditExchangeView(club, member, today(new Date(at))).creditsToPointsWeek;
+  for (let index = 0; index < 3; index++) exchangeMonthlyCredits(club, a, buyPoints(month), first + index);
+  assert.deepEqual(weekState(first), { used: 3, resetAt: monday });
+  exchangeMonthlyCredits(club, a, parseCreditExchange({
+    month, direction: POINTS_TO_CREDITS, units: 1, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
+  }), sunday);
+  assert.equal(weekState(sunday).used, 3);
+
+  const fourth = buyPoints("2027-01");
+  const receipt = exchangeMonthlyCredits(club, a, fourth, sunday);
+  assert.deepEqual(weekState(sunday), { used: 4, resetAt: monday });
+  assert.equal(weekState(sunday, b).used, 0);
+  exchangeMonthlyCredits(club, b, buyPoints("2027-01"), sunday);
+  assert.equal(weekState(sunday, b).used, 1);
+  const balance = creditWalletBalance(club, a.id);
+  assert.throws(() => exchangeMonthlyCredits(club, a, buyPoints("2027-01"), sunday), /đã dùng hết 4 lượt/);
+  assert.equal(creditWalletBalance(club, a.id), balance);
+  assert.equal(scoreFor(club, a.id, "2027-01").points, 0.225);
+
+  assert.equal(weekState(monday).used, 0);
+  assert.deepEqual(exchangeMonthlyCredits(club, a, fourth, monday), receipt);
+  assert.equal(weekState(monday).used, 0);
+  exchangeMonthlyCredits(club, a, buyPoints("2027-01"), monday);
+  assert.equal(weekState(monday).used, 1);
+  assert.equal(scoreFor(club, a.id, "2027-01").points, 0.45);
 });
 
 test("Buying points from a Cupid wallet charges the shared balance once and awards points to the purchaser", () => {

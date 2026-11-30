@@ -3,7 +3,7 @@
 import { Coins } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_BASE_POINT_CENTS,
-  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT,
+  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT, CREDIT_EXCHANGE_WEEKLY_LIMIT,
   POINT_EXCHANGE_UNIT_CENTS, POINTS_TO_CREDITS, creditExchangeOpeningMessage,
   type creditExchangeView, type CreditExchangeCommand, type CreditExchangeReceipt } from "../lib/credit-exchange";
 import { monthLabel } from "../lib/club";
@@ -26,12 +26,14 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   const [retry, setRetry] = useState<CreditExchangeCommand>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const sending = useRef(false);
   const selected = view?.months.find(row => row.month === month) ?? view?.months[0];
   const cents = parseCreditAmount(amount);
   const units = cents && cents % POINT_EXCHANGE_UNIT_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
   const canBuyCredits = !!view?.open && !!selected && units > 0 && units <= selected.units;
-  const canBuyPoints = !!view?.open && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
+  const remaining = Math.max(0, CREDIT_EXCHANGE_WEEKLY_LIMIT - (view?.creditsToPointsWeek.used ?? 0));
+  const canBuyPoints = !!view?.open && remaining > 0 && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
 
   useEffect(() => {
     const control = new AbortController();
@@ -42,10 +44,9 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         if (!response.ok) throw new Error(data.error || "Chưa tải được điểm tháng");
         if (control.signal.aborted) return;
         setView(data);
-        if (!data.open) {
-          const untilOpening = CREDIT_EXCHANGE_START_AT - Date.now();
-          timer = window.setTimeout(load, untilOpening > 0 ? Math.min(untilOpening, 86_400_000) : 60_000);
-        }
+        const refreshAt = data.open ? data.creditsToPointsWeek.resetAt : CREDIT_EXCHANGE_START_AT;
+        const untilRefresh = refreshAt - Date.now();
+        timer = window.setTimeout(load, untilRefresh > 0 ? Math.min(untilRefresh, 86_400_000) : 60_000);
       }).catch(problem => {
         if (!control.signal.aborted) setError(problem instanceof Error ? problem.message : "Chưa tải được điểm tháng");
       });
@@ -55,7 +56,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       control.abort();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [refresh]);
 
   async function exchange(command: CreditExchangeCommand) {
     if (sending.current) return;
@@ -71,6 +72,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       if (!response.ok) {
         setRetry(undefined);
         setError(data.error || "Chưa đổi được điểm");
+        if (response.status === 409) setRefresh(current => current + 1);
         return;
       }
       setReceipt(data.receipt);
@@ -136,9 +138,12 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       <form className="games-card" onSubmit={submitPoints} aria-label="Credits sang điểm tháng">
         <h2>Credits sang điểm tháng</h2>
         <p className="games-caption">Đổi {price} credits · Cộng {award} vào Điểm riêng sau phí</p>
+        <p className="games-caption" aria-live="polite">
+          {remaining > 0 ? `Còn ${remaining}/${CREDIT_EXCHANGE_WEEKLY_LIMIT} lượt đổi tuần này` : "Đã hết lượt đổi tuần này · Mở lại lúc 00:00 thứ Hai"}
+        </p>
         <p className="games-caption">{monthLabel(view.month)} · Điểm hiện tại <strong>{formatScore(view.points)}</strong></p>
         {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
-        {!view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
+        {remaining > 0 && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>
       </form>
     </div>}
