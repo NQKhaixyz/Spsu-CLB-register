@@ -1,6 +1,5 @@
 "use client";
 
-import { MapPin } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { addDays, dateLabel, dutyLocationLimit, today, type DutyWeekLocation } from "../lib/club";
 import { Button, Field } from "./ui";
@@ -43,8 +42,7 @@ export default function DutyLocationSettings({ week, value, busy, onSaveWeek, on
   });
   const weekLocation = value?.default ?? "";
   const dayLocation = value?.days?.[date] ?? "";
-  return <section className="panel activity-panel duty-location-settings" aria-label="Địa điểm trực">
-    <h2><MapPin size={19} aria-hidden="true" /> Địa điểm trực</h2>
+  return <div className="duty-location-settings">
     <p>Địa điểm chung áp dụng cho các ca trong tuần. Nếu một ngày hoặc một ca có địa điểm riêng, lịch sẽ hiện địa điểm đó.</p>
     <div className="duty-location-settings-grid">
       <div className="duty-location-scope">
@@ -63,5 +61,5 @@ export default function DutyLocationSettings({ week, value, busy, onSaveWeek, on
         <p className="hint">Bỏ trống để dùng địa điểm tuần</p>
       </div>
     </div>
-  </section>;
+  </div>;
 }

@@ -253,6 +253,7 @@ export default function Workspace() {
   const [selectedWeek, setSelectedWeek] = useState(weekId);
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
+  const [dutySettings, setDutySettings] = useState<"location" | "time">();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -575,6 +576,7 @@ export default function Workspace() {
     setSharingTarget(undefined);
     setEventFocus(undefined);
     setDutyFocus(undefined);
+    setDutySettings(undefined);
     setMeetingFocusWeek(undefined);
     setTab(next);
     setEditingWeeklyPoints(false);
@@ -1876,7 +1878,19 @@ export default function Workspace() {
     return (
       <>
         <div className="page-heading activity-page-heading">
-          <h1>Lịch trực</h1>
+          <div className="duty-heading-title">
+            <h1>Lịch trực</h1>
+            {isAdmin && <div className="duty-settings-buttons">
+              <button type="button" className="btn secondary duty-setting-icon" aria-label="Địa điểm trực"
+                title="Địa điểm trực" aria-haspopup="dialog" onClick={() => setDutySettings("location")}>
+                <MapPin size={18} aria-hidden="true" />
+              </button>
+              <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
+                title="Giờ trực" aria-haspopup="dialog" onClick={() => setDutySettings("time")}>
+                <Clock3 size={18} aria-hidden="true" />
+              </button>
+            </div>}
+          </div>
           <div className="heading-actions">
             <div className="duty-week-nav">
               <Button variant="secondary" aria-label="Tuần trực trước" onClick={() => setDutyWeek(addDays(dutyWeek, -7))}><ChevronLeft size={16} /></Button>
@@ -1900,17 +1914,21 @@ export default function Workspace() {
             ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
             : "Đã hết hạn chỉnh kết quả trực của tuần này"}
         </p>}
-        {isAdmin && <DutyLocationSettings key={`locations-${dutyWeek}`} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]} busy={busy}
-          onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
-            { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
-          onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
-            { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />}
-        {isAdmin && <DutyTimeSettings key={`times-${dutyWeek}`} week={dutyWeek} value={weekTimes}
-          shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
-          onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
-            { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
-          onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
-            { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
+        {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : "Giờ trực"}
+          description={`Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
+          onClose={() => setDutySettings(undefined)}>
+          {dutySettings === "location" ? <DutyLocationSettings key={dutyWeek} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]} busy={busy}
+            onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
+              { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
+            onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
+              { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />
+            : <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes}
+              shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
+              onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
+                { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
+              onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
+                { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
+        </Dialog>}
         <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
         {isAdmin ? (
           <div className="notice green duty-plan-notice">

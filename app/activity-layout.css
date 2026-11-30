@@ -167,16 +167,23 @@
 .duty-location-form .field { margin: 0; flex: 1 1 15rem; min-width: 0; }
 .duty-location-form .btn { min-height: 44px; }
 .duty-location-inheritance { flex-basis: 100%; color: var(--muted); font-size: .8125rem; }
-.duty-location-settings { padding: var(--activity-padding); margin-block-end: 16px; }
-.duty-location-settings h2 {
+.duty-heading-title,
+.duty-settings-buttons {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 0 0 5px;
-  color: var(--ink);
-  font-size: 1.125rem;
+  gap: 6px;
 }
-.duty-location-settings h2 svg { flex: none; color: var(--green); }
+.duty-heading-title { gap: 10px; }
+.duty-setting-icon.btn {
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--green-dark);
+}
+.duty-setting-icon:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.dialog.wide.duty-settings-dialog { width: min(53rem, 100%); }
+.duty-settings-dialog .dialog-heading { margin-bottom: 14px; }
 .duty-location-settings p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .duty-location-settings-grid { display: grid; gap: 12px; margin-top: 12px; }
 .duty-location-scope {

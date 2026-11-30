@@ -1,6 +1,5 @@
 "use client";
 
-import { Clock3 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { addDays, dateLabel, today, type Shift } from "../lib/club";
 import { parseDutyTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
@@ -75,8 +74,7 @@ export default function DutyTimeSettings({ week, value, shifts, fallback, busy, 
   const weekInitial = weekly ?? fallback ?? priorTimes(shifts, shifts[0]?.date ?? "", fallback);
   const dayInitial = daily ?? weekly ?? priorTimes(shifts, date, fallback);
   const disabled = busy || !editable;
-  return <section className="panel activity-panel duty-location-settings duty-time-settings" aria-label="Giờ trực">
-    <h2><Clock3 size={19} aria-hidden="true" /> Giờ trực</h2>
+  return <div className="duty-location-settings duty-time-settings">
     <p>Giờ Việt Nam. Giờ riêng của ngày được ưu tiên khi đã đặt.</p>
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
     <div className="duty-location-settings-grid">
@@ -96,5 +94,5 @@ export default function DutyTimeSettings({ week, value, shifts, fallback, busy, 
           disabled={disabled} onSave={(times, expected, onError) => onSaveDay(date, times, expected, onError)} />
       </div>
     </div>
-  </section>;
+  </div>;
 }
