@@ -355,6 +355,37 @@ test("Every ten wheel turns settle 19 percent of the net loss once and profitabl
   assert.equal(view(host.id).wallet.balanceCents, 999_895);
 });
 
+test("Auto spins settle in the wallet and leave the ten-turn manual refund unchanged", () => {
+  const { host, view, run } = fixture();
+  const play = (kind: "spin" | "autoSpin", stake: number, factor: WheelFactor) => {
+    const command = { kind, id: crypto.randomUUID(), stake, walletVersion: view(host.id).wallet.version };
+    return { command, spin: run(host.id, command, factor) };
+  };
+  play("spin", 1, -4);
+  for (let turn = 1; turn < 9; turn++) play("spin", 1, 1);
+  const progress = { spins: 9, pendingRefundCents: 95 };
+  assert.deepEqual(view(host.id).wheelProgress, progress);
+
+  const loss = play("autoSpin", 3, -4);
+  const win = play("autoSpin", 2, 6);
+  assert.deepEqual(parseGameCommand(loss.command), loss.command);
+  assert.deepEqual(view(host.id).wheelProgress, progress);
+  assert.equal(loss.spin?.netCents, -1_500);
+  assert.equal(win.spin?.netCents, 1_000);
+  assert.equal(loss.spin?.refundCents, undefined);
+  assert.equal(win.spin?.refundCents, undefined);
+  assert.equal(loss.spin?.auto, true);
+  assert.deepEqual(view(host.id).spins.slice(0, 2), [win.spin, loss.spin]);
+  assert.deepEqual(run(host.id, loss.command, 6), loss.spin);
+  assert.throws(() => run(host.id, { ...loss.command, kind: "spin" }, 6), /chế độ khác/);
+  assert.equal(view(host.id).wallet.balanceCents, 999_000);
+
+  const tenth = play("spin", 1, 0).spin;
+  assert.equal(tenth?.refundCents, 114);
+  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
+  assert.equal(view(host.id).wallet.balanceCents, 999_014);
+});
+
 test("Incomplete five-turn groups keep their accrued loss and continue to the tenth spin", () => {
   const { club, host, guest, view, run } = fixture();
   club.games = { rooms: [], wallets: {

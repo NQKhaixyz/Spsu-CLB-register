@@ -43,13 +43,14 @@ export async function POST(request: Request) {
       throw new GameRuleError("Blackjack hiện chơi theo phòng. Tải lại để vào phòng", 409);
     const rules = new URL(request.url).searchParams.get("rules");
     const largeBoard = supportsLargeBoard(rules);
-    if (command.kind === "spin" && rules !== GAME_RULES_VERSION)
+    const spinsWheel = command.kind === "spin" || command.kind === "autoSpin";
+    if (spinsWheel && rules !== GAME_RULES_VERSION)
       throw new GameRuleError("Tải lại trang để áp dụng cách hoàn cược mới", 409);
     if (command.kind === "flip" && (rules === null || !["4", "5", "6", GAME_RULES_VERSION].includes(rules)))
       throw new GameRuleError("Tải lại trang để chơi Coinflip", 409);
     if (command.kind === "create" && !largeBoard)
       throw new GameRuleError("Tải bản mới của Nhịp Đội để tạo phòng XO 20 × 20", 409);
-    const factor = command.kind === "spin" ? drawWheelFactor() : undefined;
+    const factor = spinsWheel ? drawWheelFactor() : undefined;
     const side = command.kind === "flip" ? drawCoinSide() : undefined;
     const deck = command.kind === "blackjackRoomStart" ? drawBlackjackDeck(BLACKJACK_ROOM_DECKS) : undefined;
     const at = Date.now();
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
         applyBlackjackRoomCommand(current, user.member.id, command, at, deck);
         return {};
       }
-      if (!largeBoard && command.kind !== "spin" && current.games?.rooms.some(room => room.id === command.id && xoSize(room) !== 3))
+      if (!largeBoard && !spinsWheel && current.games?.rooms.some(room => room.id === command.id && xoSize(room) !== 3))
         throw new GameRuleError("Tải bản mới của Nhịp Đội để chơi trên bàn 20 × 20", 409);
       return command.kind === "flip"
         ? { flip: applyCoinFlip(current, user.member.id, command, side!, at) }

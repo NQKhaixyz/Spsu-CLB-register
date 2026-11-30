@@ -153,6 +153,7 @@ export type WheelSpin = {
   factor: WheelFactor;
   netCents: number;
   balanceCents: number;
+  auto?: true;
   refundCents?: number;
   loanRepaymentCents?: number;
   walletChangeCents?: number;
@@ -320,6 +321,7 @@ export type GameCommand =
   | { kind: "create"; id: string; stake: number; walletVersion: number }
   | { kind: "join"; id: string; stake: number; walletVersion: number }
   | { kind: "spin"; id: string; stake: number; walletVersion: number }
+  | { kind: "autoSpin"; id: string; stake: number; walletVersion: number }
   | { kind: "move"; id: string; cell: number; turn: number }
   | { kind: "cancel" | "surrender"; id: string };
 
@@ -406,7 +408,7 @@ export function parseGameCommand(body: unknown): GamesCommand {
         !BLACKJACK_MOVES.some(option => option === move)) throw invalid();
     return { kind, id, round, turn, move: move as BlackjackMove, walletVersion };
   }
-  if (kind === "create" || kind === "join" || kind === "spin" || kind === "flip") {
+  if (kind === "create" || kind === "join" || kind === "spin" || kind === "autoSpin" || kind === "flip") {
     if (!integerBetween(stake, 1, Math.floor(maxBalance / (5 * creditCents))))
       throw new GameRuleError("Mức cược phải là số nguyên dương");
     if (!integerBetween(walletVersion, 0, maxBalance)) throw invalid();
@@ -2579,11 +2581,13 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
   if (!club.members.some(member => member.id === memberId && member.active))
     throw new GameRuleError("Tài khoản đang tạm nghỉ", 403);
   const games = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
-  if (command.kind === "spin") {
+  if (command.kind === "spin" || command.kind === "autoSpin") {
+    const auto = command.kind === "autoSpin";
     const wallet = walletFor(games, memberId);
     const previous = wallet.spins.find(spin => spin.id === command.id);
     if (previous) {
       if (previous.stake !== command.stake) throw new GameRuleError("Lượt quay đã dùng mức cược khác", 409);
+      if (!!previous.auto !== auto) throw new GameRuleError("Lượt quay đã dùng chế độ khác", 409);
       return previous;
     }
     if (wallet.version !== command.walletVersion)
@@ -2593,17 +2597,20 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
     if (wheelFactor === undefined) throw new Error("Máy chủ chưa chọn hệ số");
     const netCents = wheelNetCents(command.stake, wheelFactor);
     const progress = wallet.wheelProgress ?? emptyWheelProgress;
-    const spins = progress.spins + 1;
-    const netCredits = progress.netCredits + netCents / creditCents;
-    const settleRefund = spins >= WHEEL_REFUND_EVERY;
-    const refundCents = settleRefund ? wheelRefundCents(netCredits) : 0;
+    const nextProgress = auto ? progress : {
+      spins: progress.spins + 1,
+      netCredits: progress.netCredits + netCents / creditCents,
+    };
+    const settleRefund = !auto && nextProgress.spins >= WHEEL_REFUND_EVERY;
+    const refundCents = settleRefund ? wheelRefundCents(nextProgress.netCredits) : 0;
     const { wallet: next, repaidCents } = updateCreditIncome(club, memberId, at, [
       { kind: "wheel", label: `Vòng quay ×${wheelFactor}`, changeCents: netCents },
       { kind: "refund", label: "Hoàn cược vòng quay", changeCents: refundCents },
     ], netCents);
-    next.wheelProgress = settleRefund ? emptyWheelProgress : { spins, netCredits };
+    if (!auto) next.wheelProgress = settleRefund ? emptyWheelProgress : nextProgress;
     const spin: WheelSpin = {
       id: command.id, at, stake: command.stake, factor: wheelFactor, netCents, balanceCents: next.balanceCents,
+      ...(auto ? { auto: true as const } : {}),
       ...(refundCents ? { refundCents } : {}),
       ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
       ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - wallet.balanceCents } : {}),

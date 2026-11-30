@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, Coins, Dices, Gamepad2, LoaderCircle, Plus, RotateCw, Sparkles, Swords, Users } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { blackjackFrames, blackjackPosition, type BlackjackFrame } from "../lib/blackjack-presentation";
 import {
   COIN_SIDES, COIN_WIN_PAYOUT_CENTS, formatCredits, GAME_RULES_VERSION,
@@ -22,6 +22,7 @@ const gamesPath = "/api/games?rules=" + GAME_RULES_VERSION;
 const creditNumber = new Intl.NumberFormat("vi-VN");
 const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const wheelDuration = 2_600;
+const wheelAutoPause = 800;
 const coinDuration = 2_800;
 const gameLabels = { coinflip: "Tung Xu Cầu Vồng", blackjack: "Xì Dách Chị Sóc Nâu", xo: "Cờ XO Gỗ Xinh", wheel: "Vòng Quay Muôn Màu" } as const;
 const gameEyebrows = {
@@ -267,7 +268,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
           frame={roomMoving?.frames[roomMoving.index]} disabled={busy || !!retry} focusRoomId={focusRoomId} onSubmit={submit} />}
     </>}
     {view && tab === "xo" && <XoGame view={view} memberId={memberId} focusRoomId={focusRoomId} disabled={busy || !!retry} onSubmit={submit} />}
-    {view && tab === "wheel" && <WheelGame view={view} motion={motion} disabled={busy || !!retry} onSubmit={submit} />}
+    {view && tab === "wheel" && <WheelGame view={view} motion={motion} disabled={busy || !!retry} failed={!!actionError} onSubmit={submit} />}
   </div>;
 }
 
@@ -605,17 +606,19 @@ const wheelWedges = WHEEL_FACTORS.map((factor, index) => {
   };
 });
 
-function WheelGame({ view, motion, disabled, onSubmit }: {
+function WheelGame({ view, motion, disabled, failed, onSubmit }: {
   view: GamesView; motion?: { spin: WheelSpin; angle: number; moving: boolean };
-  disabled: boolean; onSubmit: (command: GameCommand) => Promise<void>;
+  disabled: boolean; failed: boolean; onSubmit: (command: GameCommand) => Promise<void>;
 }) {
   const [wager, setWager] = useState("10");
+  const [auto, setAuto] = useState(false);
   const { maxWheelStake, version } = view.wallet;
   const { spins, pendingRefundCents } = view.wheelProgress;
   const stake = checkedStake(wager, maxWheelStake);
   const latest = view.spins[0];
   const activeMotion = motion && (motion.moving || motion.spin.id === latest?.id) ? motion : undefined;
   const rotating = !!activeMotion?.moving;
+  const wagerLocked = disabled || rotating || auto;
   const angle = activeMotion?.angle ?? angleFor(latest?.factor);
   const display = activeMotion?.spin ?? latest;
   const settled = !rotating ? display : undefined;
@@ -631,10 +634,40 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
             ? "loss"
             : "neutral";
 
+  function requestSpin(kind: "spin" | "autoSpin") {
+    if (!disabled && !rotating && stake !== undefined)
+      void onSubmit({ kind, id: crypto.randomUUID(), stake, walletVersion: version });
+  }
+
+  const nextAutoSpin = useEffectEvent(() => {
+    if (auto && !failed) requestSpin("autoSpin");
+  });
+
+  useEffect(() => {
+    if (!auto) return;
+    if (failed || stake === undefined) {
+      setAuto(false);
+      return;
+    }
+    if (disabled || rotating) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const delay = wheelAutoPause + (reducedMotion ? wheelDuration : 0);
+    const timer = window.setTimeout(() => nextAutoSpin(), delay);
+    return () => window.clearTimeout(timer);
+  }, [auto, disabled, failed, latest?.id, rotating, stake]);
+
   function spin(event: FormEvent) {
     event.preventDefault();
-    if (!disabled && !rotating && stake !== undefined)
-      void onSubmit({ kind: "spin", id: crypto.randomUUID(), stake, walletVersion: version });
+    if (!auto) requestSpin("spin");
+  }
+
+  function toggleAuto() {
+    if (auto) {
+      setAuto(false);
+    } else {
+      setAuto(true);
+      requestSpin("autoSpin");
+    }
   }
 
   return <div className="games-wheel-layout">
@@ -760,19 +793,24 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
         <form className="games-form" onSubmit={spin}>
           <Field label="Mức cược (credits)">
             <input name="stake" type="number" min="1" max={maxWheelStake} step="1" inputMode="numeric" value={wager}
-              onChange={event => setWager(event.currentTarget.value)} required disabled={disabled || rotating || maxWheelStake < 1} />
+              onChange={event => setWager(event.currentTarget.value)} required disabled={wagerLocked || maxWheelStake < 1} />
           </Field>
-          <Button type="submit" disabled={disabled || rotating || stake === undefined}>
-            <RotateCw size={17} aria-hidden="true" /> {rotating ? "Đang quay" : "Quay ngay"}
-          </Button>
+          <div className="game-wheel-actions">
+            <Button type="submit" disabled={wagerLocked || stake === undefined}>
+              <RotateCw size={17} aria-hidden="true" /> {rotating ? "Đang quay" : "Quay ngay"}
+            </Button>
+            <Button variant="secondary" type="button" disabled={!auto && (wagerLocked || stake === undefined)} onClick={toggleAuto}>
+              {auto ? "Dừng tự quay" : "Tự quay"}
+            </Button>
+          </div>
           {maxWheelStake > 0 && (
             <div className="casino-quick-bets" aria-label="Mức cược nhanh">
               {[1, 10, 50, 100, 500].filter(v => v <= maxWheelStake).map(preset => (
-                <button key={preset} type="button" disabled={disabled || rotating} onClick={() => setWager(String(preset))}>
+                <button key={preset} type="button" disabled={wagerLocked} onClick={() => setWager(String(preset))}>
                   {creditNumber.format(preset)}
                 </button>
               ))}
-              <button type="button" disabled={disabled || rotating} onClick={() => setWager(String(maxWheelStake))}>
+              <button type="button" disabled={wagerLocked} onClick={() => setWager(String(maxWheelStake))}>
                 Tối đa
               </button>
             </div>
@@ -786,7 +824,7 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
         <div className="game-wheel-progress">
           <div className="game-wheel-progress-head">
             <strong>Hoàn cược {WHEEL_REFUND_PERCENT}%</strong>
-            <span>{spins}/{WHEEL_REFUND_EVERY} lượt</span>
+            <span>{spins}/{WHEEL_REFUND_EVERY} lượt quay tay</span>
           </div>
           <div className="game-wheel-segments" aria-hidden="true">
             {Array.from({ length: WHEEL_REFUND_EVERY }, (_, i) => (
@@ -798,7 +836,7 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
         <details className="game-wheel-rules">
           <summary>Cách tính kết quả & hoàn cược</summary>
           <p>Cả {wheelSectorCount} ô có xác suất bằng nhau, 1/{wheelSectorCount} (~{wheelProbability}) mỗi ô.</p>
-          <p>Biến động ví = mức cược × hệ số − mức cược. Sau mỗi {WHEEL_REFUND_EVERY} lượt, hoàn {WHEEL_REFUND_PERCENT}% phần lỗ ròng (nếu hòa/lãi thì hoàn 0).</p>
+          <p>Biến động ví = mức cược × hệ số − mức cược. Sau mỗi {WHEEL_REFUND_EVERY} lượt quay tay, hoàn {WHEEL_REFUND_PERCENT}% phần lỗ ròng của các lượt đó.</p>
           <ul>
             <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ×−4: giảm 5 credits</li>
             <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ×6: tăng 5 credits</li>
@@ -808,7 +846,7 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
       {view.spins.length > 0 && <details className="games-card games-history">
         <summary>Lượt quay gần đây ({view.spins.length})</summary>
         <ul>{view.spins.map(item => <li key={item.id}>
-          <span>{factorLabel(item.factor)} · cược {creditNumber.format(item.stake)}</span>
+          <span>{factorLabel(item.factor)} · cược {creditNumber.format(item.stake)}{item.auto && " · Tự quay"}</span>
           <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}
             {!!item.refundCents && <small className="game-wheel-history-refund">Hoàn {signedCredits(item.refundCents)}</small>}
           </strong>
