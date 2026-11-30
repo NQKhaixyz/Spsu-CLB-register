@@ -1,0 +1,269 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createClub, type Member } from "../lib/club";
+import { clearPendingCreditEntries, pendingCreditEntries } from "../lib/credit-history";
+import { gameLobbyView } from "../lib/game-lobby";
+import {
+  applyLudoCreditsCommand,
+  creditLoanStatus,
+  creditWalletBalance,
+  dropMemberFromGames,
+  gamesView,
+  ludoCreditsView,
+  settleExpiredLudoRooms,
+  tickLudoCreditsRoom,
+  adjustGameCredits,
+} from "../lib/games";
+import {
+  LUDO_HOME_COORDS,
+  LUDO_MAX_STREAK,
+  LUDO_START_INDEX,
+  LUDO_TRACK_COORDS,
+  LUDO_TRACK_LENGTH,
+  ludoGlobalTrackIndex,
+  ludoHorseCoord,
+  ludoLegalMoves,
+  parseLudoCommand,
+  type LudoCommand,
+  type LudoRoom,
+} from "../lib/co-ca-ngua";
+import { activateCreditSharing, applySharingAction } from "../lib/sharing";
+import { sharingConsentVersion } from "../lib/sharing-types";
+
+const openingBalance = 1_000_000;
+
+function fixture() {
+  const club = createClub("test-co-ca-ngua");
+  const [host, guest, third] = ["host", "guest", "third"].map((id): Member => ({
+    id,
+    name: "Thành viên " + id,
+    studentId: "LUDO-" + id,
+    userId: "ludo-player-" + id,
+    role: "member",
+    active: true,
+    joined: "2020-01-01",
+    availability: [],
+    extraDuties: false,
+  }));
+  club.members = [host, guest, third];
+  let at = 1_850_000_000_000;
+  let seq = 0;
+
+  const run = (member: Member, command: LudoCommand, draw?: (max: number) => number) =>
+    applyLudoCreditsCommand(club, member, command, at++, draw);
+  const room = (): LudoRoom => club.games!.ludoRooms![0];
+  const view = (member = host) => ludoCreditsView(club, member.id, at);
+  const create = (options: { solo?: boolean; seats?: 2 | 3 | 4; stake?: number; member?: Member } = {}) => {
+    const pick = seq++;
+    run(options.member ?? host, {
+      kind: "create",
+      seats: options.seats ?? 2,
+      solo: options.solo ?? false,
+      ...(options.stake !== undefined ? { stake: options.stake } : {}),
+    }, max => pick % max);
+    return room();
+  };
+  const join = (member = guest, id = room().id) => run(member, { kind: "join", id });
+  const balance = (member: Member) => creditWalletBalance(club, member.id);
+  const setBalance = (member: Member, amountCents: number) => adjustGameCredits(club, {
+    mode: "set",
+    operationId: crypto.randomUUID(),
+    memberId: member.id,
+    amountCents,
+    walletVersion: gamesView(club, member.id, 0).wallet.version,
+  }, "credit-operator", at++);
+  const pair = (one = host, two = guest) => {
+    activateCreditSharing(club, at++);
+    const consent = { consentVersion: sharingConsentVersion, acceptedGuide: true };
+    applySharingAction(club, one, "inviteCupid", { ...consent, memberId: two.id, cupidTag: "ViCaNgua" }, at++);
+    const invite = club.sharing!.invites[0];
+    applySharingAction(club, two, "answerSharingInvite", { ...consent, id: invite.id, accept: true }, at++);
+  };
+  return { club, host, guest, third, run, room, view, create, join, balance, setBalance, pair, now: () => at };
+}
+
+test("Cờ Cá Ngựa board coordinates are symmetric, unique, and never overlap center", () => {
+  assert.equal(LUDO_TRACK_COORDS.length, LUDO_TRACK_LENGTH);
+  const seen = new Set<string>();
+  for (const [r, c] of LUDO_TRACK_COORDS) {
+    assert.ok(r >= 0 && r < 15 && c >= 0 && c < 15);
+    assert.ok(!(r === 7 && c === 7));
+    const key = `${r},${c}`;
+    assert.equal(seen.has(key), false, `Duplicate track cell ${key}`);
+    seen.add(key);
+  }
+  for (const seat of [0, 1, 2, 3] as const) {
+    assert.equal(LUDO_HOME_COORDS[seat].length, 6);
+    for (const [r, c] of LUDO_HOME_COORDS[seat]) {
+      assert.ok(!(r === 7 && c === 7));
+      const key = `${r},${c}`;
+      assert.equal(seen.has(key), false, `Overlapping home cell ${key}`);
+      seen.add(key);
+    }
+    assert.equal(ludoGlobalTrackIndex(seat, 0), LUDO_START_INDEX[seat]);
+  }
+  assert.deepEqual(ludoHorseCoord(0, 52), { row: 7, col: 1 });
+  assert.deepEqual(ludoHorseCoord(2, 57), { row: 7, col: 8 });
+});
+
+test("Cờ Cá Ngựa exit rules, blocking, enemy kick, bonus turn cap, and 4-horse win", () => {
+  const t = fixture();
+  const r = t.create({ seats: 2, solo: false, stake: 0 });
+  t.join(t.guest);
+  t.run(t.host, { kind: "start", id: r.id, version: r.version });
+
+  // Roll 4 with all horses in stable -> auto-skip to guest
+  t.run(t.host, { kind: "roll", id: r.id, version: r.version }, () => 3); // 3+1 = 4
+  assert.equal(r.turn, 1);
+  assert.equal(r.step, "roll");
+
+  // Guest rolls 1 -> can exit stable
+  t.run(t.guest, { kind: "roll", id: r.id, version: r.version }, () => 0); // 0+1 = 1
+  assert.equal(r.step, "move");
+  const guestMoves = ludoLegalMoves(r, 1, 1);
+  assert.equal(guestMoves.length, 4);
+  assert.equal(guestMoves[0].kind, "exit");
+  t.run(t.guest, { kind: "move", id: r.id, version: r.version, horseIndex: 0 });
+  assert.equal(r.players[1].horses[0], 0);
+  assert.equal(r.turn, 0);
+
+  // Place host horse #0 at progress 23 and guest horse #0 at progress 1 (global 27)
+  // From host progress 23, rolling 4 lands on global 27 -> KICK!
+  r.players[0].horses = [23, -1, -1, -1];
+  r.players[1].horses = [1, -1, -1, -1];
+  r.turn = 0;
+  r.step = "roll";
+  r.streak = 0;
+  t.run(t.host, { kind: "roll", id: r.id, version: r.version }, () => 3); // 4
+  const kickOption = ludoLegalMoves(r, 0, 4).find(m => m.horseIndex === 0);
+  assert.equal(kickOption?.kind, "kick");
+  t.run(t.host, { kind: "move", id: r.id, version: r.version, horseIndex: 0 });
+  assert.equal(r.players[0].horses[0], 27);
+  assert.equal(r.players[1].horses[0], -1);
+  assert.equal(r.players[0].kicks, 1);
+  // Bonus turn granted on kick!
+  assert.equal(r.turn, 0);
+  assert.equal(r.streak, 1);
+
+  // Blocking check: enemy horse at global 29 prevents host at 27 from rolling 5 to pass over 29
+  r.players[1].horses = [3, -1, -1, -1]; // seat 2 progress 3 -> global 29
+  const blockedMoves = ludoLegalMoves(r, 0, 5);
+  assert.equal(blockedMoves.some(m => m.horseIndex === 0), false);
+
+  // Streak cap: when streak hits LUDO_MAX_STREAK, another 6 passes turn after move
+  r.streak = LUDO_MAX_STREAK;
+  r.players[1].horses = [-1, -1, -1, -1];
+  t.run(t.host, { kind: "roll", id: r.id, version: r.version }, () => 5); // 6
+  t.run(t.host, { kind: "move", id: r.id, version: r.version, horseIndex: 0 });
+  assert.equal(r.turn, 1);
+  assert.equal(r.streak, 0);
+
+  // Win check: 3 horses in home (57, 56, 55), 4th horse at 50 rolls 2 -> 52 -> wins!
+  r.turn = 0;
+  r.step = "roll";
+  r.players[0].horses = [57, 56, 55, 50];
+  t.run(t.host, { kind: "roll", id: r.id, version: r.version }, () => 1); // 2
+  t.run(t.host, { kind: "move", id: r.id, version: r.version, horseIndex: 3 });
+  assert.equal(r.status, "finished");
+  assert.equal(r.winnerId, t.host.id);
+});
+
+test("Cờ Cá Ngựa solo vs bots forces stake 0 and progresses smoothly on ticks", () => {
+  const t = fixture();
+  const parsed = parseLudoCommand({ kind: "create", seats: 4, solo: true, stake: 500 });
+  assert.deepEqual(parsed, { kind: "create", seats: 4, solo: true });
+
+  const soloRoom = t.create({ solo: true, seats: 4, stake: 500 });
+  assert.equal(soloRoom.stake, 0);
+  assert.equal(soloRoom.status, "playing");
+  assert.equal(soloRoom.players.length, 4);
+  assert.equal(soloRoom.players.filter(p => p.bot).length, 3);
+
+  // Human rolls 4 -> no legal exit -> advances to Bot 1
+  t.run(t.host, { kind: "roll", id: soloRoom.id, version: soloRoom.version }, () => 3);
+  assert.equal(soloRoom.turn, 1);
+  assert.equal(soloRoom.players[soloRoom.turn].bot, true);
+
+  // Tick bot roll & move
+  let seed = 42;
+  const draw = (max: number) => {
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed % max;
+  };
+  assert.equal(tickLudoCreditsRoom(t.club, t.host.id, soloRoom.deadline!, draw), true);
+  assert.equal(t.balance(t.host), openingBalance);
+  assert.equal(pendingCreditEntries(t.club.games), undefined);
+});
+
+test("Wagered Cờ Cá Ngựa debits atomically, repays 50% net profit toward loan, supports Cupid & lobby", () => {
+  const t = fixture();
+  t.club.games ??= { wallets: Object.create(null), rooms: [] };
+  t.setBalance(t.host, openingBalance);
+  t.club.games.wallets[t.host.id].loanDebtCents = "10000";
+  clearPendingCreditEntries(t.club.games);
+
+  const r = t.create({ seats: 2, solo: false, stake: 100 });
+  // Waiting room appears in GameLobby for other members before filling
+  const lobby = gameLobbyView(t.club, t.third.id, 1, t.now());
+  assert.ok(lobby.rooms.some(item => item.game === "co-ca-ngua" && item.id === r.id && item.stake === 100));
+
+  t.join(t.guest);
+  const memberLobby = gameLobbyView(t.club, t.guest.id, 1, t.now());
+  assert.ok(memberLobby.rooms.some(item => item.game === "co-ca-ngua" && item.id === r.id && item.member));
+
+  // No debit while waiting
+  assert.equal(t.balance(t.host), openingBalance);
+  assert.equal(t.balance(t.guest), openingBalance);
+
+  // Start debits 10_000 cents per player -> pot 20_000
+  t.run(t.host, { kind: "start", id: r.id, version: r.version });
+  assert.equal(r.potCents, 20_000);
+  assert.equal(t.balance(t.host), openingBalance - 10_000);
+  assert.equal(t.balance(t.guest), openingBalance - 10_000);
+
+  // Win via putting 4th horse into home -> +20_000 pot, 5_000 loan repayment (50% of 10_000 net profit)
+  r.turn = 0;
+  r.step = "roll";
+  r.players[0].horses = [57, 56, 55, 50];
+  t.run(t.host, { kind: "roll", id: r.id, version: r.version }, () => 1);
+  t.run(t.host, { kind: "move", id: r.id, version: r.version, horseIndex: 3 });
+
+  assert.equal(r.status, "finished");
+  assert.equal(r.settled, true);
+  assert.deepEqual(r.settlement, {
+    winnerId: t.host.id,
+    potCents: 20_000,
+    winnerLoanRepaymentCents: 5_000,
+    walletChanges: { [t.host.id]: 5_000, [t.guest.id]: -10_000 },
+  });
+  assert.equal(t.balance(t.host), openingBalance + 5_000);
+  assert.equal(t.balance(t.guest), openingBalance - 10_000);
+  assert.equal(creditLoanStatus(t.club, t.host.id).debtCents, "5000");
+
+  assert.deepEqual(pendingCreditEntries(t.club.games)?.map(entry => [entry.kind, entry.changeCents]), [
+    ["coCaNgua", -10_000],
+    ["coCaNgua", -10_000],
+    ["coCaNgua", 20_000],
+    ["loanRepayment", -5_000],
+  ]);
+
+  // Cupid shared wallet check + expiry refund + dropMember cleanup
+  t.run(t.host, { kind: "leave", id: r.id, version: r.version });
+  t.run(t.guest, { kind: "leave", id: r.id, version: r.version });
+  t.setBalance(t.host, 20_000);
+  t.setBalance(t.guest, 20_000);
+  t.pair(t.host, t.guest);
+  assert.throws(() => t.create({ stake: 500 }), /không đủ credits/);
+
+  const r2 = t.create({ stake: 100 });
+  t.join(t.guest);
+  t.run(t.host, { kind: "start", id: r2.id, version: r2.version });
+  assert.equal(settleExpiredLudoRooms(t.club, r2.updatedAt + 25 * 60 * 60_000), true);
+  assert.equal(r2.status, "finished");
+  assert.equal(r2.settlement?.refunded, true);
+  assert.equal(t.balance(t.host), 20_000);
+  assert.equal(t.balance(t.guest), 20_000);
+
+  dropMemberFromGames(t.club, t.host.id, true, t.now());
+  assert.equal(r2.players.some(p => p.id === t.host.id), false);
+});

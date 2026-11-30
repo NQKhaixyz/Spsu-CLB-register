@@ -33,6 +33,7 @@ import WorkspaceNotifications, { NotificationDetail, notificationClock, notifica
 import { DirectNoticeComposer } from "./direct-notice-composer";
 import GamesPage from "./games";
 import GameLobby from "./game-lobby";
+import GameTopBar, { type GameNavTab } from "./game-topbar";
 import CreditExchange from "./credit-exchange";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
@@ -159,6 +160,7 @@ type Tab =
   | "coinflip"
   | "blackjack"
   | "nhip-pho"
+  | "co-ca-ngua"
   | "mystery-box"
   | "exchange"
   | "creditLoans"
@@ -186,8 +188,9 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   members: { icon: Users, sections: ["members"] },
   personal: { icon: UserRound, sections: ["personal"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
+const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -753,20 +756,6 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
-  ] : activeTab === "mystery-box" ? [
-    { id: "games", label: "Sảnh trò chơi" },
-  ] : inGames && activeTab !== "games" ? [
-    { id: "games", label: "Sảnh trò chơi" },
-    { id: "coinflip", label: "Coinflip" },
-    { id: "blackjack", label: "Blackjack" },
-    { id: "nhip-pho", label: "Cờ tỷ phú" },
-    { id: "mystery-box", label: "Russian Roulette 3D" },
-    { id: "xo", label: "XO" },
-    { id: "wheel", label: "Vòng quay may mắn" },
-    ...(!isAdmin ? [{ id: "exchange" as const, label: "Đổi điểm tháng" }] : []),
-    { id: "creditLoans", label: "Vay credits" },
-    { id: "creditItems", label: "Vật phẩm" },
-    { id: "creditsRank", label: "Hạng credits" },
   ] : [];
   const count = (s: Registration) =>
     week.entries.filter((e) => e.status === s).length;
@@ -3617,7 +3606,7 @@ export default function Workspace() {
           ) : null}
           {loadError ? <div className="notice amber">{loadError}</div> : null}
           {sectionOptions.length > 0 && (
-            <nav className={`workspace-section-nav${activeSidebarTab === "bulletin" ? " bulletin-section-nav" : ""}${activeTab === "mystery-box" ? " roulette-section-nav" : inGames ? " games-section-nav" : ""}`}
+            <nav className={`workspace-section-nav${activeSidebarTab === "bulletin" ? " bulletin-section-nav" : ""}`}
               aria-label={`Mục trong ${headerTitle}`}>
               {sectionOptions.map(({ id, label, pending }) => (
                 <button key={id} type="button" aria-current={activeTab === id ? "page" : undefined} onClick={() => go(id)}>
@@ -3627,7 +3616,38 @@ export default function Workspace() {
               ))}
             </nav>
           )}
-          {activeTab === "overview" ? (
+          {inGames ? (
+            <div className="casino-lounge" data-game-view={activeTab}>
+              {activeTab !== "games" && (
+                <GameTopBar activeTab={activeTab as GameNavTab} isAdmin={isAdmin} onSelect={go} />
+              )}
+              {activeTab === "games" ? (
+                <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
+              ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
+                <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
+              ) : activeTab === "nhip-pho" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Phố Mèo Tỷ Phú</p>}>
+                  <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
+              ) : activeTab === "co-ca-ngua" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Cờ Cá Ngựa Cute</p>}>
+                  <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
+              ) : activeTab === "mystery-box" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Russian Roulette 3D</p>}>
+                  <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
+              ) : activeTab === "exchange" ? (
+                <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
+              ) : activeTab === "creditLoans" ? (
+                <CreditLoans key={me.id} memberId={me.id} />
+              ) : activeTab === "creditItems" ? (
+                <CreditItems key={me.id} />
+              ) : (
+                <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
+              )}
+            </div>
+          ) : activeTab === "overview" ? (
             overview()
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
@@ -3654,24 +3674,6 @@ export default function Workspace() {
               onSubmit={submitFeedback} onEdit={editFeedback} onRecall={recallFeedback} conversationActions={feedbackConversationActions}
               focusId={feedbackTarget?.id} focusPending={feedbackTarget !== loadedFeedbackTarget} focusError={loadError}
               onBack={() => go("feedback")} />
-          ) : activeTab === "games" ? (
-            <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
-          ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
-            <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
-          ) : activeTab === "nhip-pho" ? (
-            <Suspense fallback={<p className="games-loading" role="status">Đang mở Nhịp Phố</p>}>
-              <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
-            </Suspense>
-          ) : activeTab === "mystery-box" ? (
-            <Suspense fallback={<p className="games-loading" role="status">Đang mở Russian Roulette 3D</p>}>
-              <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
-            </Suspense>
-          ) : activeTab === "exchange" ? (
-            <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
-          ) : activeTab === "creditLoans" ? (
-            <CreditLoans key={me.id} memberId={me.id} />
-          ) : activeTab === "creditItems" ? (
-            <CreditItems key={me.id} />
           ) : activeTab === "members" ? (
             members()
           ) : activeTab === "semesterScores" ? (
@@ -3679,8 +3681,6 @@ export default function Workspace() {
               onSave={range => act("setSemesterScoreRange", range, "Đã công bố kỳ tổng kết", false)}
               onUnpublish={range => act("unpublishSemesterScoreRange", range, "Đã hủy công bố kỳ tổng kết", false)} />
               : <MemberSemesterScoreboard key={view.revision} />
-          ) : activeTab === "creditsRank" ? (
-            <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
           ) : activeTab === "reports" ? (
             isAdmin ? reports() : <>
               <div className="page-heading score-page-heading"><h1>Điểm tháng</h1>{monthSelect}</div>

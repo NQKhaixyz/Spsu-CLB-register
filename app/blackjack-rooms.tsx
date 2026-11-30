@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, DoorOpen, Plus, RotateCcw, Spade, Square, Users, Volume2, VolumeX, X } from "lucide-react";
+import { BookOpen, DoorOpen, Layers2, Plus, RotateCcw, Spade, Square, Users, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { blackjackValue, type BlackjackMove } from "../lib/blackjack";
 import { BLACKJACK_ROOM_CAPACITY, BLACKJACK_ROOM_TURN_MS, type BlackjackRoomCommand, type BlackjackRoomView } from "../lib/blackjack-room";
@@ -157,9 +157,17 @@ function RoomRoster({ room, memberId, finished, frame }: { room: Room; memberId:
           </div>
           {room.state === "waiting" && <p>{seat.stake ? `Đã cược ${formatCredits(seat.stake * 100)} credits` : "Chờ đặt cược"}</p>}
           {room.state !== "waiting" && visibleHands.some(hand => hand.cards.length > 0) && <div className="blackjack-room-mini-hands">
-            {visibleHands.map((hand, index) => hand.cards.length ? <span key={index}>
-              {hand.cards.map(card => card.rank + suitSymbol[card.suit]).join(" ")} · {blackjackValue(hand.cards).total} điểm
-            </span> : null)}
+            {visibleHands.map((hand, handIdx) => hand.cards.length ? <div className="blackjack-mini-hand" key={handIdx}>
+              <div className="blackjack-mini-cards">
+                {hand.cards.map((card, cardIdx) => {
+                  const red = card.suit === "hearts" || card.suit === "diamonds";
+                  return <span key={cardIdx} className="blackjack-mini-card" data-red={red || undefined}>
+                    {card.rank}{suitSymbol[card.suit]}
+                  </span>;
+                })}
+              </div>
+              <span className="blackjack-mini-score">{blackjackValue(hand.cards).total} điểm</span>
+            </div> : null)}
           </div>}
           {finished && seat.netCents !== undefined && <strong data-room-net={Math.sign(seat.netCents)}>{signed(seat.netCents)} credits</strong>}
         </li>;
@@ -173,7 +181,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
   onSubmit: (command: BlackjackRoomCommand) => Promise<void>;
 }) {
   const [leaving, setLeaving] = useState(false);
-  const { enabled: soundEnabled, toggle: toggleSound, play, unlock } = useGameSound();
+  const { play, unlock } = useGameSound();
   const { own: room, open, maxStake, stakeLimit } = view;
   const roomAnchor = useGameRoomFocus(focusRoomId ? room?.id ?? focusRoomId : undefined);
   const chosenRoomUnavailable = !!focusRoomId && !open.some(item => item.id === focusRoomId);
@@ -243,13 +251,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
   }
 
   return <div className="blackjack-rooms" onPointerDownCapture={unlock} onClickCapture={unlock}>
-    <div className="blackjack-audio-tools">
-      <Button variant="secondary" aria-label="Âm thanh Blackjack" aria-pressed={soundEnabled} onClick={toggleSound}>
-        {soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-        {soundEnabled ? "Âm thanh bật" : "Âm thanh tắt"}
-      </Button>
-    </div>
-    {room && <div className="blackjack-layout blackjack-room-layout">
+    {room && <div className="blackjack-layout blackjack-room-layout game-active-stage">
       <div className="blackjack-play">
         <div className="blackjack-room-heading" {...roomAnchor(room.id)}>
           <h2>Phòng của <MemberName memberId={room.hostId} /></h2>
@@ -261,6 +263,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
           {chosenRoomUnavailable ? "Phòng đã chọn vừa đóng. Bạn đang ở phòng của mình" : "Bạn đang ở phòng khác. Rời phòng này để vào phòng đã chọn"}
         </p>}
         <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Blackjack chung">
+          <p className="blackjack-felt-watermark" aria-hidden="true">BLACKJACK TRẢ 3:2 · NHÀ CÁI RÚT TỚI 17</p>
           <div className="blackjack-dealer">
             <div className="blackjack-seat">
               <h2><Spade size={16} aria-hidden="true" /> Nhà cái</h2>
@@ -268,7 +271,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
             </div>
             <BlackjackCards cards={house} hole={hole} frame={frame} seat="dealer" />
           </div>
-          <div className="blackjack-table-line" role="status">
+          <div className="blackjack-table-line" role="status" data-outcome={finishing && net !== undefined ? (net > 0 ? "win" : net < 0 ? "loss" : "push") : undefined}>
             {frame ? <span>{frame.status}</span> : finishing ? <span>
               {room.result && <><strong>{signed(room.result.netCents)} credits</strong> · </>}Kết thúc ván
             </span> : room.state === "waiting" ? <span>Bàn đang nhận cược</span> :
@@ -294,7 +297,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
                   <strong className="blackjack-hand-chip">
                     <span aria-hidden="true" />{hands.length > 1 && `Tay ${index + 1} · `}{formatCredits(hand.stake * 100)} credits
                   </strong>
-                  {hand.cards.length > 0 && <span>{blackjackValue(hand.cards).total} điểm</span>}
+                  {hand.cards.length > 0 && <span className="blackjack-score">{blackjackValue(hand.cards).total} điểm</span>}
                 </div>
                 <BlackjackCards cards={hand.cards} frame={frame} seat={firstHand + index} />
               </div>)}
@@ -303,26 +306,30 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
         </section>
         <section className="games-card blackjack-controls" aria-label="Thao tác phòng Blackjack">
           {room.state === "waiting" && <>
-            <h2>Đang chờ chia bài</h2>
+            <div className="blackjack-controls-heading">
+              <h2>Đang chờ chia bài</h2>
+              {host && <span className="games-caption">Chỉ người đã đặt cược được chia bài</span>}
+            </div>
             <div className="blackjack-room-actions">
               {host && <Button disabled={locked || !betCount} onClick={() => changeRoom("blackjackRoomStart")}>Chia bài</Button>}
               {(!!seat?.stake || !!room.nextStake) && <Button variant="secondary" disabled={locked} onClick={() => bet(0)}>Bỏ cược</Button>}
               <Button variant="secondary" disabled={locked} onClick={() => changeRoom("blackjackRoomLeave")}>Rời phòng</Button>
             </div>
-            {host && <p className="games-caption">Chỉ những người đã đặt cược sẽ được chia bài</p>}
           </>}
           {playing && <>
-            <h2>{watching ? "Bạn đang quan sát" : yourTurn ? "Đến lượt bạn" : "Chờ đến lượt"}</h2>
+            <div className="blackjack-controls-heading">
+              <h2>{watching ? "Bạn đang quan sát" : yourTurn ? "Đến lượt bạn" : "Chờ đến lượt"}</h2>
+              {!seat?.left && <Button variant="secondary" className="blackjack-leave-inline" disabled={locked}
+                onClick={() => watching ? changeRoom("blackjackRoomLeave") : setLeaving(true)}>Rời phòng</Button>}
+            </div>
             {watching && <p className="games-caption">Bạn có thể chọn mức cược cho ván tiếp theo</p>}
             {!watching && <div className="blackjack-actions">
               <Button disabled={locked || !yourTurn} onClick={() => move("hit")}><Plus size={17} aria-hidden="true" /> Rút bài</Button>
-              <Button variant="secondary" disabled={locked || !yourTurn} onClick={() => move("stand")}><Square size={15} aria-hidden="true" /> Dừng</Button>
-              <Button variant="secondary" disabled={locked || !yourTurn || !room.canDouble} onClick={() => move("double")}>Gấp đôi</Button>
-              <Button variant="secondary" disabled={locked || !yourTurn || !room.canSplit} onClick={() => move("split")}>Tách bài</Button>
+              <Button variant="secondary" className="bj-stand-btn" disabled={locked || !yourTurn} onClick={() => move("stand")}><Square size={15} aria-hidden="true" /> Dừng</Button>
+              <Button variant="secondary" className="bj-double-btn" disabled={locked || !yourTurn || !room.canDouble} onClick={() => move("double")}>Gấp đôi</Button>
+              <Button variant="secondary" className="bj-split-btn" disabled={locked || !yourTurn || !room.canSplit} onClick={() => move("split")}><Layers2 size={16} aria-hidden="true" /> Tách bài</Button>
             </div>}
-            {seat?.left ? <p className="games-caption">Bạn đã rời bàn, kết quả sẽ được ghi khi ván kết thúc</p> :
-              <div className="blackjack-room-actions"><Button variant="secondary" disabled={locked}
-                onClick={() => watching ? changeRoom("blackjackRoomLeave") : setLeaving(true)}>Rời phòng</Button></div>}
+            {seat?.left && <p className="games-caption">Bạn đã rời bàn, kết quả sẽ được ghi khi ván kết thúc</p>}
           </>}
           {room.state === "finished" && <>
             <h2>{finishing ? "Kết quả ván" : "Chờ nhà cái"}</h2>

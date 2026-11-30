@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, Coins, Dices, Gamepad2, LoaderCircle, Plus, RotateCw, Users } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Coins, Dices, Gamepad2, LoaderCircle, Plus, RotateCw, Sparkles, Swords, Users } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { blackjackFrames, blackjackPosition, type BlackjackFrame } from "../lib/blackjack-presentation";
 import {
@@ -14,15 +14,22 @@ import { MemberName, useMemberIdentity } from "./member-identity";
 import BlackjackGame from "./blackjack";
 import BlackjackRooms, { blackjackRoomFrames } from "./blackjack-rooms";
 import { useGameRoomFocus } from "./game-room-focus";
+import { useGameSound } from "./game-sound";
 import { Avatar, Button, Dialog, Field } from "./ui";
 import XoBoard from "./xo-board";
 
 const gamesPath = "/api/games?rules=" + GAME_RULES_VERSION;
 const creditNumber = new Intl.NumberFormat("vi-VN");
 const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
-const wheelDuration = 2_350;
-const coinDuration = 5_000;
-const gameLabels = { coinflip: "Coinflip", blackjack: "Blackjack", xo: "XO", wheel: "Vòng quay may mắn" } as const;
+const wheelDuration = 2_600;
+const coinDuration = 2_800;
+const gameLabels = { coinflip: "Coinflip", blackjack: "Blackjack", xo: "XO · Caro 20×20", wheel: "Vòng quay may mắn" } as const;
+const gameEyebrows = {
+  coinflip: "TUNG XU 3D · 50 / 50",
+  blackjack: "BÀN BÀI VIP · TRẢ LÃI 3:2",
+  xo: "ĐẤU TRÍ 2 NGƯỜI · THƯỞNG ×1,95",
+  wheel: "MONEY WHEEL · HOÀN CƯỢC 19%",
+} as const;
 const coinFaces = {
   one: { label: "Mặt 1", src: "/games/coinflip/mat-1.webp" },
   two: { label: "Mặt 2", src: "/games/coinflip/dmn.jpg" },
@@ -46,6 +53,7 @@ function angleFor(factor: WheelFactor | undefined) {
 export default function GamesPage({ tab, memberId, focusRoomId }: {
   tab: keyof typeof gameLabels; memberId: string; focusRoomId?: string;
 }) {
+  const { play, unlock } = useGameSound();
   const [view, setView] = useState<GamesView>();
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -53,7 +61,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [motion, setMotion] = useState<{ spin: WheelSpin; angle: number; moving: boolean }>();
-  const [coinMotion, setCoinMotion] = useState<{ id: string; previousBalance: number }>();
+  const [coinMotion, setCoinMotion] = useState<{ id: string; previousBalance: number; netCents: number }>();
   const [blackjackMotion, setBlackjackMotion] = useState<{
     id: string; destination: string | undefined; before: GamesView; frames: BlackjackFrame[]; index: number;
   }>();
@@ -122,17 +130,30 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
   }, [roomMotion]);
 
   const moving = motion?.moving;
+  const spinNet = motion?.spin.netCents;
   useEffect(() => {
     if (!moving) return;
-    const timer = window.setTimeout(() => setMotion(current => current && { ...current, moving: false }), wheelDuration);
-    return () => clearTimeout(timer);
-  }, [motion?.spin.id, moving]);
+    const ticks = [90, 180, 280, 390, 520, 670, 840, 1040, 1270, 1540, 1850, 2200];
+    const tickIds = ticks.map(ms => window.setTimeout(() => play("tick"), ms));
+    const timer = window.setTimeout(() => {
+      setMotion(current => current && { ...current, moving: false });
+      if (spinNet !== undefined && spinNet !== 0) play(spinNet > 0 ? "gain" : "loss");
+    }, wheelDuration);
+    return () => {
+      clearTimeout(timer);
+      for (const id of tickIds) clearTimeout(id);
+    };
+  }, [motion?.spin.id, moving, spinNet, play]);
 
   useEffect(() => {
     if (!coinMotion) return;
-    const timer = window.setTimeout(() => setCoinMotion(undefined), coinDuration);
+    const net = coinMotion.netCents;
+    const timer = window.setTimeout(() => {
+      setCoinMotion(undefined);
+      if (net !== 0) play(net > 0 ? "gain" : "loss");
+    }, coinDuration);
     return () => clearTimeout(timer);
-  }, [coinMotion]);
+  }, [coinMotion, play]);
 
   useEffect(() => {
     if (!blackjackMotion) return;
@@ -148,6 +169,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
 
   async function submit(command: GamesCommand) {
     if (sending.current) return;
+    unlock();
     sending.current = true;
     setBusy(true);
     setActionError("");
@@ -166,15 +188,24 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
       receive(data);
       setRetry(undefined);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (command.kind === "move") play("place");
       if (!reduceMotion && view && command.kind === "blackjackMove") {
         const frames = blackjackFrames(command, view.blackjack, data.blackjack);
         if (frames.length) setBlackjackMotion({
           id: command.id, destination: blackjackPosition(data.blackjack), before: view, frames, index: 0,
         });
       }
-      if (data.flip && data.flips[0]?.id === data.flip.id && view?.flips[0]?.id !== data.flip.id && !reduceMotion) {
-        setCoinMotion({ id: data.flip.id,
-          previousBalance: view?.wallet.balanceCents ?? data.flip.balanceCents - (data.flip.walletChangeCents ?? data.flip.netCents) });
+      if (data.flip && data.flips[0]?.id === data.flip.id && view?.flips[0]?.id !== data.flip.id) {
+        if (reduceMotion) {
+          if (data.flip.netCents !== 0) play(data.flip.netCents > 0 ? "gain" : "loss");
+        } else {
+          play("coin");
+          setCoinMotion({
+            id: data.flip.id,
+            netCents: data.flip.netCents,
+            previousBalance: view?.wallet.balanceCents ?? data.flip.balanceCents - (data.flip.walletChangeCents ?? data.flip.netCents),
+          });
+        }
       }
       if (data.spin && data.spins[0]?.id === data.spin.id) {
         const previous = motion?.spin.id === view?.spins[0]?.id ? motion?.angle : undefined;
@@ -185,6 +216,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
           spin: data.spin, angle: start + 360 * 5 + distance,
           moving: !reduceMotion,
         });
+        if (reduceMotion && data.spin.netCents !== 0) play(data.spin.netCents > 0 ? "gain" : "loss");
       }
     } catch {
       setRetry(command);
@@ -203,11 +235,11 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
     ownRoom.round === roomMotion.round ? roomMotion : undefined;
   const visibleBalance = coinMoving ? coinMotion.previousBalance
     : roomMoving?.balance ?? (blackjackMoving?.before ?? view)?.wallet.balanceCents;
-  return <div className="games-page" aria-label="Trò chơi của Đội">
+  return <div className="games-page" aria-label="Trò chơi của Đội" onPointerDownCapture={unlock}>
     <div className="games-heading">
       <div>
+        <span className="games-eyebrow">{gameEyebrows[tab]}</span>
         <h1>{gameLabels[tab]}</h1>
-        {tab === "xo" && <p>Lập phòng và chơi cùng thành viên trong Đội</p>}
       </div>
       {visibleBalance !== undefined && <div className="games-wallet">
         <Coins size={21} aria-hidden="true" />
@@ -222,7 +254,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
     {loadError && <div className="games-message" role="status">
       <span>{loadError}</span><Button variant="secondary" onClick={() => void load()}>Tải lại trò chơi</Button>
     </div>}
-    {!view && !loadError && <p className="games-loading" role="status"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Đang tải trò chơi</p>}
+    {!view && !loadError && <p className="games-loading" role="status"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Đang tải bàn chơi…</p>}
     {view && tab === "coinflip" && <CoinFlipGame view={view} moving={coinMoving} disabled={busy || !!retry} onSubmit={submit} />}
     {view && tab === "blackjack" && <>
       {view.blackjack.active || blackjackMoving ? <>
@@ -251,13 +283,14 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
   disabled: boolean;
   onSubmit: (command: CoinFlipCommand) => Promise<void>;
 }) {
-  const [pick, setPick] = useState<CoinSide>();
-  const [wager, setWager] = useState("1");
+  const [pick, setPick] = useState<CoinSide>("one");
+  const [wager, setWager] = useState("10");
   const { maxCoinflipStake, version } = view.wallet;
   const stake = checkedStake(wager, maxCoinflipStake);
   const result = view.flips[0];
   const blocked = disabled || moving || maxCoinflipStake < 1;
   const history = moving ? view.flips.slice(1) : view.flips;
+  const coinLayers = [-5, -3, -1, 1, 3, 5];
 
   function flip(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,33 +299,55 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
   }
 
   return <div className="coinflip-layout">
-    <section className="games-card coinflip-stage" aria-label="Kết quả tung xu">
+    <section className="games-card coinflip-stage game-active-stage" aria-label="Kết quả tung xu">
+      <div className="coinflip-stage-badge">
+        <Sparkles size={13} aria-hidden="true" /> THẮNG NHẬN ×{formatCredits(COIN_WIN_PAYOUT_CENTS)}
+      </div>
       <div className="coinflip-scene" aria-hidden="true">
         <div key={result?.id ?? "ready"} className="coinflip-coin" data-side={result?.side ?? pick ?? "one"}
           data-moving={moving} style={{ "--coin-duration": coinDuration + "ms" } as CSSProperties}>
+          {coinLayers.map(z => <span key={z} className="coinflip-edge" style={{ transform: `translateZ(${z}px)` }} />)}
           {COIN_SIDES.map(side => <span key={side} className="coinflip-face" data-side={side}><CoinPortrait side={side} /></span>)}
         </div>
+        <div className="coinflip-shadow" data-moving={moving} style={{ "--coin-duration": coinDuration + "ms" } as CSSProperties} />
       </div>
       <div className="coinflip-outcome" role="status" data-net={!moving ? result?.netCents : undefined}>
-        {moving ? "Đang tung xu…" : result ? <>
+        {moving ? <span className="coinflip-spinning-label">Đang tung xu lên không trung…</span> : result ? <>
           <strong>{coinFaces[result.side].label}</strong>
           <span data-result={Math.sign(result.netCents)}>
             {result.pick === result.side ? "Đoán đúng" : "Đoán sai"} · {signedCredits(result.netCents)} credits
           </span>
           {!!result.loanRepaymentCents && <small>Đã trả nợ {formatCredits(result.loanRepaymentCents)} credits</small>}
           {result.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(result.walletChangeCents)} credits</small>}
-        </> : "Chọn một mặt để bắt đầu"}
+        </> : <span>Chọn mặt đồng xu và đặt cược để tung</span>}
       </div>
+      {history.length > 0 && (
+        <div className="coinflip-road" aria-label="Chuỗi kết quả gần đây">
+          <span>Gần đây</span>
+          <div>
+            {history.slice(0, 10).map(item => (
+              <i key={item.id} data-win={item.netCents > 0 || undefined}
+                title={`${coinFaces[item.side].label} · ${signedCredits(item.netCents)} credits`}>
+                {item.side === "one" ? "M1" : "M2"}
+              </i>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
+
     <section className="games-card coinflip-controls" aria-labelledby="coinflip-choose">
-      <h2 id="coinflip-choose">Chọn mặt và đặt cược</h2>
+      <h2 id="coinflip-choose">Chọn mặt & đặt cược</h2>
       <form className="coinflip-form" onSubmit={flip}>
         <fieldset className="coinflip-picks" aria-label="Mặt xu" disabled={blocked}>
           {COIN_SIDES.map(side => <label key={side} data-picked={pick === side}>
             <input type="radio" name="coin-side" value={side} required checked={pick === side}
               onChange={() => setPick(side)} />
-            <CoinPortrait side={side} />
-            <span>{coinFaces[side].label}</span>
+            <span className="coinflip-pick-avatar"><CoinPortrait side={side} /></span>
+            <span className="coinflip-pick-copy">
+              <strong>{coinFaces[side].label}</strong>
+              <small>×{formatCredits(COIN_WIN_PAYOUT_CENTS)}</small>
+            </span>
           </label>)}
         </fieldset>
         <div className="games-form">
@@ -303,17 +358,35 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
           <Button type="submit" disabled={blocked || !pick || stake === undefined}>
             <Coins size={17} aria-hidden="true" /> {moving ? "Đang tung" : "Tung xu"}
           </Button>
+          {maxCoinflipStake > 0 && (
+            <div className="casino-quick-bets" aria-label="Mức cược nhanh">
+              {[1, 10, 50, 100, 500].filter(v => v <= maxCoinflipStake).map(preset => (
+                <button key={preset} type="button" disabled={blocked} onClick={() => setWager(String(preset))}>
+                  {creditNumber.format(preset)}
+                </button>
+              ))}
+              {maxCoinflipStake >= 2 && (
+                <button type="button" disabled={blocked} onClick={() => setWager(String(Math.floor(maxCoinflipStake / 2)))}>
+                  1/2
+                </button>
+              )}
+              <button type="button" disabled={blocked} onClick={() => setWager(String(maxCoinflipStake))}>
+                Tối đa
+              </button>
+            </div>
+          )}
           <small className="games-wager-hint">{maxCoinflipStake > 0
             ? "Tối đa " + creditNumber.format(maxCoinflipStake) + " credits"
             : "Bạn cần ít nhất 1 credit khả dụng để chơi"}</small>
         </div>
       </form>
-      <p className="games-note">Mỗi mặt có xác suất 50%. Đoán đúng nhận ×{formatCredits(COIN_WIN_PAYOUT_CENTS)} tiền cược, đoán sai mất cược</p>
+      <p className="games-note">Mỗi mặt có xác suất 50%. Đoán đúng nhận ×{formatCredits(COIN_WIN_PAYOUT_CENTS)} tiền cược, đoán sai mất cược.</p>
     </section>
+
     {history.length > 0 && <details className="games-card games-history coinflip-history">
-      <summary>Lượt tung xu gần đây</summary>
+      <summary>Chi tiết lượt tung xu gần đây ({history.length})</summary>
       <ul>{history.map(item => <li key={item.id}>
-        <span>{coinFaces[item.side].label} · cược {creditNumber.format(item.stake)}</span>
+        <span>{coinFaces[item.side].label} · cược {creditNumber.format(item.stake)} credits</span>
         <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}</strong>
       </li>)}</ul>
     </details>}
@@ -359,9 +432,10 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
       <XoMatch room={current} memberId={memberId} disabled={disabled} onSubmit={onSubmit}
         onSurrender={() => setConfirmation({ kind: "surrender", room: current })} />
       {history.length > 0 && <details className="games-card games-history">
-        <summary>Ván gần đây</summary>
+        <summary>Ván XO gần đây ({history.length})</summary>
         <ul>{history.map(room => <li key={room.id}>
-          <span>{resultFor(room, memberId).title}</span><time dateTime={new Date(room.updatedAt).toISOString()}>{spinTime.format(room.updatedAt)}</time>
+          <span>{resultFor(room, memberId).title} · cược {creditNumber.format(room.stake)}</span>
+          <time dateTime={new Date(room.updatedAt).toISOString()}>{spinTime.format(room.updatedAt)}</time>
         </li>)}</ul>
       </details>}
     </div>}
@@ -375,6 +449,15 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
               onChange={event => setWager(event.currentTarget.value)} required disabled={disabled || maxStake < 1} />
           </Field>
           <Button type="submit" disabled={disabled || stake === undefined}><Plus size={17} aria-hidden="true" /> Tạo phòng</Button>
+          {maxStake > 0 && (
+            <div className="casino-quick-bets" aria-label="Mức cược nhanh">
+              {[1, 10, 50, 100, 500].filter(v => v <= maxStake).map(preset => (
+                <button key={preset} type="button" disabled={disabled} onClick={() => setWager(String(preset))}>
+                  {creditNumber.format(preset)}
+                </button>
+              ))}
+            </div>
+          )}
           {!!wager && stake === undefined && <small className="games-wager-hint">
             {maxStake < 1 ? "Bạn cần ít nhất 1 credit để tạo phòng" : "Nhập số nguyên từ 1 đến " + creditNumber.format(maxStake)}
           </small>}
@@ -436,22 +519,36 @@ function XoMatch({ room, memberId, disabled, onSubmit, onSurrender }: {
   const currentMark = markOnTurn(room.moves.length);
   const myTurn = playing && currentMark === (room.hostId === memberId ? "X" : "O");
   const result = !playing && !waiting ? resultFor(room, memberId) : undefined;
+  const xActive = playing && currentMark === "X";
+  const oActive = playing && currentMark === "O";
 
-  return <section className="games-card games-match">
+  return <section className="games-card games-match game-active-stage">
     <header className="games-match-heading">
-      <h2>{isLiveRoom(room) ? "Phòng của bạn" : "Kết quả XO"}</h2>
-      <span>{size} × {size} · {xoWinLength(size)} quân để thắng · {creditNumber.format(room.stake)} credits mỗi người</span>
+      <h2>{isLiveRoom(room) ? "Bàn đấu XO" : "Kết quả XO"}</h2>
+      <span>{size} × {size} · {xoWinLength(size)} quân thắng · Thưởng {formatCredits(xoPrizeCents(room.stake))} credits</span>
     </header>
-    <div className="game-players">
-      <GamePlayer memberId={room.hostId} mark="X" />
-      {room.guestId ? <GamePlayer memberId={room.guestId} mark="O" />
-        : <div className="game-player games-caption"><Users size={17} aria-hidden="true" /> Chưa có đối thủ</div>}
+    <div className="xo-vs-bar">
+      <div className="xo-vs-seat" data-active={xActive || undefined} data-mark="X">
+        <GamePlayer memberId={room.hostId} mark="X" />
+        {xActive && <small className="xo-turn-pill">Đang đánh</small>}
+      </div>
+      <div className="xo-vs-center">
+        <Swords size={16} aria-hidden="true" />
+        <strong>{creditNumber.format(room.stake)}</strong>
+        <small>cược/người</small>
+      </div>
+      <div className="xo-vs-seat" data-active={oActive || undefined} data-mark="O">
+        {room.guestId ? <GamePlayer memberId={room.guestId} mark="O" />
+          : <div className="game-player games-caption"><Users size={17} aria-hidden="true" /> Chờ đối thủ</div>}
+        {oActive && <small className="xo-turn-pill">Đang đánh</small>}
+      </div>
     </div>
-    <div className="game-match-status" role="status">
-      {waiting ? "Đang chờ người chơi khác" : playing ? myTurn ? "Đến lượt bạn đánh " + currentMark : "Đang chờ " + currentMark + " đánh"
+    <div className="game-match-status" role="status" data-my-turn={myTurn || undefined}>
+      {waiting ? "Đang chờ người chơi khác tham gia phòng…" : playing ? myTurn ? "Đến lượt bạn đánh " + currentMark : "Đang chờ đối thủ (" + currentMark + ") đánh…"
         : <><strong>{result?.title}</strong><span>{result?.detail}</span></>}
     </div>
     {!waiting && room.status !== "cancelled" && <XoBoard key={room.id} room={room} canPlay={!disabled && myTurn}
+      nextMark={myTurn ? currentMark : undefined}
       onMove={cell => void onSubmit({ kind: "move", id: room.id, cell, turn: room.moves.length })} />}
     <div className="game-match-actions">
       {waiting && <Button variant="secondary" disabled={disabled}
@@ -461,21 +558,58 @@ function XoMatch({ room, memberId, disabled, onSubmit, onSurrender }: {
   </section>;
 }
 
-const wheelColors = ["#e3a38b", "#efb5a1", "#f4c9ab", "#f8d9b9", "#f6efda", "#dce7d5", "#c6ddbc", "#b0d1a5", "#9dc799", "#90bc9d", "#7bab94"];
-const wheelFill = "conic-gradient(from " + (-wheelSectorAngle / 2) + "deg, " +
-  wheelColors.map((color, index) => color + " " + (100 * index / wheelSectorCount) + "% " +
-    (100 * (index + 1) / wheelSectorCount) + "%").join(", ") + ")";
-const wheelLabels = WHEEL_FACTORS.map((factor, index) => ({
-  factor,
-  left: 50 + 36 * Math.sin(2 * Math.PI * index / wheelSectorCount),
-  top: 50 - 36 * Math.cos(2 * Math.PI * index / wheelSectorCount),
-}));
+// Rich luxury casino wheel palette: crimson/coral (loss) -> cream (neutral) -> emerald (win) -> liquid gold (jackpot ×6)
+const wheelSectorStyles: Record<WheelFactor, { fill: string; ink: string }> = {
+  [-4]: { fill: "#7a232b", ink: "#ffe8e2" },
+  [-3]: { fill: "#963337", ink: "#ffece6" },
+  [-2]: { fill: "#b0483c", ink: "#fff2eb" },
+  [-1]: { fill: "#c96a4b", ink: "#fff8f2" },
+  0: { fill: "#e6d8bc", ink: "#241e12" },
+  1: { fill: "#d5e3d1", ink: "#163024" },
+  2: { fill: "#387c60", ink: "#f2fff7" },
+  3: { fill: "#286950", ink: "#f2fff7" },
+  4: { fill: "#1c5843", ink: "#f7fff9" },
+  5: { fill: "#134737", ink: "#ffe9a8" },
+  6: { fill: "#e6b34b", ink: "#1d1303" },
+};
+
+const wheelRimLayers = [-20, -14.5, -9, -3.5, 2] as const;
+
+const wheelWedges = WHEEL_FACTORS.map((factor, index) => {
+  const startDeg = index * wheelSectorAngle - wheelSectorAngle / 2 - 90;
+  const endDeg = startDeg + wheelSectorAngle;
+  const midDeg = (startDeg + endDeg) / 2;
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const r = 180;
+  const cx = 200;
+  const cy = 200;
+  const x1 = cx + r * Math.cos(rad(startDeg));
+  const y1 = cy + r * Math.sin(rad(startDeg));
+  const x2 = cx + r * Math.cos(rad(endDeg));
+  const y2 = cy + r * Math.sin(rad(endDeg));
+  const labelR = 132;
+  const lx = cx + labelR * Math.cos(rad(midDeg));
+  const ly = cy + labelR * Math.sin(rad(midDeg));
+  const pegR = 181;
+  const px = cx + pegR * Math.cos(rad(startDeg));
+  const py = cy + pegR * Math.sin(rad(startDeg));
+  return {
+    factor,
+    path: `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`,
+    lx: lx.toFixed(1),
+    ly: ly.toFixed(1),
+    px: px.toFixed(1),
+    py: py.toFixed(1),
+    midAngle: index * wheelSectorAngle,
+    ...wheelSectorStyles[factor],
+  };
+});
 
 function WheelGame({ view, motion, disabled, onSubmit }: {
   view: GamesView; motion?: { spin: WheelSpin; angle: number; moving: boolean };
   disabled: boolean; onSubmit: (command: GameCommand) => Promise<void>;
 }) {
-  const [wager, setWager] = useState("1");
+  const [wager, setWager] = useState("10");
   const { maxWheelStake, version } = view.wallet;
   const { spins, pendingRefundCents } = view.wheelProgress;
   const stake = checkedStake(wager, maxWheelStake);
@@ -484,46 +618,165 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
   const rotating = !!activeMotion?.moving;
   const angle = activeMotion?.angle ?? angleFor(latest?.factor);
   const display = activeMotion?.spin ?? latest;
+  const settled = !rotating ? display : undefined;
+  const wheelState = rotating
+    ? "spinning"
+    : !settled
+      ? "idle"
+      : settled.factor === 6
+        ? "jackpot"
+        : settled.netCents > 0
+          ? "win"
+          : settled.netCents < 0
+            ? "loss"
+            : "neutral";
+
   function spin(event: FormEvent) {
     event.preventDefault();
     if (!disabled && !rotating && stake !== undefined)
       void onSubmit({ kind: "spin", id: crypto.randomUUID(), stake, walletVersion: version });
   }
+
   return <div className="games-wheel-layout">
-    <div className="games-card games-wheel-panel">
-      <div className="game-wheel" role="img" aria-label="Vòng quay gồm 11 ô đồng xác suất từ âm 4 đến 6"
-        style={{ "--wheel-angle": angle + "deg", "--wheel-duration": wheelDuration + "ms" } as CSSProperties}>
-        <div className="game-wheel-pointer" />
-        <div className="game-wheel-viewport">
-          <div className="game-wheel-disc" data-moving={rotating} style={{ background: wheelFill }}>
-            {wheelLabels.map(({ factor, left, top }) => <span key={factor} style={{ left: left + "%", top: top + "%" }}>
-              {factorLabel(factor)}
-            </span>)}
+    <div className="games-card games-wheel-panel game-active-stage" data-state={wheelState}>
+      <div
+        className="game-wheel"
+        role="img"
+        aria-label="Vòng quay gồm 11 ô đồng xác suất từ âm 4 đến 6"
+        data-moving={rotating}
+        data-state={wheelState}
+        style={{ "--wheel-angle": angle + "deg", "--wheel-duration": wheelDuration + "ms" } as CSSProperties}
+      >
+        <div className="game-wheel-spotlight" aria-hidden="true" />
+        <div className="game-wheel-floor-shadow" aria-hidden="true" />
+        <div key={settled?.id ?? "idle"} className="game-wheel-burst" data-state={wheelState} aria-hidden="true" />
+        <div className="game-wheel-orbit game-wheel-orbit-outer" aria-hidden="true" />
+        <div className="game-wheel-orbit game-wheel-orbit-inner" aria-hidden="true" />
+
+        <div className="game-wheel-perspective">
+          <div className="game-wheel-tilt">
+            <div className="game-wheel-chassis">
+              {wheelRimLayers.map((depth, index) => (
+                <div
+                  key={depth}
+                  className="game-wheel-rim-layer"
+                  data-layer={index}
+                  style={{ transform: `translateZ(${depth}px)` }}
+                  aria-hidden="true"
+                />
+              ))}
+
+              <div className="game-wheel-disc" data-moving={rotating}>
+                <svg viewBox="0 0 400 400" className="game-wheel-svg" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="wheel-sheen" cx="46%" cy="32%" r="68%">
+                      <stop offset="0%" stopColor="#fff9e6" stopOpacity="0.24" />
+                      <stop offset="58%" stopColor="#000000" stopOpacity="0.03" />
+                      <stop offset="100%" stopColor="#000000" stopOpacity="0.34" />
+                    </radialGradient>
+                    <linearGradient id="wheel-bezel-gold" x1="12%" y1="8%" x2="88%" y2="92%">
+                      <stop offset="0%" stopColor="#fff4c4" />
+                      <stop offset="32%" stopColor="#e4b75d" />
+                      <stop offset="68%" stopColor="#9c6c1c" />
+                      <stop offset="100%" stopColor="#f8dc92" />
+                    </linearGradient>
+                    <linearGradient id="wheel-jackpot-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#fff2b0" />
+                      <stop offset="46%" stopColor="#edb94a" />
+                      <stop offset="100%" stopColor="#c7831e" />
+                    </linearGradient>
+                    <radialGradient id="wheel-peg-gold" cx="34%" cy="30%" r="68%">
+                      <stop offset="0%" stopColor="#fffbeb" />
+                      <stop offset="45%" stopColor="#f5ca69" />
+                      <stop offset="100%" stopColor="#7a4f12" />
+                    </radialGradient>
+                  </defs>
+                  <circle cx="200" cy="200" r="196" fill="#2b1b10" stroke="url(#wheel-bezel-gold)" strokeWidth="4.5" />
+                  <circle cx="200" cy="200" r="184" fill="#132921" stroke="#b38434" strokeWidth="2.2" />
+                  {wheelWedges.map(wedge => (
+                    <g key={wedge.factor} data-winning={!rotating && display?.factor === wedge.factor ? "true" : undefined}>
+                      <path
+                        d={wedge.path}
+                        fill={wedge.factor === 6 ? "url(#wheel-jackpot-gold)" : wedge.fill}
+                        stroke="rgba(255, 236, 184, 0.42)"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={wedge.lx}
+                        y={wedge.ly}
+                        fill={wedge.ink}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="19.5"
+                        fontWeight="800"
+                        transform={`rotate(${wedge.midAngle}, ${wedge.lx}, ${wedge.ly})`}
+                      >
+                        {factorLabel(wedge.factor)}
+                      </text>
+                    </g>
+                  ))}
+                  <circle cx="200" cy="200" r="180" fill="url(#wheel-sheen)" pointerEvents="none" />
+                  <circle cx="200" cy="200" r="52" fill="none" stroke="rgba(255, 228, 152, 0.55)" strokeWidth="1.8" pointerEvents="none" />
+                  {wheelWedges.map(wedge => (
+                    <g key={`peg-${wedge.factor}`}>
+                      <circle cx={wedge.px} cy={wedge.py} r="4.8" fill="url(#wheel-peg-gold)" stroke="#5c3b0c" strokeWidth="1.35" />
+                      <circle cx={Number(wedge.px) - 1.2} cy={Number(wedge.py) - 1.2} r="1.25" fill="#fffdf0" opacity="0.88" />
+                    </g>
+                  ))}
+                </svg>
+              </div>
+
+              <div className="game-wheel-core" aria-hidden="true">
+                <span className="game-wheel-core-facet game-wheel-core-facet-a" />
+                <span className="game-wheel-core-facet game-wheel-core-facet-b" />
+                <span className="game-wheel-core-facet game-wheel-core-facet-c" />
+                <span className="game-wheel-core-emblem">
+                  <Dices size={18} />
+                </span>
+              </div>
+
+              <div className="game-wheel-pointer-mount" aria-hidden="true">
+                <div className="game-wheel-pointer" />
+              </div>
+            </div>
           </div>
         </div>
-        <Dices className="game-wheel-center" size={32} />
       </div>
-      <div className="game-wheel-outcome" role="status" data-net={display && !rotating ? display.netCents : undefined}>
-        {rotating ? <span>Đang quay</span> : display ? <>
-          <strong>{factorLabel(display.factor)}</strong>
+
+      <div className="game-wheel-outcome" role="status" data-state={wheelState} data-net={display && !rotating ? display.netCents : undefined}>
+        {rotating ? <span className="wheel-spinning-copy">Vòng quay đang chạy…</span> : display ? <>
+          <strong data-jackpot={display.factor === 6 || undefined}>{factorLabel(display.factor)}</strong>
           <span data-result={Math.sign(display.netCents)}>{signedCredits(display.netCents)} credits</span>
           {!!display.refundCents && <small className="game-wheel-refund">Hoàn cược {signedCredits(display.refundCents)} credits</small>}
           {!!display.loanRepaymentCents && <small>Đã trả nợ {formatCredits(display.loanRepaymentCents)} credits</small>}
           {display.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(display.walletChangeCents)} credits</small>}
-        </> : <span>Đặt cược để bắt đầu</span>}
+        </> : <span>Đặt cược và bấm Quay để thử vận may</span>}
       </div>
     </div>
+
     <div className="games-wheel-controls">
       <section className="games-card games-wheel-wager">
-        <header className="games-card-heading"><RotateCw size={19} aria-hidden="true" /><h2>Đặt cược</h2></header>
+        <header className="games-card-heading"><RotateCw size={19} aria-hidden="true" /><h2>Đặt cược vòng quay</h2></header>
         <form className="games-form" onSubmit={spin}>
-          <Field label="Mức cược vòng quay (credits)">
+          <Field label="Mức cược (credits)">
             <input name="stake" type="number" min="1" max={maxWheelStake} step="1" inputMode="numeric" value={wager}
               onChange={event => setWager(event.currentTarget.value)} required disabled={disabled || rotating || maxWheelStake < 1} />
           </Field>
           <Button type="submit" disabled={disabled || rotating || stake === undefined}>
-            <RotateCw size={17} aria-hidden="true" /> {rotating ? "Đang quay" : "Quay"}
+            <RotateCw size={17} aria-hidden="true" /> {rotating ? "Đang quay" : "Quay ngay"}
           </Button>
+          {maxWheelStake > 0 && (
+            <div className="casino-quick-bets" aria-label="Mức cược nhanh">
+              {[1, 10, 50, 100, 500].filter(v => v <= maxWheelStake).map(preset => (
+                <button key={preset} type="button" disabled={disabled || rotating} onClick={() => setWager(String(preset))}>
+                  {creditNumber.format(preset)}
+                </button>
+              ))}
+              <button type="button" disabled={disabled || rotating} onClick={() => setWager(String(maxWheelStake))}>
+                Tối đa
+              </button>
+            </div>
+          )}
           <small className="games-wager-hint">
             {maxWheelStake > 0
               ? "Cược tối đa " + creditNumber.format(maxWheelStake) + " credits với số dư hiện tại"
@@ -531,26 +784,31 @@ function WheelGame({ view, motion, disabled, onSubmit }: {
           </small>
         </form>
         <div className="game-wheel-progress">
-          <strong>Hoàn cược {WHEEL_REFUND_PERCENT}%</strong>
-          <span>{spins}/{WHEEL_REFUND_EVERY} lượt</span>
-          {pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(pendingRefundCents)} credits</small>}
+          <div className="game-wheel-progress-head">
+            <strong>Hoàn cược {WHEEL_REFUND_PERCENT}%</strong>
+            <span>{spins}/{WHEEL_REFUND_EVERY} lượt</span>
+          </div>
+          <div className="game-wheel-segments" aria-hidden="true">
+            {Array.from({ length: WHEEL_REFUND_EVERY }, (_, i) => (
+              <i key={i} data-filled={i < spins || undefined} />
+            ))}
+          </div>
+          {pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(pendingRefundCents)} credits khi đủ chu kỳ</small>}
         </div>
         <details className="game-wheel-rules">
-          <summary>Cách tính kết quả</summary>
-          <p>Cả {wheelSectorCount} ô có xác suất bằng nhau, 1/{wheelSectorCount} hay khoảng {wheelProbability} mỗi ô</p>
-          <p>Số dư thay đổi bằng mức cược nhân hệ số rồi trừ mức cược</p>
-          <p>Sau mỗi {WHEEL_REFUND_EVERY} lượt, ví nhận lại {WHEEL_REFUND_PERCENT}% phần lỗ ròng sau khi bù trừ các lượt lãi và lỗ</p>
-          <p>Nếu hòa vốn hoặc có lãi trong nhóm {WHEEL_REFUND_EVERY} lượt thì mức hoàn là 0</p>
+          <summary>Cách tính kết quả & hoàn cược</summary>
+          <p>Cả {wheelSectorCount} ô có xác suất bằng nhau, 1/{wheelSectorCount} (~{wheelProbability}) mỗi ô.</p>
+          <p>Biến động ví = mức cược × hệ số − mức cược. Sau mỗi {WHEEL_REFUND_EVERY} lượt, hoàn {WHEEL_REFUND_PERCENT}% phần lỗ ròng (nếu hòa/lãi thì hoàn 0).</p>
           <ul>
-            <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ô ×−4, số dư giảm 5 credits</li>
-            <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ô ×6, số dư tăng 5 credits</li>
+            <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ×−4: giảm 5 credits</li>
+            <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ×6: tăng 5 credits</li>
           </ul>
         </details>
       </section>
       {view.spins.length > 0 && <details className="games-card games-history">
-        <summary>Lượt quay gần đây</summary>
+        <summary>Lượt quay gần đây ({view.spins.length})</summary>
         <ul>{view.spins.map(item => <li key={item.id}>
-          <span>{factorLabel(item.factor)} · {creditNumber.format(item.stake)} cược</span>
+          <span>{factorLabel(item.factor)} · cược {creditNumber.format(item.stake)}</span>
           <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}
             {!!item.refundCents && <small className="game-wheel-history-refund">Hoàn {signedCredits(item.refundCents)}</small>}
           </strong>

@@ -1,5 +1,6 @@
 import type { Club } from "./club";
-import { recordCreditDebt, recordCreditEntry, type StoredCreditDebtKind, type CreditMovement, type PendingCreditEntry } from "./credit-history";
+import type { CreditHistoryKind, CreditMovement, PendingCreditEntry, StoredCreditDebtKind } from "./credit-history";
+import { recordCreditDebt, recordCreditEntry } from "./credit-history";
 import { activeSharingPeriod, type SharingPeriod } from "./sharing-types";
 import type { CreditExchangeReceipt } from "./credit-exchange";
 import {
@@ -14,8 +15,16 @@ import {
 } from "./blackjack-room";
 import {
   applyMysteryCommand, mysteryView, removeMysteryMember, tickMysteryRooms,
-  type MysteryCommand, type MysteryDraw, type MysteryFunds, type MysteryRoom,
+  type MysteryCommand, type MysteryDraw, type MysteryFunds, type MysteryRoom, type MysteryRoomView, type MysteryView,
 } from "./mystery-box";
+import {
+  applyCityCommand, CITY_MAX_STAKE, cityRandom, cityRoomFor, cityView, removeCityMember, tickCityRoom, tickWageredCityRooms,
+  type CityCommand, type CityFunds, type CityIdentity, type CityState, type CityView,
+} from "./nhip-pho";
+import {
+  applyLudoCommand, LUDO_MAX_STAKE, ludoRandom, ludoRoomFor, ludoView, removeLudoMember, tickLudoRoom, tickLudoRooms,
+  type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
+} from "./co-ca-ngua";
 
 export const WHEEL_FACTORS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 export type WheelFactor = typeof WHEEL_FACTORS[number];
@@ -154,12 +163,57 @@ export type XoRoom = {
   updatedAt: number;
 };
 
+type StoredMysterySettlement = {
+  startChanges: Record<string, number>;
+  settled?: {
+    winnerId?: string;
+    potCents: number;
+    stakeCents: number;
+    winnerNetCents?: number;
+    winnerLoanRepaymentCents?: number;
+    refunded?: boolean;
+    walletChanges: Record<string, number>;
+  };
+};
+
+export type MysterySettlementView = {
+  stakeCents: number;
+  potCents: number;
+  payoutCents: number;
+  netCents: number;
+  loanRepaymentCents?: number;
+  walletChangeCents: number;
+  refunded?: boolean;
+};
+
+export type MysteryBoxView = MysteryView & {
+  balanceCents: number;
+  serverNow: number;
+  revision: number;
+  cupidPartnerId?: string;
+  settlement?: MysterySettlementView;
+};
+
+export type CityCreditsView = CityView & {
+  balanceCents: number;
+  maxStake: number;
+  cupidPartnerId?: string;
+};
+
+export type LudoCreditsView = LudoView & {
+  balanceCents: number;
+  maxStake: number;
+  cupidPartnerId?: string;
+};
+
 export type OpenXoRoom = Pick<XoRoom, "id" | "hostId" | "stake"> & { size: XoSize };
 export type GamesState = {
   wallets: Record<string, Wallet>;
   rooms: XoRoom[];
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
+  ludoRooms?: LudoRoom[];
+  mysterySettlements?: Record<string, StoredMysterySettlement>;
   creditHistorySince?: number;
   creditDebtHistorySince?: number;
   exchangeReceipts?: CreditExchangeReceipt[];
@@ -419,10 +473,17 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
   settleBlackjackRoomsBeforeWalletChange(club, one, at);
   settleBlackjackRoomsBeforeWalletChange(club, other, at);
   const total = BigInt(walletFor(games, one).balanceCents) + BigInt(walletFor(games, other).balanceCents);
-  if (reservedMysteryCredits(games, one) > zero || reservedMysteryCredits(games, other) > zero) {
-    const oneReserve = reservedCredits(games, one), otherReserve = reservedCredits(games, other);
+  const mysteryReserved = reservedMysteryCredits(games, one) > zero || reservedMysteryCredits(games, other) > zero;
+  const cityReserved = reservedCityCredits(club.cityGame, one) > zero || reservedCityCredits(club.cityGame, other) > zero;
+  const ludoReserved = reservedLudoCredits(games, one) > zero || reservedLudoCredits(games, other) > zero;
+  if (mysteryReserved || cityReserved || ludoReserved) {
+    const oneReserve = reservedCredits(club, one), otherReserve = reservedCredits(club, other);
     if (total > (maxCreditBalance - (oneReserve > otherReserve ? oneReserve : otherReserve)) * two)
-      throw new GameRuleError("Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits", 409);
+      throw new GameRuleError(mysteryReserved
+        ? "Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits"
+        : ludoReserved
+          ? "Hãy hoàn tất bàn Cờ Cá Ngựa trước khi gộp hai ví credits"
+          : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
   }
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
@@ -711,7 +772,35 @@ function reservedMysteryCredits(games: GamesState | undefined, memberId: string)
   return reserve;
 }
 
-function reservedCredits(games: GamesState | undefined, memberId: string) {
+function reservedCityCredits(cityGame: CityState | undefined, memberId: string) {
+  let reserve = zero;
+  for (const room of cityGame?.rooms ?? []) {
+    if (room.phase.kind === "waiting" || room.phase.kind === "finished" || room.settled || !room.potCents || room.potCents <= 0)
+      continue;
+    const wagered = room.wageredBy ? room.wageredBy.includes(memberId) : room.players.some(player => player.id === memberId && !player.bot);
+    if (!wagered) continue;
+    const player = room.players.find(item => item.id === memberId);
+    const stake = BigInt(room.stake ?? 0) * BigInt(creditCents);
+    reserve += player && !player.out ? BigInt(room.potCents) : stake;
+  }
+  return reserve;
+}
+
+function reservedLudoCredits(games: GamesState | undefined, memberId: string) {
+  let reserve = zero;
+  for (const room of games?.ludoRooms ?? []) {
+    if (room.status !== "playing" || room.settled || !room.potCents || room.potCents <= 0) continue;
+    const wagered = room.wageredBy ? room.wageredBy.includes(memberId) : room.players.some(player => player.id === memberId && !player.bot);
+    if (!wagered) continue;
+    const player = room.players.find(item => item.id === memberId);
+    const stake = BigInt(room.stake) * BigInt(creditCents);
+    reserve += player && !player.out ? BigInt(room.potCents) : stake;
+  }
+  return reserve;
+}
+
+function reservedCredits(club: Club, memberId: string) {
+  const games = club.games;
   const room = liveRoomFor(games, memberId);
   const prize = room ? xoPrizeCents(room.stake) : 0;
   const wallet = walletFor(games, memberId);
@@ -721,19 +810,30 @@ function reservedCredits(games: GamesState | undefined, memberId: string) {
   const roomPayout = Math.max((roomSeat?.stake ?? 0) * blackjackNaturalCents,
     roomSeat?.player ? blackjackTotalStake(roomSeat.player) * blackjackWinCents : 0);
   return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
-    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + reservedMysteryCredits(games, memberId);
+    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) +
+    reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
+    reservedLudoCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
   const games = club.games;
-  const reserve = reservedCredits(games, memberId);
+  const reserve = reservedCredits(club, memberId);
   const pair = creditPair(club, memberId);
   const balance = BigInt(walletFor(games, memberId).balanceCents);
   if (!pair) return maxCreditBalance - balance - reserve;
-  const partnerReserve = reservedCredits(games, pair.partnerId);
+  const partnerReserve = reservedCredits(club, pair.partnerId);
   const total = balance + BigInt(walletFor(games, pair.partnerId).balanceCents) + BigInt(pair.period.creditRemainder ?? 0);
   // Each wallet must still be able to settle its own open wagers after a split.
   return two * (maxCreditBalance - (reserve > partnerReserve ? reserve : partnerReserve)) - total;
+}
+
+function pruneMysterySettlements(games: GamesState | undefined) {
+  if (!games?.mysterySettlements) return;
+  const liveIds = new Set((games.mysteryRooms ?? []).map(room => room.id));
+  for (const id of Object.keys(games.mysterySettlements)) {
+    if (!liveIds.has(id)) delete games.mysterySettlements[id];
+  }
+  if (!Object.keys(games.mysterySettlements).length) delete games.mysterySettlements;
 }
 
 function mysteryFunds(club: Club, at: number): MysteryFunds {
@@ -759,27 +859,52 @@ function mysteryFunds(club: Club, at: number): MysteryFunds {
             ? `Ví Cupid của ${name} không đủ credits cho các chỗ đã xác nhận`
             : `${name} không đủ credits để bắt đầu`, 409);
         }
-        const reserved = reservedCredits(club.games, memberId) + pot;
+        const reserved = reservedCredits(club, memberId) + pot;
         const partnerReserved = pair
-          ? reservedCredits(club.games, pair.partnerId) + (partnerPlays ? pot : zero)
+          ? reservedCredits(club, pair.partnerId) + (partnerPlays ? pot : zero)
           : zero;
         const maxReserve = reserved > partnerReserved ? reserved : partnerReserved;
         if (total - due > (maxCreditBalance - maxReserve) * (pair ? two : BigInt(1)))
           throw new GameRuleError("Số dư của người chơi có thể vượt giới hạn khi nhận thưởng", 409);
       }
+      const beforeBalances: Record<string, number> = {};
+      for (const memberId of participants) beforeBalances[memberId] = creditWalletBalance(club, memberId);
       for (const memberId of participants) {
         updateBalance(club, memberId, at,
           [{ kind: "mysteryBox", label: "Russian Roulette · Đặt cược", changeCents: -Number(stake) }]);
       }
+      const startChanges: Record<string, number> = {};
+      for (const memberId of participants) {
+        startChanges[memberId] = creditWalletBalance(club, memberId) - beforeBalances[memberId];
+      }
+      (club.games!.mysterySettlements ??= {})[room.id] = { startChanges };
     },
     finish(room, winnerId) {
       const stake = room.stake * creditCents;
       const pot = stake * room.seats.length;
+      const participants = room.seats.map(seat => seat.memberId);
+      const beforeBalances: Record<string, number> = {};
+      for (const memberId of participants) beforeBalances[memberId] = creditWalletBalance(club, memberId);
+      const record = (club.games!.mysterySettlements ??= {})[room.id] ??= { startChanges: {} };
       if (winnerId) {
         const partner = cupidCreditPartnerId(club, winnerId);
         const betsPaid = partner && room.seats.some(seat => seat.memberId === partner) ? 2 : 1;
-        updateCreditIncome(club, winnerId, at,
-          [{ kind: "mysteryBox", label: "Russian Roulette · Nhận thưởng", changeCents: pot }], pot - betsPaid * stake);
+        const winnerNetCents = pot - betsPaid * stake;
+        const { repaidCents } = updateCreditIncome(club, winnerId, at,
+          [{ kind: "mysteryBox", label: "Russian Roulette · Nhận thưởng", changeCents: pot }], winnerNetCents);
+        const walletChanges: Record<string, number> = {};
+        for (const memberId of participants) {
+          const startChange = record.startChanges[memberId] ?? -stake;
+          walletChanges[memberId] = startChange + (creditWalletBalance(club, memberId) - beforeBalances[memberId]);
+        }
+        record.settled = {
+          winnerId,
+          potCents: pot,
+          stakeCents: stake,
+          winnerNetCents,
+          ...(repaidCents ? { winnerLoanRepaymentCents: repaidCents } : {}),
+          walletChanges,
+        };
       } else {
         for (const { memberId } of room.seats) {
           if (club.members.some(member => member.id === memberId)) {
@@ -787,6 +912,19 @@ function mysteryFunds(club: Club, at: number): MysteryFunds {
               [{ kind: "mysteryBox", label: "Russian Roulette · Hoàn cược", changeCents: stake }]);
           }
         }
+        const walletChanges: Record<string, number> = {};
+        for (const memberId of participants) {
+          if (club.members.some(member => member.id === memberId)) {
+            const startChange = record.startChanges[memberId] ?? -stake;
+            walletChanges[memberId] = startChange + (creditWalletBalance(club, memberId) - beforeBalances[memberId]);
+          }
+        }
+        record.settled = {
+          potCents: pot,
+          stakeCents: stake,
+          refunded: true,
+          walletChanges,
+        };
       }
     },
   };
@@ -800,18 +938,277 @@ function mysteryOptions(club: Club, now: number, random?: MysteryDraw) {
 export function applyMysteryBoxCommand(club: Club, memberId: string, command: MysteryCommand, now: number, random?: MysteryDraw) {
   const games: GamesState = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
   applyMysteryCommand(games.mysteryRooms ??= [], memberId, command, mysteryOptions(club, now, random));
+  pruneMysterySettlements(games);
 }
 
 export function settleExpiredMysteryTurns(club: Club, now: number) {
   const rooms = club.games?.mysteryRooms;
-  return !!rooms?.length && tickMysteryRooms(rooms, mysteryOptions(club, now));
+  const changed = !!rooms?.length && tickMysteryRooms(rooms, mysteryOptions(club, now));
+  if (changed) pruneMysterySettlements(club.games);
+  return changed;
 }
 
-export function mysteryBoxView(club: Club, memberId: string, revision: number, serverNow: number) {
-  return { ...mysteryView(club.games?.mysteryRooms, memberId, serverNow),
-    balanceCents: creditWalletBalance(club, memberId), serverNow, revision };
+function mysterySettlementFor(games: GamesState | undefined, room: MysteryRoomView, memberId: string): MysterySettlementView | undefined {
+  if (room.status === "waiting" || room.status === "playing") return undefined;
+  if (room.status === "cancelled") {
+    return { stakeCents: 0, potCents: 0, payoutCents: 0, netCents: 0, walletChangeCents: 0 };
+  }
+  const settled = games?.mysterySettlements?.[room.id]?.settled;
+  if (settled) {
+    const { stakeCents, potCents, winnerId, refunded, winnerNetCents, winnerLoanRepaymentCents, walletChanges } = settled;
+    if (refunded || !winnerId) {
+      return { stakeCents, potCents, payoutCents: stakeCents, netCents: 0, walletChangeCents: walletChanges[memberId] ?? 0, refunded: true };
+    }
+    if (winnerId === memberId) {
+      const netCents = winnerNetCents ?? (potCents - stakeCents);
+      return {
+        stakeCents,
+        potCents,
+        payoutCents: potCents,
+        netCents,
+        ...(winnerLoanRepaymentCents ? { loanRepaymentCents: winnerLoanRepaymentCents } : {}),
+        walletChangeCents: walletChanges[memberId] ?? (netCents - (winnerLoanRepaymentCents ?? 0)),
+      };
+    }
+    return {
+      stakeCents,
+      potCents,
+      payoutCents: 0,
+      netCents: -stakeCents,
+      walletChangeCents: walletChanges[memberId] ?? -stakeCents,
+    };
+  }
+  const stakeCents = room.stake * creditCents;
+  const potCents = stakeCents * room.seats.length;
+  if (!room.winnerId) {
+    return { stakeCents, potCents, payoutCents: stakeCents, netCents: 0, walletChangeCents: 0, refunded: true };
+  }
+  if (room.winnerId === memberId) {
+    return { stakeCents, potCents, payoutCents: potCents, netCents: potCents - stakeCents, walletChangeCents: potCents - stakeCents };
+  }
+  return { stakeCents, potCents, payoutCents: 0, netCents: -stakeCents, walletChangeCents: -stakeCents };
 }
-export type MysteryBoxView = ReturnType<typeof mysteryBoxView>;
+
+export function mysteryBoxView(club: Club, memberId: string, revision: number, serverNow: number): MysteryBoxView {
+  const view = mysteryView(club.games?.mysteryRooms, memberId, serverNow);
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  const settlement = view.room ? mysterySettlementFor(club.games, view.room, memberId) : undefined;
+  return {
+    ...view,
+    balanceCents: creditWalletBalance(club, memberId),
+    serverNow,
+    revision,
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+    ...(settlement ? { settlement } : {}),
+  };
+}
+
+function maxCityStake(club: Club, memberId: string) {
+  const balanceCents = creditWalletBalance(club, memberId);
+  return Math.max(0, Math.min(Math.floor(balanceCents / creditCents), CITY_MAX_STAKE));
+}
+
+type BoardWagerRoom = {
+  stake?: number;
+  potCents?: number;
+  wageredBy?: string[];
+  stakeDebits?: Record<string, number>;
+  players: { id: string; bot?: boolean }[];
+};
+
+function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
+  club: Club,
+  at: number,
+  options: { kind: CreditHistoryKind; title: string; maxStake: number },
+) {
+  return {
+    checkAffordable(memberId: string, stake: number) {
+      const member = club.members.find(item => item.id === memberId);
+      if (!member || !canReceiveCredits(club, member))
+        throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+      if (!integerBetween(stake, 1, options.maxStake))
+        throw new GameRuleError("Mức cược phải là số nguyên lớn hơn 0", 400);
+      if (BigInt(stake) * BigInt(creditCents) > BigInt(creditWalletBalance(club, memberId)))
+        throw new GameRuleError("Bạn không đủ credits cho mức cược này", 409);
+    },
+    start(room: TRoom) {
+      const stakeUnits = room.stake ?? 0;
+      if (stakeUnits <= 0) return;
+      const humans = room.players.filter(player => !player.bot);
+      const participants = new Set(humans.map(player => player.id));
+      const stake = BigInt(stakeUnits) * BigInt(creditCents);
+      const pot = stake * BigInt(participants.size);
+      if (pot > maxCreditBalance || participants.size !== humans.length || humans.length < 2)
+        throw new GameRuleError("Mức cược vượt giới hạn tính toán", 409);
+      club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+      // Validate every seated player, including two seats sharing a Cupid wallet, before debiting.
+      for (const memberId of participants) {
+        const member = club.members.find(item => item.id === memberId);
+        if (!member || !canReceiveCredits(club, member)) {
+          const name = member?.name ?? "Thành viên";
+          throw new GameRuleError(`${name} chưa thể tham gia bàn cược credits`, 409);
+        }
+        const pair = creditPair(club, memberId);
+        const total = sharedWalletBalance(club, memberId, pair);
+        const partnerPlays = !!pair && participants.has(pair.partnerId);
+        const due = partnerPlays ? stake * two : stake;
+        if (stake > BigInt(creditWalletBalance(club, memberId)) || total < due) {
+          throw new GameRuleError(pair
+            ? `Ví Cupid của ${member.name} không đủ credits cho các chỗ đã vào bàn`
+            : `${member.name} không đủ credits để bắt đầu`, 409);
+        }
+        const reserved = reservedCredits(club, memberId) + pot;
+        const partnerReserved = pair
+          ? reservedCredits(club, pair.partnerId) + (partnerPlays ? pot : zero)
+          : zero;
+        const maxReserve = reserved > partnerReserved ? reserved : partnerReserved;
+        if (total - due > (maxCreditBalance - maxReserve) * (pair ? two : BigInt(1)))
+          throw new GameRuleError("Số dư của người chơi có thể vượt giới hạn khi nhận thưởng", 409);
+      }
+      const beforeBalances: Record<string, number> = {};
+      for (const memberId of participants) beforeBalances[memberId] = creditWalletBalance(club, memberId);
+      for (const memberId of participants) {
+        updateBalance(club, memberId, at,
+          [{ kind: options.kind, label: `${options.title} · Đặt cược`, changeCents: -Number(stake) }]);
+      }
+      const walletChanges: Record<string, number> = {};
+      for (const memberId of participants) {
+        walletChanges[memberId] = creditWalletBalance(club, memberId) - beforeBalances[memberId];
+      }
+      return { potCents: Number(pot), walletChanges };
+    },
+    finish(room: TRoom, winnerId: string | undefined) {
+      const potCents = room.potCents ?? 0;
+      const stakeCents = (room.stake ?? 0) * creditCents;
+      if (potCents <= 0 || stakeCents <= 0) return;
+      club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+      const wageredIds = room.wageredBy?.length
+        ? room.wageredBy
+        : room.players.filter(player => !player.bot).map(player => player.id);
+      const beforeBalances: Record<string, number> = {};
+      for (const id of wageredIds) beforeBalances[id] = creditWalletBalance(club, id);
+
+      const validWinner = winnerId && club.members.some(member => member.id === winnerId) ? winnerId : undefined;
+      if (validWinner) {
+        const partner = cupidCreditPartnerId(club, validWinner);
+        const betsPaid = partner && wageredIds.includes(partner) ? 2 : 1;
+        const netProfit = potCents - betsPaid * stakeCents;
+        const { repaidCents } = updateCreditIncome(club, validWinner, at,
+          [{ kind: options.kind, label: `${options.title} · Nhận thưởng`, changeCents: potCents }], netProfit);
+        const walletChanges: Record<string, number> = {};
+        for (const id of wageredIds) {
+          const startChange = room.stakeDebits?.[id] ?? -stakeCents;
+          walletChanges[id] = startChange + (creditWalletBalance(club, id) - beforeBalances[id]);
+        }
+        return {
+          winnerId: validWinner,
+          potCents,
+          ...(repaidCents ? { winnerLoanRepaymentCents: repaidCents } : {}),
+          walletChanges,
+        };
+      }
+      for (const id of wageredIds) {
+        if (club.members.some(member => member.id === id)) {
+          updateBalance(club, id, at,
+            [{ kind: options.kind, label: `${options.title} · Hoàn cược`, changeCents: stakeCents }]);
+        }
+      }
+      const walletChanges: Record<string, number> = {};
+      for (const id of wageredIds) {
+        if (club.members.some(member => member.id === id)) {
+          const startChange = room.stakeDebits?.[id] ?? -stakeCents;
+          walletChanges[id] = startChange + (creditWalletBalance(club, id) - beforeBalances[id]);
+        }
+      }
+      return {
+        potCents,
+        refunded: true as const,
+        walletChanges,
+      };
+    },
+  };
+}
+
+function cityFunds(club: Club, at: number): CityFunds {
+  return createBoardRoomFunds(club, at, { kind: "nhipPho", title: "Phố Mèo Tỷ Phú", maxStake: CITY_MAX_STAKE });
+}
+
+function ludoFunds(club: Club, at: number): LudoFunds {
+  return createBoardRoomFunds(club, at, { kind: "coCaNgua", title: "Cờ Cá Ngựa", maxStake: LUDO_MAX_STAKE });
+}
+
+function cityActiveIds(club: Club) {
+  return new Set(club.members.filter(member => member.active).map(member => member.id));
+}
+
+function cityCreditEligibleIds(club: Club) {
+  return new Set(club.members.filter(member => canReceiveCredits(club, member)).map(member => member.id));
+}
+
+export function applyCityCreditsCommand(
+  club: Club, member: CityIdentity, command: CityCommand, now: number, random?: (max: number) => number,
+) {
+  const target = command.kind !== "create" ? club.cityGame?.rooms.find(room => room.id === command.id) : undefined;
+  const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
+  const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
+  applyCityCommand(club.cityGame ??= { rooms: [] }, member, command, available, now, random, cityFunds(club, now));
+}
+
+export function tickCityCreditsRoom(club: Club, memberId: string, now: number, random?: (max: number) => number) {
+  const room = cityRoomFor(club.cityGame, memberId, now);
+  if (!room) return false;
+  const available = (room.stake ?? 0) > 0 ? cityCreditEligibleIds(club) : cityActiveIds(club);
+  return tickCityRoom(room, available, now, random ?? cityRandom, cityFunds(club, now));
+}
+
+export function settleExpiredCityRooms(club: Club, now: number, random?: (max: number) => number) {
+  return tickWageredCityRooms(club.cityGame, cityCreditEligibleIds(club), now, cityFunds(club, now), random ?? cityRandom);
+}
+
+export function cityCreditsView(club: Club, memberId: string, now: number): CityCreditsView {
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  return {
+    ...cityView(club.cityGame, memberId, now),
+    balanceCents: creditWalletBalance(club, memberId),
+    maxStake: maxCityStake(club, memberId),
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+  };
+}
+
+function maxLudoStake(club: Club, memberId: string) {
+  const balanceCents = creditWalletBalance(club, memberId);
+  return Math.max(0, Math.min(Math.floor(balanceCents / creditCents), LUDO_MAX_STAKE));
+}
+
+export function applyLudoCreditsCommand(
+  club: Club, member: LudoIdentity, command: LudoCommand, now: number, random?: (max: number) => number,
+) {
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const target = command.kind !== "create" ? games.ludoRooms?.find(room => room.id === command.id) : undefined;
+  const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
+  const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
+  applyLudoCommand(games.ludoRooms ??= [], member, command, available, now, random, ludoFunds(club, now));
+}
+
+export function tickLudoCreditsRoom(club: Club, memberId: string, now: number, random?: (max: number) => number) {
+  const room = ludoRoomFor(club.games?.ludoRooms, memberId, now);
+  if (!room) return false;
+  return tickLudoRoom(room, now, random ?? ludoRandom, ludoFunds(club, now));
+}
+
+export function settleExpiredLudoRooms(club: Club, now: number, random?: (max: number) => number) {
+  return tickLudoRooms(club.games?.ludoRooms, now, random ?? ludoRandom, ludoFunds(club, now));
+}
+
+export function ludoCreditsView(club: Club, memberId: string, now: number): LudoCreditsView {
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  return {
+    ...ludoView(club.games?.ludoRooms, memberId, now),
+    balanceCents: creditWalletBalance(club, memberId),
+    maxStake: maxLudoStake(club, memberId),
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+  };
+}
 
 function shieldPrice(balance: bigint) {
   return Number((balance + BigInt(4)) / BigInt(5));
@@ -1470,6 +1867,8 @@ function finishRoom(club: Club, room: XoRoom, at: number,
 }
 
 export function dropMemberFromGames(club: Club, memberId: string, erase = false, at = Date.now()) {
+  if (club.cityGame?.rooms.length)
+    removeCityMember(club.cityGame, memberId, at, club.games ? cityFunds(club, at) : undefined, erase);
   const games = club.games;
   if (!games) return;
   const room = liveRoomFor(games, memberId);
@@ -1478,6 +1877,9 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   settleBlackjackRoomsBeforeWalletChange(club, memberId, at);
   if (games.mysteryRooms?.length)
     removeMysteryMember(games.mysteryRooms, memberId, mysteryOptions(club, at), erase);
+  pruneMysterySettlements(games);
+  if (games.ludoRooms?.length)
+    removeLudoMember(games.ludoRooms, memberId, at, ludoFunds(club, at), erase);
   for (const table of games.blackjackRooms ?? []) {
     const seat = table.seats.find(item => item.memberId === memberId);
     if (!seat) continue;
@@ -1492,6 +1894,15 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
     if (games.exchangeReceipts) games.exchangeReceipts = games.exchangeReceipts.filter(row => row.memberId !== memberId);
     if (games.loanOperations) games.loanOperations = games.loanOperations.filter(row => row.memberId !== memberId);
+    if (games.mysterySettlements) {
+      for (const entry of Object.values(games.mysterySettlements)) {
+        delete entry.startChanges[memberId];
+        if (entry.settled) {
+          delete entry.settled.walletChanges[memberId];
+          if (entry.settled.winnerId === memberId) delete entry.settled.winnerId;
+        }
+      }
+    }
   }
 }
 

@@ -95,4 +95,7 @@
 @keyframes pet-panel-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
 @media(max-width:760px) { .screen-cat { width:132px; height:126px; } .pet-menu-toggle { width:40px; height:36px; opacity:.9; } }
 @media(max-width:599px) { .pet-panel { max-height:calc(100dvh - 180px); } }
+/* Step aside cleanly while the user is focused inside an active game table or stage. */
+body:has(.game-active-stage) [data-pet-ui],
+body:has(.game-active-stage) > .pet-restore { display: none !important; }
 @media(prefers-reduced-motion:reduce) { .screen-cat *,.pet-panel,.pet-panel * { animation:none!important; transition:none!important; } .screen-cat[data-state=pet] .cat-hearts,.screen-cat[data-state=sleep] .cat-zzz,.screen-cat[data-state=feed] .cat-chew-mouth,.screen-cat[data-state=dry] .cat-sparkles { opacity:1; } }

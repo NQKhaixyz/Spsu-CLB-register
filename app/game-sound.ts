@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal";
+export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal" | "tick" | "coin" | "place" | "trap" | "cock" | "click" | "hop" | "bonk";
 type Tone = readonly [offset: number, duration: number, startHz: number, endHz: number, volume: number, wave: OscillatorType];
 type Noise = readonly [offset: number, duration: number, frequency: number, volume: number];
 const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[] }> = {
@@ -19,6 +19,32 @@ const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[
     [.142, .2, 783.99, 783.99, .058, "triangle"]] },
   loss: { tones: [[0, .14, 347, 277, .053, "triangle"], [.11, .2, 233, 176, .048, "sine"]] },
   deal: { tones: [[.022, .047, 438, 290, .023, "triangle"]], noise: [[0, .061, 2860, .13]] },
+  tick: { tones: [[0, .026, 980, 560, .038, "triangle"]], noise: [[0, .018, 3400, .06]] },
+  coin: {
+    tones: [[0, .09, 1680, 1520, .055, "sine"], [.05, .14, 2240, 2080, .045, "sine"], [.12, .16, 1890, 1760, .035, "triangle"]],
+    noise: [[0, .04, 4800, .07]],
+  },
+  place: { tones: [[0, .055, 360, 175, .065, "triangle"]], noise: [[0, .03, 1600, .11]] },
+  trap: {
+    tones: [[0, .18, 195, 72, .11, "sawtooth"], [.06, .28, 138, 52, .09, "triangle"]],
+    noise: [[0, .16, 640, .24]],
+  },
+  cock: {
+    tones: [[0, .025, 1950, 1420, .055, "triangle"], [.058, .032, 2480, 1680, .068, "triangle"]],
+    noise: [[0, .018, 4200, .14], [.055, .024, 5200, .18]],
+  },
+  click: {
+    tones: [[0, .022, 2900, 1180, .085, "triangle"], [.012, .048, 1640, 920, .042, "sine"]],
+    noise: [[0, .02, 5600, .24], [.014, .028, 3200, .12]],
+  },
+  hop: {
+    tones: [[0, .065, 520, 790, .06, "sine"], [.045, .055, 790, 660, .04, "triangle"]],
+    noise: [[0, .02, 2200, .05]],
+  },
+  bonk: {
+    tones: [[0, .09, 480, 165, .085, "triangle"], [.06, .14, 720, 310, .06, "sine"]],
+    noise: [[0, .06, 1200, .18]],
+  },
 };
 
 const preferenceKey = "nhip-doi:game-sound";

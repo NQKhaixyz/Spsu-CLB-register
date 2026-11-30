@@ -1,0 +1,483 @@
+/* ==========================================================================
+   VIP Casino Lounge Foundation — Scoped exclusively to the Games section
+   ========================================================================== */
+
+.main-content:has(> .casino-lounge) {
+  background:
+    radial-gradient(ellipse 90% 440px at 50% -90px, rgba(25, 96, 70, 0.42), transparent 72%),
+    radial-gradient(ellipse 60% 340px at 88% 18%, rgba(214, 162, 68, 0.11), transparent 68%),
+    repeating-linear-gradient(125deg, rgba(245, 212, 138, 0.016) 0 1px, transparent 1px 8px),
+    #07110e;
+  color: #f8f3e6;
+  min-height: calc(100svh - 78px);
+}
+
+.main-content:has(> .casino-lounge[data-game-view="mystery-box"]) {
+  background:
+    radial-gradient(ellipse 90% 440px at 50% -90px, rgba(102, 52, 168, 0.38), transparent 72%),
+    radial-gradient(ellipse 60% 340px at 85% 22%, rgba(226, 174, 86, 0.1), transparent 68%),
+    repeating-linear-gradient(125deg, rgba(218, 178, 255, 0.016) 0 1px, transparent 1px 8px),
+    #090714;
+}
+
+.main-content:has(> .casino-lounge) > .page-footer {
+  border-top-color: rgba(232, 196, 122, 0.14);
+  color: #8ca095;
+}
+
+.casino-lounge {
+  --casino-bg: #07110e;
+  --casino-surface: rgba(14, 30, 25, 0.92);
+  --casino-surface-solid: #0f211b;
+  --casino-surface-2: #163028;
+  --casino-felt: #0e382b;
+  --casino-felt-light: #195440;
+  --casino-border: rgba(232, 196, 122, 0.22);
+  --casino-border-strong: rgba(242, 207, 132, 0.48);
+  --casino-gold: #f0c975;
+  --casino-gold-bright: #ffe5a6;
+  --casino-gold-deep: #b27d2b;
+  --casino-ink: #faf5e8;
+  --casino-muted: #9eb3a8;
+  --casino-win: #48e09d;
+  --casino-loss: #ff7e75;
+  --casino-ruby: #b8333e;
+  --ink: #faf5e8;
+  --muted: #9eb3a8;
+  --line: rgba(232, 196, 122, 0.2);
+  --paper: #0a1713;
+  --surface-warm: #0f211b;
+  --green: #d9a444;
+  --green-dark: #f4d68c;
+  position: relative;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  max-width: 1180px;
+  margin-inline: auto;
+  color: var(--casino-ink);
+}
+
+.casino-lounge > * {
+  min-width: 0;
+}
+
+/* Brighten weekly-ranked member names for crisp dark-velvet legibility */
+.casino-lounge .member-name[data-weekly-rank] {
+  filter: brightness(1.42) saturate(1.1);
+}
+
+/* Unified Luxury Casino Buttons */
+.casino-lounge .btn {
+  border-radius: 11px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.16s ease, border-color 0.16s ease, filter 0.16s ease;
+}
+
+.casino-lounge .btn.primary {
+  background: linear-gradient(180deg, #fae2a3 0%, #dfb052 58%, #c68d30 100%);
+  border: 1px solid #ffe9b3;
+  color: #1c1304;
+  box-shadow: 0 4px 16px rgba(224, 174, 78, 0.28), inset 0 1px 0 rgba(255, 253, 240, 0.72);
+}
+
+.casino-lounge .btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffecbc 0%, #ecc062 58%, #d49b3a 100%);
+  box-shadow: 0 6px 22px rgba(238, 190, 94, 0.42), inset 0 1px 0 rgba(255, 255, 245, 0.85);
+  transform: translateY(-1px);
+}
+
+.casino-lounge .btn.primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.casino-lounge .btn.secondary {
+  background: linear-gradient(180deg, rgba(27, 56, 46, 0.92), rgba(16, 36, 30, 0.94));
+  border: 1px solid rgba(232, 196, 122, 0.28);
+  color: #f7efde;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08);
+}
+
+.casino-lounge .btn.secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(35, 72, 59, 0.96), rgba(21, 46, 38, 0.96));
+  border-color: rgba(242, 207, 132, 0.54);
+  color: #fffaf0;
+}
+
+.casino-lounge .btn.danger {
+  background: linear-gradient(180deg, #cb404a, #94222c);
+  border: 1px solid #eb7780;
+  color: #fff6f6;
+  box-shadow: 0 4px 14px rgba(180, 42, 54, 0.3);
+}
+
+.casino-lounge .btn.danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.casino-lounge .btn:disabled {
+  opacity: 0.42;
+  filter: saturate(0.45);
+  transform: none;
+  box-shadow: none;
+}
+
+/* Unified Luxury Inputs & Form Fields */
+.casino-lounge .field > span {
+  color: #d6dfd8;
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+
+.casino-lounge .field input:not([type="checkbox"]):not([type="radio"]),
+.casino-lounge .field select,
+.casino-lounge .field textarea {
+  background: #081511;
+  border: 1px solid rgba(232, 196, 122, 0.26);
+  border-radius: 10px;
+  color: #fbf5e7;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.casino-lounge .field input::placeholder,
+.casino-lounge .field textarea::placeholder {
+  color: #6d8479;
+}
+
+.casino-lounge .field input:focus,
+.casino-lounge .field select:focus,
+.casino-lounge .field textarea:focus {
+  outline: 2px solid rgba(240, 201, 117, 0.42);
+  border-color: var(--casino-gold);
+}
+
+.casino-lounge .field select option {
+  background: #0f211b;
+  color: #faf5e8;
+}
+
+/* Unified Casino Dialogs */
+.casino-lounge .dialog-overlay {
+  background: rgba(3, 9, 7, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.casino-lounge .dialog {
+  background: linear-gradient(165deg, #132821 0%, #0b1814 100%);
+  border: 1px solid rgba(236, 199, 124, 0.34);
+  border-radius: 20px;
+  color: #faf5e8;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 236, 186, 0.14);
+}
+
+.casino-lounge .dialog-head {
+  border-bottom: 1px solid rgba(232, 196, 122, 0.16);
+}
+
+.casino-lounge .dialog-head h2,
+.casino-lounge .dialog h3 {
+  color: #fff6e2;
+}
+
+.casino-lounge .dialog-close,
+.casino-lounge .dialog .icon-btn {
+  background: rgba(255, 240, 200, 0.08);
+  border-color: rgba(232, 196, 122, 0.22);
+  color: #f3dfb0;
+}
+
+.casino-lounge .dialog-close:hover,
+.casino-lounge .dialog .icon-btn:hover {
+  background: rgba(255, 240, 200, 0.16);
+}
+
+.casino-lounge .dialog-copy,
+.casino-lounge .dialog .hint,
+.casino-lounge .dialog p {
+  color: #bfd0c6;
+}
+
+.casino-lounge .form-footer {
+  border-top-color: rgba(232, 196, 122, 0.14);
+}
+
+.casino-lounge .empty {
+  background: rgba(10, 23, 19, 0.62);
+  border: 1px dashed rgba(232, 196, 122, 0.22);
+  border-radius: 14px;
+  color: #a6bab0;
+}
+
+.casino-lounge .empty-icon {
+  background: rgba(240, 201, 117, 0.12);
+  color: var(--casino-gold);
+}
+
+.casino-lounge .empty h3 {
+  color: #f6edd8;
+}
+
+/* ==========================================================================
+   Unified GameTopBar (Zero-overflow horizontal pill rail + Back + Audio)
+   ========================================================================== */
+
+.game-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid rgba(235, 198, 118, 0.24);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(16, 36, 30, 0.92), rgba(10, 23, 19, 0.94));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 235, 185, 0.1);
+  backdrop-filter: blur(14px);
+}
+
+.game-topbar[data-theme="obsidian"] {
+  border-color: rgba(188, 146, 255, 0.28);
+  background: linear-gradient(180deg, rgba(28, 19, 46, 0.94), rgba(16, 11, 28, 0.95));
+}
+
+.game-topbar-back,
+.game-topbar-sound,
+.game-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.game-topbar-back {
+  border: 1px solid rgba(235, 198, 118, 0.3);
+  background: rgba(240, 201, 117, 0.1);
+  color: #fae1a3;
+}
+
+.game-topbar-back:hover {
+  background: rgba(240, 201, 117, 0.2);
+  border-color: rgba(245, 214, 142, 0.55);
+}
+
+.game-topbar-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-inline: 2px;
+  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+}
+
+.game-topbar-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.game-topbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.game-topbar-divider {
+  width: 1px;
+  height: 20px;
+  margin-inline: 4px;
+  flex: none;
+  background: rgba(235, 198, 118, 0.22);
+}
+
+.game-topbar-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #bfd1c7;
+  padding: 6px 11px;
+}
+
+.game-topbar-pill svg {
+  opacity: 0.78;
+  flex: none;
+}
+
+.game-topbar-pill:hover {
+  background: rgba(255, 240, 200, 0.08);
+  color: #fff6e2;
+}
+
+.game-topbar-pill[aria-current="page"] {
+  background: linear-gradient(135deg, #f8df9c 0%, #d99f3f 100%);
+  border-color: #ffebb6;
+  color: #1b1204;
+  box-shadow: 0 4px 16px rgba(234, 184, 92, 0.34), inset 0 1px 0 rgba(255, 255, 240, 0.75);
+}
+
+.game-topbar-pill[aria-current="page"] svg {
+  opacity: 1;
+}
+
+.game-topbar[data-theme="obsidian"] .game-topbar-pill[aria-current="page"] {
+  background: linear-gradient(135deg, #e7c9ff 0%, #b47cf4 100%);
+  border-color: #f3e2ff;
+  color: #1c0c2e;
+  box-shadow: 0 4px 16px rgba(178, 120, 245, 0.38);
+}
+
+.game-topbar-sound {
+  border: 1px solid rgba(235, 198, 118, 0.24);
+  background: rgba(255, 245, 220, 0.06);
+  color: #e6d7b6;
+}
+
+.game-topbar-sound[aria-pressed="true"] {
+  border-color: rgba(72, 224, 157, 0.36);
+  background: rgba(34, 96, 72, 0.38);
+  color: #bff7db;
+}
+
+.game-topbar-sound:hover {
+  border-color: rgba(242, 207, 132, 0.5);
+  color: #fff6e2;
+}
+
+.game-topbar button:focus-visible {
+  outline: 2px solid var(--casino-gold);
+  outline-offset: 2px;
+}
+
+/* Unified Gold Vault Balance Pill across all games & Credits pages */
+.casino-lounge .games-wallet,
+.casino-lounge .game-hub-wallet,
+.casino-lounge .roulette-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 15px 8px 10px;
+  border: 1px solid rgba(244, 207, 125, 0.45);
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(250, 214, 132, 0.2), transparent 65%),
+    linear-gradient(180deg, #1b2f27 0%, #101f19 100%);
+  color: #fdecc2;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 242, 202, 0.22);
+}
+
+.casino-lounge .games-wallet svg,
+.casino-lounge .game-hub-wallet svg,
+.casino-lounge .roulette-wallet svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid #ffe4a0;
+  background: linear-gradient(145deg, #fbe09a, #c2872a);
+  color: #261805;
+  box-shadow: 0 2px 8px rgba(230, 174, 68, 0.38);
+}
+
+.casino-lounge .games-wallet div,
+.casino-lounge .game-hub-wallet div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.casino-lounge .games-wallet span,
+.casino-lounge .game-hub-wallet span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b5c6bc;
+}
+
+.casino-lounge .games-wallet strong,
+.casino-lounge .game-hub-wallet strong {
+  font-size: 1.18rem;
+  line-height: 1.15;
+  color: #ffe5a3;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Quick Bet Chip Presets shared across Coinflip, Wheel, XO, Auction */
+.casino-quick-bets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+
+.casino-quick-bets button {
+  appearance: none;
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid rgba(236, 199, 124, 0.28);
+  border-radius: 999px;
+  background: rgba(240, 201, 117, 0.09);
+  color: #f4dca1;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.casino-quick-bets button:hover:not(:disabled) {
+  background: rgba(240, 201, 117, 0.22);
+  border-color: rgba(248, 217, 144, 0.65);
+  color: #fff6dc;
+  transform: translateY(-1px);
+}
+
+.casino-quick-bets button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .game-topbar {
+    gap: 5px;
+    padding: 5px;
+    border-radius: 13px;
+  }
+
+  .game-topbar-back,
+  .game-topbar-sound,
+  .game-topbar-pill {
+    min-height: 36px;
+    padding: 5px 9px;
+    font-size: 0.8rem;
+  }
+
+  .game-topbar-sound > span {
+    display: none;
+  }
+
+  .game-topbar-sound {
+    padding: 5px 9px;
+  }
+}

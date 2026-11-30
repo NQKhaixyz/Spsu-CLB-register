@@ -1,10 +1,11 @@
 "use client";
 
+import { Crown, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatCredits, type CreditsRanking } from "../lib/games";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { RankNumber } from "./scoreboard";
-import { Avatar, Button, PanelHead } from "./ui";
+import { Avatar, Button } from "./ui";
 
 export default function CreditsLeaderboard({ memberId, workspaceRevision }: { memberId: string; workspaceRevision: number }) {
   const identity = useMemberIdentity();
@@ -45,37 +46,65 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
     };
   }, [workspaceRevision, retry]);
 
-  return <section className="panel score-panel credits-leaderboard">
-    <PanelHead title="Xếp hạng credits" />
-    {error && <div className="credits-rank-status" role="status">
+  const topThree = ranking && ranking.rows.length >= 3 ? [ranking.rows[1], ranking.rows[0], ranking.rows[2]] : [];
+
+  return <section className="games-page credits-leaderboard-page" aria-label="Xếp hạng credits">
+    <div className="games-heading">
+      <div>
+        <span className="games-eyebrow">BẢNG VINH DANH ĐẠI GIA ĐỘI</span>
+        <h1><Trophy size={26} aria-hidden="true" /> Xếp hạng credits</h1>
+      </div>
+    </div>
+    {error && <div className="games-message" role="status">
       <span>{error}</span>
       <Button variant="secondary" onClick={() => setRetry(current => current + 1)}>Thử lại</Button>
     </div>}
-    {!ranking && !error && <p className="credits-rank-status" role="status">Đang tải bảng xếp hạng</p>}
-    {ranking && (ranking.rows.length > 0 ? <table className="scoreboard-table credits-rank-table" aria-label="Bảng xếp hạng credits">
-      <thead><tr>
-        <th className="score-rank-column" scope="col">Hạng</th>
-        <th scope="col">Thành viên</th>
-        <th className="score-numeric" scope="col" aria-sort="descending">Credits</th>
-      </tr></thead>
-      <tbody>
-        {ranking.rows.map((row, index) => {
+    {!ranking && !error && <p className="games-loading" role="status">Đang tải bảng xếp hạng…</p>}
+    {topThree.length === 3 && (
+      <div className="credits-podium" aria-label="Top 3 dẫn đầu">
+        {topThree.map(row => {
           const member = identity?.members.get(row.memberId);
           const name = member?.name ?? row.name;
-          const ownRow = row.memberId === memberId;
-          return <tr key={row.memberId} data-self={ownRow || undefined}>
-            <td className="score-rank-column"><RankNumber rank={row.rank} /></td>
-            <td><div className="score-person">
-              <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} index={index} size="small" />
-              <span className="credits-rank-name">
-                <MemberName as="strong" memberId={row.memberId} name={name} />
-                {ownRow && <small className="score-self">Bạn</small>}
+          const place = row.rank <= 3 ? row.rank : 3;
+          return (
+            <article key={row.memberId} className="credits-podium-card" data-place={place} data-self={row.memberId === memberId || undefined}>
+              <span className="credits-podium-medal">
+                {place === 1 ? <Crown size={18} aria-hidden="true" /> : `#${place}`}
               </span>
-            </div></td>
-            <td className="score-numeric"><strong>{formatCredits(row.balanceCents)}</strong></td>
-          </tr>;
+              <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} size="medium" />
+              <MemberName as="strong" memberId={row.memberId} name={name} />
+              <span className="credits-podium-balance">{formatCredits(row.balanceCents)} <small>credits</small></span>
+            </article>
+          );
         })}
-      </tbody>
-    </table> : <p className="credits-rank-status">Chưa có thành viên trong bảng xếp hạng</p>)}
+      </div>
+    )}
+    {ranking && (ranking.rows.length > 0 ? <section className="games-card credits-rank-card">
+      <table className="scoreboard-table credits-rank-table" aria-label="Bảng xếp hạng credits">
+        <thead><tr>
+          <th className="score-rank-column" scope="col">Hạng</th>
+          <th scope="col">Thành viên</th>
+          <th className="score-numeric" scope="col" aria-sort="descending">Credits</th>
+        </tr></thead>
+        <tbody>
+          {ranking.rows.map((row, index) => {
+            const member = identity?.members.get(row.memberId);
+            const name = member?.name ?? row.name;
+            const ownRow = row.memberId === memberId;
+            return <tr key={row.memberId} data-self={ownRow || undefined}>
+              <td className="score-rank-column"><RankNumber rank={row.rank} /></td>
+              <td><div className="score-person">
+                <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} index={index} size="small" />
+                <span className="credits-rank-name">
+                  <MemberName as="strong" memberId={row.memberId} name={name} />
+                  {ownRow && <small className="score-self">Bạn</small>}
+                </span>
+              </div></td>
+              <td className="score-numeric"><strong className="credits-rank-amount">{formatCredits(row.balanceCents)}</strong></td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </section> : <p className="games-note">Chưa có thành viên trong bảng xếp hạng</p>)}
   </section>;
 }
