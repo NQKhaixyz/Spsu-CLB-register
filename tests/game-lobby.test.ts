@@ -59,6 +59,40 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
   assert.equal(wagerLobby.rooms.find(room => room.id === "WAIT22")?.stake, undefined);
   const guestWagerLobby = gameLobbyView(club, "guest", 6, now);
   assert.equal(guestWagerLobby.rooms.find(room => room.id === "WAGP22")?.stake, 250);
+
+  // Live 24/7 Baccarat table appears in lobby once initialized, showing active bettor count and membership
+  club.games.baccaratTable = {
+    shoeNumber: 1,
+    cards: [],
+    history: [],
+    roundNumber: 12,
+    phase: "betting",
+    phaseStartedAt: now,
+    phaseEndsAt: now + 20_000,
+    bets: {
+      viewer: {
+        memberId: "viewer",
+        name: "Viewer",
+        bets: { player: 0, banker: 50, tie: 0, playerPair: 0, bankerPair: 0 },
+        escrowedCents: 5_000,
+        updatedAt: now,
+      },
+    },
+    recentWinners: [],
+  };
+  const withBaccarat = gameLobbyView(club, "viewer", 7, now);
+  assert.deepEqual(withBaccarat.rooms.find(room => room.game === "baccarat"), {
+    id: "salon-prive",
+    game: "baccarat",
+    name: "Salon Privé 24/7",
+    count: 1,
+    capacity: 99,
+    status: "playing",
+    member: true,
+    meta: "Ván #12 · Xoay tua 20s",
+  });
+  const guestBaccarat = gameLobbyView(club, "guest", 7, now);
+  assert.equal(guestBaccarat.rooms.find(room => room.game === "baccarat")?.member, false);
 });
 
 test("Russian Roulette lobby lists waiting rooms to everyone and live rooms only to their players", () => {

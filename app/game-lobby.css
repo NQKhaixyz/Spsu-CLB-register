@@ -557,6 +557,13 @@
   border: 1px solid rgba(240, 201, 117, 0.32);
 }
 
+.game-room-badge[data-game="baccarat"] {
+  background: linear-gradient(135deg, rgba(196, 35, 59, 0.34), rgba(240, 201, 117, 0.2));
+  color: #ffe0a8;
+  border-color: rgba(244, 186, 98, 0.54);
+  box-shadow: 0 0 10px rgba(212, 54, 82, 0.22);
+}
+
 .game-room-badge[data-game="nhip-pho"] {
   background: rgba(56, 178, 132, 0.18);
   color: #8bf2c8;

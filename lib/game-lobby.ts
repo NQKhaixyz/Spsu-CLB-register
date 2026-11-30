@@ -7,7 +7,7 @@ import { cityView } from "./nhip-pho";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "co-ca-ngua" | "blackjack" | "xo" | "mystery-box";
+  game: "nhip-pho" | "co-ca-ngua" | "blackjack" | "baccarat" | "xo" | "mystery-box";
   name: string;
   count: number;
   capacity: number;
@@ -75,6 +75,26 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
     rooms.push({ id: room.id, game: "blackjack", name: nameFor(room.hostId), count: room.count,
       capacity: BLACKJACK_ROOM_CAPACITY, status: room.state === "playing" ? "playing" : "waiting",
       member: blackjackMembership.has(room.id), meta: `Ván ${room.round}` });
+  }
+
+  const baccaratTable = club.games?.baccaratTable;
+  if (baccaratTable) {
+    const bettorCount = baccaratTable.phase === "revealing"
+      ? (baccaratTable.currentResult?.bettorCount ?? 0)
+      : Object.keys(baccaratTable.bets).length;
+    const isBettor = baccaratTable.phase === "revealing"
+      ? !!(baccaratTable.currentResult && Object.hasOwn(baccaratTable.currentResult.settledBets, memberId))
+      : Object.hasOwn(baccaratTable.bets, memberId);
+    rooms.push({
+      id: "salon-prive",
+      game: "baccarat",
+      name: "Salon Privé 24/7",
+      count: bettorCount,
+      capacity: 99,
+      status: "playing",
+      member: isBettor,
+      meta: `Ván #${baccaratTable.roundNumber} · Xoay tua 20s`,
+    });
   }
 
   for (const room of games.ownRooms) {

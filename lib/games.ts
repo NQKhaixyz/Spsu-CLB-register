@@ -14,7 +14,7 @@ import {
   type BlackjackRoom, type BlackjackRoomCommand, type BlackjackRoomView, type BlackjackSeat,
 } from "./blackjack-room";
 import {
-  applyMysteryCommand, mysteryView, removeMysteryMember, tickMysteryRooms,
+  applyMysteryCommand, isMysteryBot, mysteryRoomPotCents, mysteryView, removeMysteryMember, tickMysteryRooms,
   type MysteryCommand, type MysteryDraw, type MysteryFunds, type MysteryRoom, type MysteryRoomView, type MysteryView,
 } from "./mystery-box";
 import {
@@ -25,6 +25,14 @@ import {
   applyLudoCommand, LUDO_MAX_STAKE, ludoRandom, ludoRoomFor, ludoView, removeLudoMember, tickLudoRoom, tickLudoRooms,
   type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
 } from "./co-ca-ngua";
+import {
+  BACCARAT_BET_MS, BACCARAT_CUT_CARD, BACCARAT_CYCLE_MS, BACCARAT_REVEAL_MS, BACCARAT_SHOE_SIZE,
+  baccaratMaxGrossReturnCents, baccaratSameBets, baccaratTotalStake, baccaratZoneSummary,
+  dealBaccaratHand, resolveBaccaratBets, shuffleBaccaratShoe,
+  type BaccaratBets, type BaccaratCommand, type BaccaratLiveCommand, type BaccaratLiveResult,
+  type BaccaratLiveTable, type BaccaratRoadEntry, type BaccaratRoundResult, type BaccaratSeatBet,
+  type BaccaratSettledBet, type BaccaratShoeState, type BaccaratSide, type BaccaratZoneSummary,
+} from "./baccarat";
 
 export const WHEEL_FACTORS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 export type WheelFactor = typeof WHEEL_FACTORS[number];
@@ -67,6 +75,7 @@ type Wallet = {
   hammersPurchased?: number;
   spins: WheelSpin[];
   flips?: CoinFlip[];
+  baccarat?: BaccaratRoundResult[];
   blackjack?: {
     active?: BlackjackRound;
     recent: (BlackjackResult & { moves: BlackjackMove[] })[];
@@ -206,6 +215,52 @@ export type LudoCreditsView = LudoView & {
   cupidPartnerId?: string;
 };
 
+export type BaccaratView = {
+  revision: number;
+  balanceCents: number;
+  walletVersion: number;
+  maxStake: number;
+  cupidPartnerId?: string;
+  shoe: {
+    shoeNumber: number;
+    remaining: number;
+    total: number;
+    cutCard: number;
+    history: BaccaratRoadEntry[];
+  };
+  recent: BaccaratRoundResult[];
+};
+
+export type BaccaratResponse = BaccaratView & { round: BaccaratRoundResult };
+
+export type BaccaratLiveView = {
+  revision: number;
+  serverNow: number;
+  balanceCents: number;
+  maxStake: number;
+  cupidPartnerId?: string;
+  table: {
+    shoeNumber: number;
+    remaining: number;
+    total: number;
+    cutCard: number;
+    roundNumber: number;
+    phase: "betting" | "revealing";
+    phaseStartedAt: number;
+    phaseEndsAt: number;
+    betDurationMs: number;
+    revealDurationMs: number;
+    history: BaccaratRoadEntry[];
+    publicPool: BaccaratZoneSummary;
+    myBets: Required<BaccaratBets>;
+    myEscrowedCents: number;
+    currentResult?: BaccaratLiveResult;
+    lastResult?: BaccaratLiveResult;
+    recentWinners: { round: number; name: string; netCents: number; winner: BaccaratSide }[];
+  };
+  recent: BaccaratRoundResult[];
+};
+
 export type OpenXoRoom = Pick<XoRoom, "id" | "hostId" | "stake"> & { size: XoSize };
 export type GamesState = {
   wallets: Record<string, Wallet>;
@@ -213,6 +268,8 @@ export type GamesState = {
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
   ludoRooms?: LudoRoom[];
+  baccaratShoe?: BaccaratShoeState;
+  baccaratTable?: BaccaratLiveTable;
   mysterySettlements?: Record<string, StoredMysterySettlement>;
   creditHistorySince?: number;
   creditDebtHistorySince?: number;
@@ -476,14 +533,17 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
   const mysteryReserved = reservedMysteryCredits(games, one) > zero || reservedMysteryCredits(games, other) > zero;
   const cityReserved = reservedCityCredits(club.cityGame, one) > zero || reservedCityCredits(club.cityGame, other) > zero;
   const ludoReserved = reservedLudoCredits(games, one) > zero || reservedLudoCredits(games, other) > zero;
-  if (mysteryReserved || cityReserved || ludoReserved) {
+  const baccaratReserved = reservedBaccaratCredits(games, one) > zero || reservedBaccaratCredits(games, other) > zero;
+  if (mysteryReserved || cityReserved || ludoReserved || baccaratReserved) {
     const oneReserve = reservedCredits(club, one), otherReserve = reservedCredits(club, other);
     if (total > (maxCreditBalance - (oneReserve > otherReserve ? oneReserve : otherReserve)) * two)
       throw new GameRuleError(mysteryReserved
         ? "Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits"
         : ludoReserved
           ? "Hãy hoàn tất bàn Cờ Cá Ngựa trước khi gộp hai ví credits"
-          : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
+          : baccaratReserved
+            ? "Hãy hoàn tất ván Baccarat VIP đang cược trước khi gộp hai ví credits"
+            : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
   }
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
@@ -761,12 +821,13 @@ function wheelRefundCents(netCredits = 0) {
 }
 
 function reservedMysteryCredits(games: GamesState | undefined, memberId: string) {
+  if (isMysteryBot(memberId)) return zero;
   let reserve = zero;
   for (const room of games?.mysteryRooms ?? []) {
-    const seat = room.status === "playing" && room.seats.find(item => item.memberId === memberId);
+    const seat = room.status === "playing" && room.seats.find(item => !item.bot && item.memberId === memberId);
     if (seat) {
       const stake = BigInt(room.stake) * BigInt(creditCents);
-      reserve += seat.status === "live" ? stake * BigInt(room.seats.length) : stake;
+      reserve += seat.status === "live" ? BigInt(mysteryRoomPotCents(room.stake, room.seats)) : stake;
     }
   }
   return reserve;
@@ -799,6 +860,11 @@ function reservedLudoCredits(games: GamesState | undefined, memberId: string) {
   return reserve;
 }
 
+function reservedBaccaratCredits(games: GamesState | undefined, memberId: string) {
+  const seat = games?.baccaratTable?.bets[memberId];
+  return seat ? BigInt(baccaratMaxGrossReturnCents(seat.bets)) : zero;
+}
+
 function reservedCredits(club: Club, memberId: string) {
   const games = club.games;
   const room = liveRoomFor(games, memberId);
@@ -812,7 +878,7 @@ function reservedCredits(club: Club, memberId: string) {
   return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
     BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
-    reservedLudoCredits(games, memberId);
+    reservedLudoCredits(games, memberId) + reservedBaccaratCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -839,10 +905,12 @@ function pruneMysterySettlements(games: GamesState | undefined) {
 function mysteryFunds(club: Club, at: number): MysteryFunds {
   return {
     start(room) {
-      const participants = new Set(room.seats.map(seat => seat.memberId));
+      const humanSeats = room.seats.filter(seat => !seat.bot && !isMysteryBot(seat.memberId));
+      const participants = new Set(humanSeats.map(seat => seat.memberId));
       const stake = BigInt(room.stake) * BigInt(creditCents);
-      const pot = stake * BigInt(participants.size);
-      if (pot > maxCreditBalance || participants.size !== room.seats.length)
+      const potCents = mysteryRoomPotCents(room.stake, room.seats);
+      const pot = BigInt(potCents);
+      if (!Number.isSafeInteger(potCents) || pot > maxCreditBalance || participants.size !== humanSeats.length || participants.size < 1)
         throw new GameRuleError("Mức cược vượt giới hạn tính toán", 409);
       // Validate the whole room, including two seats using the same Cupid
       // wallet, before making any debit. Both wallets need settlement room
@@ -881,19 +949,21 @@ function mysteryFunds(club: Club, at: number): MysteryFunds {
     },
     finish(room, winnerId) {
       const stake = room.stake * creditCents;
-      const pot = stake * room.seats.length;
-      const participants = room.seats.map(seat => seat.memberId);
+      const pot = mysteryRoomPotCents(room.stake, room.seats);
+      const humanParticipants = room.seats
+        .filter(seat => !seat.bot && !isMysteryBot(seat.memberId))
+        .map(seat => seat.memberId);
       const beforeBalances: Record<string, number> = {};
-      for (const memberId of participants) beforeBalances[memberId] = creditWalletBalance(club, memberId);
+      for (const memberId of humanParticipants) beforeBalances[memberId] = creditWalletBalance(club, memberId);
       const record = (club.games!.mysterySettlements ??= {})[room.id] ??= { startChanges: {} };
-      if (winnerId) {
+      if (winnerId && !isMysteryBot(winnerId)) {
         const partner = cupidCreditPartnerId(club, winnerId);
-        const betsPaid = partner && room.seats.some(seat => seat.memberId === partner) ? 2 : 1;
+        const betsPaid = partner && humanParticipants.includes(partner) ? 2 : 1;
         const winnerNetCents = pot - betsPaid * stake;
         const { repaidCents } = updateCreditIncome(club, winnerId, at,
           [{ kind: "mysteryBox", label: "Russian Roulette · Nhận thưởng", changeCents: pot }], winnerNetCents);
         const walletChanges: Record<string, number> = {};
-        for (const memberId of participants) {
+        for (const memberId of humanParticipants) {
           const startChange = record.startChanges[memberId] ?? -stake;
           walletChanges[memberId] = startChange + (creditWalletBalance(club, memberId) - beforeBalances[memberId]);
         }
@@ -905,15 +975,26 @@ function mysteryFunds(club: Club, at: number): MysteryFunds {
           ...(repaidCents ? { winnerLoanRepaymentCents: repaidCents } : {}),
           walletChanges,
         };
+      } else if (winnerId && isMysteryBot(winnerId)) {
+        const walletChanges: Record<string, number> = {};
+        for (const memberId of humanParticipants) {
+          walletChanges[memberId] = record.startChanges[memberId] ?? -stake;
+        }
+        record.settled = {
+          winnerId,
+          potCents: pot,
+          stakeCents: stake,
+          walletChanges,
+        };
       } else {
-        for (const { memberId } of room.seats) {
+        for (const memberId of humanParticipants) {
           if (club.members.some(member => member.id === memberId)) {
             updateBalance(club, memberId, at,
               [{ kind: "mysteryBox", label: "Russian Roulette · Hoàn cược", changeCents: stake }]);
           }
         }
         const walletChanges: Record<string, number> = {};
-        for (const memberId of participants) {
+        for (const memberId of humanParticipants) {
           if (club.members.some(member => member.id === memberId)) {
             const startChange = record.startChanges[memberId] ?? -stake;
             walletChanges[memberId] = startChange + (creditWalletBalance(club, memberId) - beforeBalances[memberId]);
@@ -979,7 +1060,7 @@ function mysterySettlementFor(games: GamesState | undefined, room: MysteryRoomVi
     };
   }
   const stakeCents = room.stake * creditCents;
-  const potCents = stakeCents * room.seats.length;
+  const potCents = mysteryRoomPotCents(room.stake, room.seats);
   if (!room.winnerId) {
     return { stakeCents, potCents, payoutCents: stakeCents, netCents: 0, walletChangeCents: 0, refunded: true };
   }
@@ -1381,6 +1462,408 @@ function maxCoinflipStake(club: Club, memberId: string) {
     Number(creditHeadroom(club, memberId) / BigInt(coinWinCentsPerCredit)),
     Math.floor(maxBalance / (5 * creditCents)),
   ));
+}
+
+function maxBaccaratStake(club: Club, memberId: string) {
+  const balanceCents = creditWalletBalance(club, memberId);
+  return Math.max(0, Math.min(
+    Math.floor(balanceCents / creditCents),
+    Number(creditHeadroom(club, memberId) / BigInt(11 * creditCents)),
+    Math.floor(maxBalance / (12 * creditCents)),
+  ));
+}
+
+function ensureBaccaratShoe(games: GamesState, drawIndex: (count: number) => number): BaccaratShoeState {
+  if (!games.baccaratShoe || games.baccaratShoe.cards.length < BACCARAT_CUT_CARD) {
+    const nextNumber = (games.baccaratShoe?.shoeNumber ?? 0) + 1;
+    games.baccaratShoe = {
+      shoeNumber: nextNumber,
+      cards: shuffleBaccaratShoe(drawIndex),
+      history: [],
+      roundSeq: 0,
+    };
+  }
+  return games.baccaratShoe;
+}
+
+export function baccaratView(club: Club, memberId: string, revision: number): BaccaratView {
+  const wallet = walletFor(club.games, memberId);
+  const shoe = club.games?.baccaratShoe;
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  return {
+    revision,
+    balanceCents: creditWalletBalance(club, memberId),
+    walletVersion: wallet.version,
+    maxStake: maxBaccaratStake(club, memberId),
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+    shoe: {
+      shoeNumber: shoe?.shoeNumber ?? 1,
+      remaining: shoe ? shoe.cards.length : BACCARAT_SHOE_SIZE,
+      total: BACCARAT_SHOE_SIZE,
+      cutCard: BACCARAT_CUT_CARD,
+      history: shoe?.history ?? [],
+    },
+    recent: wallet.baccarat ?? [],
+  };
+}
+
+export function applyBaccaratDeal(
+  club: Club,
+  memberId: string,
+  command: BaccaratCommand,
+  at: number,
+  drawIndex = drawUniformIndex,
+): BaccaratRoundResult {
+  const member = club.members.find(item => item.id === memberId && item.active);
+  if (!member || !canReceiveCredits(club, member))
+    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+  const games = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  const wallet = walletFor(games, memberId);
+  const previous = wallet.baccarat?.find(round => round.id === command.id);
+  if (previous) {
+    if (!baccaratSameBets(previous.bets, command.bets))
+      throw new GameRuleError("Ván Baccarat đã được chia với lựa chọn cược khác", 409);
+    return previous;
+  }
+  if (wallet.version !== command.walletVersion)
+    throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
+
+  const totalStake = baccaratTotalStake(command.bets);
+  const totalStakeCents = totalStake * creditCents;
+  const beforeCents = creditWalletBalance(club, memberId);
+  if (totalStake < 1 || totalStakeCents > beforeCents)
+    throw new GameRuleError("Bạn không đủ credits cho tổng cược trên bàn", 409);
+
+  const worstNet = baccaratMaxGrossReturnCents(command.bets) - totalStakeCents;
+  if (BigInt(worstNet) > creditHeadroom(club, memberId))
+    throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+
+  const shoe = ensureBaccaratShoe(games, drawIndex);
+  const outcome = dealBaccaratHand(shoe.cards);
+  const resolution = resolveBaccaratBets(command.bets, outcome);
+
+  shoe.roundSeq += 1;
+  const roadEntry: BaccaratRoadEntry = {
+    round: shoe.roundSeq,
+    winner: outcome.winner,
+    playerPoints: outcome.playerPoints,
+    bankerPoints: outcome.bankerPoints,
+    natural: outcome.natural,
+    playerPair: outcome.playerPair,
+    bankerPair: outcome.bankerPair,
+  };
+  shoe.history = [...shoe.history, roadEntry].slice(-72);
+
+  const label = resolution.netCents > 0
+    ? `Baccarat VIP · Thắng ${outcome.winner === "banker" ? "Cái" : outcome.winner === "player" ? "Con" : "Hòa"}`
+    : "Baccarat VIP · Đặt cược";
+  const { wallet: next, repaidCents } = updateCreditIncome(
+    club,
+    memberId,
+    at,
+    resolution.netCents !== 0 ? [{ kind: "baccarat", label, changeCents: resolution.netCents }] : [],
+    resolution.netCents,
+  );
+  const afterCents = next.balanceCents;
+  const round: BaccaratRoundResult = {
+    ...outcome,
+    ...resolution,
+    id: command.id,
+    at,
+    round: shoe.roundSeq,
+    shoeNumber: shoe.shoeNumber,
+    bets: command.bets,
+    balanceCents: afterCents,
+    ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+    ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: afterCents - beforeCents } : {}),
+  };
+  next.baccarat = [round, ...(wallet.baccarat ?? [])].slice(0, 12);
+  return round;
+}
+
+const emptyBaccaratBets: Required<BaccaratBets> = { player: 0, banker: 0, tie: 0, playerPair: 0, bankerPair: 0 };
+
+function ensureBaccaratTable(games: GamesState, now: number, drawIndex: (count: number) => number): BaccaratLiveTable {
+  if (games.baccaratTable) return games.baccaratTable;
+  const legacy = games.baccaratShoe;
+  const hasUsableLegacy = !!legacy && legacy.cards.length >= BACCARAT_CUT_CARD;
+  const shoeNumber = legacy ? (hasUsableLegacy ? legacy.shoeNumber : legacy.shoeNumber + 1) : 1;
+  const cards = hasUsableLegacy ? [...legacy.cards] : shuffleBaccaratShoe(drawIndex);
+  const history = hasUsableLegacy ? legacy.history.slice(-72) : [];
+  const roundNumber = (hasUsableLegacy ? legacy.roundSeq : 0) + 1;
+  games.baccaratTable = {
+    shoeNumber,
+    cards,
+    history,
+    roundNumber,
+    phase: "betting",
+    phaseStartedAt: now,
+    phaseEndsAt: now + BACCARAT_BET_MS,
+    bets: Object.create(null) as Record<string, BaccaratSeatBet>,
+    recentWinners: [],
+  };
+  return games.baccaratTable;
+}
+
+function maxBaccaratLiveStake(club: Club, memberId: string) {
+  const seat = club.games?.baccaratTable?.bets[memberId];
+  const heldStake = seat ? Math.floor(seat.escrowedCents / creditCents) : 0;
+  const balanceCents = creditWalletBalance(club, memberId);
+  const totalAvailableCredits = Math.floor(balanceCents / creditCents) + heldStake;
+  const ownReserve = seat ? BigInt(baccaratMaxGrossReturnCents(seat.bets)) : zero;
+  const pair = creditPair(club, memberId);
+  const baseHeadroom = creditHeadroom(club, memberId) + ownReserve * (pair ? two : BigInt(1)) - BigInt(seat?.escrowedCents ?? 0);
+  const maxByHeadroom = baseHeadroom > zero ? Number(baseHeadroom / BigInt(11 * creditCents)) : 0;
+  return Math.max(heldStake, Math.min(
+    totalAvailableCredits,
+    maxByHeadroom,
+    Math.floor(maxBalance / (12 * creditCents)),
+  ));
+}
+
+export function baccaratNeedsTick(games: GamesState | undefined, now: number, onlyIfBets = false) {
+  const table = games?.baccaratTable;
+  if (!table) return !onlyIfBets;
+  if (onlyIfBets) {
+    return table.phase === "betting" && now >= table.phaseEndsAt && Object.keys(table.bets).length > 0;
+  }
+  return now >= table.phaseEndsAt;
+}
+
+export function tickBaccaratTable(club: Club, now: number, drawIndex = drawUniformIndex): boolean {
+  const games = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  const existed = !!games.baccaratTable;
+  const table = ensureBaccaratTable(games, now, drawIndex);
+  let changed = !existed;
+
+  while (now >= table.phaseEndsAt) {
+    changed = true;
+    if (table.phase === "betting") {
+      const settledAt = table.phaseEndsAt;
+      if (table.cards.length < BACCARAT_CUT_CARD) {
+        table.shoeNumber += 1;
+        table.cards = shuffleBaccaratShoe(drawIndex);
+        table.history = [];
+      }
+      const outcome = dealBaccaratHand(table.cards);
+      const summary = baccaratZoneSummary(table.bets);
+      const settledBets: Record<string, BaccaratSettledBet> = {};
+      const roundWinners: { round: number; name: string; netCents: number; winner: BaccaratSide }[] = [];
+
+      const seats = Object.values(table.bets).sort((a, b) => a.updatedAt - b.updatedAt || a.memberId.localeCompare(b.memberId));
+      for (const seat of seats) {
+        if (!club.members.some(member => member.id === seat.memberId)) continue;
+        const resolution = resolveBaccaratBets(seat.bets, outcome);
+        const beforeSettle = creditWalletBalance(club, seat.memberId);
+        let repaidCents = 0;
+        let afterSettle = beforeSettle;
+        let wallet: Wallet;
+        if (resolution.totalPayoutCents > 0) {
+          const label = resolution.netCents === 0 ? "Baccarat VIP · Hoàn cược (Hòa)" : "Baccarat VIP · Trả thưởng";
+          const income = updateCreditIncome(
+            club,
+            seat.memberId,
+            settledAt,
+            [{ kind: "baccarat", label, changeCents: resolution.totalPayoutCents }],
+            Math.max(0, resolution.netCents),
+          );
+          wallet = income.wallet;
+          repaidCents = income.repaidCents;
+          afterSettle = wallet.balanceCents;
+        } else {
+          wallet = Object.hasOwn(games.wallets, seat.memberId)
+            ? games.wallets[seat.memberId]
+            : (games.wallets[seat.memberId] = { ...defaultWallet });
+        }
+        const escrowDelta = seat.walletChangeCents ?? -seat.escrowedCents;
+        const walletChangeCents = escrowDelta + (afterSettle - beforeSettle);
+        const settledBet: BaccaratSettledBet = {
+          memberId: seat.memberId,
+          name: seat.name,
+          bets: { ...seat.bets },
+          ...resolution,
+          ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+          walletChangeCents,
+        };
+        settledBets[seat.memberId] = settledBet;
+        const roundRecord: BaccaratRoundResult = {
+          ...outcome,
+          ...resolution,
+          id: `live:${table.shoeNumber}:${table.roundNumber}`,
+          at: settledAt,
+          round: table.roundNumber,
+          shoeNumber: table.shoeNumber,
+          bets: { ...seat.bets },
+          balanceCents: afterSettle,
+          ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+          ...(repaidCents || walletChangeCents !== resolution.netCents ? { walletChangeCents } : {}),
+        };
+        wallet.baccarat = [roundRecord, ...(wallet.baccarat ?? [])].slice(0, 12);
+        if (resolution.netCents > 0) {
+          roundWinners.push({ round: table.roundNumber, name: seat.name, netCents: resolution.netCents, winner: outcome.winner });
+        }
+      }
+
+      if (roundWinners.length) {
+        roundWinners.sort((a, b) => b.netCents - a.netCents);
+        table.recentWinners = [...roundWinners, ...table.recentWinners].slice(0, 8);
+      }
+
+      const roadEntry: BaccaratRoadEntry = {
+        round: table.roundNumber,
+        winner: outcome.winner,
+        playerPoints: outcome.playerPoints,
+        bankerPoints: outcome.bankerPoints,
+        natural: outcome.natural,
+        playerPair: outcome.playerPair,
+        bankerPair: outcome.bankerPair,
+      };
+      table.history = [...table.history, roadEntry].slice(-72);
+
+      const liveResult: BaccaratLiveResult = {
+        ...outcome,
+        round: table.roundNumber,
+        shoeNumber: table.shoeNumber,
+        dealtAt: settledAt,
+        settledBets,
+        zoneTotals: summary.totals,
+        bettorCount: summary.bettorCount,
+      };
+      table.currentResult = liveResult;
+      table.lastResult = liveResult;
+      table.bets = Object.create(null) as Record<string, BaccaratSeatBet>;
+      table.phase = "revealing";
+      table.phaseStartedAt = settledAt;
+      table.phaseEndsAt = settledAt + BACCARAT_REVEAL_MS;
+    } else {
+      const nextStart = table.phaseEndsAt;
+      table.roundNumber += 1;
+      table.phase = "betting";
+      table.phaseStartedAt = nextStart;
+      table.phaseEndsAt = nextStart + BACCARAT_BET_MS;
+      delete table.currentResult;
+      if (Object.keys(table.bets).length === 0 && now - table.phaseEndsAt > BACCARAT_CYCLE_MS * 18) {
+        const skip = Math.floor((now - table.phaseStartedAt) / BACCARAT_CYCLE_MS) - 18;
+        if (skip > 0) {
+          table.roundNumber += skip;
+          table.phaseStartedAt += skip * BACCARAT_CYCLE_MS;
+          table.phaseEndsAt = table.phaseStartedAt + BACCARAT_BET_MS;
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+export function settleExpiredBaccaratTable(club: Club, now: number, drawIndex = drawUniformIndex) {
+  return baccaratNeedsTick(club.games, now, true) && tickBaccaratTable(club, now, drawIndex);
+}
+
+export function applyBaccaratLiveBets(
+  club: Club,
+  member: { id: string; name: string },
+  command: BaccaratLiveCommand,
+  now: number,
+  drawIndex = drawUniformIndex,
+) {
+  tickBaccaratTable(club, now, drawIndex);
+  const memberRecord = club.members.find(item => item.id === member.id && item.active);
+  if (!memberRecord || !canReceiveCredits(club, memberRecord))
+    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+  const table = club.games!.baccaratTable!;
+  if (table.phase !== "betting" || command.roundNumber !== table.roundNumber) {
+    throw new GameRuleError("Ván này đã khóa cược, vui lòng đặt cho ván tiếp theo", 409);
+  }
+  const existing = Object.hasOwn(table.bets, member.id) ? table.bets[member.id] : undefined;
+  const previousEscrow = existing?.escrowedCents ?? 0;
+  const newTotalStake = baccaratTotalStake(command.bets);
+  const newEscrow = newTotalStake * creditCents;
+  if (existing && baccaratSameBets(existing.bets, command.bets)) return table;
+  if (!existing && newTotalStake === 0) return table;
+
+  const deltaCents = newEscrow - previousEscrow;
+  if (deltaCents > 0 && deltaCents > creditWalletBalance(club, member.id)) {
+    throw new GameRuleError("Bạn không đủ credits cho tổng cược trên bàn", 409);
+  }
+  if (newTotalStake > 0) {
+    const newMaxGross = BigInt(baccaratMaxGrossReturnCents(command.bets));
+    if (newMaxGross > maxCreditBalance) {
+      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+    }
+    const pair = creditPair(club, member.id);
+    const total = sharedWalletBalance(club, member.id, pair);
+    const newTotal = total - BigInt(deltaCents);
+    const oldReserve = reservedBaccaratCredits(club.games, member.id);
+    const newOwnReserve = reservedCredits(club, member.id) - oldReserve + newMaxGross;
+    const partnerReserve = pair ? reservedCredits(club, pair.partnerId) : zero;
+    const maxReserve = newOwnReserve > partnerReserve ? newOwnReserve : partnerReserve;
+    if (newTotal < zero || newTotal > (maxCreditBalance - maxReserve) * (pair ? two : BigInt(1))) {
+      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+    }
+  }
+
+  const beforeBalance = creditWalletBalance(club, member.id);
+  if (deltaCents > 0) {
+    const label = previousEscrow > 0 ? "Baccarat VIP · Thêm cược" : "Baccarat VIP · Đặt cược";
+    updateBalance(club, member.id, now, [{ kind: "baccarat", label, changeCents: -deltaCents }]);
+  } else if (deltaCents < 0) {
+    const label = newEscrow === 0 ? "Baccarat VIP · Hoàn cược" : "Baccarat VIP · Điều chỉnh cược";
+    updateBalance(club, member.id, now, [{ kind: "baccarat", label, changeCents: -deltaCents }]);
+  }
+  const afterBalance = creditWalletBalance(club, member.id);
+  const walletChangeCents = (existing?.walletChangeCents ?? 0) + (afterBalance - beforeBalance);
+
+  if (newTotalStake === 0) {
+    delete table.bets[member.id];
+  } else {
+    table.bets[member.id] = {
+      memberId: member.id,
+      name: memberRecord.name,
+      bets: { ...command.bets },
+      escrowedCents: newEscrow,
+      updatedAt: existing?.updatedAt ?? now,
+      walletChangeCents,
+    };
+  }
+  return table;
+}
+
+export function baccaratLiveView(club: Club, memberId: string, revision: number, now: number): BaccaratLiveView {
+  const wallet = walletFor(club.games, memberId);
+  const table = club.games?.baccaratTable;
+  const legacy = club.games?.baccaratShoe;
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  const ownSeat = table && Object.hasOwn(table.bets, memberId) ? table.bets[memberId] : undefined;
+  const myBets = ownSeat ? { ...ownSeat.bets } : { ...emptyBaccaratBets };
+  const myEscrowedCents = ownSeat?.escrowedCents ?? 0;
+  const publicPool = baccaratZoneSummary(table?.bets ?? {});
+  return {
+    revision,
+    serverNow: now,
+    balanceCents: creditWalletBalance(club, memberId),
+    maxStake: maxBaccaratLiveStake(club, memberId),
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+    table: {
+      shoeNumber: table?.shoeNumber ?? legacy?.shoeNumber ?? 1,
+      remaining: table ? table.cards.length : (legacy ? legacy.cards.length : BACCARAT_SHOE_SIZE),
+      total: BACCARAT_SHOE_SIZE,
+      cutCard: BACCARAT_CUT_CARD,
+      roundNumber: table?.roundNumber ?? (legacy ? legacy.roundSeq + 1 : 1),
+      phase: table?.phase ?? "betting",
+      phaseStartedAt: table?.phaseStartedAt ?? now,
+      phaseEndsAt: table?.phaseEndsAt ?? now + BACCARAT_BET_MS,
+      betDurationMs: BACCARAT_BET_MS,
+      revealDurationMs: BACCARAT_REVEAL_MS,
+      history: table?.history ?? legacy?.history ?? [],
+      publicPool,
+      myBets,
+      myEscrowedCents,
+      ...(table?.currentResult ? { currentResult: table.currentResult } : {}),
+      ...(table?.lastResult ? { lastResult: table.lastResult } : {}),
+      recentWinners: table?.recentWinners ?? [],
+    },
+    recent: wallet.baccarat ?? [],
+  };
 }
 
 export function drawCoinSide(): CoinSide {
@@ -1880,6 +2363,16 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   pruneMysterySettlements(games);
   if (games.ludoRooms?.length)
     removeLudoMember(games.ludoRooms, memberId, at, ludoFunds(club, at), erase);
+  const baccaratSeat = games.baccaratTable && Object.hasOwn(games.baccaratTable.bets, memberId)
+    ? games.baccaratTable.bets[memberId]
+    : undefined;
+  if (baccaratSeat) {
+    if (baccaratSeat.escrowedCents > 0 && club.members.some(member => member.id === memberId)) {
+      updateBalance(club, memberId, at,
+        [{ kind: "baccarat", label: "Baccarat VIP · Hoàn cược", changeCents: baccaratSeat.escrowedCents }]);
+    }
+    delete games.baccaratTable!.bets[memberId];
+  }
   for (const table of games.blackjackRooms ?? []) {
     const seat = table.seats.find(item => item.memberId === memberId);
     if (!seat) continue;
@@ -1890,10 +2383,16 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   }
   trimBlackjackRooms(games);
   if (erase) {
+    const memberName = club.members.find(member => member.id === memberId)?.name;
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
     if (games.exchangeReceipts) games.exchangeReceipts = games.exchangeReceipts.filter(row => row.memberId !== memberId);
     if (games.loanOperations) games.loanOperations = games.loanOperations.filter(row => row.memberId !== memberId);
+    if (games.baccaratTable) {
+      if (games.baccaratTable.currentResult?.settledBets) delete games.baccaratTable.currentResult.settledBets[memberId];
+      if (games.baccaratTable.lastResult?.settledBets) delete games.baccaratTable.lastResult.settledBets[memberId];
+      if (memberName) games.baccaratTable.recentWinners = games.baccaratTable.recentWinners.filter(item => item.name !== memberName);
+    }
     if (games.mysterySettlements) {
       for (const entry of Object.values(games.mysterySettlements)) {
         delete entry.startChanges[memberId];

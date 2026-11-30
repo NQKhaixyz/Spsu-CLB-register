@@ -17,6 +17,7 @@ import "./game-lobby.test";
 import "./mystery-credits.test";
 import "./blackjack.test";
 import "./blackjack-room.test";
+import "./baccarat.test";
 import "./credit-exchange.test";
 import "./credit-loans.test";
 import "./credit-items.test";

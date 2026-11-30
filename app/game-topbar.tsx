@@ -7,6 +7,7 @@ import {
   Coins,
   Dices,
   Disc3,
+  Gem,
   Grid3X3,
   Landmark,
   RotateCw,
@@ -25,6 +26,7 @@ export type GameNavTab =
   | "nhip-pho"
   | "co-ca-ngua"
   | "blackjack"
+  | "baccarat"
   | "mystery-box"
   | "xo"
   | "coinflip"
@@ -40,6 +42,7 @@ const playItems: readonly NavItem[] = [
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
   { id: "co-ca-ngua", label: "Cá Ngựa", icon: Dices },
   { id: "blackjack", label: "Blackjack", icon: Spade },
+  { id: "baccarat", label: "Baccarat", icon: Gem },
   { id: "mystery-box", label: "Roulette 3D", icon: Disc3 },
   { id: "xo", label: "XO", icon: Grid3X3 },
   { id: "coinflip", label: "Coinflip", icon: Coins },

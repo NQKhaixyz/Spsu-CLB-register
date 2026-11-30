@@ -24,6 +24,7 @@ const titles = {
   "co-ca-ngua": "Cờ Cá Ngựa",
   "mystery-box": "Russian Roulette 3D",
   blackjack: "Blackjack",
+  baccarat: "Baccarat VIP",
   xo: "XO",
   coinflip: "Coinflip",
   wheel: "Vòng quay may mắn",
@@ -53,6 +54,16 @@ const catalog: readonly GameCatalogEntry[] = [
     payout: "Thắng 3:2",
     mode: "multi",
     cover: "/games/covers/blackjack.jpg",
+  },
+  {
+    id: "baccarat",
+    title: "Baccarat VIP",
+    subtitle: "Bàn chung 24/7 xoay tua 20s/ván, công khai tổng cược 5 cửa, nặn bài & soi cầu Đường Lớn Macau",
+    tag: "LIVE 20s · VIP",
+    players: "Phòng chung · Xoay tua 20s",
+    payout: "Thưởng tới 11:1",
+    mode: "multi",
+    cover: "/games/covers/baccarat.jpg",
   },
   {
     id: "nhip-pho",
@@ -135,6 +146,15 @@ const spotlights: readonly {
     cover: "/games/covers/blackjack.jpg",
   },
   {
+    game: "baccarat",
+    eyebrow: "LIVE 24/7 · PHÒNG CHUNG 20s",
+    title: "Baccarat VIP",
+    description: "Phòng chung Salon Privé tự xoay tua 20 giây mỗi ván — công khai tổng cược cả bàn trên 5 cửa, nặn bài 3D đồng bộ và soi cầu Đường Lớn Macau.",
+    cta: "Vào bàn Baccarat LIVE",
+    chips: ["Xoay tua 20s/ván", "Công khai tổng cược", "Đôi 11:1 · Hòa 8:1"],
+    cover: "/games/covers/baccarat.jpg",
+  },
+  {
     game: "nhip-pho",
     eyebrow: "PHỐ MÈO · CỜ TỶ PHÚ 3D",
     title: "Phố Mèo Tỷ Phú",
@@ -170,9 +190,10 @@ const creditsLinks = [
   { id: "creditsRank", label: "Hạng credits", detail: "Bảng vinh danh đại gia Đội", icon: Trophy },
 ] as const;
 
-const roomGames: GameLobbyRoom["game"][] = ["blackjack", "nhip-pho", "co-ca-ngua", "mystery-box", "xo"];
+const roomGames: GameLobbyRoom["game"][] = ["blackjack", "baccarat", "nhip-pho", "co-ca-ngua", "mystery-box", "xo"];
 const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
   blackjack: "Blackjack",
+  baccarat: "Baccarat",
   "nhip-pho": "Phố Mèo",
   "co-ca-ngua": "Cá Ngựa",
   "mystery-box": "Roulette 3D",
@@ -324,17 +345,22 @@ export default function GameLobby({ isAdmin, onOpen }: {
             <li key={`own-${room.game}-${room.id}`}>
               <span className="game-room-badge" data-game={room.game}>{roomShortLabels[room.game]}</span>
               <div className="game-room-info">
-                <strong>Bàn của {room.name || "Thành viên Nhịp Đội"}</strong>
+                <strong>{room.game === "baccarat" ? (room.name || "Salon Privé 24/7") : `Bàn của ${room.name || "Thành viên Nhịp Đội"}`}</strong>
                 <small>
                   {[
-                    room.status === "playing" ? "Đang diễn ra" : "Đang chờ",
+                    room.game === "baccarat" ? "Phòng chung LIVE" : room.status === "playing" ? "Đang diễn ra" : "Đang chờ",
                     room.stake ? `Cược ${numberFormat.format(room.stake)} credits` : undefined,
                     room.meta,
                   ].filter(Boolean).join(" · ")}
                 </small>
               </div>
               <span className="game-room-seats">
-                <Users size={14} aria-hidden="true" /> {room.game === "blackjack" ? `${room.count} người` : `${room.count}/${room.capacity}`}
+                <Users size={14} aria-hidden="true" />{" "}
+                {room.game === "baccarat"
+                  ? `${room.count} đang cược`
+                  : room.game === "blackjack"
+                    ? `${room.count} người`
+                    : `${room.count}/${room.capacity}`}
               </span>
               <Button onClick={() => onOpen(room.game, room.id)}>
                 Tiếp tục <ArrowRight size={15} aria-hidden="true" />
@@ -400,11 +426,31 @@ export default function GameLobby({ isAdmin, onOpen }: {
           {room.meta && <small className="game-room-detail">{room.meta}</small>}
         </div>
         <div className="game-room-right">
-          <span className="game-room-seats" title={room.game === "blackjack" ? `${room.capacity} chỗ cược` : undefined}>
-            <Users size={14} aria-hidden="true" /> {room.game === "blackjack" ? `${room.count} người` : `${room.count}/${room.capacity}`}
+          <span
+            className="game-room-seats"
+            title={
+              room.game === "baccarat"
+                ? "Phòng chung không giới hạn chỗ"
+                : room.game === "blackjack"
+                  ? `${room.capacity} chỗ cược`
+                  : undefined
+            }
+          >
+            <Users size={14} aria-hidden="true" />{" "}
+            {room.game === "baccarat"
+              ? `${room.count} đang cược`
+              : room.game === "blackjack"
+                ? `${room.count} người`
+                : `${room.count}/${room.capacity}`}
           </span>
           <Button variant={room.member ? "primary" : "secondary"} onClick={() => onOpen(room.game, room.id)}>
-            {room.member ? "Mở phòng" : room.status === "playing" ? "Xem" : "Vào"}
+            {room.game === "baccarat"
+              ? (room.member ? "Đang cược" : "Vào bàn")
+              : room.member
+                ? "Mở phòng"
+                : room.status === "playing"
+                  ? "Xem"
+                  : "Vào"}
           </Button>
         </div>
       </li>)}</ul>}
@@ -429,13 +475,20 @@ export default function GameLobby({ isAdmin, onOpen }: {
       <div className="game-tile-grid">
         {visibleCatalog.map(item => {
           const openCount = allRooms.filter(room => room.game === item.id && room.status === "waiting").length;
+          const liveBaccarat = item.id === "baccarat" ? allRooms.find(room => room.game === "baccarat") : undefined;
           return (
             <button className={`game-tile game-tile-${item.id}`} type="button" key={item.id} onClick={() => onOpen(item.id)}>
               <div className="game-tile-media">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.cover} alt="" loading="lazy" />
                 <span className="game-tile-tag">{item.tag}</span>
-                {openCount > 0 && <span className="game-tile-live"><i aria-hidden="true" /> {openCount} bàn chờ</span>}
+                {liveBaccarat ? (
+                  <span className="game-tile-live">
+                    <i aria-hidden="true" /> {liveBaccarat.count > 0 ? `${liveBaccarat.count} đang cược` : "LIVE 20s"}
+                  </span>
+                ) : openCount > 0 ? (
+                  <span className="game-tile-live"><i aria-hidden="true" /> {openCount} bàn chờ</span>
+                ) : null}
                 <span className="game-tile-payout">{item.payout}</span>
               </div>
               <div className="game-tile-body">

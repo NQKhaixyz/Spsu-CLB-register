@@ -170,6 +170,7 @@ type Tab =
   | "games"
   | "coinflip"
   | "blackjack"
+  | "baccarat"
   | "nhip-pho"
   | "co-ca-ngua"
   | "mystery-box"
@@ -198,9 +199,10 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: ["personal", "feedback"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
+const Baccarat = lazy(() => import("./baccarat"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -3491,6 +3493,10 @@ export default function Workspace() {
                 <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
               ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
                 <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
+              ) : activeTab === "baccarat" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Baccarat VIP</p>}>
+                  <Baccarat key={me.id} />
+                </Suspense>
               ) : activeTab === "nhip-pho" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Phố Mèo Tỷ Phú</p>}>
                   <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />

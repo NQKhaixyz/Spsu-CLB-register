@@ -409,6 +409,23 @@
   color: #9b8890;
 }
 
+.roulette-bot-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--mascot-accent, #7bd4ff) 72%, #ffffff 10%);
+  background: radial-gradient(circle at 38% 32%, #29384a, #121822);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.56), inset 0 1px 2px rgba(210, 240, 255, 0.24);
+}
+
+.roulette-bot-avatar .mascot-svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
 .roulette-player-body {
   display: grid;
   flex: 1;
@@ -416,12 +433,106 @@
   gap: 3px;
 }
 
+.roulette-player-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.roulette-player-title > strong,
 .roulette-player-body > strong {
   font-size: 0.92rem;
   line-height: 1.3;
   color: #fff6ec;
   word-break: normal;
   overflow-wrap: break-word;
+}
+
+.roulette-bot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 212, 255, 0.45);
+  background: linear-gradient(135deg, rgba(44, 108, 146, 0.34), rgba(22, 46, 68, 0.72));
+  color: #c7ecff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.roulette-bot-badge svg {
+  color: #7cd8ff;
+  flex: none;
+}
+
+.roulette-stat-bot-sub {
+  display: block;
+  margin-top: 2px;
+  color: #d6c3a4;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.roulette-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.roulette-page .btn.roulette-pass-btn {
+  min-height: 44px;
+  border: 1px solid rgba(114, 242, 188, 0.56);
+  background: linear-gradient(135deg, rgba(28, 114, 80, 0.85), rgba(16, 66, 48, 0.92));
+  color: #d6ffec;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(32, 142, 98, 0.32), inset 0 1px 0 rgba(190, 255, 224, 0.25);
+}
+
+.roulette-page .btn.roulette-pass-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(36, 138, 96, 0.94), rgba(20, 84, 60, 0.96));
+  border-color: rgba(154, 255, 212, 0.82);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.roulette-page .btn.roulette-pass-btn-locked:disabled {
+  min-height: 44px;
+  background: rgba(30, 18, 26, 0.62);
+  border-color: rgba(226, 186, 120, 0.22);
+  color: #a9959e;
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.roulette-page .btn.roulette-bot-btn {
+  border-color: rgba(126, 212, 255, 0.38);
+  color: #d8f1ff;
+}
+
+.roulette-page .btn.roulette-bot-btn:hover:not(:disabled) {
+  border-color: rgba(152, 224, 255, 0.68);
+  background: linear-gradient(180deg, rgba(36, 72, 96, 0.92), rgba(20, 44, 62, 0.94));
+}
+
+.revolver-seat-bot-tag {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 212, 255, 0.68);
+  background: linear-gradient(135deg, #1d4e6e, #0e2638);
+  color: #cdefff;
+  font-size: 0.56rem;
+  font-weight: 900;
+  line-height: 1.25;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
 .roulette-player-sub {

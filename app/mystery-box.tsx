@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  AlertTriangle, Check, CircleHelp, Coins, Crosshair, Flame, Heart, Link2, Lock, Receipt,
+  AlertTriangle, ArrowRight, Bot, Check, CircleHelp, Coins, Crosshair, Flame, Heart, Link2, Lock, Minus, Plus, Receipt,
   ShieldCheck, Sparkles, Timer, Trophy, Users, Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { formatCredits, type MysteryBoxView, type MysterySettlementView } from "../lib/games";
 import {
-  MYSTERY_MAX_TRAPS, MYSTERY_ROOM_CAPACITY, MYSTERY_TILE_COUNT, MYSTERY_TURN_MS,
+  isMysteryBot, MYSTERY_BOT_PAYOUT_PERCENT, MYSTERY_MAX_TRAPS, MYSTERY_ROOM_CAPACITY, MYSTERY_TILE_COUNT,
+  MYSTERY_TURN_MS, mysteryRoomPotCents,
   type MysteryCommand, type MysteryView,
 } from "../lib/mystery-box";
 import { useGameRoomFocus } from "./game-room-focus";
@@ -25,6 +26,7 @@ const quickStakes = [10, 50, 100, 500, 1_000] as const;
 const creditNumber = new Intl.NumberFormat("vi-VN");
 const riskPercentFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const creditLabel = (value: number) => formatCredits(value * 100) + " credits";
+const centsLabel = (cents: number) => formatCredits(cents) + " credits";
 const signedCredits = (cents: number) => (cents > 0 ? "+" : "") + formatCredits(cents);
 const riskPercentLabel = (traps: number) => riskPercentFormat.format((traps / MYSTERY_TILE_COUNT) * 100) + "%";
 const chamberLabel = (tile: number) => String(tile + 1).padStart(2, "0");
@@ -251,14 +253,29 @@ function TableRevolver() {
   </svg>;
 }
 
+function SeatDisplayName({ memberId, seats, as }: {
+  memberId: string;
+  seats: readonly Room["seats"][number][];
+  as?: "strong";
+}) {
+  const seat = seats.find(item => item.memberId === memberId);
+  if (seat?.bot || isMysteryBot(memberId)) {
+    const name = seat?.botName ?? "Máy Bot";
+    return as === "strong"
+      ? <strong className="roulette-bot-name">{name}</strong>
+      : <span className="roulette-bot-name">{name}</span>;
+  }
+  return <MemberName memberId={memberId} as={as} />;
+}
+
 function Rules() {
   return <details className="roulette-rules">
     <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Russian Roulette 3D</summary>
     <ol>
-      <li>Phòng cần từ 2 đến 6 người. Trưởng phòng chọn số viên đạn ảo (1–6/12 ngăn) và mức cược mỗi người khi tạo phòng.</li>
-      <li>Tất cả xác nhận sẵn sàng. Credits được trừ khi trưởng phòng khóa ổ đạn và bắt đầu ván.</li>
-      <li>Đến lượt, bấm Bóp cò. Ổ đạn xoay ngẫu nhiên trên máy chủ — tiếng cạch rỗng là an toàn, trúng đạn ảo hoặc hết giờ sẽ bị loại.</li>
-      <li>Ổ đạn được nạp &amp; xáo lại khi đã mở hết đạn ảo và ván còn tiếp tục. Người trụ lại cuối cùng nhận toàn bộ quỹ cược.</li>
+      <li>Phòng cần từ 2 đến 6 chỗ (chơi cùng bạn bè hoặc thêm 1–5 Máy Bot; mỗi Máy góp {MYSTERY_BOT_PAYOUT_PERCENT}% mức cược vào quỹ thưởng). Trưởng phòng chọn số viên đạn ảo (1–11/12 ngăn) và mức cược mỗi người.</li>
+      <li>Tất cả người chơi xác nhận sẵn sàng (Máy luôn sẵn sàng). Credits được trừ khi trưởng phòng khóa ổ đạn và bắt đầu ván.</li>
+      <li>Đến lượt, bạn phải bấm Bóp cò tối thiểu 1 lần. Nếu an toàn, bạn có thể tiếp tục Bóp cò bao nhiêu lần tùy thích trong lượt hoặc bấm Chuyền súng cho người kế tiếp. Hết giờ sau khi đã bắn ít nhất 1 phát sẽ tự động chuyền súng; chưa bắn phát nào sẽ bị loại.</li>
+      <li>Ổ đạn được nạp &amp; xáo lại khi đã mở hết đạn ảo và ván còn tiếp tục. Người trụ lại cuối cùng nhận toàn bộ quỹ thưởng.</li>
     </ol>
   </details>;
 }
@@ -272,7 +289,8 @@ function RoomRoster({ room, memberId }: { room: Room; memberId: string }) {
     </div>
     <ul>
       {room.seats.map((seat, seatIndex) => {
-        const member = directory?.members.get(seat.memberId);
+        const isBot = !!seat.bot || isMysteryBot(seat.memberId);
+        const member = isBot ? undefined : directory?.members.get(seat.memberId);
         const animal = animalForSeat(seatIndex);
         const active = room.status === "playing" && room.turnMemberId === seat.memberId;
         const mood: MascotMood = room.status === "finished" && room.winnerId === seat.memberId ? "winner"
@@ -283,19 +301,32 @@ function RoomRoster({ room, memberId }: { room: Room; memberId: string }) {
           : seat.status === "trap" ? "Trúng đạn"
           : seat.status === "forfeit" ? "Đã bỏ lượt" : active ? "Đang cầm súng" : "Còn trong ván";
         return <li key={seat.memberId} data-active={active || undefined} data-out={seat.status !== "live" || undefined}
-          data-winner={room.winnerId === seat.memberId || undefined}>
+          data-winner={room.winnerId === seat.memberId || undefined} data-bot={isBot || undefined}>
           <div className="roulette-roster-avatar">
-            <Avatar memberId={seat.memberId} size="small" name={member?.name ?? "Thành viên"} photoId={member?.avatarId} />
-            <span className="roulette-roster-mascot" title={animal.name} style={{ "--mascot-accent": animal.accent } as CSSProperties}>
-              <AnimalMascot seatIndex={seatIndex} mood={mood} compact />
-            </span>
+            {isBot ? (
+              <span className="roulette-bot-avatar" style={{ "--mascot-accent": animal.accent } as CSSProperties} aria-hidden="true">
+                <AnimalMascot seatIndex={seatIndex} mood={mood} compact />
+              </span>
+            ) : <>
+              <Avatar memberId={seat.memberId} size="small" name={member?.name ?? "Thành viên"} photoId={member?.avatarId} />
+              <span className="roulette-roster-mascot" title={animal.name} style={{ "--mascot-accent": animal.accent } as CSSProperties}>
+                <AnimalMascot seatIndex={seatIndex} mood={mood} compact />
+              </span>
+            </>}
           </div>
           <div className="roulette-player-body">
-            <MemberName memberId={seat.memberId} as="strong" />
+            <div className="roulette-player-title">
+              <SeatDisplayName memberId={seat.memberId} seats={room.seats} as="strong" />
+              {isBot && (
+                <span className="roulette-bot-badge">
+                  <Bot size={11} aria-hidden="true" /> Máy · {MYSTERY_BOT_PAYOUT_PERCENT}%
+                </span>
+              )}
+            </div>
             <div className="roulette-player-sub">
               <small>
                 {animal.name}
-                {seat.memberId === room.hostId ? " · Chủ phòng" : seat.memberId === memberId ? " · Bạn" : ""}
+                {isBot ? " · Tự động" : seat.memberId === room.hostId ? " · Chủ phòng" : seat.memberId === memberId ? " · Bạn" : ""}
               </small>
               <span className="roulette-player-status" data-ready={seat.ready || undefined}>{label}</span>
             </div>
@@ -308,10 +339,9 @@ function RoomRoster({ room, memberId }: { room: Room; memberId: string }) {
   </section>;
 }
 
-function StakeSummary({ stake, traps, players, locked, cancelled = false }: {
-  stake: number; traps: number; players: number; locked: boolean; cancelled?: boolean;
+function StakeSummary({ stake, traps, potCents, botCount, locked, cancelled = false }: {
+  stake: number; traps: number; potCents: number; botCount: number; locked: boolean; cancelled?: boolean;
 }) {
-  const potCredits = cancelled ? 0 : stake * players;
   return <dl className="roulette-stats">
     <div>
       <dt>Mức cược mỗi người</dt>
@@ -326,7 +356,12 @@ function StakeSummary({ stake, traps, players, locked, cancelled = false }: {
         <span>{locked ? "Tổng quỹ thưởng" : cancelled ? "Tổng quỹ cược" : "Tổng quỹ dự kiến"}</span>
         {locked && <span className="roulette-locked-badge"><Lock size={11} aria-hidden="true" /> Đã khóa cược</span>}
       </dt>
-      <dd>{cancelled ? "0 credits" : creditLabel(potCredits)}</dd>
+      <dd>
+        {cancelled ? "0 credits" : centsLabel(potCents)}
+        {!cancelled && botCount > 0 && (
+          <small className="roulette-stat-bot-sub">Gồm {botCount} máy ×{MYSTERY_BOT_PAYOUT_PERCENT}%</small>
+        )}
+      </dd>
     </div>
   </dl>;
 }
@@ -552,6 +587,7 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
       </div>
 
       {seated.map(({ seat, seatIndex, left, top }) => {
+        const isBot = !!seat.bot || isMysteryBot(seat.memberId);
         const animal = animalForSeat(seatIndex);
         const isWinner = room.status === "finished" && room.winnerId === seat.memberId;
         const isOut = seat.status !== "live";
@@ -561,7 +597,7 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
           : isOut ? "out"
           : isSafe ? "safe"
           : isHolding ? "holding" : "idle";
-        const memberName = directory?.members.get(seat.memberId)?.name ?? animal.name;
+        const memberName = isBot ? (seat.botName ?? animal.name) : (directory?.members.get(seat.memberId)?.name ?? animal.name);
         const displayLabel = seat.memberId === memberId ? "Bạn" : memberName;
         return (
           <div
@@ -569,6 +605,7 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
             className="revolver-seat"
             data-mood={mood}
             data-self={seat.memberId === memberId || undefined}
+            data-bot={isBot || undefined}
             style={{
               left: `${left}%`,
               top: `${top}%`,
@@ -578,8 +615,9 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
             <div className="revolver-seat-avatar">
               <span className="revolver-seat-ring" aria-hidden="true" />
               <AnimalMascot seatIndex={seatIndex} mood={mood} />
+              {isBot && <span className="revolver-seat-bot-tag" aria-hidden="true">80%</span>}
             </div>
-            <span className="revolver-seat-name" title={`${memberName} (${animal.name})`}>
+            <span className="revolver-seat-name" title={`${memberName}${isBot ? ` · Máy (${MYSTERY_BOT_PAYOUT_PERCENT}%)` : ` (${animal.name})`}`}>
               {displayLabel}
             </span>
           </div>
@@ -589,13 +627,13 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
     {passingToId && (
       <div className="revolver-handoff-pill" role="status">
         <Crosshair size={13} aria-hidden="true" />
-        <span>Đang chuyền súng cho <MemberName memberId={passingToId} as="strong" />…</span>
+        <span>Đang chuyền súng cho <SeatDisplayName memberId={passingToId} seats={room.seats} as="strong" />…</span>
       </div>
     )}
   </div>;
 }
 
-function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPartnerId, onDraw }: {
+function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPartnerId, onDraw, onPass }: {
   room: Room;
   memberId: string;
   serverOffset: number;
@@ -603,6 +641,7 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
   settlement?: Settlement;
   cupidPartnerId?: string;
   onDraw: () => void;
+  onPass: () => void;
 }) {
   const { play } = useGameSound();
   const initial = room.lastReveal;
@@ -616,11 +655,13 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
     strikeMode?: "safe" | "risk";
     passingToId?: string;
   }>({ key: resultKey, phase: "idle" });
+  const [turnHandoffTo, setTurnHandoffTo] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
   const latestRoom = useRef(room);
   const lastAngle = useRef(angle);
   const seen = useRef(resultKey);
   const announced = useRef(resultKey);
+  const prevTurnRef = useRef(room.turnMemberId);
   const spinning = settledBoard.key !== resultKey;
   const tile = initial?.tile;
 
@@ -637,6 +678,20 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
       window.clearInterval(timer);
     };
   }, [room.turnDeadline, room.status]);
+
+  useEffect(() => {
+    const previous = prevTurnRef.current;
+    prevTurnRef.current = room.turnMemberId;
+    if (room.status !== "playing" || !room.turnMemberId || !previous || previous === room.turnMemberId) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const target = room.turnMemberId;
+    const show = window.setTimeout(() => setTurnHandoffTo(target), 0);
+    const hide = window.setTimeout(() => setTurnHandoffTo(undefined), reduce ? 0 : 900);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, [room.turnMemberId, room.status]);
 
   useEffect(() => {
     if (tile === undefined || resultKey === seen.current) return;
@@ -692,13 +747,16 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
 
   const seconds = Math.max(0, Math.min(MYSTERY_TURN_MS / 1_000, Math.ceil(((room.turnDeadline ?? now) - now - serverOffset) / 1_000)));
   const ownTurn = room.turnMemberId === memberId;
+  const botTurn = room.status === "playing" && !!room.turnMemberId && isMysteryBot(room.turnMemberId);
+  const turnShots = room.turnShots ?? 0;
+  const canPass = ownTurn && turnShots >= 1 && !spinning && !blocked && seconds > 0;
   const result = spinning ? undefined : initial;
   const active = room.status === "playing" || spinning;
   const settled = !spinning && (room.status === "finished" || room.status === "cancelled");
   const displayBoard = spinning ? settledBoard.board : room.board;
   const displayRevealed = spinning ? settledBoard.revealed : room.revealed;
   const trapsLeft = room.traps - room.revealed.filter(item => item.trap).length;
-  const livePotCredits = room.stake * room.seats.length;
+  const livePotCents = mysteryRoomPotCents(room.stake, room.seats);
 
   const isStrikeBeat = !spinning && tableState.key === resultKey && tableState.phase === "strike";
   const isPassingBeat = !spinning && tableState.key === resultKey && tableState.phase === "passing";
@@ -710,11 +768,17 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
     ? tableState.actorId : undefined;
   const tableStrikeKey = isStrikeBeat ? resultKey : undefined;
   const tableStrikeMode = isStrikeBeat ? tableState.strikeMode : undefined;
-  const passingToId = isPassingBeat ? tableState.passingToId : undefined;
+  const passingToId = isPassingBeat ? tableState.passingToId
+    : (!spinning && !isStrikeBeat && turnHandoffTo && turnHandoffTo === room.turnMemberId ? turnHandoffTo : undefined);
 
   function pullTrigger() {
     play("cock");
     onDraw();
+  }
+
+  function passRevolver() {
+    play("place");
+    onPass();
   }
 
   return <section className="roulette-stage game-active-stage"
@@ -728,16 +792,17 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
         {room.status !== "cancelled" && (
           <span className="roulette-stage-pot" data-locked={active || room.status === "finished" || undefined}>
             <Coins size={14} aria-hidden="true" />
-            <span>Quỹ {creditLabel(livePotCredits)}</span>
+            <span>Quỹ {centsLabel(livePotCents)}</span>
             {(active || room.status === "finished") && <Lock size={11} aria-hidden="true" />}
           </span>
         )}
-        {active && <span className="roulette-stage-clock" data-urgent={seconds <= 10 || undefined}>
-          <Timer size={16} aria-hidden="true" /> {String(seconds).padStart(2, "0")} giây
+        {active && <span className="roulette-stage-clock" data-urgent={(!botTurn && seconds <= 10) || undefined}>
+          {botTurn ? <><Bot size={15} aria-hidden="true" /> Máy đang bóp cò…</>
+            : <><Timer size={16} aria-hidden="true" /> {String(seconds).padStart(2, "0")} giây</>}
         </span>}
       </div>
     </div>
-    {active && <progress className="roulette-timer" max={MYSTERY_TURN_MS / 1_000} value={seconds} aria-label="Thời gian còn lại của lượt" />}
+    {active && !botTurn && <progress className="roulette-timer" max={MYSTERY_TURN_MS / 1_000} value={seconds} aria-label="Thời gian còn lại của lượt" />}
     <div className="revolver-arena-split">
       <RevolverTable
         room={room}
@@ -759,23 +824,54 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
     <div className="roulette-stage-controls">
       <div className="roulette-turn" role="status">
         {spinning ? <strong>Đang xoay ổ đạn… Cạch!</strong> : room.status === "finished" || room.status === "cancelled" ? <>
-          <strong>{room.winnerId ? <><Trophy size={22} aria-hidden="true" /><span><MemberName memberId={room.winnerId} /> thắng ván</span></>
+          <strong>{room.winnerId ? <><Trophy size={22} aria-hidden="true" /><span><SeatDisplayName memberId={room.winnerId} seats={room.seats} /> thắng ván</span></>
             : room.status === "cancelled" ? "Phòng đã đóng" : "Ván kết thúc"}</strong>
-          <small>{room.winnerId ? `Tổng thưởng ${creditLabel(livePotCredits)}`
+          <small>{room.winnerId ? `Tổng thưởng ${centsLabel(livePotCents)}`
             : room.status === "cancelled" ? "Chưa thu credits" : "Đã hoàn lại tiền cược"}</small>
         </> : <>
-          <strong>{ownTurn ? "Đến lượt bạn — Kéo cò!" : <span>Đến lượt <MemberName memberId={room.turnMemberId ?? ""} /></span>}</strong>
-          <small>Còn {MYSTERY_TILE_COUNT - room.revealed.length} ngăn chưa mở · {trapsLeft} đạn ảo còn lại</small>
+          <strong>
+            {ownTurn
+              ? (turnShots >= 1 ? `Đã bắn ${turnShots} phát an toàn — Bóp cò tiếp hoặc Chuyền súng!` : "Đến lượt bạn — Kéo cò!")
+              : botTurn
+                ? <span><SeatDisplayName memberId={room.turnMemberId ?? ""} seats={room.seats} /> đang kéo cò…</span>
+                : <span>Đến lượt <SeatDisplayName memberId={room.turnMemberId ?? ""} seats={room.seats} />{turnShots >= 1 ? ` (đã bắn ${turnShots} phát)` : ""}</span>}
+          </strong>
+          <small>
+            {ownTurn && turnShots === 0
+              ? `Bắn ít nhất 1 phát để chuyền súng · Còn ${MYSTERY_TILE_COUNT - room.revealed.length} ngăn · ${trapsLeft} đạn ảo`
+              : `Còn ${MYSTERY_TILE_COUNT - room.revealed.length} ngăn chưa mở · ${trapsLeft} đạn ảo còn lại`}
+          </small>
         </>}
       </div>
-      {active && <Button className="roulette-primary roulette-trigger-btn" disabled={spinning || blocked || !ownTurn || seconds === 0}
-        onClick={pullTrigger}><Crosshair size={19} aria-hidden="true" /> Bóp cò</Button>}
+      {active && (
+        <div className="roulette-stage-actions">
+          <Button
+            className="roulette-primary roulette-trigger-btn"
+            disabled={spinning || blocked || !ownTurn || seconds === 0}
+            onClick={pullTrigger}
+          >
+            <Crosshair size={19} aria-hidden="true" />
+            {ownTurn && turnShots >= 1 ? `Bóp cò tiếp! (${turnShots} phát)` : "Bóp cò"}
+          </Button>
+          {ownTurn && (
+            <Button
+              variant="secondary"
+              className={turnShots >= 1 ? "roulette-pass-btn" : "roulette-pass-btn-locked"}
+              disabled={!canPass}
+              title={turnShots < 1 ? "Bạn phải bóp cò tối thiểu 1 lần trước khi chuyền súng" : "Chuyền súng cho người chơi tiếp theo"}
+              onClick={passRevolver}
+            >
+              Chuyền súng <ArrowRight size={16} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      )}
     </div>
     {result && <p className="roulette-last" data-result={result.trap ? "risk" : "safe"}>
       {result.trap ? <Zap size={17} aria-hidden="true" /> : <Sparkles size={17} aria-hidden="true" />}
       <span className="roulette-last-tag">{result.trap ? "BÙM!" : "RỖNG"}</span>
       <span>
-        <MemberName memberId={result.memberId} /> · Ổ #{result.board} · Ngăn {chamberLabel(result.tile)} · {result.trap ? "BÙM! Trúng đạn ảo" : "Tiếng cạch rỗng · An toàn"}
+        <SeatDisplayName memberId={result.memberId} seats={room.seats} /> · Ổ #{result.board} · Ngăn {chamberLabel(result.tile)} · {result.trap ? "BÙM! Trúng đạn ảo" : "Tiếng cạch rỗng · An toàn"}
       </span>
     </p>}
     {settled && settlement && (
@@ -795,14 +891,16 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   const [create, setCreate] = useState(false);
   const [createTraps, setCreateTraps] = useState(2);
   const [createStake, setCreateStake] = useState("100");
+  const [createBots, setCreateBots] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [inviteStatus, setInviteStatus] = useState("");
-  const [requested, setRequested] = useState<{ id: string; version: number; stake: number; traps: number; hostId: string; count: number }>();
+  const [requested, setRequested] = useState<{ id: string; version: number; stake: number; traps: number; hostId: string; count: number; bots?: number }>();
   const sending = useRef(false);
   const viewRef = useRef<Snapshot>(undefined);
   const focus = useGameRoomFocus(focusRoomId);
   const room = view?.room;
   const blocked = busy || !!retry;
+  const botTurn = room?.status === "playing" && !!room.turnMemberId && isMysteryBot(room.turnMemberId);
 
   const accept = useCallback((snapshot: Snapshot) => {
     setView(current => {
@@ -836,7 +934,8 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       try { await refresh(controller.signal); } finally { inFlight = false; }
     }
     void poll();
-    const timer = window.setInterval(poll, room?.status === "playing" ? 1_150 : 2_500);
+    const pollMs = botTurn ? 700 : room?.status === "playing" ? 1_150 : 2_500;
+    const timer = window.setInterval(poll, pollMs);
     window.addEventListener("focus", poll);
     document.addEventListener("visibilitychange", poll);
     return () => {
@@ -845,7 +944,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       window.removeEventListener("focus", poll);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [refresh, room?.status]);
+  }, [refresh, room?.status, botTurn]);
 
   async function submit(command: MysteryCommand, retriedVersion = false) {
     if (sending.current && !retriedVersion) return;
@@ -901,7 +1000,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
     }
   }
 
-  const roomCommand = (kind: "start" | "draw" | "leave") => {
+  const roomCommand = (kind: "start" | "draw" | "pass" | "leave" | "addBot" | "removeBot") => {
     if (room) void submit({ kind, requestId: crypto.randomUUID(), roomId: room.id, version: room.version });
   };
   const balance = view?.balanceCents;
@@ -916,7 +1015,13 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   const host = room?.hostId === memberId;
   const dialogOpen = create || requested || leaving;
   const readyCount = room?.seats.filter(item => item.ready).length ?? 0;
+  const botCount = room?.seats.filter(item => item.bot).length ?? 0;
+  const roomPotCents = room ? mysteryRoomPotCents(room.stake, room.seats) : 0;
   const canAffordRequested = requested ? balance === undefined || requested.stake <= maxStake : true;
+  const requestedJoinedPotCents = requested ? mysteryRoomPotCents(requested.stake, [
+    ...Array.from({ length: Math.max(0, requested.count - (requested.bots ?? 0)) + 1 }, () => ({})),
+    ...Array.from({ length: requested.bots ?? 0 }, () => ({ bot: true })),
+  ]) : 0;
   const operationMessage = (loadError || actionError) && <div className="roulette-message" role={actionError ? "alert" : "status"}>
     {actionError || loadError}
     {retry ? <Button variant="secondary" disabled={busy} onClick={() => void submit(retry)}>Thử lại thao tác</Button>
@@ -926,6 +1031,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   function openCreateDialog() {
     setCreateTraps(2);
     setCreateStake(String(Math.max(1, Math.min(maxStake, 100))));
+    setCreateBots(0);
     setActionError("");
     setCreate(true);
   }
@@ -942,8 +1048,31 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       setActionError(maxStake < 1 ? "Bạn cần ít nhất 1 credit để tạo phòng" : `Nhập mức cược từ 1 đến ${creditNumber.format(maxStake)} credits`);
       return;
     }
-    void submit({ kind: "create", requestId: crypto.randomUUID(), stake: parsedCreateStake, traps: createTraps });
+    void submit({
+      kind: "create",
+      requestId: crypto.randomUUID(),
+      stake: parsedCreateStake,
+      traps: createTraps,
+      ...(createBots > 0 ? { bots: createBots } : {}),
+    });
   }
+
+  const createPotPreviewLine = (() => {
+    if (previewStake <= 0) return "Nhập mức cược hợp lệ để xem quỹ thưởng dự kiến";
+    if (createBots === 0) {
+      const twoPot = mysteryRoomPotCents(previewStake, [{}, {}]);
+      const sixPot = mysteryRoomPotCents(previewStake, Array.from({ length: MYSTERY_ROOM_CAPACITY }, () => ({})));
+      return `2 người: ${centsLabel(twoPot)} · 6 người: ${centsLabel(sixPot)}`;
+    }
+    const botSeats = Array.from({ length: createBots }, () => ({ bot: true as const }));
+    const soloWithBots = mysteryRoomPotCents(previewStake, [{}, ...botSeats]);
+    const maxHumans = MYSTERY_ROOM_CAPACITY - createBots;
+    if (maxHumans <= 1) {
+      return `1 người + ${createBots} máy (×${MYSTERY_BOT_PAYOUT_PERCENT}%): ${centsLabel(soloWithBots)}`;
+    }
+    const fullTable = mysteryRoomPotCents(previewStake, [...Array.from({ length: maxHumans }, () => ({})), ...botSeats]);
+    return `1 người + ${createBots} máy (×${MYSTERY_BOT_PAYOUT_PERCENT}%): ${formatCredits(soloWithBots)} cr · Đầy bàn (${maxHumans}N+${createBots}M): ${formatCredits(fullTable)} cr`;
+  })();
 
   async function copyInvite() {
     if (!room) return;
@@ -998,6 +1127,12 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         {view?.open.length ? <ul className="roulette-room-list">
           {view.open.map(item => {
             const affordable = balance === undefined || item.stake <= maxStake;
+            const itemBots = item.bots ?? 0;
+            const itemHumans = Math.max(0, item.count - itemBots);
+            const itemPotCents = mysteryRoomPotCents(item.stake, [
+              ...Array.from({ length: itemHumans }, () => ({})),
+              ...Array.from({ length: itemBots }, () => ({ bot: true })),
+            ]);
             return <li key={item.id} data-unaffordable={!affordable || undefined} {...focus(item.id)}>
               <div className="roulette-room-meta">
                 <div className="roulette-room-title">
@@ -1005,9 +1140,14 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
                   <span className="roulette-stake-badge" aria-label={`Mức cược ${creditLabel(item.stake)} mỗi người`}>
                     <Coins size={13} aria-hidden="true" /> {creditLabel(item.stake)}
                   </span>
+                  {itemBots > 0 && (
+                    <span className="roulette-bot-badge">
+                      <Bot size={11} aria-hidden="true" /> {itemBots} máy · {MYSTERY_BOT_PAYOUT_PERCENT}%
+                    </span>
+                  )}
                 </div>
                 <small>
-                  {item.count}/{MYSTERY_ROOM_CAPACITY} người · {item.traps}/{MYSTERY_TILE_COUNT} đạn ảo ({riskPercentLabel(item.traps)}) · Quỹ hiện tại {creditLabel(item.stake * item.count)}
+                  {item.count}/{MYSTERY_ROOM_CAPACITY} chỗ · {item.traps}/{MYSTERY_TILE_COUNT} đạn ảo ({riskPercentLabel(item.traps)}) · Quỹ hiện tại {centsLabel(itemPotCents)}
                 </small>
               </div>
               <Button
@@ -1029,7 +1169,8 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       <StakeSummary
         stake={room.stake}
         traps={room.traps}
-        players={room.seats.length}
+        potCents={roomPotCents}
+        botCount={botCount}
         locked={room.status === "playing" || room.status === "finished"}
         cancelled={room.status === "cancelled"}
       />
@@ -1050,7 +1191,11 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
               <Flame size={13} aria-hidden="true" /> Đã nạp {room.traps}/{MYSTERY_TILE_COUNT} viên đạn ảo · Xáo kín khi bắt đầu
             </span>
           </div>
-          <p>Xác nhận mức cược <strong>{creditLabel(room.stake)}</strong> ({room.traps} viên đạn ảo · {riskPercentLabel(room.traps)}) để sẵn sàng. Trưởng phòng khóa ổ đạn và bắt đầu khi tất cả xác nhận.</p>
+          <p>
+            Xác nhận mức cược <strong>{creditLabel(room.stake)}</strong> ({room.traps} viên đạn ảo · {riskPercentLabel(room.traps)}) để sẵn sàng.
+            {botCount > 0 ? ` Quỹ hiện tại ${centsLabel(roomPotCents)} (gồm ${botCount} máy ×${MYSTERY_BOT_PAYOUT_PERCENT}%). ` : " "}
+            Trưởng phòng khóa ổ đạn và bắt đầu khi tất cả xác nhận.
+          </p>
           {balance !== undefined && room.stake > maxStake && (
             <p className="roulette-balance-warn" role="alert">
               <AlertTriangle size={15} aria-hidden="true" />
@@ -1063,6 +1208,18 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
             })}>{seat?.ready ? "Bỏ sẵn sàng" : "Xác nhận sẵn sàng"}</Button>
             {host && <Button variant="secondary" disabled={blocked || room.seats.length < 2 || room.seats.some(item => !item.ready)}
               onClick={() => roomCommand("start")}>Bắt đầu ván</Button>}
+            {host && (
+              <Button variant="secondary" className="roulette-bot-btn" disabled={blocked || room.seats.length >= MYSTERY_ROOM_CAPACITY}
+                onClick={() => roomCommand("addBot")}>
+                <Plus size={15} aria-hidden="true" /> Thêm Máy ({MYSTERY_BOT_PAYOUT_PERCENT}%)
+              </Button>
+            )}
+            {host && botCount > 0 && (
+              <Button variant="secondary" className="roulette-bot-btn" disabled={blocked}
+                onClick={() => roomCommand("removeBot")}>
+                <Minus size={15} aria-hidden="true" /> Bớt Máy
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => void copyInvite()}><Link2 size={16} aria-hidden="true" /> Mời qua link</Button>
           </div>
           {inviteStatus && <small className="roulette-invite-status" role="status">{inviteStatus}</small>}
@@ -1075,6 +1232,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
           settlement={view?.settlement}
           cupidPartnerId={view?.cupidPartnerId}
           onDraw={() => roomCommand("draw")}
+          onPass={() => roomCommand("pass")}
         />}
         <RoomRoster room={room} memberId={memberId} />
       </div>
@@ -1095,6 +1253,19 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
                 {index + 1} / {MYSTERY_TILE_COUNT} ngăn ({riskPercentLabel(index + 1)} rủi ro)
               </option>
             ))}
+          </select>
+        </Field>
+        <Field label={`Thêm máy (Bot · trả ${MYSTERY_BOT_PAYOUT_PERCENT}% cược)`}>
+          <select name="bots" value={createBots} onChange={event => setCreateBots(Number(event.target.value))}>
+            <option value={0}>0 máy · Chỉ người chơi thật (100% cược)</option>
+            {Array.from({ length: MYSTERY_ROOM_CAPACITY - 1 }, (_, index) => {
+              const count = index + 1;
+              return (
+                <option value={count} key={count}>
+                  {count} máy · Đấu ngay được ({count + 1}/{MYSTERY_ROOM_CAPACITY} chỗ)
+                </option>
+              );
+            })}
           </select>
         </Field>
         <Field label="Mức cược mỗi người (credits)" hint={`Khả dụng tối đa ${creditNumber.format(maxStake)} credits`}>
@@ -1145,15 +1316,16 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
               <Flame size={13} aria-hidden="true" /> Rủi ro {trapRiskPercent}
             </span>
           </div>
-          <p className="roulette-pot-preview-line">
-            {previewStake > 0
-              ? `2 người: ${creditLabel(previewStake * 2)} · 6 người: ${creditLabel(previewStake * MYSTERY_ROOM_CAPACITY)}`
-              : "Nhập mức cược hợp lệ để xem quỹ thưởng dự kiến"}
-          </p>
+          <p className="roulette-pot-preview-line">{createPotPreviewLine}</p>
           <div className="roulette-chamber-meter" aria-hidden="true">
             {chambers.map(slot => <i key={slot} data-trap={slot < createTraps || undefined} />)}
           </div>
-          <small>{createTraps}/{MYSTERY_TILE_COUNT} ngăn chứa đạn ảo ({trapRiskPercent}) · Người trụ lại cuối gom trọn 100% quỹ</small>
+          <small>
+            {createTraps}/{MYSTERY_TILE_COUNT} ngăn chứa đạn ảo ({trapRiskPercent}) ·{" "}
+            {createBots > 0
+              ? `Máy chỉ trả ${MYSTERY_BOT_PAYOUT_PERCENT}% tiền cược cho người thắng`
+              : "Người trụ lại cuối gom trọn 100% quỹ"}
+          </small>
         </div>
         {view?.cupidPartnerId && (
           <p className="roulette-dialog-cupid">
@@ -1161,7 +1333,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
             <span>Đang dùng ví Cupid với <MemberName memberId={view.cupidPartnerId} />.</span>
           </p>
         )}
-        <p className="dialog-copy">Mức cược và số viên đạn ảo được chốt khi tạo phòng. Mọi người sẽ thấy hai thông tin này trước khi xác nhận.</p>
+        <p className="dialog-copy">Mức cược và số viên đạn ảo được chốt khi tạo phòng. Bạn cũng có thể thêm/bớt Máy trong phòng chờ.</p>
         {operationMessage}
         <FormFooter label="Tạo phòng" busy={blocked} disabled={parsedCreateStake === undefined} onCancel={() => setCreate(false)} />
       </form>
@@ -1174,10 +1346,15 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <span className="roulette-risk-pill" data-risk={requested.traps >= 5 ? "extreme" : requested.traps >= 3 ? "high" : "balanced"}>
           <Flame size={13} aria-hidden="true" /> {requested.traps}/{MYSTERY_TILE_COUNT} ngăn ({riskPercentLabel(requested.traps)})
         </span>
+        {(requested.bots ?? 0) > 0 && (
+          <span className="roulette-bot-badge">
+            <Bot size={11} aria-hidden="true" /> {requested.bots} máy · {MYSTERY_BOT_PAYOUT_PERCENT}%
+          </span>
+        )}
       </div>
       <p className="dialog-copy">
-        Phòng của <MemberName memberId={requested.hostId} /> hiện có {requested.count}/{MYSTERY_ROOM_CAPACITY} người.
-        Quỹ thưởng dự kiến khi bạn vào: <strong>{creditLabel(requested.stake * (requested.count + 1))}</strong>.
+        Phòng của <MemberName memberId={requested.hostId} /> hiện có {requested.count}/{MYSTERY_ROOM_CAPACITY} chỗ.
+        Quỹ thưởng dự kiến khi bạn vào: <strong>{centsLabel(requestedJoinedPotCents)}</strong>.
       </p>
       {!canAffordRequested && (
         <p className="roulette-balance-warn" role="alert">
