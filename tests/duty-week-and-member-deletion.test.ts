@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
-import { personKey } from "../lib/availability";
-import { createClub, isShiftPublished, newEntry, reportMembers, scoreFor, type Member, type Shift } from "../lib/club";
+import { availabilityForDuty, personKey } from "../lib/availability";
+import { createClub, createDutyShiftSlots, isShiftPublished, isUpcomingShift, newEntry, reportMembers, scoreFor, type Member, type Shift } from "../lib/club";
+import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { makeReport } from "../lib/excel";
 import { canDeleteMember, eraseMemberData, scrubWeekArchive } from "../lib/member-deletion";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -104,6 +107,91 @@ test("Duty result edits lock on the same Vietnamese cutoff across both months in
   assert.throws(() => applyAction(club, owner, "publish", { week }), /hết hạn chỉnh kết quả trực/);
   assert.equal(isShiftPublished(club.schedules[1], legacyDraft), false);
   assert.deepEqual(shifts.map(({ month }) => scoreFor(club, member.id, month).points), totals);
+});
+
+test("Duty week and day hours synchronize existing shifts, notices, proof timing and Excel", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T02:15:00Z") });
+  const club = fixture();
+  const [, member] = club.members;
+  member.joined = "2026-11-01";
+  member.availability = ["1-am", "2-am"];
+  const [nov, dec] = club.schedules;
+  nov.published = dec.published = true;
+  const [unrelated, monday] = nov.shifts;
+  const [tuesday] = dec.shifts;
+  monday.startTime = "08:30";
+  monday.endTime = "11:30";
+  monday.assignments = [{ memberId: member.id, result: "completed",
+    recap: { text: "Biên bản trước khi đổi giờ", updatedAt: new Date().toISOString() } }];
+  tuesday.assignments = [{ memberId: member.id, result: "unverified" }];
+  const week = "2026-11-30";
+  const times = { amStart: "09:30", amEnd: "12:00", pmStart: "14:30", pmEnd: "17:30" };
+  const weeklySave = { week, times, expectedTimes: null };
+  assert.throws(() => applyAction(club, viewer, "setDutyWeekTimes", weeklySave), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, owner, "setDutyWeekTimes", { ...weeklySave, times: { ...times, amEnd: "16:00" } }), /không được trùng/);
+  assert.throws(() => applyAction(club, owner, "setDutyWeekTimes", { ...weeklySave, week: "2026-10-26" }), /hết hạn chỉnh giờ trực/);
+  assert.ok(evidenceSubmissionOpen(monday));
+  applyAction(club, owner, "setDutyWeekTimes", weeklySave);
+  assert.equal(monday.startTime, "09:30");
+  assert.equal(tuesday.endTime, "12:00");
+  assert.equal(unrelated.startTime, undefined);
+  assert.equal(monday.assignments[0].result, "completed");
+  assert.equal(monday.assignments[0].recap?.text, "Biên bản trước khi đổi giờ");
+  assert.equal(evidenceSubmissionOpen(monday), false);
+  assert.equal(dutyRecapOpen(monday), false);
+  assert.ok(isUpcomingShift(monday));
+
+  const override = { ...times, amStart: "09:00", amEnd: "11:15" };
+  applyAction(club, owner, "setDutyDayTimes", { date: monday.date, times: override, expectedTimes: null });
+  assert.equal(monday.startTime, "09:00");
+  assert.equal(tuesday.startTime, "09:30");
+  assert.ok(evidenceSubmissionOpen(monday));
+  assert.ok(dutyRecapOpen(monday));
+  assert.equal(isUpcomingShift(monday), false);
+  assert.throws(() => applyAction(club, owner, "setDutyDayTimes", { date: monday.date, times, expectedTimes: null }), /vừa thay đổi/);
+  const notice = club.activityNotices?.find(item => item.kind === "duty" && item.dutyChange === "updated");
+  assert.ok(notice?.kind === "duty");
+  assert.equal(notice.hours?.startTime, "09:00");
+
+  const projected = workspaceView(club, viewer, 1).club;
+  assert.equal(projected.schedules[0].shifts.find(shift => shift.id === monday.id)?.endTime, "11:15");
+  const { buffer } = await makeReport(workspaceView(club, owner, 1).club, "2026-11");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const detail = workbook.getWorksheet("Chi tiết trực")!;
+  assert.equal(detail.getCell("H4").value, "09:00–11:15");
+
+  applyAction(club, owner, "setDutyDayTimes", { date: monday.date, times: null, expectedTimes: override });
+  assert.equal(monday.startTime, "09:30");
+  applyAction(club, owner, "setDutyWeekTimes", { week, times: null, expectedTimes: times });
+  assert.equal(monday.startTime, "08:30");
+  assert.equal(tuesday.startTime, undefined);
+  assert.equal(monday.originalTimes, undefined);
+  assert.equal(club.dutyTimes, undefined);
+});
+
+test("New shifts use configured hours and evaluate detailed availability against the new window", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T02:15:00Z") });
+  const club = fixture();
+  const [, member] = club.members;
+  member.joined = "2026-11-01";
+  club.days = [1];
+  club.availabilityDataset = {
+    filename: "Lịch giờ.xlsx", importedAt: new Date().toISOString(), importedBy: owner.displayName,
+    memberLinks: { [personKey(member.name)]: member.id },
+    rows: [{ sourceRow: 2, name: member.name, day: "Thứ 2", period: "10:00–11:00", weeks: "15", note: "" }],
+    settings: { startDate: "2026-11-30", anchorDate: "2026-11-30", anchorWeek: 14,
+      amStart: "08:30", amEnd: "11:30", pmStart: "14:00", pmEnd: "17:30", allowedLateMinutes: 30, ignoreSourceNotes: true },
+  };
+  const date = "2026-12-07";
+  const before = createDutyShiftSlots(club, "2026-12", 2).find(shift => shift.date === date && shift.period === "am")!;
+  assert.equal(availabilityForDuty(club, member, date, "am", before).available, false);
+  const times = { amStart: "09:45", amEnd: "11:00", pmStart: "14:30", pmEnd: "17:30" };
+  applyAction(club, owner, "setDutyWeekTimes", { week: date, times, expectedTimes: null });
+  const created = createDutyShiftSlots(club, "2026-12", 2).find(shift => shift.date === date && shift.period === "am")!;
+  assert.equal(created.startTime, "09:45");
+  assert.equal(availabilityForDuty(club, member, date, "am", created).lateMinutes, 15);
+  assert.equal(availabilityForDuty(club, member, date, "am", { ...created, startTime: "09:29" }).available, false);
 });
 
 test("Replanning a full ca keeps a manual assignment even without compatible availability", () => {

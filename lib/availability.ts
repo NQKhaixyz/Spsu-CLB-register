@@ -233,7 +233,12 @@ export function createDutyAvailability(club: Club) {
     const slot = `${new Date(date + "T12:00:00Z").getUTCDay()}-${period}`;
     const override = member.availabilityOverrides?.[slot];
     if (override !== undefined) return { available: override, note: "", lateMinutes: 0 };
-    if (!dataset || !settings || !dataset.memberLinks || !slotsByMember.get(member.id)?.has(slot))
+    const sourceSlots = slotsByMember.get(member.id);
+    const changedHours = !!settings && !!shift?.startTime && !!shift.endTime && (
+      shift.startTime !== (period === "am" ? settings.amStart : settings.pmStart) ||
+      shift.endTime !== (period === "am" ? settings.amEnd : settings.pmEnd)
+    );
+    if (!dataset || !settings || !dataset.memberLinks || !sourceSlots || (!sourceSlots.has(slot) && !changedHours))
       return {
         available: member.availability.includes(slot),
         note: "",

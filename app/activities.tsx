@@ -1,13 +1,13 @@
 "use client";
-import { CalendarDays, Check, ChevronDown, ListOrdered, MapPin, Paperclip, Pencil, Plus, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ListOrdered, MapPin, MoreHorizontal, Paperclip, Pencil, Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, canEditWeeklyScore, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
 import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
-  editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventQuantityPoints, eventRoundRegistration,
-  eventScheduleLabel, isEventOpen, manualKinds, recordedEventQuantity, registrationStatusLabel,
+  editableManualActivities, eventDescriptionLimit, eventForActivity, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
+  eventScheduleLabel, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, manualKinds, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type ManualActivity, type ManualActivityKind,
 } from "../lib/activity";
 import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
@@ -29,7 +29,18 @@ const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
 type ActivityProps = {club:Club;me:Member;isAdmin:boolean;week:string;busy:boolean;onAction:Act};
 type Act = (action: string, data: Record<string, unknown>, message: string, close?: boolean) => Promise<boolean>;
 type EventChange = "cancel" | "restore" | "delete";
-type EventDialog = { mode: "create" } | { mode: "edit"; event: ClubEvent } | { mode: "participant"; eventId: string } | { mode: EventChange; event: ClubEvent };
+type EventDialog = { mode: "create" } | { mode: "edit"; event: ClubEvent } | { mode: EventChange; event: ClubEvent };
+type ParticipantTab = "pending" | "processed";
+type EventProof = { row: ActivityRegistration; event: ClubEvent };
+type ParticipantResult = {
+  row: ActivityRegistration;
+  group: ActivityRegistration[];
+  evidence?: ReturnType<typeof eventEvidenceView>;
+  proofs: { row: ActivityRegistration; view: ReturnType<typeof eventEvidenceView> }[];
+  pending?: ActivityRegistration;
+  ready: boolean;
+  scoringOpen: boolean;
+};
 const formData = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)); };
 const shortWeekdays = ["CN", "Th 2", "Th 3", "Th 4", "Th 5", "Th 6", "Th 7"];
 
@@ -73,13 +84,22 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [eventFilter, setEventFilter] = useState("");
-  const [review, setReview] = useState<{row:ActivityRegistration; confirmed:boolean} | null>(null);
-  const [roundEdit, setRoundEdit] = useState<{ event: ClubEvent; member: Member; row: ActivityRegistration; previousQuantity: number }>();
-  const [contributionId, setContributionId] = useState<string>();
-  const [proof, setProof] = useState<{ row: ActivityRegistration; event: ClubEvent } | null>(null);
+  const [manager, setManager] = useState<{ eventId: string; tab: ParticipantTab }>();
+  const [adding, setAdding] = useState(false);
+  const [review, setReview] = useState<{ row: ActivityRegistration; action: "approve" | "decline" | "rounds" | "correct" }>();
+  const [proof, setProof] = useState<EventProof | null>(null);
+  const [proofQueue, setProofQueue] = useState<{ entries: EventProof[][]; index: number }>();
   const requestsByEvent = useRef(new Map<string, string>());
   const results = useRef<HTMLElement>(null);
-  const close = useCallback(() => { setReview(null); setEventDialog(null); setProof(null); setContributionId(undefined); setRoundEdit(undefined); }, []);
+  const managerOpener = useRef<HTMLElement | null>(null);
+  const close = useCallback(() => {
+    setReview(undefined); setEventDialog(null); setProof(null); setProofQueue(undefined); setAdding(false);
+  }, []);
+  const closeManager = useCallback(() => {
+    setManager(undefined);
+    close();
+    requestAnimationFrame(() => managerOpener.current?.focus({ preventScroll: true }));
+  }, [close]);
   const now = Date.now();
   const currentTime = new Date(now);
   const currentDay = today(currentTime);
@@ -105,23 +125,26 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   }, [focusEvent, focusExists, focusVisible]);
   const selectedEvent = visibleEventIds.has(eventFilter) ? eventFilter : "";
   const registrations = (club.activityRegistrations ?? []).filter(r => r.kind === "event" && (isAdmin || r.memberId === me.id));
+  const reviewableMemberIds = new Set(club.members.filter(member => member.role === "member").map(member => member.id));
   const allCards = events.map(event => {
     const eventRows = registrations.filter(row => row.eventId === event.id);
     const groups = eventRegistrationGroups(event, eventRows);
     const ownRows = eventRows.filter(row => row.memberId === me.id && !row.supersededBy && row.status !== "withdrawn");
     const proofRows = (isAdmin ? eventRows : ownRows).filter(row => {
       const evidence = eventEvidenceView(row, event, me, now);
-      return isAdmin ? evidence.canReview : evidence.canUpload && (!evidence.evidence || row.status === "declined");
+      return isAdmin ? reviewableMemberIds.has(row.memberId) && evidence.canReview
+        : evidence.canUpload && (!evidence.evidence || row.status === "declined");
     });
     const scoringOpen = canChangeEventScores(event, currentTime);
     const awaitingRegistration = isAdmin && !event.cancelledAt && scoringOpen && !event.requiresEvidence
-      ? groups.filter(group => group.some(row => !row.supersededBy && row.status === "pending")).length : 0;
+      ? groups.filter(group => group.some(row => reviewableMemberIds.has(row.memberId) && !row.supersededBy && row.status === "pending")).length : 0;
     return { event, eventRows, groups, ownRows, proofRows, awaitingRegistration, scoringOpen };
   });
   const cards = allCards.filter(({ event }) => visibleEventIds.has(event.id));
   const endedToReview = isAdmin && !showHistory ? allCards.filter(({ event, awaitingRegistration, proofRows }) =>
     !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
-  const resultGroups = cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent)
+  const resultGroups = (isAdmin ? allCards.filter(({event}) => event.id === manager?.eventId)
+    : cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent))
     .map(({ event, groups, scoringOpen }) => ({ event, scoringOpen, rows: groups.flatMap(group => {
       const perRound = event.scoringMode === "perRound";
       const row = perRound ? eventRoundRegistration(group) : group[0];
@@ -129,24 +152,20 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
       const evidence = event.requiresEvidence || row.evidence ? eventEvidenceView(row, event, me, now) : undefined;
       const proofs = group.flatMap(item => {
         if (item.status === "withdrawn" || (!item.evidence && item !== row)) return [];
-        const view = eventEvidenceView(item, event, me, now);
+        const rawView = eventEvidenceView(item, event, me, now);
+        const view = isAdmin && !reviewableMemberIds.has(item.memberId) ? { ...rawView, canReview: false } : rawView;
         return view.evidence || view.canUpload ? [{ row: item, view }] : [];
       });
       const pending = group.find(item => !item.supersededBy && item.status === "pending");
       const ready = !!pending && !event.cancelledAt && scoringOpen && (!event.requiresEvidence || proofs.some(item => item.view.canReview));
       return [{ row, event, group, evidence, proofs, pending, ready, scoringOpen }];
-    }).sort((a, b) => Number(b.ready) - Number(a.ready) || b.row.submittedAt.localeCompare(a.row.submittedAt)) }))
-    .filter(item => item.rows.length > 0);
+    }).sort((a, b) => Number(b.ready) - Number(a.ready) || b.row.submittedAt.localeCompare(a.row.submittedAt)) }));
   const editingEvent = eventDialog?.mode === "edit" ? eventDialog.event : undefined;
-  const contributionRow = registrations.find(row => {
-    if (row.id !== contributionId || row.status !== "confirmed") return false;
-    const event = eventForActivity(club, row);
-    return event && !event.cancelledAt && canChangeEventScores(event, currentTime);
-  });
   const reviewEvent = review && eventForActivity(club, review.row);
-  const reviewContribution = review?.confirmed && reviewEvent?.scoringMode === "contribution";
-  const participantEvent = eventDialog?.mode === "participant" ? events.find(event =>
-    event.id === eventDialog.eventId && !event.cancelledAt && canChangeEventScores(event, currentTime)) : undefined;
+  const participantResults = isAdmin ? resultGroups[0] : undefined;
+  const canManageParticipants = !!participantResults && participantResults.scoringOpen && !participantResults.event.cancelledAt;
+  const addingParticipant = adding && canManageParticipants;
+  const editingResult = review && reviewEvent && participantResults?.event.id === reviewEvent.id && canManageParticipants;
   const eventChange = eventDialog && (eventDialog.mode === "cancel" || eventDialog.mode === "restore" || eventDialog.mode === "delete") &&
     canChangeEventScores(eventDialog.event, currentTime) ? eventDialog : null;
   const roundNumber = (row: ActivityRegistration) => registrations
@@ -154,12 +173,52 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     .findIndex(item => item.id === row.id) + 1;
 
   function showRegistrations(eventId: string) {
-    setEventFilter(eventId);
     onViewEvent?.(eventId);
+    if (isAdmin) {
+      close();
+      managerOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const card = allCards.find(item => item.event.id === eventId);
+      const hasPending = card?.groups.some(group => group.some(row => !row.supersededBy && row.status === "pending"));
+      setManager({ eventId, tab: hasPending || !card?.eventRows.length ? "pending" : "processed" });
+      return;
+    }
+    setEventFilter(eventId);
     requestAnimationFrame(() => {
       results.current?.focus({ preventScroll: true });
       results.current?.scrollIntoView({ block: "start" });
     });
+  }
+
+  function openParticipantProof(result: ParticipantResult) {
+    if (!participantResults) return;
+    const { event, rows } = participantResults;
+    const toProofs = (item: ParticipantResult, actionable: boolean) => item.proofs
+      .filter(entry => actionable ? entry.view.canReview : !!entry.view.evidence)
+      .map(entry => ({ row: entry.row, event }));
+    const ready = toProofs(result, true);
+    const entries = ready.length ? [ready, ...rows.filter(item => item !== result)
+      .map(item => toProofs(item, true)).filter(group => group.length)] : [toProofs(result, false)];
+    if (!entries[0].length) return;
+    setProofQueue({ entries, index: 0 });
+    setProof(entries[0][0]);
+  }
+
+  function advanceEvidence(status: "approved" | "rejected") {
+    if (!proofQueue || !proof) return;
+    if (status === "rejected") {
+      const remaining = proofQueue.entries[proofQueue.index].filter(item => item.row.id !== proof.row.id);
+      if (remaining.length) {
+        const entries = proofQueue.entries.map((group, index) => index === proofQueue.index ? remaining : group);
+        setProofQueue({ ...proofQueue, entries });
+        setProof(remaining[0]);
+        return;
+      }
+    }
+    const index = proofQueue.index + 1;
+    if (index < proofQueue.entries.length) {
+      setProofQueue({ ...proofQueue, index });
+      setProof(proofQueue.entries[index][0]);
+    } else close();
   }
 
   async function register(event: ClubEvent) {
@@ -222,7 +281,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               richContent={event.richDescription} />}
             <div className="activity-actions event-card-actions">
               {actionableProof && <Button disabled={busy} onClick={() => {
-                if (multiple || (isAdmin && proofRows.length > 1)) showRegistrations(event.id);
+                if (isAdmin || multiple) showRegistrations(event.id);
                 else setProof({ row: actionableProof, event });
               }}>
                 <Paperclip size={16} aria-hidden="true" />
@@ -243,11 +302,12 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               {isAdmin && <details className="event-management">
                 <summary className="btn secondary">Quản lý <ChevronDown size={15} aria-hidden="true" /></summary>
                 <div className="event-management-menu">
-                  <Button variant="secondary" onClick={() => showRegistrations(event.id)}>Xem đăng ký</Button>
+                  <Button variant="secondary" onClick={() => showRegistrations(event.id)}>Người tham gia</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "edit", event })}>
+                    {scoringOpen && !cancelled ? "Sửa sự kiện" : "Sửa thông tin"}
+                  </Button>
                   {cancelled ? scoringOpen && <Button variant="secondary" disabled={busy}
                     onClick={() => setEventDialog({ mode: "restore", event })}>Khôi phục sự kiện</Button> : <>
-                    {scoringOpen && <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "participant", eventId: event.id })}>Thêm người đã tham gia</Button>}
-                    <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "edit", event })}>{scoringOpen ? "Sửa sự kiện" : "Sửa thông tin"}</Button>
                     {scoringOpen && <Button variant="danger" disabled={busy} onClick={() => setEventDialog({ mode: "cancel", event })}>Hủy sự kiện</Button>}
                   </>}
                   {scoringOpen && <Button variant="danger" disabled={busy} onClick={() => setEventDialog({ mode: "delete", event })}>Xóa sự kiện</Button>}
@@ -272,87 +332,11 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         </details>;
       })}</div> : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
     </section>
-    <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
-      <PanelHead title={isAdmin ? "Duyệt đăng ký sự kiện" : "Kết quả tham gia của tôi"} description="Lượt được BĐH duyệt tính điểm vào tuần kết thúc sự kiện" />
+    {!isAdmin && <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
+      <PanelHead title="Kết quả tham gia của tôi" description="Lượt được BĐH duyệt tính điểm vào tuần kết thúc sự kiện" />
       <div className="activity-search"><Field label="Lọc theo sự kiện"><select value={selectedEvent} onChange={e=>setEventFilter(e.target.value)}><option value="">Tất cả sự kiện</option>{visibleEvents.map(event=><option key={event.id} value={event.id}>{event.name}{event.cancelledAt ? " (đã hủy)" : ""}</option>)}</select></Field></div>
-      {!resultGroups.length ? <Empty title="Chưa có người tham gia">Danh sách sẽ hiển thị khi có thành viên đăng ký hoặc được BĐH thêm vào sự kiện</Empty>
-        : isAdmin ? <div className="activity-list">
-          {resultGroups.map(({ event, scoringOpen, rows }) => (
-            <section className="event-approval-group" key={event.id} aria-labelledby={`event-approval-${event.id}`}>
-              <header className="event-approval-heading">
-                <div>
-                  <h2 id={`event-approval-${event.id}`}>{event.name}</h2>
-                  <p>{eventScheduleLabel(event)}</p>
-                </div>
-                {event.cancelledAt ? <Badge status="absent">Đã hủy</Badge>
-                  : !scoringOpen ? <Badge status="neutral">Đã chốt điểm</Badge>
-                  : event.endDate < currentDay ? <small>Hạn duyệt {dateLabel(scoreChangeThrough(event.endDate), true)}</small> : null}
-              </header>
-              <ul className="event-approval-list">
-                {rows.map(({ row, group, evidence, proofs }) => {
-                  const participant = club.members.find(member => member.id === row.memberId);
-                  const person = participant?.name ?? "Thành viên";
-                  const legacyRound = allowsMultipleEventRounds(event) ? roundNumber(row) : undefined;
-                  const accessiblePerson = legacyRound === undefined ? person : `${person} · Lượt ${legacyRound}`;
-                  const perRound = event.scoringMode === "perRound";
-                  const recorded = recordedEventQuantity(group);
-                  const mayChange = !event.cancelledAt && scoringOpen && participant?.role === "member" && row.status !== "withdrawn";
-                  const mayApprove = mayChange && !perRound && !event.requiresEvidence && row.status !== "confirmed";
-                  const mayReject = mayChange && !perRound && (row.status === "confirmed" || (!event.requiresEvidence && row.status !== "declined"));
-                  const status = event.cancelledAt || (row.status === "pending" && scoringOpen && (!event.requiresEvidence || proofs.length))
-                    ? undefined : perRound && row.status === "confirmed" ? `${recorded} lượt đã ghi nhận` : eventRegistrationLabel(row, evidence, now, scoringOpen);
-                  const proofControl = (item: (typeof proofs)[number], index?: number) => {
-                    const label = eventEvidenceButton(item.row, item.view);
-                    return <Button key={item.row.id} className={index === undefined ? "event-approval-icon" : ""}
-                      aria-label={`${label} · ${accessiblePerson}${index === undefined ? "" : ` · ${index + 1}`}`}
-                      title={label} variant={item.view.canReview ? "primary" : "secondary"} disabled={busy}
-                      onClick={() => setProof({ row: item.row, event })}>
-                      <Paperclip size={17} aria-hidden="true" />{index !== undefined && <span>{label} {index + 1}</span>}
-                    </Button>;
-                  };
-                  const declineLabel = row.status === "confirmed" ? "Hủy duyệt" : "Không duyệt";
-                  const roundLabel = row.status === "confirmed" ? "Chỉnh số lượt" : "Nhập số lượt";
-                  return <li className="event-approval-row" key={row.id}>
-                    <div className="event-approval-person">
-                      {participant && <Avatar memberId={participant.id} name={person} photoId={participant.avatarId} size="small" />}
-                      <div className="event-approval-name">
-                        <MemberName memberId={row.memberId} />
-                        {(legacyRound !== undefined || status) && <small>
-                          {legacyRound !== undefined && `Lượt ${legacyRound}`}{legacyRound !== undefined && status && " · "}{status}
-                        </small>}
-                      </div>
-                    </div>
-                    <div className="event-approval-actions">
-                      {!event.cancelledAt && proofs.length === 1 && proofControl(proofs[0])}
-                      {!event.cancelledAt && proofs.length > 1 && <details className="event-approval-proof-list">
-                        <summary className="btn secondary event-approval-icon" aria-label={`Minh chứng · ${accessiblePerson}`} title="Minh chứng">
-                          <Paperclip size={17} aria-hidden="true" /><span>{proofs.length}</span>
-                        </summary>
-                        <div className="event-approval-proof-options">{proofs.map(proofControl)}</div>
-                      </details>}
-                      {mayChange && perRound && participant && (!event.requiresEvidence || row.status === "confirmed") &&
-                        <Button className="event-approval-icon" aria-label={`${roundLabel} · ${accessiblePerson}`} title={roundLabel}
-                          variant={row.status === "confirmed" ? "secondary" : "primary"} disabled={busy}
-                          onClick={() => setRoundEdit({ event, member: participant, row, previousQuantity: recorded })}>
-                          <ListOrdered size={18} aria-hidden="true" />
-                        </Button>}
-                      {mayChange && event.scoringMode === "contribution" && row.status === "confirmed" &&
-                        <Button className="event-approval-icon" aria-label={`Chỉnh điểm đóng góp · ${accessiblePerson}`} title="Chỉnh điểm đóng góp"
-                          variant="secondary" disabled={busy} onClick={() => setContributionId(row.id)}><Pencil size={17} aria-hidden="true" /></Button>}
-                      {mayApprove && <Button className="event-approval-icon" aria-label={`Duyệt tham gia · ${accessiblePerson}`} title="Duyệt tham gia"
-                        disabled={busy} onClick={() => {
-                          if (event.scoringMode === "contribution" || row.status !== "pending") setReview({ row, confirmed: true });
-                          else void onAction("reviewActivity", { id: row.id, confirmed: true }, "Đã duyệt tham gia và tính điểm", false);
-                        }}><Check size={19} aria-hidden="true" /></Button>}
-                      {mayReject && <Button className="event-approval-icon" aria-label={`${declineLabel} · ${accessiblePerson}`} title={declineLabel}
-                        variant="secondary" disabled={busy} onClick={() => setReview({ row, confirmed: false })}><X size={18} aria-hidden="true" /></Button>}
-                    </div>
-                  </li>;
-                })}
-              </ul>
-            </section>
-          ))}
-        </div> : <div className="activity-list">{resultGroups.flatMap(({ rows }) => rows).map(({ row: r, event, group, evidence, proofs, pending, scoringOpen }) => {
+      {!resultGroups.some(group => group.rows.length) ? <Empty title="Chưa có kết quả tham gia" />
+        : <div className="activity-list">{resultGroups.flatMap(({ rows }) => rows).map(({ row: r, event, group, evidence, proofs, pending, scoringOpen }) => {
         const cancelled = !!event.cancelledAt;
         const perRound = event.scoringMode === "perRound";
         const recorded = recordedEventQuantity(group);
@@ -376,7 +360,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         {perRound && !cancelled && r.status === "confirmed" && <p className="hint">
           {recorded} lượt đã ghi nhận{participant?.role === "member" && ` · ${formatScore(points)} điểm`}{r.decision && ` · ${r.decision}`}
         </p>}
-        {!perRound && participant?.role !== "admin" && <p className="hint">{formatScore(points)} điểm đã ghi nhận{r.decision?` · ${r.decision}`:""}</p>}</div>
+        {!perRound && participant?.role !== "admin" && <p className="hint">{formatScore(points)} điểm đã ghi nhận{r.decision?` · ${r.decision}`:""}</p>}
+        {perRound && !cancelled && r.status === "declined" && r.decision && <p className="hint">{r.decision}</p>}</div>
         <div className="activity-actions">
         {!cancelled && proofs.length === 1 && proofButton(proofs[0])}
         {!cancelled && proofs.length > 1 && <details className="event-manage">
@@ -387,72 +372,205 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
           onClick={() => onAction("withdrawActivity", { id: pending.id }, "Đã rút đăng ký", false)}>Rút đăng ký</Button>}</div>
       </article>;
       })}</div>}
-    </section>
+    </section>}
     {(eventDialog?.mode === "create" || editingEvent) && (
       <EventForm key={editingEvent?.id ?? "new"} event={editingEvent} busy={busy} onAction={onAction} onClose={close} />
     )}
     {eventChange && (
       <EventChangeDialog mode={eventChange.mode} event={eventChange.event} busy={busy} onAction={onAction} onClose={close} />
     )}
-    {isAdmin && participantEvent && (
-      <AddParticipantDialog key={participantEvent.id} event={participantEvent} members={club.members} registrations={registrations} busy={busy} onAction={onAction} onClose={close} />
-    )}
-    {isAdmin && roundEdit && canChangeEventScores(roundEdit.event, currentTime) &&
-      <RoundCountDialog {...roundEdit} busy={busy} onAction={onAction} onClose={close} />}
-    {isAdmin && contributionRow && <Dialog title="Chỉnh điểm đóng góp"
-      description={<>{activityName(club, contributionRow)} · <MemberName memberId={contributionRow.memberId} /></>} onClose={close} busy={busy}>
-      <form onSubmit={async e => {
-        const fields = formData(e);
-        if (await onAction("saveEventContribution", { id: contributionRow.id, contributionPoints: parseScoreInput(fields.contributionPoints) },
-          "Đã cập nhật điểm đóng góp", false)) close();
-      }}>
-        <ContributionField initial={contributionRow.contributionPoints} />
-        <FormFooter label="Lưu điểm" onCancel={close} busy={busy} />
-      </form>
-    </Dialog>}
-    {review && reviewEvent && canChangeEventScores(reviewEvent, currentTime) ? <Dialog title={review.confirmed?"Duyệt tham gia sự kiện":"Không duyệt tham gia"}
-      description={<>{activityName(club,review.row)} · <MemberName memberId={review.row.memberId} /></>} onClose={close} busy={busy}>
-      <form onSubmit={async e => {
-        const fields = formData(e);
-        if (await onAction("reviewActivity", { id: review.row.id, confirmed: review.confirmed, reason: fields.reason,
-          contributionPoints: reviewContribution ? parseScoreInput(fields.contributionPoints) : undefined },
-          "Đã cập nhật kết quả duyệt", false)) close();
-      }}>
-        <p className="dialog-copy">{review.confirmed
-          ? `${reviewContribution ? "Cộng số điểm bạn nhập" : reviewEvent?.participationMultiplier !== undefined
-            ? "Cộng điểm theo thứ tự lượt đã duyệt" : `Cộng ${formatScore(activityPointsFor(club, review.row))} điểm`} vào tuần ${dateLabel(review.row.week)} – ${dateLabel(addDays(review.row.week, 6))}`
-          : "Đăng ký này không được cộng điểm và không bị trừ điểm"}</p>
-        {reviewContribution && <ContributionField />}
-        <Field label={review.row.status==="pending"?"Ghi chú (không bắt buộc)":"Lý do điều chỉnh"}><textarea name="reason" required={review.row.status!=="pending"} minLength={review.row.status!=="pending"?3:undefined} maxLength={500}/></Field>
-        <FormFooter label={review.confirmed?"Duyệt và tính điểm":"Lưu kết quả"} onCancel={close} busy={busy}/>
-      </form>
-    </Dialog>:null}
+    {manager && participantResults && !addingParticipant && !editingResult && !proof &&
+      <EventParticipantDialog {...participantResults} tab={manager.tab} club={club} busy={busy}
+        setTab={tab => setManager({ ...manager, tab })} onClose={closeManager} now={now}
+        onAdd={() => setAdding(true)} onProof={openParticipantProof} onReview={(row, action) => setReview({ row, action })}
+        onQuickApprove={row => void onAction("reviewActivity", { id: row.id, confirmed: true },
+          "Đã duyệt tham gia và tính điểm", false)} />}
+    {addingParticipant && participantResults &&
+      <AddParticipantDialog key={participantResults.event.id} event={participantResults.event} members={club.members}
+        registrations={registrations} busy={busy} onAction={onAction} onClose={close} />}
+    {editingResult && review && reviewEvent &&
+      <ParticipantResultDialog key={review.row.id} club={club} event={reviewEvent} row={review.row}
+        action={review.action} busy={busy} onAction={onAction} onClose={close} />}
     {proof ? <Dialog title="Minh chứng sự kiện"
       description={<>{proof.event.name} · <MemberName memberId={proof.row.memberId} />
         {allowsMultipleEventRounds(proof.event) && ` · Lượt ${roundNumber(proof.row)}`}</>} onClose={close}>
+      {proofQueue && (proofQueue.entries.length > 1 || proofQueue.entries[proofQueue.index].length > 1) &&
+        <div className="event-proof-navigation">
+          {proofQueue.entries.length > 1 && <span>Minh chứng {proofQueue.index + 1}/{proofQueue.entries.length}</span>}
+          {proofQueue.entries[proofQueue.index].length > 1 && <Field label="Chọn minh chứng">
+            <select value={proof.row.id} onChange={change => setProof(
+              proofQueue.entries[proofQueue.index].find(item => item.row.id === change.currentTarget.value) ?? proof)}>
+              {proofQueue.entries[proofQueue.index].map((item, index) =>
+                <option key={item.row.id} value={item.row.id}>Minh chứng {index + 1}</option>)}
+            </select>
+          </Field>}
+        </div>}
       <EvidencePanel key={proof.row.id} endpoint={"/api/event-evidence?" + new URLSearchParams({ registrationId: proof.row.id })}
-        event showRoundPoints={club.members.find(member => member.id === proof.row.memberId)?.role === "member"} onSaved={onEvidenceSaved} />
+        event showRoundPoints={club.members.find(member => member.id === proof.row.memberId)?.role === "member"}
+        onSaved={onEvidenceSaved} onReviewSaved={advanceEvidence} />
+      {proofQueue && <div className="form-footer"><Button variant="secondary" onClick={close}>Về danh sách</Button></div>}
     </Dialog> : null}
   </div>;
 }
 
-function RoundCountDialog({ event, member, row, previousQuantity, busy, onAction, onClose }: {
-  event: ClubEvent; member: Member; row: ActivityRegistration; previousQuantity: number;
+type PendingResultAction = "approve" | "decline" | "rounds";
+type Correction = PendingResultAction | "contribution";
+
+function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, club, busy, onClose, onAdd, onProof, onReview, onQuickApprove }: {
+  event: ClubEvent; rows: ParticipantResult[]; scoringOpen: boolean; now: number; tab: ParticipantTab;
+  setTab: (tab: ParticipantTab) => void; club: Club; busy: boolean; onClose: () => void; onAdd: () => void;
+  onProof: (result: ParticipantResult) => void;
+  onReview: (row: ActivityRegistration, action: PendingResultAction | "correct") => void;
+  onQuickApprove: (row: ActivityRegistration) => void;
+}) {
+  const editable = scoringOpen && !event.cancelledAt;
+  const currentTab = editable ? tab : "processed";
+  const pendingRows = rows.filter(result => result.row.status === "pending");
+  const processedRows = editable ? rows.filter(result => result.row.status !== "pending") : rows;
+  const currentRows = currentTab === "pending" ? pendingRows : processedRows;
+  const perRound = event.scoringMode === "perRound";
+  const legacy = allowsMultipleEventRounds(event);
+  const members = new Map(club.members.map(member => [member.id, member]));
+  return <Dialog title="Người tham gia" description={event.name} className="event-participants-dialog" onClose={onClose} busy={busy} focusDialog>
+    <div className="event-participant-toolbar">
+      {editable && <div className="event-participant-tabs" role="group" aria-label="Lọc người tham gia">
+        <Button variant={currentTab === "pending" ? "primary" : "secondary"} aria-pressed={currentTab === "pending"} onClick={() => setTab("pending")}>
+          Chờ xử lý <span>{pendingRows.length}</span>
+        </Button>
+        <Button variant={currentTab === "processed" ? "primary" : "secondary"} aria-pressed={currentTab === "processed"} onClick={() => setTab("processed")}>
+          Đã xử lý <span>{processedRows.length}</span>
+        </Button>
+      </div>}
+      {editable && <Button variant="secondary" onClick={onAdd} disabled={busy}><Plus size={16} aria-hidden="true" /> Thêm người</Button>}
+    </div>
+    {!editable && <p className="hint">{event.cancelledAt ? "Sự kiện đã hủy" : "Đã chốt điểm"}</p>}
+    {!currentRows.length ? <Empty title={currentTab === "pending" ? "Không có đăng ký chờ xử lý" : "Chưa có kết quả"} /> :
+      <ul className="event-approval-list">
+        {currentRows.map(result => {
+          const { row, group, evidence, proofs } = result;
+          const member = members.get(row.memberId);
+          const name = member?.name ?? "Thành viên";
+          const round = legacy ? memberEventRows(club, event, row).findIndex(item => item.id === row.id) + 1 : 0;
+          const label = legacy ? `${name} · Lượt ${round}` : name;
+          const recorded = recordedEventQuantity(group);
+          const proofAvailable = member?.role === "member" && !event.cancelledAt && proofs.some(item => !!item.view.evidence);
+          const proofPending = proofs.some(item => item.view.canReview);
+          const mayChange = editable && member?.role === "member" && row.status !== "withdrawn";
+          const mayReapprove = !event.requiresEvidence || hasEventCorrectionEvidence(perRound ? group : [row]);
+          const showCorrection = mayChange && (row.status === "confirmed" || (row.status === "declined" && mayReapprove));
+          const status = row.status === "confirmed" && perRound ? `${recorded} lượt` : eventRegistrationLabel(row, evidence, now, scoringOpen);
+          const points = row.status === "confirmed" && !event.cancelledAt
+            ? perRound ? eventQuantityPoints(event.points, recorded) : activityPointsFor(club, row) : undefined;
+          const showStatus = currentTab === "processed" || (event.requiresEvidence && !proofPending);
+          const approveLabel = perRound ? "Nhập số lượt" : "Duyệt tham gia";
+          return <li className="event-approval-row" key={row.id}>
+            <div className="event-approval-person">
+              {member && <Avatar memberId={member.id} name={name} photoId={member.avatarId} size="small" />}
+              <div className="event-approval-name">
+                <MemberName memberId={row.memberId} />
+                {(round > 0 || showStatus) &&
+                  <small>{[round > 0 && `Lượt ${round}`, showStatus && status, points !== undefined && `${formatScore(points)} điểm`]
+                    .filter(Boolean).join(" · ")}</small>}
+              </div>
+            </div>
+            <div className="event-approval-actions">
+              {proofAvailable && <Button className="event-approval-icon" aria-label={`${proofPending ? "Duyệt" : "Xem"} minh chứng · ${label}`}
+                title={proofPending ? "Duyệt minh chứng" : "Xem minh chứng"} variant={proofPending ? "primary" : "secondary"}
+                disabled={busy} onClick={() => onProof(result)}>
+                <Paperclip size={17} aria-hidden="true" />
+              </Button>}
+              {currentTab === "pending" && mayChange && !event.requiresEvidence && <>
+                <Button className="event-approval-icon" aria-label={`${approveLabel} · ${label}`} title={approveLabel}
+                  disabled={busy} onClick={() => {
+                    if (perRound) onReview(row, "rounds");
+                    else if (event.scoringMode === "contribution") onReview(row, "approve");
+                    else onQuickApprove(row);
+                  }}>
+                  {perRound ? <ListOrdered size={18} aria-hidden="true" /> : <Check size={19} aria-hidden="true" />}
+                </Button>
+                <Button className="event-approval-icon" variant="secondary" aria-label={`Không duyệt · ${label}`}
+                  title="Không duyệt" disabled={busy} onClick={() => onReview(row, "decline")}><X size={18} aria-hidden="true" /></Button>
+              </>}
+              {showCorrection && <Button className="event-approval-icon" variant="secondary" aria-label={`Chỉnh kết quả · ${label}`}
+                title="Chỉnh kết quả" disabled={busy} onClick={() => onReview(row, "correct")}><MoreHorizontal size={19} aria-hidden="true" /></Button>}
+            </div>
+          </li>;
+        })}
+      </ul>}
+  </Dialog>;
+}
+
+function memberEventRows(club: Club, event: ClubEvent, row: ActivityRegistration) {
+  return (club.activityRegistrations ?? []).filter(item => item.eventId === event.id && item.memberId === row.memberId);
+}
+
+function ParticipantResultDialog({ club, event, row, action, busy, onAction, onClose }: {
+  club: Club; event: ClubEvent; row: ActivityRegistration; action: PendingResultAction | "correct";
   busy: boolean; onAction: Act; onClose: () => void;
 }) {
+  const perRound = event.scoringMode === "perRound";
+  const perPerson = event.scoringMode === "contribution";
+  const correction = action === "correct";
+  const rows = memberEventRows(club, event, row);
+  const knownCount = recordedEventQuantity(rows);
+  const [previousResult] = useState(() => eventMemberResultVersion(event, rows));
+  const [previousQuantity] = useState(knownCount);
+  const [choice, setChoice] = useState<Correction>(action !== "correct" ? action : perRound ? "rounds"
+    : row.status === "declined" ? "approve" : perPerson ? "contribution" : "decline");
   const [count, setCount] = useState(row.status === "confirmed" ? String(previousQuantity) : "");
-  return <Dialog title={row.status === "confirmed" ? "Chỉnh số lượt tham gia" : "Nhập số lượt tham gia"}
-    description={<>{event.name} · <MemberName memberId={member.id} /></>} onClose={onClose} busy={busy}>
+  const [contribution, setContribution] = useState(row.contributionPoints === undefined ? "" : String(row.contributionPoints));
+  const numberOfRounds = Number(count);
+  const contributionPoints = parseScoreInput(contribution);
+  const needsPoints = choice === "contribution" || (choice === "approve" && perPerson);
+  const minRounds = row.status === "declined" ? 1 : 0;
+  const valid = choice === "rounds" ? count !== "" && isEventRoundQuantity(numberOfRounds) && numberOfRounds >= minRounds
+    : !needsPoints || isPointAmount(contributionPoints);
+  const memberPoints = (memberRows: ActivityRegistration[]) => {
+    const projected = { ...club, activityRegistrations: memberRows };
+    return memberRows.reduce((sum, item) => sum + (item.status === "confirmed" && !item.supersededBy
+      ? Math.round(100 * activityPointsFor(projected, item)) : 0), 0) / 100;
+  };
+  const oldPoints = perRound ? eventQuantityPoints(event.points, knownCount) : memberPoints(rows);
+  const newPoints = !valid ? undefined : perRound
+    ? eventQuantityPoints(event.points, choice === "decline" ? 0 : numberOfRounds)
+    : memberPoints(rows.map(item => item.id !== row.id ? item : {
+      ...item, status: choice === "decline" ? "declined" : "confirmed",
+      contributionPoints: needsPoints ? contributionPoints : undefined,
+    }));
+  const title = correction ? "Chỉnh kết quả" : choice === "rounds" ? "Nhập số lượt tham gia"
+    : choice === "approve" ? "Duyệt tham gia sự kiện" : "Không duyệt tham gia";
+  return <Dialog title={title} description={<>{event.name} · <MemberName memberId={row.memberId} /></>} onClose={onClose} busy={busy}>
     <form onSubmit={async e => {
       const fields = formData(e);
-      if (await onAction("saveEventRounds", { eventId: event.id, memberId: member.id,
-        quantity: Number(count), previousQuantity, reason: fields.reason }, "Đã lưu số lượt tham gia", false)) onClose();
+      if (!valid || busy) return;
+      const memberData = { eventId: event.id, memberId: row.memberId, previousResult, reason: fields.reason };
+      const resultData = { id: row.id, previousResult, reason: fields.reason };
+      const request = choice === "rounds" ? { name: "saveEventRounds", data: { ...memberData, quantity: numberOfRounds, previousQuantity } }
+        : choice === "contribution" ? { name: "saveEventContribution", data: { ...resultData, contributionPoints } }
+        : choice === "decline" && perRound ? { name: "declineEventParticipant", data: memberData }
+        : { name: "reviewActivity", data: { ...resultData, confirmed: choice === "approve", contributionPoints: needsPoints ? contributionPoints : undefined } };
+      if (await onAction(request.name, request.data, "Đã cập nhật kết quả duyệt", false)) onClose();
     }}>
-      <EventRoundField value={count} onChange={setCount} pointsPerRound={member.role === "member" ? event.points : undefined} />
-      {row.status === "declined" && Number(count) > 0 &&
-        <Field label="Lý do điều chỉnh"><textarea name="reason" required minLength={3} maxLength={500} /></Field>}
-      <p className="hint">Nhập tổng số lượt thực tế. Nhập 0 để bỏ điểm sự kiện của người này</p>
-      <FormFooter label="Lưu số lượt" onCancel={onClose} busy={busy} />
+      {correction && <Field label="Cách chỉnh kết quả">
+        <select value={choice} onChange={e => setChoice(e.currentTarget.value as Correction)}>
+          {perRound && <option value="rounds">{row.status === "declined" ? "Duyệt lại và nhập số lượt" : "Đổi số lượt"}</option>}
+          {!perRound && row.status === "declined" && <option value="approve">Duyệt lại</option>}
+          {perPerson && row.status === "confirmed" && <option value="contribution">Đổi điểm đóng góp</option>}
+          {row.status === "confirmed" && <option value="decline">Đổi sang từ chối</option>}
+        </select>
+      </Field>}
+      {choice === "rounds" && <EventRoundField value={count} onChange={setCount} min={minRounds} />}
+      {needsPoints && <Field label="Điểm đóng góp"><ScoreInput value={contribution}
+        onChange={e => setContribution(e.currentTarget.value)} required /></Field>}
+      {newPoints !== undefined && <p className="event-result-points">
+        {correction ? <>Điểm sự kiện <strong>{formatScore(oldPoints)} → {formatScore(newPoints)}</strong></>
+          : <>Điểm sự kiện <strong>{formatScore(newPoints)}</strong></>}
+      </p>}
+      <Field label={correction ? "Lý do điều chỉnh" : "Ghi chú (không bắt buộc)"}>
+        <textarea name="reason" rows={2} required={correction} minLength={correction ? 3 : undefined} maxLength={500} />
+      </Field>
+      <FormFooter label={correction ? "Lưu kết quả" : choice === "rounds" ? "Lưu số lượt" : choice === "approve" ? "Duyệt và tính điểm" : "Lưu kết quả"}
+        onCancel={onClose} busy={busy} disabled={!valid} />
     </form>
   </Dialog>;
 }
@@ -492,6 +610,7 @@ function AddParticipantDialog({ event, members, registrations, busy, onAction, o
         eventId: event.id, memberId: selected.id, reason: fields.reason,
         registrationId: multiple ? previous?.id ?? requestId : undefined,
         previousStatus: previous?.status, previousDecisionAt: previous?.reviewedAt ?? previous?.submittedAt,
+        previousResult: eventMemberResultVersion(event, memberRows),
         contributionPoints: contribution ? parseScoreInput(fields.contributionPoints) : undefined,
         ...(perRound ? { quantity: Number(roundQuantity), previousQuantity: recordedEventQuantity(memberRows) } : {}),
       }, `Đã ghi nhận ${selected.name} tham gia sự kiện`, false);
@@ -652,11 +771,11 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
   const [participation, setParticipation] = useState<"single" | "perRound">(event?.scoringMode === "perRound" ? "perRound" : "single");
   const [sharedPoints, setSharedPoints] = useState(String(event && event.scoringMode !== "contribution" ? event.points : defaultEventPoints));
   const currentDay = today();
-  const scoringLocked = !!event && !canChangeEventScores(event);
   const [startDate, setStartDate] = useState(event?.startDate ?? currentDay);
   const [endDate, setEndDate] = useState(event?.endDate ?? currentDay);
   const [startTime, setStartTime] = useState(event?.startTime ?? "");
   const [endTime, setEndTime] = useState(event?.endTime ?? "");
+  const scoringLocked = !!event && (!!event.cancelledAt || !endDate || !canChangeEventScores({ endDate }));
   const minEndDate = event || startDate > currentDay ? startDate : currentDay;
   return <Dialog title={event ? scoringLocked ? "Sửa thông tin sự kiện" : "Sửa sự kiện" : "Tạo sự kiện"} onClose={onClose} busy={busy} wide
     className={editorExpanded ? "event-composer-dialog bulletin-editor-expanded" : "event-composer-dialog"}>
@@ -683,14 +802,17 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
             onChange={e => setLocation(e.currentTarget.value)} /></Field>
         </div>
         <div className="form-grid event-schedule-fields">
-          <Field label="Ngày bắt đầu"><input name="startDate" type="date" required disabled={scoringLocked} value={startDate} onChange={e => setStartDate(e.target.value)} /></Field>
-          <Field label="Giờ bắt đầu"><input name="startTime" type="time" disabled={scoringLocked} value={startTime} onChange={e => setStartTime(e.target.value)} /></Field>
-          <Field label="Ngày kết thúc"><input name="endDate" type="date" required min={minEndDate} disabled={scoringLocked} value={endDate} onChange={e => setEndDate(e.target.value)} /></Field>
+          <Field label="Ngày bắt đầu"><input name="startDate" type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></Field>
+          <Field label="Giờ bắt đầu"><input name="startTime" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></Field>
+          <Field label="Ngày kết thúc"><input name="endDate" type="date" required min={minEndDate} value={endDate} onChange={e => setEndDate(e.target.value)} /></Field>
           <Field label="Giờ kết thúc"><input name="endTime" type="time" min={(startDate === endDate && startTime) || undefined}
-            disabled={scoringLocked} value={endTime} onChange={e => setEndTime(e.currentTarget.value)} /></Field>
+            value={endTime} onChange={e => setEndTime(e.currentTarget.value)} /></Field>
         </div>
         <p className="hint event-schedule-hint">Giờ Việt Nam · Có thể để trống</p>
-        {scoringLocked && <p className="notice">Đã chốt điểm. Bạn có thể sửa tên, địa điểm và mô tả</p>}
+        {scoringLocked && <p className="notice">
+          {event?.cancelledAt ? "Sự kiện đã hủy. Bạn vẫn có thể sửa thông tin và ngày giờ" :
+            "Đã chốt điểm theo ngày kết thúc đang chọn. Bạn vẫn có thể sửa thông tin và ngày giờ"}
+        </p>}
       </div>
       <div className="event-compose-writing">
       <div className="event-compose-description">
@@ -728,29 +850,12 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         {scoreSource === "legacy" && event && <p className="hint">{eventPointsLabel(event)}</p>}
         {scoreSource === "individual" && <p className="hint">BĐH nhập số điểm riêng cho từng thành viên khi xác nhận tham gia</p>}
         <label className="event-history"><input type="checkbox" name="requiresEvidence" disabled={scoringLocked} defaultChecked={event?.requiresEvidence} /> Yêu cầu minh chứng</label>
-        <p className="hint">Thành viên gửi ảnh hoặc link đến hết ngày thứ 2 sau khi sự kiện kết thúc. BĐH duyệt và chỉnh điểm đến hết ngày thứ {scoreChangeDays}, theo giờ Việt Nam</p>
+        <p className="hint">Thành viên gửi ảnh hoặc link đến hết ngày thứ 2 sau khi sự kiện kết thúc. BĐH duyệt và chỉnh điểm đến hết ngày thứ {scoreChangeDays}, theo giờ Việt Nam
+          {endDate && !scoringLocked && ` · Hạn duyệt ${dateLabel(scoreChangeThrough(endDate), true)}`}
+        </p>
         <p className="hint">Các lượt đã duyệt được tính vào tuần kết thúc sự kiện</p>
       </div>
       </div>
-      <section className="event-compose-preview" aria-label="Xem trước sự kiện">
-        <h3>Xem trước sự kiện</h3>
-        <article className="event-compose-card">
-          <div className="event-compose-card-header">
-            {endDate && <EventEndDate date={endDate} />}
-            <div className="event-card-title">
-              <strong>{name.trim() || "Tên sự kiện"}</strong>
-              <span><CalendarDays size={16} aria-hidden="true" />
-                {startDate && endDate ? eventScheduleLabel({ startDate, startTime, endDate, endTime }) : "Chưa chọn đủ ngày"}
-              </span>
-              <span><MapPin size={16} aria-hidden="true" /> {location.trim() || "Chưa cập nhật địa điểm"}</span>
-            </div>
-          </div>
-          <div className="event-card-details">
-            {draft?.content.trim() ? <EventDescription {...draft} /> :
-              <p className="hint">Mô tả sẽ hiện ở đây</p>}
-          </div>
-        </article>
-      </section>
     </div>
     <FormFooter label={event ? "Lưu thay đổi" : "Tạo và mở đăng ký"} onCancel={onClose} busy={busy} disabled={!draft} />
   </form>

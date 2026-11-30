@@ -34,6 +34,33 @@
   object-fit: contain;
   border-radius: 8px;
 }
+.duty-evidence-inline {
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  gap: 8px;
+}
+.duty-evidence-inline-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.duty-evidence-inline-preview .duty-evidence-photo {
+  flex: 0 1 auto;
+  width: min(45%, 160px);
+  min-width: 0;
+  max-height: 128px;
+}
+.duty-evidence-inline-preview .duty-evidence-meta {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+.duty-evidence-inline .duty-evidence-actions .btn { min-height: 44px; }
 .upcoming-row:has(> .duty-evidence) {
   flex-wrap: wrap;
 }
@@ -93,3 +120,9 @@
   margin: 8px 0 0;
   white-space: pre-wrap;
 }
+.duty-time-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.duty-time-fieldset legend { color: var(--ink); font-weight: 700; margin-block-end: 7px; padding: 0; }
+.duty-time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; }
+.duty-time-fields .field input { width: 100%; min-width: 0; }
+.duty-time-controls { display: flex; flex-wrap: wrap; gap: 7px; }
+.duty-time-settings p:is(.form-error, .duty-time-deadline) { margin-block-start: 7px; }

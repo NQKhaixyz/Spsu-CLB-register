@@ -107,7 +107,7 @@ export type ActivityRegistration = {
     id: string;
     submittedAt: number;
     linkUrl?: string;
-    review?: { status: "attached" | "rejected"; at?: string; note?: string };
+    review?: { status: "attached" | "approved" | "rejected"; at?: string; note?: string };
   };
 };
 export type ManualActivity = {
@@ -216,6 +216,24 @@ export function eventRounds(club: Club, eventId: string, memberId: string) {
 export function memberEventRegistrations(club: Club, eventId: string, memberId: string) {
   return (club.activityRegistrations ?? []).filter(row =>
     row.kind === "event" && row.eventId === eventId && row.memberId === memberId);
+}
+
+// Build from the fields shared by the admin view and storage. Notes and proof
+// links can be changed or redacted during view projection.
+export function eventMemberResultVersion(event: ClubEvent, rows: readonly ActivityRegistration[]) {
+  return JSON.stringify([
+    event.id, event.startDate, event.startTime, event.endDate, event.endTime, event.scoringMode, event.points, event.participationMultiplier,
+    !!event.requiresEvidence, event.cancelledAt,
+    [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(row => [
+      row.id, row.status, row.quantity, row.contributionPoints, row.submittedAt, row.reviewedAt,
+      row.reviewedBy, row.confirmedDirectly, row.supersededBy, row.evidence?.id, row.evidence?.submittedAt,
+      row.evidence?.review?.status, row.evidence?.review?.at,
+    ]),
+  ]);
+}
+
+export function hasEventCorrectionEvidence(rows: readonly ActivityRegistration[]) {
+  return rows.some(row => row.status !== "withdrawn" && (row.evidence || row.confirmedDirectly));
 }
 
 export function recordedEventQuantity(rows: readonly ActivityRegistration[]) {
@@ -414,43 +432,91 @@ function eventRegistration(club: Club, event: ClubEvent, memberId: string, id: u
   return memberRows.find(row => row.status !== "withdrawn") ?? memberRows[0];
 }
 
+function requireCurrentEventResult(event: ClubEvent, rows: readonly ActivityRegistration[], expected: unknown, required: boolean) {
+  requireValue(!required && expected === undefined || expected === eventMemberResultVersion(event, rows),
+    "Kết quả tham gia vừa thay đổi. Tải lại danh sách rồi thử lại.");
+}
+
+function eventDecisionReason(value: unknown, correcting: boolean) {
+  const reason = typeof value === "string" ? text(value) : "";
+  requireValue(!correcting || reason.length >= 3, "Ghi lý do khi sửa kết quả đã xác nhận.");
+  return reason;
+}
+
+function preserveEventProofReview(row: ActivityRegistration) {
+  if (!row.evidence || row.evidence.review) return;
+  if (row.status === "confirmed" && !row.confirmedDirectly) {
+    row.evidence.review = { status: "approved", at: row.reviewedAt, note: row.decision };
+  } else if (row.status === "declined") {
+    row.evidence.review = { status: "rejected", at: row.reviewedAt, note: row.decision };
+  } else {
+    row.evidence.review = { status: "attached" };
+  }
+}
+
+function writeEventDecision(row: ActivityRegistration, reviewer: Member, now: number, reason: string) {
+  const previousAt = row.reviewedAt ? Date.parse(row.reviewedAt) : 0;
+  row.reviewedAt = new Date(previousAt >= now ? previousAt + 1 : now).toISOString();
+  row.reviewedBy = reviewer.id;
+  row.decision = reason;
+}
+
 function saveEventRoundCount(
   club: Club, reviewer: Member, event: ClubEvent, member: Member, data: Record<string, unknown>,
   log: (message: string) => void, source: "review" | "direct" | "photo", photoRow?: ActivityRegistration, now = Date.now(),
 ) {
-  const count = quantity(data.quantity, source === "direct" ? 1 : 0);
   const records = memberEventRegistrations(club, event.id, member.id);
   const existing = photoRow ?? eventRoundRegistration(records);
+  const count = quantity(data.quantity, source === "direct" || existing?.status === "declined" ? 1 : 0);
   const current = records.filter(row => !row.supersededBy && row.status !== "withdrawn");
   const previous = recordedEventQuantity(current);
   if (source !== "photo" && current.length === 1 && existing?.status === "confirmed" && existing.quantity === count) return;
   requireEditableEventScores(event, now);
   requireValue(data.previousQuantity === previous, "Số lượt đã thay đổi. Tải lại danh sách rồi thử lại.");
   requireValue(source !== "review" || !!existing && existing.status !== "withdrawn", "Không tìm thấy đăng ký đang xử lý.");
-  requireValue(source !== "review" || !event.requiresEvidence || current.some(row => row.status === "confirmed"),
+  const previouslyConfirmed = current.some(row => row.status === "confirmed");
+  const correcting = source !== "photo" && (previouslyConfirmed || existing?.status === "declined");
+  requireValue(source !== "review" || !event.requiresEvidence || previouslyConfirmed ||
+    (existing?.status === "declined" && hasEventCorrectionEvidence(records)),
     "Mở và duyệt minh chứng trước khi nhập số lượt.");
   requireValue(source !== "direct" || canAttendEvent(member, event), "Thành viên không hoạt động vào ngày tính điểm của sự kiện.");
-  const reason = text(data.reason);
-  if (existing?.status === "declined" && source !== "photo" && count > 0) {
-    requireValue(reason.length >= 3, "Ghi lý do khi sửa kết quả đã xác nhận.");
-  }
+  requireCurrentEventResult(event, records, data.previousResult, correcting);
+  const reason = eventDecisionReason(data.reason, correcting);
   const at = new Date(now).toISOString();
   const row = existing ?? newEventRegistration(event, member.id, at);
-  if (row.evidence) {
-    if (source === "photo") delete row.evidence.review;
-    else if (!row.evidence.review && row.status !== "confirmed") {
-      row.evidence.review = row.status === "declined"
-        ? { status: "rejected", at: row.reviewedAt, note: row.decision } : { status: "attached" };
-    }
-  }
-  Object.assign(row, { date: event.endDate, week: weekId(event.endDate), quantity: count,
-    status: "confirmed", reviewedAt: at, reviewedBy: reviewer.id, decision: reason });
+  if (source === "photo" && row.evidence) delete row.evidence.review;
+  else preserveEventProofReview(row);
+  Object.assign(row, { date: event.endDate, week: weekId(event.endDate), quantity: count, status: "confirmed" });
+  writeEventDecision(row, reviewer, now, reason);
   if (source === "direct") row.confirmedDirectly = true;
   else if (source === "photo") delete row.confirmedDirectly;
   if (!existing) (club.activityRegistrations ??= []).push(row);
   // Keep original evidence and decisions for the old per-visit registrations.
   for (const other of current) if (other !== row) other.supersededBy = row.id;
   log(`Ghi số lượt ${event.name} · ${member.name} · ${previous} thành ${count} lượt${reason ? " · " + reason : ""}`);
+}
+
+function declineEventRoundResult(
+  club: Club, reviewer: Member, event: ClubEvent, member: Member, data: Record<string, unknown>, log: (message: string) => void,
+) {
+  const records = memberEventRegistrations(club, event.id, member.id);
+  const current = records.filter(row => !row.supersededBy && row.status !== "withdrawn");
+  const row = eventRoundRegistration(current);
+  requireValue(row, "Không tìm thấy đăng ký đang xử lý.");
+  if (current.every(item => item.status === "declined")) return;
+  const now = Date.now();
+  requireEditableEventScores(event, now);
+  requireCurrentEventResult(event, records, data.previousResult, true);
+  const previouslyConfirmed = current.some(item => item.status === "confirmed");
+  requireValue(!event.requiresEvidence || previouslyConfirmed, "Mở và duyệt minh chứng trước khi quyết định đăng ký này.");
+  const reason = eventDecisionReason(data.reason, previouslyConfirmed || row.status === "declined");
+
+  preserveEventProofReview(row);
+  row.status = "declined";
+  writeEventDecision(row, reviewer, now, reason);
+  delete row.contributionPoints;
+  for (const other of current) if (other !== row) other.supersededBy = row.id;
+  log(`Không duyệt kết quả ${event.name} · ${member.name}${reason ? " · " + reason : ""}`);
 }
 
 export function reviewEventRegistration(
@@ -472,28 +538,30 @@ export function reviewEventRegistration(
   const next = data.confirmed ? "confirmed" : "declined";
   if (row.status === next) return;
   requireEditableEventScores(event, now);
+  const correcting = row.status !== "pending";
+  requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, correcting);
+  const reason = eventDecisionReason(data.reason, correcting);
   if (event.requiresEvidence && (row.status === "pending" || next === "confirmed")) {
-    requireValue(checkedEvidence && row.evidence?.id === checkedEvidence,
+    const availableCorrection = !checkedEvidence && correcting && hasEventCorrectionEvidence([row]);
+    requireValue(availableCorrection || checkedEvidence && row.evidence?.id === checkedEvidence,
       "Mở và duyệt minh chứng trước khi xác nhận đăng ký này.");
   }
   if (event.scoringMode === "perRound" && data.confirmed) {
     saveEventRoundCount(club, me, event, member, data, log, "photo", row, now);
     return;
   }
-  const reason = text(data.reason);
-  requireValue(row.status === "pending" || reason.length >= 3, "Ghi lý do khi sửa kết quả đã xác nhận.");
   const contributionPoints = next === "confirmed" && event.scoringMode === "contribution"
     ? pointAmount(data.contributionPoints, eventContributionError) : undefined;
   if (next === "confirmed") checkEventPointsFit(event, eventRounds(club, event.id, row.memberId).length + 1);
+  if (checkedEvidence && row.evidence) {
+    delete row.evidence.review;
+    delete row.confirmedDirectly;
+  } else if (correcting) preserveEventProofReview(row);
   row.status = next;
-  row.reviewedAt = new Date(now).toISOString();
-  row.reviewedBy = me.id;
-  row.decision = reason;
+  writeEventDecision(row, me, now, reason);
   if (contributionPoints === undefined) delete row.contributionPoints;
   else row.contributionPoints = contributionPoints;
-  delete row.confirmedDirectly;
-  if (checkedEvidence && row.evidence) delete row.evidence.review;
-  log(`${data.confirmed ? "Xác nhận tham gia" : "Không xác nhận"} ${event.name}: ${club.members.find(m => m.id === row.memberId)?.name ?? "Thành viên"}, ${row.quantity} lượt ngày ${row.date}${reason ? "; " + reason : ""}`);
+  log(`${data.confirmed ? "Xác nhận tham gia" : "Không xác nhận"} ${event.name}: ${member.name}, ${row.quantity} lượt ngày ${row.date}${reason ? " · " + reason : ""}`);
 }
 
 function configureScoreCriterion(
@@ -539,7 +607,7 @@ function configureScoreCriterion(
 }
 
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void) {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "saveEventContribution", "saveEventRounds", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
   if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
     configureScoreCriterion(club, me, action, data, log);
@@ -582,56 +650,53 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const scoringLabel = scoringMode === "contribution" ? eventScoringLabels.contribution
       : scoringMode ? `${eventScoringLabels[scoringMode]} · ${points} điểm` : `${points} điểm/lượt đầu`;
     if (existing) {
-      requireValue(!existing.cancelledAt, "Sự kiện đã hủy.");
-      const sameScoring = existing.startDate === startDate && existing.endDate === endDate && existing.points === points &&
-        (existing.startTime ?? "") === startTime && (existing.endTime ?? "") === endTime &&
-        !!existing.requiresEvidence === requiresEvidence && existing.participationMultiplier === participationMultiplier &&
+      const sameScoring = existing.points === points && !!existing.requiresEvidence === requiresEvidence &&
+        existing.participationMultiplier === participationMultiplier &&
         existing.scoringMode === scoringMode;
+      const sameSchedule = existing.startDate === startDate && existing.endDate === endDate &&
+        (existing.startTime ?? "") === startTime && (existing.endTime ?? "") === endTime;
       const same = existing.name === name && (existing.description ?? "") === body.description &&
         existing.descriptionFormat === body.descriptionFormat &&
         JSON.stringify(existing.richDescription) === JSON.stringify(body.richDescription) &&
-        (existing.location ?? "") === location && sameScoring;
+        (existing.location ?? "") === location && sameScoring && sameSchedule;
       if (same) return true;
       requireValue(action === "editEvent",
         "Sự kiện đã được lưu với nội dung khác. Tải lại trang.");
-      if (sameScoring) {
-        Object.assign(existing, { name, ...body, location });
-        log(`Sửa thông tin sự kiện ${name}`);
-        return true;
-      }
-      const now = Date.now();
-      requireEditableEventScores(existing, now);
-      requireEditableEventScores({ endDate }, now);
-      const counts = new Map<string, number>();
       const eventRows = (club.activityRegistrations ?? []).filter(row => row.kind === "event" && row.eventId === id);
-      const multiple = scoringMode === "perRound" || allowsMultipleEventRounds(scoring);
-      for (const row of eventRows) {
-        if (row.supersededBy || row.status === "withdrawn" || (multiple && row.status !== "confirmed")) continue;
-        const rounds = existing.scoringMode === "perRound" && row.status === "confirmed" ? Math.max(1, row.quantity) : 1;
-        counts.set(row.memberId, (counts.get(row.memberId) ?? 0) + rounds);
-      }
-      for (const count of counts.values()) {
-        requireValue(multiple || count <= 1, "Sự kiện đã có người đăng ký nhiều lượt. Chọn cách tính theo số lượt để giữ các đăng ký này.");
-        checkEventPointsFit(scoring, count);
-      }
-      if (scoringMode !== existing.scoringMode) {
-        const previousAwards = scoringMode === "contribution" ? eventRows.filter(row => !row.supersededBy && row.status === "confirmed").map(row => ({
-          row, points: pointAmount(activityPointsFor(club, row), eventContributionError),
-        })) : [];
+      if (!sameScoring) {
+        requireValue(!existing.cancelledAt, "Sự kiện đã hủy.");
+        requireEditableEventScores({ endDate });
+        const counts = new Map<string, number>();
+        const multiple = scoringMode === "perRound" || allowsMultipleEventRounds(scoring);
         for (const row of eventRows) {
-          delete row.contributionPoints;
-          if (row.supersededBy || scoringMode === "perRound") continue;
-          if (row.quantity === 0 && row.status === "confirmed" && scoringMode !== "contribution") row.status = "declined";
-          row.quantity = 1;
+          if (row.supersededBy || row.status === "withdrawn" || (multiple && row.status !== "confirmed")) continue;
+          const rounds = existing.scoringMode === "perRound" && row.status === "confirmed" ? Math.max(1, row.quantity) : 1;
+          counts.set(row.memberId, (counts.get(row.memberId) ?? 0) + rounds);
         }
-        for (const award of previousAwards) award.row.contributionPoints = award.points;
+        for (const count of counts.values()) {
+          requireValue(multiple || count <= 1, "Sự kiện đã có người đăng ký nhiều lượt. Chọn cách tính theo số lượt để giữ các đăng ký này.");
+          checkEventPointsFit(scoring, count);
+        }
+        if (scoringMode !== existing.scoringMode) {
+          const previousAwards = scoringMode === "contribution" ? eventRows.filter(row => !row.supersededBy && row.status === "confirmed").map(row => ({
+            row, points: pointAmount(activityPointsFor(club, row), eventContributionError),
+          })) : [];
+          for (const row of eventRows) {
+            delete row.contributionPoints;
+            if (row.supersededBy || scoringMode === "perRound") continue;
+            if (row.quantity === 0 && row.status === "confirmed" && scoringMode !== "contribution") row.status = "declined";
+            row.quantity = 1;
+          }
+          for (const award of previousAwards) award.row.contributionPoints = award.points;
+        }
+        Object.assign(existing, { ...scoring, requiresEvidence });
       }
       if (existing.endDate !== endDate) {
         const week = weekId(endDate);
         for (const row of eventRows) Object.assign(row, { date: endDate, week });
       }
-      Object.assign(existing, { name, ...body, location, ...schedule, ...scoring, requiresEvidence });
-      log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}, ${scoringLabel}`);
+      Object.assign(existing, { name, ...body, location, ...schedule });
+      log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}${sameScoring ? "" : `, ${scoringLabel}`}`);
       return true;
     }
     requireValue(endDate >= today(), "Ngày kết thúc sự kiện không được trước hôm nay.");
@@ -690,26 +755,33 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     return true;
   }
   requireValue(me.role === "admin", "Chỉ BĐH được xác nhận hoặc nhập điểm hoạt động.");
-  if (action === "saveEventRounds") {
+  if (action === "saveEventRounds" || action === "declineEventParticipant") {
     const event = club.events?.find(item => item.id === data.eventId);
-    requireValue(event?.scoringMode === "perRound" && !event.cancelledAt, "Chỉ nhập số lượt cho sự kiện đang tính theo số lượt.");
+    requireValue(event?.scoringMode === "perRound" && !event.cancelledAt, "Chỉ chỉnh kết quả lượt cho sự kiện đang tính theo số lượt.");
     const member = club.members.find(item => item.id === data.memberId);
     requireValue(member, "Không tìm thấy thành viên.");
-    saveEventRoundCount(club, me, event, member, data, log, "review");
+    requireValue(member.role === "member", "Điểm chỉ áp dụng cho tài khoản thành viên.");
+    if (action === "declineEventParticipant") declineEventRoundResult(club, me, event, member, data, log);
+    else saveEventRoundCount(club, me, event, member, data, log, "review");
     return true;
   }
   if (action === "saveEventContribution") {
     const row = club.activityRegistrations?.find(item => item.id === data.id);
     const event = row && eventForActivity(club, row);
-    requireValue(row?.status === "confirmed" && event?.scoringMode === "contribution" && !event.cancelledAt,
+    requireValue(row?.status === "confirmed" && !row.supersededBy && event?.scoringMode === "contribution" && !event.cancelledAt,
       "Chỉ chỉnh điểm đóng góp của thành viên đã được duyệt trong sự kiện đang áp dụng cách tính này.");
     const member = club.members.find(item => item.id === row.memberId && item.role !== "admin");
     requireValue(member, "Điểm chỉ áp dụng cho tài khoản thành viên.");
     const points = pointAmount(data.contributionPoints, eventContributionError);
     if (row.contributionPoints === points) return true;
-    requireEditableEventScores(event);
+    const now = Date.now();
+    requireEditableEventScores(event, now);
+    requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, true);
+    const reason = eventDecisionReason(data.reason, true);
+    preserveEventProofReview(row);
     row.contributionPoints = points;
-    log(`Chỉnh điểm đóng góp ${event.name}: ${member.name} · ${points} điểm`);
+    writeEventDecision(row, me, now, reason);
+    log(`Chỉnh điểm đóng góp ${event.name}: ${member.name} · ${points} điểm · ${reason}`);
     return true;
   }
   if (action === "addEventParticipant") {
@@ -724,34 +796,29 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     }
     const existing = eventRegistration(club, event, member.id, data.registrationId);
     if (existing?.status === "confirmed") return true;
-    requireEditableEventScores(event);
+    const now = Date.now();
+    requireEditableEventScores(event, now);
     requireValue(canAttendEvent(member, event), "Thành viên không hoạt động vào ngày tính điểm của sự kiện.");
-    const reason = text(data.reason);
+    requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, false);
     if (existing?.status === "declined" || existing?.status === "withdrawn") {
       requireValue(data.previousStatus === existing.status && data.previousDecisionAt === (existing.reviewedAt ?? existing.submittedAt),
         "Đăng ký đã thay đổi. Tải lại danh sách trước khi xác nhận.");
-      if (existing.status === "declined") requireValue(reason.length >= 3, "Ghi lý do khi sửa kết quả đã xác nhận.");
     }
-    const at = new Date().toISOString();
+    const reason = eventDecisionReason(data.reason, existing?.status === "declined");
+    const at = new Date(now).toISOString();
     const contributionPoints = event.scoringMode === "contribution"
       ? pointAmount(data.contributionPoints, eventContributionError) : undefined;
     checkEventPointsFit(event, eventRounds(club, event.id, member.id).length + 1);
     const row = existing ?? newEventRegistration(event, member.id, at,
       allowsMultipleEventRounds(event) ? data.registrationId as string : undefined);
     // Confirm attendance without recording a photo approval the reviewer did not make.
-    if (row.evidence && !row.evidence.review) {
-      row.evidence.review = row.status === "declined"
-        ? { status: "rejected", at: row.reviewedAt, note: row.decision }
-        : { status: "attached" };
-    }
+    preserveEventProofReview(row);
     row.date = event.endDate;
     row.week = weekId(event.endDate);
     row.quantity = 1;
     row.status = "confirmed";
     row.confirmedDirectly = true;
-    row.reviewedAt = at;
-    row.reviewedBy = me.id;
-    row.decision = reason;
+    writeEventDecision(row, me, now, reason);
     if (contributionPoints !== undefined) row.contributionPoints = contributionPoints;
     if (!existing) (club.activityRegistrations ??= []).push(row);
     log(`Xác nhận trực tiếp ${member.name} đã tham gia ${event.name}${reason ? " · " + reason : ""}`);

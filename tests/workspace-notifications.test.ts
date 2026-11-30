@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
-import { activityScoreFor } from "../lib/activity";
+import { activityScoreFor, eventMemberResultVersion, memberEventRegistrations } from "../lib/activity";
 import { bulletinDateInput } from "../lib/bulletin";
 import { bulletinDocumentName, bulletinDocumentType, bulletinMediaByteLimit, validBulletinDocumentPrefix } from "../lib/bulletin-media";
 import { addDays, createClub, syncWeeks, today, weekId, type Club, type Member } from "../lib/club";
@@ -287,7 +287,8 @@ test("An ordinary event decision creates one status notice for the participant",
   assert.deepEqual(activity.eventScore, { eventName: "Sinh hoạt đầu tuần", points: 1.25, rounds: undefined });
   assert.match(activity.body, /1 lượt được duyệt/);
   assert.deepEqual(eventDecisions(club, other.id), []);
-  run(admin, "reviewActivity", { id, confirmed: false, reason: "Cập nhật kết quả duyệt" });
+  run(admin, "reviewActivity", { id, confirmed: false, reason: "Cập nhật kết quả duyệt",
+    previousResult: eventMemberResultVersion(club.events![0], memberEventRegistrations(club, eventId, minh.id)) });
   const revoked = eventDecisions(club, minh.id).find(item => item.id !== activity.id);
   assert.equal(revoked?.title, "Kết quả sự kiện đã cập nhật");
   assert.deepEqual(revoked?.eventScore, { eventName: "Sinh hoạt đầu tuần", points: 0, change: -1.25, rounds: undefined });
@@ -306,7 +307,8 @@ test("Event approval snapshots the member's awarded contribution points", () => 
   assert.equal(notice.eventScore?.points, activityScoreFor(club, minh.id, weekId(date), true).activityPoints.event);
   assert.deepEqual(eventDecisions(club, other.id), []);
   const id = club.activityRegistrations![0].id;
-  run(admin, "saveEventContribution", { id, contributionPoints: 3.5 });
+  run(admin, "saveEventContribution", { id, contributionPoints: 3.5, reason: "Đối chiếu phần đã đóng góp",
+    previousResult: eventMemberResultVersion(club.events![0], memberEventRegistrations(club, eventId, minh.id)) });
   const decisions = eventDecisions(club, minh.id);
   assert.equal(decisions.find(item => item.id === notice.id)?.eventScore?.points, 2.35);
   assert.deepEqual(decisions.find(item => item.id !== notice.id)?.eventScore,

@@ -22,11 +22,17 @@ const evidenceTime = new Intl.DateTimeFormat("vi-VN", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
 });
+const evidenceClock = new Intl.DateTimeFormat("vi-VN", {
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
+});
 
-export function EvidenceSubmittedTime({ submittedAt }: { submittedAt: number }) {
+export function EvidenceSubmittedTime({ submittedAt, clockOnly = false }: { submittedAt: number; clockOnly?: boolean }) {
   const date = new Date(submittedAt);
   if (!Number.isFinite(date.getTime())) return null;
-  return <time className="evidence-submitted-time" dateTime={date.toISOString()}>Gửi lúc {evidenceTime.format(date)}</time>;
+  return <time className="evidence-submitted-time" dateTime={date.toISOString()}
+    title={clockOnly ? evidenceTime.format(date) : undefined}>
+    Gửi lúc {(clockOnly ? evidenceClock : evidenceTime).format(date)}
+  </time>;
 }
 
 async function evidenceRequest(url: string, options?: RequestInit) {
@@ -36,18 +42,20 @@ async function evidenceRequest(url: string, options?: RequestInit) {
   return data;
 }
 
-export default function DutyEvidenceAction({ target, canSend, isAdmin, label, variant = "secondary", defaultExpanded = false, onSaved }: {
+export default function DutyEvidenceAction({ target, canSend, isAdmin, label, variant = "secondary", defaultExpanded = false, inline = false, onSaved }: {
   target: EvidenceAssignment;
   canSend: boolean;
   isAdmin: boolean;
   label?: string;
   variant?: "primary" | "secondary";
   defaultExpanded?: boolean;
+  inline?: boolean;
   onSaved?: () => void;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const id = useId();
   const endpoint = "/api/duty-evidence?" + new URLSearchParams(target).toString();
+  if (isAdmin && inline) return <EvidencePanel key={endpoint} endpoint={endpoint} inlineDuty onSaved={onSaved} />;
   return (
     <div className="duty-evidence">
       <button
@@ -65,12 +73,14 @@ export default function DutyEvidenceAction({ target, canSend, isAdmin, label, va
   );
 }
 
-export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = true, onSaved }: {
+export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = true, inlineDuty = false, onSaved, onReviewSaved }: {
   id?: string;
   endpoint: string;
   event?: boolean;
   showRoundPoints?: boolean;
+  inlineDuty?: boolean;
   onSaved?: () => void;
+  onReviewSaved?: (status: "approved" | "rejected") => void;
 }) {
   const [data, setData] = useState<EventEvidenceView | null>(null);
   const [draft, setDraft] = useState<{ photo: Blob; url: string } | null>(null);
@@ -145,7 +155,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     }
   }
 
-  async function save(url: string, options: RequestInit, success: string) {
+  async function save(url: string, options: RequestInit, success: string, reviewed?: "approved" | "rejected") {
     const signal = loadSignal.current ?? undefined;
     setBusy(true);
     setError("");
@@ -158,6 +168,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
       setPhotoFailed(false);
       setMessage(success);
       onSaved?.();
+      if (reviewed) onReviewSaved?.(reviewed);
     } catch (reason) {
       if (!signal?.aborted) setError(reason instanceof Error ? reason.message : "Chưa lưu được minh chứng");
     } finally {
@@ -186,7 +197,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         contributionPoints: status === "approved" && data.requiresContributionPoints ? parseScoreInput(contribution) : undefined,
         quantity: status === "approved" && data.recordedRounds !== undefined ? Number(roundQuantity) : undefined,
         previousQuantity: data.recordedRounds }),
-    }, status === "approved" ? (event ? "Đã duyệt minh chứng và ghi điểm sự kiện" : "Đã duyệt minh chứng") : "Đã từ chối minh chứng");
+    }, status === "approved" ? (event ? "Đã duyệt minh chứng và ghi điểm sự kiện" : "Đã duyệt minh chứng") : "Đã từ chối minh chứng", status);
   }
 
   const evidence = data?.evidence;
@@ -197,33 +208,32 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     : null;
   const evidenceType = linkUrl ? "link" : "ảnh";
   const canReview = data?.canReview && (linkUrl || (photoUrl && !draft && !photoFailed && loadedPhotoId === evidence?.id));
+  if (inlineDuty && (!evidence || data?.expired) && !error) return null;
+  const metadata = evidence && status && <div className="duty-evidence-meta">
+    <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>
+    <EvidenceSubmittedTime submittedAt={evidence.submittedAt} clockOnly={inlineDuty} />
+  </div>;
+  const reviewNote = evidence && status && evidence.reviewNote && <p className="duty-evidence-note">{evidence.reviewNote}</p>;
+  const photo = photoUrl && (
+    // The authenticated source and local upload preview must bypass image optimization.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="duty-evidence-photo"
+      src={photoUrl}
+      alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng ca trực"}
+      onLoad={() => { if (!draft) setLoadedPhotoId(evidence?.id); }}
+      onError={() => !draft && setPhotoFailed(true)}
+    />
+  );
   return (
-    <div id={id} className="duty-evidence-panel">
-      {!data && !error && <p className="hint" role="status">Đang tải minh chứng…</p>}
-      {data?.expired && <p className="hint">{event ? "Minh chứng của sự kiện đã hết hạn lưu" : "Ảnh minh chứng của ca này đã hết hạn lưu"}</p>}
-      {data && !data.expired && !evidence && <p className="hint">
+    <div id={id} className={inlineDuty ? "duty-evidence-panel duty-evidence-inline" : "duty-evidence-panel"}>
+      {!inlineDuty && !data && !error && <p className="hint" role="status">Đang tải minh chứng…</p>}
+      {!inlineDuty && data?.expired && <p className="hint">{event ? "Minh chứng của sự kiện đã hết hạn lưu" : "Ảnh minh chứng của ca này đã hết hạn lưu"}</p>}
+      {!inlineDuty && data && !data.expired && !evidence && <p className="hint">
         {event && Date.now() >= data.uploadExpiresAt ? "Đã hết hạn gửi minh chứng" : "Chưa gửi minh chứng"}
       </p>}
-      {evidence && status && (
-        <>
-          <div className="duty-evidence-meta">
-            <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>
-            <EvidenceSubmittedTime submittedAt={evidence.submittedAt} />
-          </div>
-          {evidence.reviewNote && <p className="duty-evidence-note">{evidence.reviewNote}</p>}
-        </>
-      )}
-      {photoUrl && (
-        // The authenticated source and local upload preview must bypass image optimization.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          className="duty-evidence-photo"
-          src={photoUrl}
-          alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng ca trực"}
-          onLoad={() => { if (!draft) setLoadedPhotoId(evidence?.id); }}
-          onError={() => !draft && setPhotoFailed(true)}
-        />
-      )}
+      {inlineDuty ? <>{evidence && !data.expired && <div className="duty-evidence-inline-preview">{photo}{metadata}</div>}{reviewNote}</>
+        : <>{metadata}{reviewNote}{photo}</>}
       {linkUrl && <div className="event-proof-link">
         <a href={linkUrl} target="_blank" rel="noopener noreferrer">
           <Link2 size={16} aria-hidden="true" /> Mở link minh chứng
@@ -231,7 +241,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         <span>{linkUrl}</span>
       </div>}
       {!draft && evidence && !data.expired && !evidence.linkUrl && photoFailed &&
-        <p className="hint">Ảnh không còn khả dụng, mở lại minh chứng để kiểm tra</p>}
+        <p className="hint">{inlineDuty ? "Ảnh không còn khả dụng" : "Ảnh không còn khả dụng, mở lại minh chứng để kiểm tra"}</p>}
       {data?.canUpload && (
         <>
           <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)` : "Gửi một ảnh cho ca trực, ảnh được lưu đến 00:00 thứ Hai"}</p>

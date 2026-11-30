@@ -11,6 +11,7 @@ import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
 import type { StoredSidebarTab } from "./workspace-navigation";
 import type { MemberPosition } from "./member-positions";
+import { applyDutyTimes, type DutyWeekTimes } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
 import type { SemesterScoreRange } from "./semester-scores";
@@ -97,6 +98,7 @@ export type Shift = {
   wasPublished?: true;
   startTime?: string;
   endTime?: string;
+  originalTimes?: { startTime?: string; endTime?: string };
   location?: string;
   academicWeek?: number;
   cancelled?: boolean;
@@ -163,6 +165,7 @@ export type Club = {
   weeks: Week[];
   schedules: Schedule[];
   dutyLocations?: Record<string, DutyWeekLocation>;
+  dutyTimes?: Record<string, DutyWeekTimes>;
   links?: SharedLink[];
   bulletinPosts?: BulletinPost[];
   activityNotices?: StoredActivityNotice[];
@@ -608,7 +611,7 @@ export function createDutyShiftSlots(club: Club, month: string, peoplePerShift: 
       const academicWeek = dutyAcademicWeek(club, {
         date, academicWeek: detailSettings ? academicWeekFor(date, detailSettings) : undefined,
       });
-      return (["am", "pm"] as const).map((period) => ({
+      return (["am", "pm"] as const).map((period) => applyDutyTimes(club, {
         id: `${date}-${period}`,
         date,
         period,

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eventDescriptionLimit, eventEvidenceExpiry, eventEvidenceUploadExpiry, isEventOpen, reviewEventRegistration } from "../lib/activity";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eventDescriptionLimit, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, reviewEventRegistration } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { activeScoreCriteria, scoreCriteriaForRange } from "../lib/score-criteria";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -25,6 +25,8 @@ function fixture(){
 }
 
 const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>({id,name:"Ngày hội C2",points,startDate,endDate});
+const resultVersion = (club: ReturnType<typeof fixture>, eventId: string, memberId: string) =>
+  eventMemberResultVersion(club.events!.find(event => event.id === eventId)!, memberEventRegistrations(club, eventId, memberId));
 
 test("Score display uses a decimal point and accepts both separators in existing score inputs", () => {
   assert.deepEqual([1.25, -1.25, 0.125, 1234.5, 0.1 + 0.2].map(formatScore),
@@ -152,7 +154,8 @@ test("Multi-round events use the per-event multiplier for each approved round an
   assert.throws(() => applyAction(c, admin, "editEvent", { ...data, points: 100000, participationMultiplier: 100000 }), /giới hạn/);
   applyAction(c, admin, "editEvent", { ...data, participationMultiplier: 2 });
   assert.equal(weeklyScoreFor(c, first.memberId, weekId()).points, 12.25);
-  applyAction(c, admin, "reviewActivity", { id: rounds[2].id, confirmed: false, reason: "Ghi dư một lượt" });
+  applyAction(c, admin, "reviewActivity", { id: rounds[2].id, confirmed: false, reason: "Ghi dư một lượt",
+    previousResult: resultVersion(c, event.id, rounds[2].memberId) });
   assert.equal(weeklyScoreFor(c, first.memberId, weekId()).points, 5.25);
   applyAction(c, admin, "cancelEvent", { id: event.id });
   assert.equal(weeklyScoreFor(c, first.memberId, weekId()).points, 0);
@@ -203,7 +206,8 @@ test("The event's configured points are used once or multiplied by the recorded 
   applyAction(club, admin, "editEvent", { ...perRound, points: 0.4 });
   assert.equal(rounds.quantity, 3);
   assert.equal(weeklyScoreFor(club, "a1", weekId()).activityPoints.event, 1.65);
-  applyAction(club, admin, "saveEventRounds", { ...count, previousQuantity: 3, quantity: 0 });
+  applyAction(club, admin, "saveEventRounds", { ...count, previousQuantity: 3, quantity: 0, reason: "Nhập nhầm số lượt",
+    previousResult: resultVersion(club, perRound.id, rounds.memberId) });
   assert.equal(weeklyScoreFor(club, "a1", weekId()).activityPoints.event, 0.45);
 });
 
@@ -236,6 +240,77 @@ test("Older visit registrations keep their points until the total is reviewed on
   assert.deepEqual([detail.getCell(4, 6).value, detail.getCell(4, 8).value], [5, 1.25]);
 });
 
+test("Correcting a per-round result declines every active visit for that member and retains proof for reapproval", () => {
+  const club = fixture();
+  const event = createEvent(club, { ...eventData("correct-event-rounds", 0.25), scoringMode: "perRound", requiresEvidence: true });
+  const primary = register(club, event.id);
+  primary.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
+  const memberId = primary.memberId;
+  const rounds = { eventId: event.id, memberId };
+  const previous = () => resultVersion(club, event.id, memberId);
+  reviewEventRegistration(club, club.members[0], { id: primary.id, confirmed: true, quantity: 3, previousQuantity: 0 },
+    () => {}, primary.evidence.id);
+  const approved = { ...structuredClone(primary), id: "old-approved-round", quantity: 2 };
+  const pending = { ...structuredClone(primary), id: "old-pending-round", status: "pending" as const, quantity: 1,
+    evidence: { id: crypto.randomUUID(), submittedAt: Date.now() } };
+  const other = register(club, event.id, { ...user, userId: "other-activity" });
+  club.activityRegistrations!.push(approved, pending);
+  const previousResult = previous();
+  const action = { ...rounds, previousResult, reason: "Ghi nhận nhầm người tham gia" };
+  assert.throws(() => applyAction(club, user, "declineEventParticipant", action), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, admin, "declineEventParticipant", { ...action, reason: {} }), /lý do/);
+  assert.throws(() => applyAction(club, admin, "declineEventParticipant", { ...action, previousResult: "stale" }), /vừa thay đổi/);
+  assert.equal(recordedEventQuantity(memberEventRegistrations(club, event.id, memberId)), 5);
+  applyAction(club, admin, "declineEventParticipant", action);
+  applyAction(club, admin, "declineEventParticipant", action);
+  assert.equal(primary.status, "declined");
+  assert.equal(primary.decision, action.reason);
+  assert.equal(recordedEventQuantity(memberEventRegistrations(club, event.id, memberId)), 0);
+  assert.deepEqual([approved.supersededBy, pending.supersededBy, other.status], [primary.id, primary.id, "pending"]);
+  assert.equal(eventEvidenceView(primary, event, club.members[0]).evidence?.status, "approved");
+  assert.equal(eventEvidenceView(pending, event, club.members[0]).evidence?.id, pending.evidence.id);
+
+  const reapprove = { ...rounds, quantity: 4, previousQuantity: 0, previousResult: previous(), reason: "Đã đối chiếu lại danh sách" };
+  assert.throws(() => applyAction(club, admin, "saveEventRounds", { ...reapprove, previousResult }), /vừa thay đổi/);
+  applyAction(club, admin, "saveEventRounds", reapprove);
+  assert.equal(primary.status, "confirmed");
+  assert.equal(weeklyScoreFor(club, memberId, weekId()).activityPoints.event, 1);
+  assert.equal(club.activityRegistrations!.length, 4);
+  const edit = { ...rounds, quantity: 5, previousQuantity: 4, previousResult: previous(), reason: "Bổ sung số lượt đã kiểm tra" };
+  applyAction(club, admin, "saveEventRounds", edit);
+  applyAction(club, admin, "saveEventRounds", { ...edit, quantity: 4, previousQuantity: 5, previousResult: previous() });
+  assert.throws(() => applyAction(club, admin, "saveEventRounds", edit), /vừa thay đổi/);
+});
+
+test("A finalized evidence result can be reopened with retained proof or an earlier direct confirmation", () => {
+  const club = fixture();
+  const event = createEvent(club, { ...eventData("correct-proof-result"), requiresEvidence: true });
+  const row = register(club, event.id);
+  const correction = () => ({ id: row.id, confirmed: true, reason: "Đã kiểm tra lại minh chứng",
+    previousResult: resultVersion(club, event.id, row.memberId) });
+  assert.throws(() => applyAction(club, admin, "reviewActivity", correction()), /duyệt minh chứng/);
+  row.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
+  reviewEventRegistration(club, club.members[0], { id: row.id, confirmed: false, reason: "Ảnh khó đọc" }, () => {}, row.evidence.id);
+  assert.throws(() => applyAction(club, admin, "reviewActivity", { ...correction(), reason: "" }), /lý do/);
+  applyAction(club, admin, "reviewActivity", correction());
+  assert.equal(row.status, "confirmed");
+  assert.equal(eventEvidenceView(row, event, club.members[0]).evidence?.status, "rejected");
+  assert.equal(eventEvidenceView(row, event, club.members[0]).evidence?.reviewNote, "Ảnh khó đọc");
+
+  applyAction(club, admin, "addEventParticipant", { eventId: event.id, memberId: "a2" });
+  const direct = memberEventRegistrations(club, event.id, "a2")[0];
+  const reviseDirect = (confirmed: boolean) => applyAction(club, admin, "reviewActivity", {
+    id: direct.id, confirmed, previousResult: resultVersion(club, event.id, direct.memberId), reason: "Xác minh lại kết quả",
+  });
+  reviseDirect(false);
+  assert.equal(direct.status, "declined");
+  assert.equal(direct.evidence, undefined);
+  assert.equal(direct.confirmedDirectly, true);
+  reviseDirect(true);
+  assert.equal(direct.status, "confirmed");
+  assert.equal(weeklyScoreFor(club, "a2", weekId()).activityPoints.event, event.points);
+});
+
 test("Contribution events require an individual award on approval or direct addition and allow later adjustments", async () => {
   const club = fixture();
   const data = { ...eventData("event-contributions"), scoringMode: "contribution", requiresEvidence: true };
@@ -252,7 +327,8 @@ test("Contribution events require an individual award on approval or direct addi
   assert.throws(() => applyAction(club, admin, "addEventParticipant", direct), /Nhập điểm đóng góp/);
   reviewEventRegistration(club, club.members[0], { ...review, contributionPoints: 0 }, () => {}, photoId);
   applyAction(club, admin, "addEventParticipant", { ...direct, contributionPoints: 2.15 });
-  const edit = { id: registration.id, contributionPoints: 1.37 };
+  const edit = { id: registration.id, contributionPoints: 1.37, reason: "Đối chiếu lại đóng góp",
+    previousResult: resultVersion(club, event.id, registration.memberId) };
   assert.throws(() => applyAction(club, user, "saveEventContribution", edit), /Chỉ BĐH/);
   applyAction(club, admin, "saveEventContribution", edit);
   const month = today().slice(0, 7);
@@ -593,7 +669,8 @@ test("A direct confirmation reuses a pending registration and leaves its existin
   assert.equal(proof.evidence?.status, "attached");
   assert.equal(proof.evidence?.reviewedAt, null);
   assert.equal(proof.canReview, false);
-  applyAction(c, admin, "reviewActivity", { id: row.id, confirmed: false, reason: "Nhầm người" });
+  applyAction(c, admin, "reviewActivity", { id: row.id, confirmed: false, reason: "Nhầm người",
+    previousResult: resultVersion(c, event.id, row.memberId) });
   assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, 0);
   assert.throws(() => applyAction(c, admin, "addEventParticipant", args), /thay đổi/);
 });
@@ -735,9 +812,11 @@ test("One registration per member/event, approved once at event points, ignoring
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,0);
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});register(c);
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);assert.equal(scoreFor(c,"a2",today().slice(0,7)).points,0);
- assert.throws(()=>applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:false}),/lý do/);
- applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:false,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,0);
- applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
+ const correction={id:r.id,confirmed:false,previousResult:resultVersion(c,"event-test-1","a1")};
+ assert.throws(()=>applyAction(c,admin,"reviewActivity",correction),/lý do/);
+ applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,0);
+ applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại",previousResult:resultVersion(c,"event-test-1","a1")});
+ assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
 });
 test("Member cannot review, create free-form activity, or withdraw another member; own withdraw/rejoin reuses row",()=>{
  const c=fixture();createEvent(c);const r=register(c);
@@ -879,7 +958,7 @@ test("Event scores can change until Vietnam midnight at the end of day fourteen"
   const otherPhoto = crypto.randomUUID();
   pending.evidence = { id: otherPhoto, submittedAt: Date.now() };
   assert.throws(() => applyAction(club, admin, "editEvent", { id: ordinary.id, name: ordinary.name,
-    startDate: "2026-12-01", endDate: "2026-12-02" }), /đã chốt điểm/);
+    startDate: "2026-12-01", endDate: "2026-12-02", points: 4 }), /đã chốt điểm/);
 
   t.mock.timers.setTime(Date.parse("2027-01-13T23:59:59.999+07:00"));
   assert.equal(isEventOpen(ordinary, today()), false);
@@ -889,7 +968,8 @@ test("Event scores can change until Vietnam midnight at the end of day fourteen"
   applyAction(club, admin, "saveEventRounds", { eventId: rounds.id, memberId: round.memberId, quantity: 4, previousQuantity: 0 });
   applyAction(club, admin, "addEventParticipant", { eventId: contribution.id, memberId: "a1", contributionPoints: 2.5 });
   const contributionRow = club.activityRegistrations!.find(row => row.eventId === contribution.id)!;
-  applyAction(club, admin, "saveEventContribution", { id: contributionRow.id, contributionPoints: 3 });
+  applyAction(club, admin, "saveEventContribution", { id: contributionRow.id, contributionPoints: 3, reason: "Đối chiếu số liệu",
+    previousResult: resultVersion(club, contribution.id, contributionRow.memberId) });
   assert.equal(eventEvidenceView(proof, evidenced, club.members[0]).canReview, true);
   reviewEventRegistration(club, club.members[0], { id: proof.id, confirmed: true }, () => {}, photo);
   assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 8.25);
@@ -908,13 +988,31 @@ test("Event scores can change until Vietnam midnight at the end of day fourteen"
     ["cancelEvent", { id: ordinary.id }],
     ["restoreEvent", { id: cancelled.id, cancelledAt: cancelled.cancelledAt }],
     ["editEvent", { id: ordinary.id, name: ordinary.name, points: 5 }],
-    ["editEvent", { id: ordinary.id, name: ordinary.name, endDate: "2027-01-31" }],
+    ["declineEventParticipant", { eventId: rounds.id, memberId: round.memberId }],
   ] as const) assert.throws(() => applyAction(club, admin, action, data), /đã chốt điểm/);
   assert.throws(() => applyAction(club, other, "withdrawActivity", { id: pending.id }), /đã chốt điểm/);
   applyAction(club, admin, "editEvent", { id: ordinary.id, name: "Tên đã cập nhật", description: "Thông tin mới", location: "C1" });
   assert.deepEqual([ordinary.name, ordinary.description, ordinary.location, ordinary.endDate, ordinary.points],
     ["Tên đã cập nhật", "Thông tin mới", "C1", endDate, 1.25]);
   assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 8.25);
+  applyAction(club, admin, "editEvent", { id: ordinary.id, name: ordinary.name, startDate: "2026-12-29", endDate: "2026-12-29" });
+  assert.equal(canChangeEventScores(ordinary), false);
+  assert.equal(single.date, "2026-12-29");
+  const staleResult = resultVersion(club, ordinary.id, single.memberId);
+  const revisedDate = "2027-01-05";
+  applyAction(club, admin, "editEvent", { id: ordinary.id, name: ordinary.name, endDate: revisedDate, endTime: "14:00" });
+  assert.equal(canChangeEventScores(ordinary), true);
+  assert.deepEqual([single.date, single.week], [revisedDate, weekId(revisedDate)]);
+  assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 7);
+  assert.equal(weeklyScoreFor(club, "a1", weekId(revisedDate)).activityPoints.event, 1.25);
+  const correction = { id: single.id, confirmed: false, reason: "Đối chiếu lại sau khi đổi ngày" };
+  assert.throws(() => applyAction(club, admin, "reviewActivity", { ...correction, previousResult: staleResult }), /vừa thay đổi/);
+  applyAction(club, admin, "reviewActivity", { ...correction, previousResult: resultVersion(club, ordinary.id, single.memberId) });
+  assert.ok(detachExpiredEventPhotos(club, Date.now()).detached.has(otherPhoto));
+  applyAction(club, admin, "editEvent", { id: evidenced.id, name: evidenced.name, endDate: revisedDate });
+  assert.equal(canChangeEventScores(evidenced), true);
+  assert.equal(eventEvidenceView(pending, evidenced, club.members[0]).evidence, null);
+  assert.equal(eventEvidenceView(pending, evidenced, club.members[0]).canReview, false);
 });
 test("Published event details are visible to members while others' registrations and review notes stay private",()=>{
  const c=fixture();createEvent(c);const r=register(c,"event-test-1",{...user,userId:"other-activity"});applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"private decision"});

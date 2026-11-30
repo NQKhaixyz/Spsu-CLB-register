@@ -40,6 +40,7 @@ import {
   activeAvailabilityDatasetFor,
   availabilityForDuty,
   clockMinutes,
+  createDutyAvailability,
   personKey,
   validateDetailRows,
   setProfileAvailability,
@@ -63,6 +64,7 @@ import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation"
 import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
+import { applyDutyTimes, parseDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import type { AvailabilitySettings } from "./club";
@@ -753,6 +755,52 @@ function applyClubAction(
     }
     check(count > 0, "Tuần này không có ca nháp để công bố.");
     note(`Công bố ${count} ca trực tuần ${week}`);
+  } else if (action === "setDutyWeekTimes" || action === "setDutyDayTimes") {
+    const wholeWeek = action === "setDutyWeekTimes";
+    const date = wholeWeek ? data.week : data.date;
+    check(typeof date === "string" && validDate(date), wholeWeek ? "Chọn tuần trực hợp lệ." : "Chọn ngày trực hợp lệ.");
+    const week = weekId(date);
+    check(!wholeWeek || date === week, "Chọn tuần trực hợp lệ.");
+    const times = data.times === null ? null : parseDutyTimes(data.times);
+    check(times !== undefined, "Nhập đủ giờ bắt đầu và kết thúc. Ca sáng và ca chiều không được trùng giờ.");
+    const settings = club.dutyTimes?.[week] ?? {};
+    const previous = wholeWeek ? settings.default : settings.days?.[date];
+    if (sameDutyTimes(times, previous)) return;
+    check(canChangeScoreThrough(addDays(week, 6)), "Đã hết hạn chỉnh giờ trực của tuần này.");
+    const expected = data.expectedTimes === null ? null : parseDutyTimes(data.expectedTimes);
+    check(expected !== undefined && sameDutyTimes(expected, previous), "Giờ trực vừa thay đổi. Mở lại lịch trực để xem bản mới.");
+
+    if (wholeWeek) {
+      if (times) settings.default = times;
+      else delete settings.default;
+    } else if (times) {
+      (settings.days ??= {})[date] = times;
+    } else {
+      delete settings.days?.[date];
+      if (!Object.keys(settings.days ?? {}).length) delete settings.days;
+    }
+    const scopes = (club.dutyTimes ??= {});
+    if (settings.default || settings.days) scopes[week] = settings;
+    else delete scopes[week];
+    if (!Object.keys(scopes).length) delete club.dutyTimes;
+
+    const availability = createDutyAvailability(club);
+    const members = new Map(club.members.map(member => [member.id, member]));
+    for (const schedule of club.schedules) {
+      for (const shift of schedule.shifts) {
+        if (wholeWeek ? weekId(shift.date) !== week : shift.date !== date) continue;
+        const { startTime, endTime } = shift;
+        applyDutyTimes(club, shift);
+        if (shift.startTime === startTime && shift.endTime === endTime) continue;
+        for (const assignment of [...shift.assignments, ...(shift.cancellationSnapshot ?? [])]) {
+          const member = members.get(assignment.memberId);
+          if (!member?.active) continue;
+          const available = availability(member, shift.date, shift.period, shift);
+          assignment.availabilityNote = available.available ? available.note || undefined : "Giờ ca ngoài lịch rảnh của thành viên";
+        }
+      }
+    }
+    note(`Cập nhật giờ trực ${wholeWeek ? "tuần" : "ngày"} ${date}`);
   } else if (action === "setDutyWeekLocation" || action === "setDutyDayLocation") {
     const wholeWeek = action === "setDutyWeekLocation";
     const date = wholeWeek ? data.week : data.date;

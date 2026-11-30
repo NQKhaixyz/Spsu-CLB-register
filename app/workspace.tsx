@@ -30,6 +30,7 @@ import DutyRegister from "./duty-register";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutyLocationSettings from "./duty-location-settings";
+import DutyTimeSettings from "./duty-time-settings";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
@@ -1841,6 +1842,8 @@ export default function Workspace() {
       .filter(schedule => schedule.shifts.length);
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
+    const weekTimes = club.dutyTimes?.[dutyWeek];
+    const typicalDutyTimes = weekTimes?.default ?? activeDataset?.settings;
     const draftEntries = entries.filter(({schedule, shift}) => !isShiftPublished(schedule, shift));
     const canPublish = canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
@@ -1902,6 +1905,12 @@ export default function Workspace() {
             { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
           onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
             { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />}
+        {isAdmin && <DutyTimeSettings key={`times-${dutyWeek}`} week={dutyWeek} value={weekTimes}
+          shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
+          onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
+            { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
+          onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
+            { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
         <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!} focusShift={dutyFocus} saveRecap={saveDutyRecap} />
         {isAdmin ? (
           <div className="notice green duty-plan-notice">
@@ -1915,11 +1924,11 @@ export default function Workspace() {
                   ? `Lịch rảnh cập nhật ${dateLabel(club.availabilityVersion.slice(0, 10))}`
                   : "Hãy nhập lịch rảnh để bắt đầu"}
               </p>
-              {activeDataset?.settings && (
+              {typicalDutyTimes && (
                 <p className="duty-plan-hours">
-                  Ca sáng {activeDataset.settings.amStart}–{activeDataset.settings.amEnd} ·
-                  {" "}Ca chiều {activeDataset.settings.pmStart}–{activeDataset.settings.pmEnd} ·
-                  {" "}Cho phép đến muộn tối đa {activeDataset.settings.allowedLateMinutes} phút khi xếp lịch
+                  Giờ chung · Ca sáng {typicalDutyTimes.amStart}–{typicalDutyTimes.amEnd} ·
+                  {" "}Ca chiều {typicalDutyTimes.pmStart}–{typicalDutyTimes.pmEnd}
+                  {activeDataset?.settings && ` · Cho phép đến muộn tối đa ${activeDataset.settings.allowedLateMinutes} phút khi xếp lịch`}
                 </p>
               )}
             </div>
@@ -2039,16 +2048,17 @@ export default function Workspace() {
                         </span>
                         {shifts.map(({ schedule, shift }) => {
                           const location = dutyLocationFor(club, shift);
+                          const hours = shift.startTime && [shift.startTime, shift.endTime].filter(Boolean).join("–");
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
                           return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
-                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${location ? ` · ${location}` : ""}`}
+                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
                             title={location}
                             key={shift.id}
                             onClick={() =>
                               setModal({
                                 title: `Ca trực · ${dateLabel(date, true)}`,
-                                description: `Ca ${shift.period === "am" ? "sáng" : "chiều"}${shift.startTime ? ` ${shift.startTime}–${shift.endTime}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
+                                description: `Ca ${shift.period === "am" ? "sáng" : "chiều"}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
                                 content: (
                                   <div className="shift-detail">
                                     {isAdmin && !shift.cancelled ? (
@@ -2123,6 +2133,7 @@ export default function Workspace() {
                                                 target={{ month: schedule.month, shiftId: shift.id, memberId: a.memberId }}
                                                 canSend={a.memberId === me!.id && evidenceSubmissionOpen(shift)}
                                                 isAdmin={isAdmin}
+                                                inline={isAdmin}
                                                 onSaved={() => { void load(); }}
                                               />
                                               <DutyRecap month={schedule.month} shiftId={shift.id} recap={a.recap}
@@ -2350,7 +2361,7 @@ export default function Workspace() {
                                   ? `Ca ${shift.period === "am" ? "sáng" : "chiều"} · Đã hủy`
                                   : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback="Chưa phân công" />}
                               </span>
-                              {location && <small>{location}</small>}
+                              {(hours || location) && <small>{[hours, location].filter(Boolean).join(" · ")}</small>}
                             </span>
                             {!shift.cancelled &&
                             shift.assignments.length < shiftCapacity(shift) ? (

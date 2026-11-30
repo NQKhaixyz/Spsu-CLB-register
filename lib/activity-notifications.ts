@@ -11,9 +11,9 @@ import { appendActivityNotices } from "./workspace-notifications";
 
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
-const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant"]);
+const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant", "declineEventParticipant"]);
 const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift",
-  "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation"]);
+  "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation", "setDutyWeekTimes", "setDutyDayTimes"]);
 
 function dutyHours(club: Club, shift: Shift): DutyHours {
   return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: dutyLocationFor(club, shift) };
@@ -115,13 +115,15 @@ function meetingSnapshot(club: Club, weekId: unknown, onlyMember: unknown, eligi
 }
 
 function dutyScope(action: string, data: Record<string, unknown>, now: number) {
-  if (action === "publish" || action === "withdrawDutyWeek" || action === "setDutyWeekLocation") {
-    const week = typeof data.week === "string" ? data.week.trim() : weekId(today(new Date(now)));
-    return (_schedule: Schedule, shift: Shift) => weekId(shift.date) === week;
+  if (action === "publish" || action === "withdrawDutyWeek" || action === "setDutyWeekLocation" || action === "setDutyWeekTimes") {
+    const currentDay = today(new Date(now));
+    const week = typeof data.week === "string" ? data.week.trim() : weekId(currentDay);
+    return (_schedule: Schedule, shift: Shift) => weekId(shift.date) === week && (action !== "setDutyWeekTimes" || shift.date >= currentDay);
   }
-  if (action === "setDutyDayLocation") {
+  if (action === "setDutyDayLocation" || action === "setDutyDayTimes") {
     const date = typeof data.date === "string" ? data.date.trim() : "";
-    return (_schedule: Schedule, shift: Shift) => shift.date === date;
+    const pending = action !== "setDutyDayTimes" || date >= today(new Date(now));
+    return (_schedule: Schedule, shift: Shift) => pending && shift.date === date;
   }
   return (schedule: Schedule, shift: Shift) => schedule.month === data.month && shift.id === data.shiftId;
 }
