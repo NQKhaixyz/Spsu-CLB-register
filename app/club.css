@@ -2429,6 +2429,13 @@ tbody tr:hover {
 .loading-screen p {
   font-size: 14px;
 }
+.loading-screen .loading-retry {
+  visibility: hidden;
+  animation: reveal-loading-retry 0s 10s forwards;
+}
+@keyframes reveal-loading-retry {
+  to { visibility: visible; }
+}
 @keyframes fade {
   from {
     opacity: 0;

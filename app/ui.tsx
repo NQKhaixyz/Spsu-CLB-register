@@ -235,6 +235,7 @@ export function Loading() {
       <Brand />
       <LoaderCircle className="spin" size={24} />
       <p>Đang kết nối không gian Đội…</p>
+      <a className="btn loading-retry" href="">Tải lại trang</a>
     </div>
   );
 }
