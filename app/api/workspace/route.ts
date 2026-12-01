@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { getNativeUser, updateOwnProfile } from "../../../lib/native-auth";
+import { getNativeUser, getNativeUserWithClub, updateOwnProfile } from "../../../lib/native-auth";
 import { applyAction } from "../../../lib/actions";
 import { mutate, ClubNotReadyError } from "../../../lib/store";
 import { workspaceView as view } from "../../../lib/workspace-view";
@@ -16,11 +16,9 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 export async function GET(request: Request) {
   try {
-    const user = await getNativeUser(request);
+    const user = await getNativeUserWithClub(request, { refreshWorkspace: true });
     if (!user) return json({ error: "Vui lòng đăng nhập." }, 401);
-    const allowed = false;
-    const { club, revision } = await mutate(user.userId, () => null, allowed);
-    return json(view(club, user, revision));
+    return json(view(user.club, user, user.revision));
   } catch (e) {
     if (e instanceof ClubNotReadyError) return json({ error: e.message }, 409);
     console.error("workspace:get", e);

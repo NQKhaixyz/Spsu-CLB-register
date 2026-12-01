@@ -68,10 +68,10 @@ async function sessionAccount(request: Request, scope: SessionScope) {
     .bind(await tokenHash(token), Date.now())
     .first<Omit<Account, "password_hash">>();
 }
-export async function getNativeUserWithClub(request: Request) {
+export async function getNativeUserWithClub(request: Request, { refreshWorkspace = false } = {}) {
   const account = await sessionAccount(request, "workspace");
   if (!account || account.user_id === creditIssuer.userId) return null;
-  const { club, revision } = await readState("", false);
+  const { club, revision } = await readState("", false, { refreshWorkspace });
   const member = club.members.find((m) => m.userId === account.user_id);
   if (
     !member?.active ||

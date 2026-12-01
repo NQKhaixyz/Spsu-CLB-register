@@ -55,7 +55,7 @@ export class ClubNotReadyError extends Error {
     );
   }
 }
-export async function readState(ownerId: string, canInitialize: boolean) {
+export async function readState(ownerId: string, canInitialize: boolean, { refreshWorkspace = false } = {}) {
   const db = env.DB;
   if (!db) throw new Error("Cơ sở dữ liệu chưa được kết nối.");
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -67,8 +67,13 @@ export async function readState(ownerId: string, canInitialize: boolean) {
       continue;
     }
     const club = JSON.parse(row.payload) as Club;
-    if (!await updateTimedRules(db, club, row.revision)) return { club, revision: row.revision };
-    if (await writeState(club, row.revision)) return { club, revision: row.revision + 1 };
+    const timedChanges = await updateTimedRules(db, club, row.revision);
+    const mediaBefore = refreshWorkspace ? bulletinMediaIds(club) : undefined;
+    const bulletinChanges = refreshWorkspace && pruneBulletinState(club);
+    const weekChanges = refreshWorkspace && syncWeeks(club);
+    if (!timedChanges && !bulletinChanges && !weekChanges) return { club, revision: row.revision };
+    const removedObjects = bulletinChanges && mediaBefore ? removedBulletinKeys(mediaBefore, club) : [];
+    if (await writeState(club, row.revision, removedObjects)) return { club, revision: row.revision + 1 };
   }
   throw new Error("Dữ liệu Đội vừa thay đổi, vui lòng thử lại.");
 }
