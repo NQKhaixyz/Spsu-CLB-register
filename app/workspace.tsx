@@ -2488,35 +2488,35 @@ export default function Workspace() {
     );
     return (
       <>
-        <div className="page-heading">
-          <div>
-            <span className="eyebrow">MỖI NGƯỜI LÀ MỘT PHẦN CỦA TẬP THỂ</span>
-            <h1>
-              Những người cùng nhịp
-            </h1>
-            <p>
-              {liveMembers.length} thành viên đang hoạt động · {isAdmin ? "Quản lý hồ sơ và lịch rảnh tại đây" : "Tra cứu hồ sơ và lịch rảnh của toàn Đội"}
-            </p>
-            {isAdmin && !club.demo && club.officialSince ? (
-              <Badge status="attending">
-                Danh sách chính thức ·{" "}
-                {
-                  Object.keys(activeDataset?.memberLinks ?? {})
-                    .length
-                }{" "}
-                người từ file lịch rảnh
-              </Badge>
-            ) : null}
+        <section className="panel activity-panel page-header-panel" aria-labelledby="members-heading">
+          <div className="activity-panel-title">
+            <div>
+              <span className="eyebrow">MỖI NGƯỜI LÀ MỘT PHẦN CỦA TẬP THỂ</span>
+              <h1 id="members-heading">Những người cùng nhịp</h1>
+              <p className="activity-action-hint">
+                {liveMembers.length} thành viên đang hoạt động · {isAdmin ? "Quản lý hồ sơ và lịch rảnh tại đây" : "Tra cứu hồ sơ và lịch rảnh của toàn Đội"}
+              </p>
+              {isAdmin && !club.demo && club.officialSince ? (
+                <Badge status="attending">
+                  Danh sách chính thức ·{" "}
+                  {
+                    Object.keys(activeDataset?.memberLinks ?? {})
+                      .length
+                  }{" "}
+                  người từ file lịch rảnh
+                </Badge>
+              ) : null}
+            </div>
+            {isAdmin && memberSection === "profiles" ? <div className="heading-actions">
+              <Button variant="secondary" onClick={importMembersDialog}>
+                <Upload size={16} /> Nhập danh sách Excel
+              </Button>
+              <Button onClick={() => editMember()}>
+                <Plus size={16} /> Thêm thành viên
+              </Button>
+            </div> : null}
           </div>
-          {isAdmin && memberSection === "profiles" ? <div className="heading-actions">
-            <Button variant="secondary" onClick={importMembersDialog}>
-              <Upload size={16} /> Nhập danh sách Excel
-            </Button>
-            <Button onClick={() => editMember()}>
-              <Plus size={16} /> Thêm thành viên
-            </Button>
-          </div> : null}
-        </div>
+        </section>
         <div className="member-section-tools">
           <nav className="member-section-nav" aria-label="Các mục thành viên">
             {([["profiles", "Hồ sơ"], ["availability", "Lịch rảnh"]] as const).map(([id, label]) => (
@@ -3116,20 +3116,24 @@ export default function Workspace() {
   function personal() {
     const sharing = view?.sharing;
     const heading = (<>
-      <div className="page-heading">
-        <div className="personal-identity">
-          <Avatar memberId={me!.id} name={me!.name} photoId={me!.avatarId} size="large" />
-          <div>
-            <MemberName className="eyebrow" memberId={me!.id} />
-            <h1>Góc của tôi</h1>
-            <p>{isAdmin ? "Quản lý hồ sơ và ảnh đại diện của bạn" : "Đăng ký họp và xem những đóng góp của bạn tại đây"}</p>
+      <section className="panel activity-panel page-header-panel" aria-labelledby="personal-heading">
+        <div className="activity-panel-title">
+          <div className="personal-identity">
+            <Avatar memberId={me!.id} name={me!.name} photoId={me!.avatarId} size="large" />
+            <div>
+              <MemberName className="eyebrow" memberId={me!.id} />
+              <h1 id="personal-heading">Góc của tôi</h1>
+              <p className="activity-action-hint">
+                {isAdmin ? "Quản lý hồ sơ và ảnh đại diện của bạn" : "Đăng ký họp và xem những đóng góp của bạn tại đây"}
+              </p>
+            </div>
+          </div>
+          <div className="heading-actions">
+            <Badge status="neutral">MSSV {me!.studentId}</Badge>
+            {!isAdmin && <Button variant="secondary" onClick={() => { setScoreScope("team"); go("weeklyScores"); }}>Xem điểm toàn Đội</Button>}
           </div>
         </div>
-        <div className="heading-actions">
-          <Badge status="neutral">MSSV {me!.studentId}</Badge>
-          {!isAdmin && <Button variant="secondary" onClick={() => { setScoreScope("team"); go("weeklyScores"); }}>Xem điểm toàn Đội</Button>}
-        </div>
-      </div>
+      </section>
       <section className="panel personal-account">
         <PanelHead title="Tài khoản" action={
           <div className="heading-actions">

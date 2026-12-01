@@ -19,7 +19,7 @@ export function ScorePageHeader({ title, actions, children }: {
   children?: ReactNode;
 }) {
   const titleId = useId();
-  return <section className="panel activity-panel score-action-panel" aria-labelledby={titleId}>
+  return <section className="panel activity-panel page-header-panel" aria-labelledby={titleId}>
     <div className="activity-panel-title">
       <h1 id={titleId}>{title}</h1>
       {actions && <div className="heading-actions">{actions}</div>}

@@ -27,18 +27,20 @@
   line-height: 1.35;
 }
 
-.meeting-action-panel, .score-action-panel, .duty-schedule-header, .duty-week-actions {
+.meeting-action-panel, .page-header-panel, .duty-schedule-header, .duty-week-actions {
   margin-block-end: 16px;
 }
 
-.meeting-action-panel, .score-action-panel, .duty-schedule-header {
+.meeting-action-panel, .page-header-panel, .duty-schedule-header {
   display: grid;
   gap: 14px;
   padding: var(--activity-padding);
 }
 
-.score-action-panel .heading-actions,
+.page-header-panel .heading-actions,
 .duty-schedule-header .heading-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
+
+.page-header-panel .activity-panel-title p { margin-block-start: 4px; }
 
 .activity-meta, .meeting-own-status, .activity-primary-actions, .duty-action-controls {
   display: flex;
@@ -416,7 +418,7 @@
 }
 
 @media (max-width: 760px) {
-  .score-action-panel .heading-actions, .duty-schedule-header .heading-actions { justify-content: flex-start; }
+  .page-header-panel .heading-actions, .duty-schedule-header .heading-actions { justify-content: flex-start; }
   .duty-action-row { grid-template-columns: minmax(0, 1fr); }
   .duty-action-row > .btn { width: fit-content; }
   .event-index .event-toolbar { grid-template-columns: minmax(0, 1fr); justify-items: start; }

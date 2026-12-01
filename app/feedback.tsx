@@ -276,10 +276,12 @@ export function FeedbackPage({ entries, busy, onSubmit, onEdit, onRecall, conver
   if (focusId) {
     const entry = entries.find(item => item.id === focusId);
     return <div className="feedback-page">
-      <div className="page-heading">
-        <h1 ref={focusedHeading} tabIndex={-1}>Cuộc trao đổi</h1>
-        <Button variant="secondary" onClick={onBack}>Về danh sách feedback</Button>
-      </div>
+      <section className="panel activity-panel page-header-panel" aria-labelledby="feedback-heading">
+        <div className="activity-panel-title">
+          <h1 id="feedback-heading" ref={focusedHeading} tabIndex={-1}>Cuộc trao đổi</h1>
+          <Button variant="secondary" onClick={onBack}>Về danh sách feedback</Button>
+        </div>
+      </section>
       {focusPending ? <p role="status">Đang mở cuộc trao đổi…</p>
         : entry ? <FeedbackList entries={[entry]} busy={busy} onEdit={onEdit} onRecall={onRecall}
           conversationActions={conversationActions} linkRecipients expandConversation />
@@ -288,13 +290,15 @@ export function FeedbackPage({ entries, busy, onSubmit, onEdit, onRecall, conver
   }
   return (
     <div className="feedback-page">
-      <div className="page-heading">
-        <div>
-          <h1>Feedback</h1>
-          <p>Trao đổi riêng với một hoặc nhiều thành viên trong Đội</p>
+      <section className="panel activity-panel page-header-panel" aria-labelledby="feedback-heading">
+        <div className="activity-panel-title">
+          <div>
+            <h1 id="feedback-heading">Feedback</h1>
+            <p className="activity-action-hint">Trao đổi riêng với một hoặc nhiều thành viên trong Đội</p>
+          </div>
+          <Button onClick={() => setComposing(true)} disabled={busy}><Plus size={17} aria-hidden="true" /> Gửi feedback</Button>
         </div>
-        <Button onClick={() => setComposing(true)} disabled={busy}><Plus size={17} aria-hidden="true" /> Gửi feedback</Button>
-      </div>
+      </section>
       <FeedbackList entries={entries} busy={busy} onEdit={onEdit} onRecall={onRecall} conversationActions={conversationActions} linkRecipients />
       {composing && <Dialog title="Gửi feedback" onClose={close} wide busy={busy}>
         <FeedbackComposer busy={busy} onSubmit={onSubmit} onSent={close} onCancel={close} />
