@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, LoaderCircle, MessageCircle, PawPrint, Send, X } from "lucide-react";
+import { ArrowDown, ChevronDown, LoaderCircle, MessageCircle, PawPrint, Send, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { callBong } from "../components/screen-cat";
 import {
@@ -14,9 +14,12 @@ import {
 import type { Member } from "../lib/club";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
+import { MemberName } from "./member-identity";
 import { Avatar } from "./ui";
 
 const chatEndpoint = "/api/games/chat";
+const presenceEndpoint = chatEndpoint + "/presence";
+const presenceIntervalMs = 30_000;
 const timeFormatter = new Intl.DateTimeFormat("vi-VN", {
   hour: "2-digit",
   minute: "2-digit",
@@ -24,9 +27,11 @@ const timeFormatter = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
 });
 
+type OnlineMember = Pick<Member, "id" | "name" | "avatarId">;
 type ChatApiResponse = {
   message?: GameChatMessage;
   messages: GameChatMessage[];
+  onlineMembers?: OnlineMember[];
   serverNow: number;
   revision: number;
   error?: string;
@@ -86,6 +91,7 @@ export default function GameChat({
   const { enabled: soundEnabled, play: playSound, unlock: unlockSound } = useGameSound();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<GameChatMessage[]>([]);
+  const [onlineMembers, setOnlineMembers] = useState<OnlineMember[]>();
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState("");
   const [mentionDraft, setMentionDraft] = useState<ReturnType<typeof mentionAtCaret>>();
@@ -208,16 +214,19 @@ export default function GameChat({
   const load = useCallback(async (signal?: AbortSignal) => {
     if (getInFlightRef.current) return;
     getInFlightRef.current = true;
+    const includeOnline = openRef.current;
     try {
-      const res = await fetch(chatEndpoint, { cache: "no-store", signal });
+      const res = await fetch(includeOnline ? chatEndpoint + "?online=1" : chatEndpoint, { cache: "no-store", signal });
       const data = await res.json() as ChatApiResponse;
       if (!res.ok) throw new Error(data.error || "Chưa tải được Chat tổng");
       if (!signal?.aborted) {
+        if (includeOnline) setOnlineMembers(data.onlineMembers);
         applyChatPayload(data, "get");
         setError(prev => (prev.startsWith("Chưa tải được") ? "" : prev));
       }
     } catch (problem) {
       if (!signal?.aborted && openRef.current) {
+        if (includeOnline) setOnlineMembers(undefined);
         setError(problem instanceof Error ? problem.message : "Chưa tải được Chat tổng");
       }
     } finally {
@@ -225,7 +234,36 @@ export default function GameChat({
     }
   }, [applyChatPayload]);
 
-  // Smart polling: 3000ms while open, 8000ms while closed; paused when document.hidden
+  useEffect(() => {
+    let pending: AbortController | undefined;
+    let nextHeartbeatAt = 0;
+    function heartbeat() {
+      const now = performance.now();
+      if (document.hidden || pending || now < nextHeartbeatAt) return;
+      nextHeartbeatAt = now + presenceIntervalMs / 2;
+      const request = new AbortController();
+      pending = request;
+      const timeout = window.setTimeout(() => request.abort(), 10_000);
+      void fetch(presenceEndpoint, { method: "POST", signal: request.signal })
+        .catch(() => {})
+        .finally(() => {
+          window.clearTimeout(timeout);
+          pending = undefined;
+        });
+    }
+    heartbeat();
+    const interval = window.setInterval(heartbeat, presenceIntervalMs);
+    document.addEventListener("visibilitychange", heartbeat);
+    window.addEventListener("online", heartbeat);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", heartbeat);
+      window.removeEventListener("online", heartbeat);
+      pending?.abort();
+    };
+  }, []);
+
+  // Poll less frequently while the drawer is closed, and pause in hidden tabs.
   useEffect(() => {
     const controller = new AbortController();
     const initialTimer = window.setTimeout(() => {
@@ -408,7 +446,7 @@ export default function GameChat({
                 <h2 id="gc-drawer-title">Chat Tổng Muôn Màu</h2>
                 <small>
                   {messages.length > 0
-                    ? `${messages.length} tin · ${uniqueTalkers} thành viên · Đang ở ${currentRoomInfo.label}`
+                    ? `${messages.length} tin · ${uniqueTalkers} người đã nhắn · Đang ở ${currentRoomInfo.label}`
                     : `Phòng trò chuyện chung · Đang ở ${currentRoomInfo.label}`}
                 </small>
               </div>
@@ -422,6 +460,27 @@ export default function GameChat({
               <X size={16} aria-hidden="true" />
             </button>
           </header>
+
+          <details className="gc-presence">
+            <summary>
+              <span className="gc-presence-dot" data-online={!!onlineMembers?.length} aria-hidden="true" />
+              <span>{onlineMembers ? `${onlineMembers.length} đang online` : "Thành viên online"}</span>
+              <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            {onlineMembers?.length ? (
+              <ul className="gc-presence-members" aria-label="Thành viên đang online">
+                {onlineMembers.map(({ id, name, avatarId }) => (
+                  <li key={id}>
+                    <Avatar memberId={id} name={name} photoId={avatarId} size="small" />
+                    <MemberName memberId={id} name={name} className="gc-presence-name" />
+                    {id === memberId && <small>Bạn</small>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>{onlineMembers ? "Chưa có thành viên online" : "Đang cập nhật danh sách"}</p>
+            )}
+          </details>
 
           <div
             ref={listRef}

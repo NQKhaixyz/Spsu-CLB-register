@@ -1,5 +1,5 @@
 import { applyGameChatMessage, GameChatError, gameChatView, parseGameChatCommand, type GameChatMessage } from "../../../../lib/game-chat";
-import { getNativeUserWithClub } from "../../../../lib/native-auth";
+import { getNativeUserWithClub, onlineWorkspaceMembers } from "../../../../lib/native-auth";
 import { AuthError } from "../../../../lib/password";
 import { readBody, verifyOrigin } from "../../../../lib/photo-upload";
 import { mutate } from "../../../../lib/store";
@@ -20,7 +20,14 @@ export async function GET(request: Request) {
   try {
     const user = await getNativeUserWithClub(request);
     if (!user) return json({ error: "Vui lòng đăng nhập để xem Chat tổng" }, 401);
-    return json({ ...gameChatView(user.club, Date.now()), revision: user.revision });
+    const now = Date.now();
+    const onlineMembers = new URL(request.url).searchParams.get("online") === "1"
+      ? await onlineWorkspaceMembers(user.club, now).catch(error => {
+          console.error("game-chat:online-members", error);
+          return undefined;
+        })
+      : undefined;
+    return json({ ...gameChatView(user.club, now), revision: user.revision, onlineMembers });
   } catch (error) {
     return failure(error);
   }

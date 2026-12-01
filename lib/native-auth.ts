@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { applyAction, type Identity } from "./actions";
 import { mutate, readState } from "./store";
-import { syncWeeks, today, uid } from "./club";
+import { syncWeeks, today, uid, type Club } from "./club";
 import { personKey } from "./availability";
 import {
   AuthError,
@@ -100,6 +100,30 @@ export async function getNativeUser(request: Request): Promise<(Identity & { acc
   const { userId, displayName, email, accountId, login } = session;
   return { userId, displayName, email, accountId, login };
 }
+const onlineWindowMs = 75_000;
+const minimumSeenUpdateMs = 15_000;
+
+export async function markWorkspaceSessionSeen(request: Request, now = Date.now()) {
+  const token = cookieToken(request, "workspace");
+  if (!/^[0-9a-f]{64}$/.test(token)) return;
+  await db().prepare(`UPDATE auth_sessions SET last_seen_at=?
+    WHERE token_hash=? AND expires_at>? AND (last_seen_at IS NULL OR last_seen_at<=?)`)
+    .bind(now, await tokenHash(token), now, now - minimumSeenUpdateMs).run();
+}
+
+export async function onlineWorkspaceMembers(club: Club, now = Date.now()) {
+  const { results } = await db().prepare(`SELECT DISTINCT a.user_id AS userId
+    FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id
+    WHERE s.last_seen_at>? AND s.expires_at>?`)
+    .bind(now - onlineWindowMs, now).all<{ userId: string }>();
+  const online = new Set(results.map(row => row.userId));
+  return club.members
+    .filter(member => member.active && member.userId && online.has(member.userId) &&
+      !(club.testAccountsDisabled && member.userId === "native:test-member"))
+    .map(({ id, name, avatarId }) => ({ id, name, avatarId }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+}
+
 export async function getCreditIssuer(request: Request) {
   const account = await sessionAccount(request, "credit-issuer");
   return account?.user_id === creditIssuer.userId && account.id === creditIssuer.id && account.login === creditIssuer.login

@@ -31,7 +31,8 @@ export const authSessions = sqliteTable("auth_sessions", {
     .notNull()
     .references(() => authAccounts.id, { onDelete: "cascade" }),
   expiresAt: integer("expires_at").notNull(),
-});
+  lastSeenAt: integer("last_seen_at"),
+}, table => [index("auth_sessions_last_seen").on(table.lastSeenAt)]);
 export const authAttempts = sqliteTable("auth_attempts", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),

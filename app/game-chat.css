@@ -226,6 +226,64 @@
   transform: translateY(-1px);
 }
 
+.gc-presence {
+  flex: none;
+  background: #f4faef;
+  color: #2d5540;
+  border-bottom: 1px solid #e0ead9;
+}
+
+.gc-presence summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 14px;
+  list-style: none;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gc-presence summary::-webkit-details-marker { display: none; }
+.gc-presence summary:focus-visible { outline: 2px solid #348052; outline-offset: -3px; }
+.gc-presence summary > svg { margin-inline-start: auto; }
+.gc-presence[open] summary > svg { transform: rotate(180deg); }
+
+.gc-presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #84958a;
+}
+
+.gc-presence-dot[data-online="true"] { background: #278449; }
+
+.gc-presence-members {
+  display: grid;
+  gap: 5px;
+  max-height: min(132px, 22dvh);
+  padding: 1px 14px 9px;
+  margin: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gc-presence-members li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 2px;
+  font-size: .875rem;
+}
+
+.gc-presence-name { min-width: 0; overflow-wrap: anywhere; }
+.gc-presence-members small { margin-inline-start: auto; color: #4d6958; }
+.gc-presence p { margin: 0; padding: 0 14px 9px; font-size: .875rem; }
+.gc-presence[open] ~ .gc-messages { min-height: 0; }
+
 /* Message Feed */
 .gc-messages {
   flex: 1 1 auto;
