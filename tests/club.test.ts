@@ -29,6 +29,7 @@ import "./co-ca-ngua.test";
 import "./tien-len.test";
 import "./game-chat.test";
 import "./daily-quests.test";
+import "./plinko.test";
 import "./mystery-box.test";
 import "./executive-penalties.test";
 import assert from "node:assert/strict";

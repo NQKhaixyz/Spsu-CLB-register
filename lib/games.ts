@@ -34,6 +34,12 @@ import {
   type DailyQuestsView, type StoredDailyQuestState,
 } from "./daily-quests";
 import {
+  PLINKO_MAX_BALLS, PLINKO_RECENT_LIMIT, PLINKO_RISKS, PLINKO_ROWS,
+  plinkoBallPayoutCents, plinkoMaxMultiplier, resolvePlinkoBatch,
+  type PlinkoCommand, type PlinkoDropBatch, type PlinkoRecentItem,
+  type PlinkoRisk, type PlinkoRows,
+} from "./plinko";
+import {
   applyTienLenCommand, removeTienLenMember, TIEN_LEN_MAX_STAKE, tickTienLenRoom, tickTienLenRooms,
   tienLenRandom, tienLenRoomFor, tienLenView,
   type TienLenCommand, type TienLenFunds, type TienLenIdentity, type TienLenRoom, type TienLenView,
@@ -88,6 +94,7 @@ type Wallet = {
   hammersPurchased?: number;
   spins: WheelSpin[];
   flips?: CoinFlip[];
+  plinko?: PlinkoRecentItem[];
   baccarat?: BaccaratRoundResult[];
   blackjack?: {
     active?: BlackjackRound;
@@ -2754,5 +2761,135 @@ export function applyDailyQuestCommand(
     claimedCredits: Math.floor(totalRewardCents / creditCents),
     claimedCents: totalRewardCents,
     ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+  };
+}
+
+export type PlinkoView = {
+  revision: number;
+  balanceCents: number;
+  walletVersion: number;
+  maxStakeByMode: Record<string, number>;
+  cupidPartnerId?: string;
+  recent: PlinkoRecentItem[];
+};
+
+export function maxPlinkoStake(
+  club: Club,
+  memberId: string,
+  rows: PlinkoRows,
+  risk: PlinkoRisk,
+  count = 1,
+): number {
+  const safeCount = Math.max(1, Math.min(PLINKO_MAX_BALLS, Math.floor(count)));
+  const balanceCents = BigInt(creditWalletBalance(club, memberId));
+  const maxByBalance = balanceCents / BigInt(creditCents * safeCount);
+  const maxMult = plinkoMaxMultiplier(rows, risk);
+  const worstNetPerBall = BigInt(Math.max(1, plinkoBallPayoutCents(1, maxMult) - creditCents));
+  const pairMultiplier = creditPair(club, memberId) ? two : BigInt(1);
+  const headroom = creditHeadroom(club, memberId);
+  const maxByHeadroom = headroom > zero
+    ? headroom / (worstNetPerBall * BigInt(safeCount) * pairMultiplier)
+    : zero;
+  const maxByCap = BigInt(maxBalance) / BigInt(plinkoBallPayoutCents(1, maxMult) * safeCount);
+  const smallest = [maxByBalance, maxByHeadroom, maxByCap].reduce((a, b) => (a < b ? a : b));
+  return smallest > zero ? Number(smallest) : 0;
+}
+
+export function plinkoView(club: Club, memberId: string, revision: number): PlinkoView {
+  const wallet = walletFor(club.games, memberId);
+  const maxStakeByMode: Record<string, number> = {};
+  for (const rows of PLINKO_ROWS) {
+    for (const risk of PLINKO_RISKS) {
+      maxStakeByMode[`${rows}:${risk}`] = maxPlinkoStake(club, memberId, rows, risk, 1);
+    }
+  }
+  const cupidPartnerId = cupidCreditPartnerId(club, memberId);
+  return {
+    revision,
+    balanceCents: creditWalletBalance(club, memberId),
+    walletVersion: wallet.version,
+    maxStakeByMode,
+    ...(cupidPartnerId ? { cupidPartnerId } : {}),
+    recent: wallet.plinko ?? [],
+  };
+}
+
+export function applyPlinkoDrop(
+  club: Club,
+  memberId: string,
+  command: PlinkoCommand,
+  at: number,
+  drawBit?: () => 0 | 1,
+): PlinkoDropBatch {
+  const member = club.members.find(item => item.id === memberId && item.active);
+  if (!member || !canReceiveCredits(club, member)) {
+    throw new GameRuleError("Tài khoản chưa thể chơi Plinko credits", 403);
+  }
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const wallet = walletFor(games, memberId);
+
+  const previous = wallet.plinko?.find(item => item.id === command.id);
+  if (previous) {
+    if (
+      previous.stake !== command.stake ||
+      previous.count !== command.count ||
+      previous.rows !== command.rows ||
+      previous.risk !== command.risk
+    ) {
+      throw new GameRuleError("Lượt thả Plinko đã dùng cấu hình khác", 409);
+    }
+    return { ...previous, walletVersion: wallet.version, balls: [] };
+  }
+
+  if (wallet.version !== command.walletVersion) {
+    throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
+  }
+
+  const totalStakeCents = BigInt(command.stake) * BigInt(command.count) * BigInt(creditCents);
+  const beforeBalance = creditWalletBalance(club, memberId);
+  if (totalStakeCents > BigInt(beforeBalance)) {
+    throw new GameRuleError("Bạn không đủ credits cho lượt thả xu này", 409);
+  }
+
+  const maxMult = plinkoMaxMultiplier(command.rows, command.risk);
+  const worstGrossCents = BigInt(command.count) * BigInt(plinkoBallPayoutCents(command.stake, maxMult));
+  const worstNetCents = worstGrossCents - totalStakeCents;
+  const pairMultiplier = creditPair(club, memberId) ? two : BigInt(1);
+  if (worstNetCents > zero && worstNetCents * pairMultiplier > creditHeadroom(club, memberId)) {
+    throw new GameRuleError("Mức cược vượt giới hạn thưởng tối đa", 400);
+  }
+
+  const outcome = resolvePlinkoBatch(command.stake, command.count, command.rows, command.risk, drawBit);
+  const label = outcome.netCents > 0
+    ? `Plinko ${command.rows} tầng · ${command.count} xu (Đỉnh ×${outcome.maxMultiplier})`
+    : `Plinko ${command.rows} tầng · Thả ${command.count} xu`;
+  const movements: CreditMovement[] = outcome.netCents !== 0
+    ? [{ kind: "plinko", label, changeCents: outcome.netCents }]
+    : [];
+
+  const { wallet: next, repaidCents } = updateCreditIncome(club, memberId, at, movements, outcome.netCents);
+  const recentEntry: PlinkoRecentItem = {
+    id: command.id,
+    at,
+    rows: command.rows,
+    risk: command.risk,
+    stake: command.stake,
+    count: command.count,
+    totalStakeCents: outcome.totalStakeCents,
+    totalPayoutCents: outcome.totalPayoutCents,
+    netCents: outcome.netCents,
+    maxMultiplier: outcome.maxMultiplier,
+    balanceCents: next.balanceCents,
+    buckets: outcome.balls.map(b => b.bucket),
+    multipliers: outcome.balls.map(b => b.multiplier),
+    ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
+    ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - beforeBalance } : {}),
+  };
+  next.plinko = [recentEntry, ...(wallet.plinko ?? [])].slice(0, PLINKO_RECENT_LIMIT);
+
+  return {
+    ...recentEntry,
+    walletVersion: next.version,
+    balls: outcome.balls,
   };
 }

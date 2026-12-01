@@ -15,6 +15,7 @@ import {
   RotateCw,
   Shield,
   Spade,
+  Sparkles,
   Sun,
   Trophy,
   Volume2,
@@ -36,6 +37,7 @@ export type GameNavTab =
   | "xo"
   | "coinflip"
   | "wheel"
+  | "plinko"
   | "exchange"
   | "creditLoans"
   | "creditItems"
@@ -53,6 +55,7 @@ const playItems: readonly NavItem[] = [
   { id: "xo", label: "Cờ XO", icon: Grid3X3 },
   { id: "coinflip", label: "Tung Xu", icon: Coins },
   { id: "wheel", label: "Vòng Quay", icon: RotateCw },
+  { id: "plinko", label: "Plinko", icon: Sparkles },
 ];
 
 const economyItems: readonly NavItem[] = [

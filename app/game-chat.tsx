@@ -38,6 +38,7 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   xo: { label: "Cờ XO", tone: "wood" },
   coinflip: { label: "Tung Xu", tone: "gold" },
   wheel: { label: "Vòng Quay", tone: "rainbow" },
+  plinko: { label: "Plinko", tone: "gold" },
 };
 
 function normalizeGameSlug(tab: string): string {

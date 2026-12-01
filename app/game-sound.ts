@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal" | "tick" | "coin" | "place" | "trap" | "cock" | "click" | "hop" | "bonk" | "flip" | "fanfare";
+export type GameSound = "dice" | "step" | "card" | "chip" | "gain" | "loss" | "deal" | "tick" | "coin" | "place" | "trap" | "cock" | "click" | "hop" | "bonk" | "flip" | "fanfare" | "plink";
 type Tone = readonly [offset: number, duration: number, startHz: number, endHz: number, volume: number, wave: OscillatorType];
 type Noise = readonly [offset: number, duration: number, frequency: number, volume: number];
 const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[] }> = {
@@ -56,6 +56,10 @@ const cues: Record<GameSound, { tones?: readonly Tone[]; noise?: readonly Noise[
       [.16, .18, 783.99, 783.99, .065, "sine"],
       [.24, .34, 1046.5, 1046.5, .07, "sine"],
     ],
+  },
+  plink: {
+    tones: [[0, .055, 880, 1180, .034, "sine"]],
+    noise: [[0, .016, 4200, .04]],
   },
 };
 
@@ -185,7 +189,31 @@ function toggle() {
   if (memoryPreference) unlock();
 }
 
+const plinkNotes = [523.25, 587.33, 659.25, 783.99, 880, 987.77, 1046.5, 1174.66, 1318.51];
+
+function playPlink(rowIndex: number, totalRows: number) {
+  if (typeof document === "undefined" || document.hidden || !getEnabled()) return;
+  const context = audio, output = master;
+  if (!context || !output || context.state !== "running") return;
+  try {
+    const ratio = totalRows > 1 ? Math.max(0, Math.min(1, rowIndex / (totalRows - 1))) : 0.5;
+    const note = plinkNotes[Math.min(plinkNotes.length - 1, Math.floor(ratio * plinkNotes.length))];
+    const start = context.currentTime + .001;
+    const tone = context.createOscillator();
+    const gain = envelope(context, output, start, .048, .026);
+    tone.type = "triangle";
+    tone.frequency.setValueAtTime(note, start);
+    tone.frequency.exponentialRampToValueAtTime(note * 1.06, start + .045);
+    tone.connect(gain);
+    tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+    tone.start(start);
+    tone.stop(start + .048);
+  } catch {
+    // Keep drop animations smooth if audio is busy.
+  }
+}
+
 export function useGameSound() {
   const enabled = useSyncExternalStore(subscribe, getEnabled, defaultEnabled);
-  return { enabled, toggle, play, unlock };
+  return { enabled, toggle, play, playPlink, unlock };
 }

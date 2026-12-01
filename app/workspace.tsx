@@ -183,6 +183,7 @@ type Tab =
   | "creditItems"
   | "xo"
   | "wheel"
+  | "plinko"
   | "members"
   | "reports"
   | "semesterScores"
@@ -203,12 +204,13 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: ["personal", "feedback"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
 const TienLen = lazy(() => import("./tien-len"));
 const MysteryBox = lazy(() => import("./mystery-box"));
+const Plinko = lazy(() => import("./plinko"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -3519,6 +3521,10 @@ export default function Workspace() {
               ) : activeTab === "mystery-box" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Roulette 3D Thú Cưng</p>}>
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
+              ) : activeTab === "plinko" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Plinko Hạt Dẻ 3D</p>}>
+                  <Plinko key={me.id} />
                 </Suspense>
               ) : activeTab === "exchange" ? (
                 <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />

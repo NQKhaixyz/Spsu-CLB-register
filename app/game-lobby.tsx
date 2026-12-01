@@ -33,6 +33,7 @@ const titles = {
   xo: "Cờ XO Gỗ Xinh",
   coinflip: "Tung Xu Cầu Vồng",
   wheel: "Vòng Quay Muôn Màu",
+  plinko: "Plinko Hạt Dẻ 3D",
 } as const;
 
 type Game = keyof typeof titles;
@@ -150,6 +151,17 @@ const catalog: readonly GameCatalogEntry[] = [
     cover: "/games/covers/wheel.jpg",
     accent: "mint",
   },
+  {
+    id: "plinko",
+    title: "Plinko Hạt Dẻ 3D",
+    subtitle: "Thả cùng lúc tới 20 xu vàng nảy qua 8–16 tầng chốt lung linh và săn ô góc ×1.000",
+    tag: "MỚI · THẢ NHIỀU XU",
+    players: "1 người · Tới 20 xu/lần",
+    payout: "Lên tới ×1.000",
+    mode: "solo",
+    cover: "/games/covers/plinko-cover.jpg",
+    accent: "honey",
+  },
 ];
 
 const spotlights: readonly {
@@ -161,6 +173,15 @@ const spotlights: readonly {
   chips: readonly string[];
   cover: string;
 }[] = [
+  {
+    game: "plinko",
+    eyebrow: "MỚI RA MẮT · THẢ NHIỀU XU CÙNG LÚC",
+    title: "Plinko Hạt Dẻ 3D",
+    description: "Chị Sóc Nâu và Bé Cánh Cụt mời bạn thả mưa xu vàng tới 20 xu mỗi lượt — tự chọn 8–16 tầng chốt, Turbo 2× và săn ô góc ×1.000!",
+    cta: "Chơi Plinko ngay",
+    chips: ["Thả 1–20 xu/lần", "Tới ×1.000", "Chế độ Tự thả & Turbo"],
+    cover: "/games/covers/plinko-cover.jpg",
+  },
   {
     game: "tien-len",
     eyebrow: "MỚI RA MẮT · ĐẤU BÀI 13 LÁ",
@@ -318,7 +339,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           </span>
           <h1>Thế Giới Muôn Màu của Cánh Cụt và Chị Sóc Nâu</h1>
           <p className="game-hub-subtitle">
-            Cùng Bé Cánh Cụt và Chị Sóc Nâu vui hết mình với 9 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều Hạt Dẻ Credits!
+            Cùng Bé Cánh Cụt và Chị Sóc Nâu vui hết mình với 10 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều Hạt Dẻ Credits!
           </p>
         </div>
       </div>
@@ -382,7 +403,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
               aria-selected={index === spotlightIndex}
               onClick={() => setSpotlightIndex(index)}
             >
-              {roomShortLabels[item.game as GameLobbyRoom["game"]] ?? item.title}
+              {item.game === "plinko" ? "Plinko" : (roomShortLabels[item.game as GameLobbyRoom["game"]] ?? item.title)}
             </button>
           ))}
         </div>
@@ -549,7 +570,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
       <div className="game-hub-catalog-head">
         <div>
           <span className="game-hub-section-eyebrow">BỘ SƯU TẬP THÚ CƯNG 3D</span>
-          <h2 id="game-catalog-heading">9 Trò Chơi Muôn Màu</h2>
+          <h2 id="game-catalog-heading">10 Trò Chơi Muôn Màu</h2>
         </div>
         <div className="game-catalog-filters" role="group" aria-label="Lọc danh mục trò chơi">
           <button type="button" aria-pressed={catalogFilter === "all"} onClick={() => setCatalogFilter("all")}>

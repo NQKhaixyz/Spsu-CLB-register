@@ -1073,9 +1073,103 @@
 .casino-lounge[data-game-theme="dark"] .ludo-cupid-note,
 .casino-lounge[data-game-theme="dark"] .tl-cupid-note,
 .casino-lounge[data-game-theme="dark"] .roulette-cupid-note,
-.casino-lounge[data-game-theme="dark"] .bac-cupid-strip {
+.casino-lounge[data-game-theme="dark"] .bac-cupid-strip,
+.casino-lounge[data-game-theme="dark"] .plinko-cupid-note {
   background: rgba(244, 63, 142, 0.14);
   border-color: rgba(244, 114, 182, 0.42);
   color: #ffb8d6;
 }
+
+/* ==========================================================================
+   Plinko Hạt Dẻ 3D (.plinko-*)
+   ========================================================================== */
+.casino-lounge[data-game-theme="dark"] .plinko-shell {
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-header,
+.casino-lounge[data-game-theme="dark"] .plinko-console,
+.casino-lounge[data-game-theme="dark"] .plinko-stage-card {
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, rgba(20, 29, 59, 0.96) 0%, rgba(12, 18, 39, 0.98) 100%);
+  color: #f1f5ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-mascots {
+  border-color: rgba(125, 211, 252, 0.4);
+  background: linear-gradient(180deg, #1b2d59 0%, #151e3f 100%);
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-header h1,
+.casino-lounge[data-game-theme="dark"] .plinko-field-head,
+.casino-lounge[data-game-theme="dark"] .plinko-batch-summary strong,
+.casino-lounge[data-game-theme="dark"] .plinko-stats-grid strong,
+.casino-lounge[data-game-theme="dark"] .plinko-recent-head h2,
+.casino-lounge[data-game-theme="dark"] .plinko-recent-meta strong {
+  color: #f4f7ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-field-head small,
+.casino-lounge[data-game-theme="dark"] .plinko-batch-summary,
+.casino-lounge[data-game-theme="dark"] .plinko-stats-grid span,
+.casino-lounge[data-game-theme="dark"] .plinko-ribbon-label,
+.casino-lounge[data-game-theme="dark"] .plinko-ribbon small,
+.casino-lounge[data-game-theme="dark"] .plinko-recent-head small,
+.casino-lounge[data-game-theme="dark"] .plinko-recent-meta small {
+  color: #a7b8e0;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-eyebrow {
+  background: rgba(255, 212, 100, 0.16);
+  border-color: rgba(255, 212, 100, 0.45);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-hype-pill {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(125, 211, 252, 0.36);
+  color: #9be0ff;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-batch-summary,
+.casino-lounge[data-game-theme="dark"] .plinko-stats-grid,
+.casino-lounge[data-game-theme="dark"] .plinko-recent li,
+.casino-lounge[data-game-theme="dark"] .plinko-guide-row {
+  background: #172144;
+  border-color: rgba(125, 211, 252, 0.24);
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-mini-op,
+.casino-lounge[data-game-theme="dark"] .plinko-chips button,
+.casino-lounge[data-game-theme="dark"] .plinko-ball-pills button,
+.casino-lounge[data-game-theme="dark"] .plinko-seg-group button,
+.casino-lounge[data-game-theme="dark"] .plinko-toggle-pill {
+  background: #1a2448;
+  border-color: rgba(125, 211, 252, 0.26);
+  color: #e4eeff;
+  box-shadow: 0 2px 0 #090e20;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-ribbon-pill {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(125, 211, 252, 0.35);
+  color: #bae6fd;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-ribbon-pill[data-win="true"] {
+  background: rgba(255, 212, 100, 0.18);
+  border-color: rgba(255, 212, 100, 0.48);
+  color: #ffe38f;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-stats-grid strong[data-sign="pos"],
+.casino-lounge[data-game-theme="dark"] .plinko-recent-net[data-sign="pos"] {
+  color: #4ef2a6;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-stats-grid strong[data-sign="neg"],
+.casino-lounge[data-game-theme="dark"] .plinko-recent-net[data-sign="neg"] {
+  color: #ff7b9c;
+}
+
 
