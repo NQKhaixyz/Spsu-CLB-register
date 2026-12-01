@@ -53,6 +53,7 @@ function EventEndDate({ date }: { date: string }) {
 }
 
 function eventPointsLabel(event: ClubEvent) {
+  if (event.dailyQuestEvent) return `${formatScore(event.points)} điểm mỗi ngày hoàn thành đủ nhiệm vụ`;
   if (event.scoringMode === "contribution") return "BĐH chấm điểm theo đóng góp từng thành viên";
   if (event.scoringMode === "perRound") return `${formatScore(event.points)} điểm × số lượt đã duyệt`;
   if (event.participationMultiplier !== undefined) return `${formatScore(event.points)} điểm lượt đầu · Hệ số ×${formatScore(event.participationMultiplier)}`;
@@ -76,10 +77,11 @@ function eventRegistrationGroups(event: ClubEvent, rows: ActivityRegistration[])
   return [...groups.values()];
 }
 
-export default function Activities({ club, me, isAdmin, busy, onAction, onEvidenceSaved, focusEvent, onViewEvent }: Omit<ActivityProps, "week"> & {
+export default function Activities({ club, me, isAdmin, busy, onAction, onEvidenceSaved, focusEvent, onViewEvent, onOpenQuests }: Omit<ActivityProps, "week"> & {
   onEvidenceSaved: () => void;
   focusEvent?: { id: string };
   onViewEvent?: (eventId: string) => void;
+  onOpenQuests?: () => void;
 }) {
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -300,7 +302,9 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               {awaitingRegistration > 0 && <Button disabled={busy} onClick={() => showRegistrations(event.id)}>
                 Duyệt đăng ký <span className="activity-count">{awaitingRegistration}</span>
               </Button>}
-              {!isAdmin && !cancelled && !ended && (!own || multiple) && <Button disabled={busy}
+              {!isAdmin && event.dailyQuestEvent && !cancelled && !ended && onOpenQuests &&
+                <Button onClick={onOpenQuests}>Mở Trò chơi</Button>}
+              {!isAdmin && !event.dailyQuestEvent && !cancelled && !ended && (!own || multiple) && <Button disabled={busy}
                 variant={actionableProof || awaitingRegistration ? "secondary" : "primary"} onClick={() => void register(event)}>
                 {own && multiple ? "Đăng ký thêm lượt" : "Đăng ký tham gia"}
               </Button>}
@@ -311,9 +315,11 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
               {isAdmin && <details className="event-management">
                 <summary className="btn secondary">Quản lý <ChevronDown size={15} aria-hidden="true" /></summary>
                 <div className="event-management-menu">
-                  <Button variant="secondary" onClick={() => showRegistrations(event.id)}>Người tham gia</Button>
+                  <Button variant="secondary" onClick={() => showRegistrations(event.id)}>
+                    {event.dailyQuestEvent ? "Kết quả nhiệm vụ" : "Người tham gia"}
+                  </Button>
                   <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "edit", event })}>
-                    {scoringOpen && !cancelled ? "Sửa sự kiện" : "Sửa thông tin"}
+                    {scoringOpen && !cancelled && !event.dailyQuestEvent ? "Sửa sự kiện" : "Sửa thông tin"}
                   </Button>
                   {cancelled ? scoringOpen && <Button variant="secondary" disabled={busy}
                     onClick={() => setEventDialog({ mode: "restore", event })}>Khôi phục sự kiện</Button> : <>
@@ -325,24 +331,24 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             </div>
             <div className="event-card-meta">
               {!cancelled && <span className="event-points">{eventPointsLabel(event)}</span>}
-              {!cancelled && ended && <span>{scoringOpen
+              {!cancelled && ended && !event.dailyQuestEvent && <span>{scoringOpen
                 ? `Hạn duyệt và chỉnh điểm đến hết ${dateLabel(scoreChangeThrough(event.endDate), true)}` : "Đã chốt điểm"}</span>}
               {!cancelled && event.requiresEvidence && (multiple || isAdmin || !own?.confirmedDirectly) && <span>Cần ảnh hoặc link minh chứng</span>}
-              {own && !multiple && !cancelled && <Badge status={own.status === "confirmed" ? "attending" : own.status === "pending" ? "pending" : "neutral"}>
+              {own && !event.dailyQuestEvent && !multiple && !cancelled && <Badge status={own.status === "confirmed" ? "attending" : own.status === "pending" ? "pending" : "neutral"}>
                 {eventRegistrationLabel(own, evidence, now, scoringOpen)}
               </Badge>}
               {!cancelled && !multiple && evidence?.evidence && <EvidenceSubmittedTime submittedAt={evidence.evidence.submittedAt} />}
               {multiple && ownRows.length > 0 && !cancelled && <span>{ownRows.length} lượt của bạn</span>}
               {perRound && !isAdmin && !cancelled && own?.status === "confirmed" &&
-                <span>{recordedEventQuantity(ownRows)} lượt đã ghi nhận</span>}
-              {isAdmin && !cancelled && <span>{recordedEventQuantity(eventRows)} lượt đã duyệt</span>}
+                <span>{recordedEventQuantity(ownRows)} {event.dailyQuestEvent ? "ngày đã hoàn thành" : "lượt đã ghi nhận"}</span>}
+              {isAdmin && !cancelled && <span>{recordedEventQuantity(eventRows)} {event.dailyQuestEvent ? "lượt hoàn thành nhiệm vụ ngày" : "lượt đã duyệt"}</span>}
             </div>
           </div>
         </details>;
       })}</div> : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
     </section>
     {!isAdmin && <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
-      <PanelHead title="Kết quả tham gia của tôi" description="Lượt được BĐH duyệt tính điểm vào tuần kết thúc sự kiện" />
+      <PanelHead title="Kết quả tham gia của tôi" description="Điểm nhiệm vụ ghi theo ngày hoàn thành. Lượt do BĐH duyệt tính vào tuần kết thúc sự kiện" />
       <div className="activity-search"><Field label="Lọc theo sự kiện"><select value={selectedEvent} onChange={e=>setEventFilter(e.target.value)}><option value="">Tất cả sự kiện</option>{visibleEvents.map(event=><option key={event.id} value={event.id}>{event.name}{event.cancelledAt ? " (đã hủy)" : ""}</option>)}</select></Field></div>
       {!resultGroups.some(group => group.rows.length) ? <Empty title="Chưa có kết quả tham gia" />
         : <div className="activity-list">{resultGroups.flatMap(({ rows }) => rows).map(({ row: r, event, group, evidence, proofs, pending, scoringOpen }) => {
@@ -363,11 +369,13 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         <div><strong>{activityName(club,r)}{allowsMultipleEventRounds(event) && ` · Lượt ${roundNumber(r)}`}</strong>
         <p className="event-participant">
           {participant && <Avatar memberId={participant.id} name={participant.name} photoId={participant.avatarId} size="small" />}
-          <span><MemberName memberId={r.memberId} /> · {cancelled ? "Ngày kết thúc dự kiến" : "Ngày tính điểm"}: {dateLabel(r.date,true)}</span>
-        </p>{r.note?<p>{r.note}</p>:null}
-        <Badge status={cancelled ? "absent" : r.status==="confirmed"?"attending":r.status==="pending"?"pending":"neutral"}>{cancelled ? "Sự kiện đã hủy" : eventRegistrationLabel(r, evidence, now, scoringOpen)}</Badge>
+          <span><MemberName memberId={r.memberId} /> · {event.dailyQuestEvent
+            ? `Hoàn thành ${group.filter(row => row.status === "confirmed").map(row => dateLabel(row.date)).sort().join(", ")}`
+            : `${cancelled ? "Ngày kết thúc dự kiến" : "Ngày tính điểm"}: ${dateLabel(r.date, true)}`}</span>
+        </p>{r.note && !event.dailyQuestEvent ? <p>{r.note}</p> : null}
+        <Badge status={cancelled ? "absent" : r.status==="confirmed"?"attending":r.status==="pending"?"pending":"neutral"}>{cancelled ? "Sự kiện đã hủy" : event.dailyQuestEvent ? "Đã ghi điểm tự động" : eventRegistrationLabel(r, evidence, now, scoringOpen)}</Badge>
         {perRound && !cancelled && r.status === "confirmed" && <p className="hint">
-          {recorded} lượt đã ghi nhận{participant?.role === "member" && ` · ${formatScore(points)} điểm`}{r.decision && ` · ${r.decision}`}
+          {recorded} {event.dailyQuestEvent ? "ngày hoàn thành" : "lượt đã ghi nhận"}{participant?.role === "member" && ` · ${formatScore(points)} điểm`}{r.decision && ` · ${r.decision}`}
         </p>}
         {!perRound && participant?.role !== "admin" && <p className="hint">{formatScore(points)} điểm đã ghi nhận{r.decision?` · ${r.decision}`:""}</p>}
         {perRound && !cancelled && r.status === "declined" && r.decision && <p className="hint">{r.decision}</p>}</div>
@@ -432,7 +440,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
   onReview: (row: ActivityRegistration, action: PendingResultAction | "correct") => void;
   onQuickApprove: (row: ActivityRegistration) => void;
 }) {
-  const editable = scoringOpen && !event.cancelledAt;
+  const editable = scoringOpen && !event.cancelledAt && !event.dailyQuestEvent;
   const currentTab = editable ? tab : "processed";
   const pendingRows = rows.filter(result => result.row.status === "pending");
   const processedRows = editable ? rows.filter(result => result.row.status !== "pending") : rows;
@@ -440,7 +448,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
   const perRound = event.scoringMode === "perRound";
   const legacy = allowsMultipleEventRounds(event);
   const members = new Map(club.members.map(member => [member.id, member]));
-  return <Dialog title="Người tham gia" description={event.name} className="event-participants-dialog" onClose={onClose} busy={busy} focusDialog>
+  return <Dialog title={event.dailyQuestEvent ? "Kết quả nhiệm vụ" : "Người tham gia"} description={event.name} className="event-participants-dialog" onClose={onClose} busy={busy} focusDialog>
     <div className="event-participant-toolbar">
       {editable && <div className="event-participant-tabs" role="group" aria-label="Lọc người tham gia">
         <Button variant={currentTab === "pending" ? "primary" : "secondary"} aria-pressed={currentTab === "pending"} onClick={() => setTab("pending")}>
@@ -452,7 +460,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
       </div>}
       {editable && <Button variant="secondary" onClick={onAdd} disabled={busy}><Plus size={16} aria-hidden="true" /> Thêm người</Button>}
     </div>
-    {!editable && <p className="hint">{event.cancelledAt ? "Sự kiện đã hủy" : "Đã chốt điểm"}</p>}
+    {!editable && <p className="hint">{event.cancelledAt ? "Sự kiện đã hủy" : event.dailyQuestEvent ? "Ghi điểm tự động theo ngày hoàn thành" : "Đã chốt điểm"}</p>}
     {!currentRows.length ? <Empty title={currentTab === "pending" ? "Không có đăng ký chờ xử lý" : "Chưa có kết quả"} /> :
       <ul className="event-approval-list">
         {currentRows.map(result => {
@@ -468,7 +476,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
           const mayReapprove = !event.requiresEvidence ||
             (row.autoDeclinedAt === undefined && hasEventCorrectionEvidence(perRound ? group : [row]));
           const showCorrection = mayChange && (row.status === "confirmed" || (row.status === "declined" && mayReapprove));
-          const status = row.status === "confirmed" && perRound ? `${recorded} lượt` : eventRegistrationLabel(row, evidence, now, scoringOpen);
+          const status = row.status === "confirmed" && perRound ? `${recorded} ${event.dailyQuestEvent ? "ngày hoàn thành" : "lượt"}` : eventRegistrationLabel(row, evidence, now, scoringOpen);
           const points = row.status === "confirmed" && !event.cancelledAt
             ? perRound ? eventQuantityPoints(event.points, recorded) : activityPointsFor(club, row) : undefined;
           const showStatus = currentTab === "processed" || (event.requiresEvidence && !proofPending);
@@ -787,7 +795,8 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
   const [endDate, setEndDate] = useState(event?.endDate ?? currentDay);
   const [startTime, setStartTime] = useState(event?.startTime ?? "");
   const [endTime, setEndTime] = useState(event?.endTime ?? "");
-  const scoringLocked = !!event && (!!event.cancelledAt || !endDate || !canChangeEventScores({ endDate }));
+  const questEvent = event?.dailyQuestEvent === true;
+  const scoringLocked = !!event && (questEvent || !!event.cancelledAt || !endDate || !canChangeEventScores({ endDate }));
   const minEndDate = event || startDate > currentDay ? startDate : currentDay;
   return <Dialog title={event ? scoringLocked ? "Sửa thông tin sự kiện" : "Sửa sự kiện" : "Tạo sự kiện"} onClose={onClose} busy={busy} wide
     className={editorExpanded ? "event-composer-dialog bulletin-editor-expanded" : "event-composer-dialog"}>
@@ -813,6 +822,7 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
           <Field label="Địa điểm (không bắt buộc)"><input name="location" value={location} maxLength={eventLocationLimit}
             onChange={e => setLocation(e.currentTarget.value)} /></Field>
         </div>
+        {questEvent ? <p className="hint">{eventScheduleLabel(event!)}</p> : <>
         <div className="form-grid event-schedule-fields">
           <Field label="Ngày bắt đầu"><input name="startDate" type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></Field>
           <Field label="Giờ bắt đầu"><input name="startTime" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></Field>
@@ -821,7 +831,8 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
             value={endTime} onChange={e => setEndTime(e.currentTarget.value)} /></Field>
         </div>
         <p className="hint event-schedule-hint">Giờ Việt Nam · Có thể để trống</p>
-        {scoringLocked && <p className="notice">
+        </>}
+        {scoringLocked && !questEvent && <p className="notice">
           {event?.cancelledAt ? "Sự kiện đã hủy. Bạn vẫn có thể sửa thông tin và ngày giờ" :
             "Đã chốt điểm theo ngày kết thúc đang chọn. Bạn vẫn có thể sửa thông tin và ngày giờ"}
         </p>}
@@ -838,6 +849,7 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         </p>}
       </div>
       <div className="event-compose-settings">
+        {questEvent ? <p className="hint">{eventPointsLabel(event!)}</p> : <>
         <Field label="Cách nhập điểm">
           <select disabled={scoringLocked} value={scoreSource} onChange={e => setScoreSource(e.target.value as typeof scoreSource)}>
             {event && !event.scoringMode && <option value="legacy">Giữ cách tính hiện tại</option>}
@@ -866,6 +878,7 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
           {endDate && !scoringLocked && ` · Hạn duyệt ${dateLabel(scoreChangeThrough(endDate), true)}`}
         </p>
         <p className="hint">Các lượt đã duyệt được tính vào tuần kết thúc sự kiện</p>
+        </>}
       </div>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { eventScheduleLabel } from "./activity";
 import { bulletinAuthorId, isBulletinPublished, type BulletinPost } from "./bulletin";
 import { dutyLocationFor, isRosterMember, isShiftPublished, today, weekId, type Club, type Member } from "./club";
 import { legacyEventNoticeScore } from "./event-notice-score";
+import { gameChatMentionsMember } from "./game-chat";
 import {
   canReceiveDirectNotice, isNoticeId, noticeBodyLimit, noticeTitleLimit,
   type ActivityNoticeDraft, type WorkspaceNotification,
@@ -25,12 +26,25 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
     if (!recipients.includes(viewerId)) continue;
     notifications.push({ ...notice, kind: "direct", read: readBy?.includes(viewerId) ? true : undefined });
   }
+  for (const message of club.games?.chat ?? []) {
+    if (message.at > now || !gameChatMentionsMember(message, viewerId) || viewer.joined > today(new Date(message.at))) continue;
+    notifications.push({
+      id: message.id,
+      createdAt: message.at,
+      actorId: message.memberId,
+      read: message.mentionReadBy?.includes(viewerId) ? true : undefined,
+      kind: "chat",
+      title: message.mentions?.some(mention => !mention.memberId) ? "@ALL trong Chat tổng" : "Bạn được nhắc trong Chat tổng",
+      body: message.text,
+    });
+  }
   const events = new Map(club.events?.map(event => [event.id, event]));
   for (const { id, eventId, createdAt, readBy } of club.eventAnnouncements ?? []) {
     const event = events.get(eventId);
     if (!event || createdAt > now || viewer.joined > today(new Date(createdAt))) continue;
     notifications.push({ id, createdAt, actorId: event.createdBy, read: readBy?.includes(viewerId) ? true : undefined,
-      kind: "activity", title: "Sự kiện mới · " + event.name, body: [eventScheduleLabel(event), event.location].filter(Boolean).join("\n"),
+      kind: "activity", title: "Sự kiện mới · " + event.name,
+      body: [eventScheduleLabel(event), event.location, event.dailyQuestEvent ? event.description : undefined].filter(Boolean).join("\n"),
       target: { area: "event", eventId } });
   }
   if (!isRosterMember(viewer)) return notifications;
@@ -105,6 +119,11 @@ export function readWorkspaceNotifications(club: Club, viewerId: string, ids: Re
   }
   for (const notice of club.activityNotices ?? []) {
     if (ids.has(notice.id) && notice.memberId === viewerId) notice.read = true;
+  }
+  for (const message of club.games?.chat ?? []) {
+    if (ids.has(message.id) && gameChatMentionsMember(message, viewerId)) {
+      message.mentionReadBy = withReader(message.mentionReadBy, viewerId);
+    }
   }
 }
 

@@ -192,6 +192,7 @@ export type Club = {
   rules: Rule[];
   activityRegistrations?: ActivityRegistration[];
   events?: ClubEvent[];
+  publishedDailyQuestEventId?: string;
   pointDeductions?: PointDeduction[];
   manualActivities?: ManualActivity[];
   scoreCriteria?: ScoreCriterion[];

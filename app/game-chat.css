@@ -499,6 +499,42 @@
 }
 
 /* Input & Chunky 3D Send Dock */
+.gc-mentions {
+  max-height: 8rem;
+  overflow-y: auto;
+  margin-inline: 12px;
+  padding: 4px;
+  border: 1px solid #bdc9ad;
+  border-radius: 12px;
+  background: #f8fbf2;
+  color: #274836;
+}
+.gc-mentions > button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.gc-mentions > button:hover, .gc-mentions > button[aria-selected="true"] { background: #e7efd9; }
+.gc-mention {
+  padding-inline: 3px;
+  border-radius: 4px;
+  color: #194e39;
+  background: #e0f1c9;
+  font-weight: 750;
+}
+.gc-msg-row[data-focused="true"] .gc-bubble { outline: 2px solid #7c9c5c; outline-offset: 2px; }
+
 .gc-form {
   display: flex;
   align-items: center;

@@ -34,6 +34,7 @@ export function notificationCopy(notice: InboxNotification) {
   };
   if ("feedbackId" in notice) return feedbackCopy[notice.kind];
   switch (notice.kind) {
+    case "chat": return { title: notice.title, body: notice.body, icon: MessageSquare };
     case "direct": return { title: notice.title, body: notice.body, icon: Mail };
     case "activity": {
       const score = notice.eventScore;

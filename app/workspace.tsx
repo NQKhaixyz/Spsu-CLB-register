@@ -655,6 +655,11 @@ export default function Workspace() {
       label: "Xem điểm tuần", open: () => openScoreFromNotification(notice.week),
     });
     if (notice.kind === "duty") return openDutyFromNotification(notice.week, notice.shiftId);
+    if (notice.kind === "chat") {
+      closeProfile();
+      window.dispatchEvent(new CustomEvent("nhipdoi:open-game-chat", { detail: { messageId: notice.id } }));
+      return;
+    }
     if (notice.kind === "activity") {
       const { target } = notice;
       if (target.area === "duty") return openDutyFromNotification(target.week, target.shiftId);
@@ -3544,6 +3549,7 @@ export default function Workspace() {
             weeklyScorePage()
           ) : activeTab === "requests" ? (
             <Activities club={club} me={me} isAdmin={isAdmin} busy={busy} onAction={act} onEvidenceSaved={load} focusEvent={eventFocus}
+              onOpenQuests={() => go("games")}
               onViewEvent={eventId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "event" && notice.target.eventId === eventId)} />
           ) : activeTab === "duties" ? (
@@ -3605,7 +3611,7 @@ export default function Workspace() {
           </footer>
         </main>
       </div>
-      <GameChat key={me.id} memberId={me.id} currentGame={inGames ? activeTab : undefined} />
+      <GameChat key={me.id} memberId={me.id} members={club.members} currentGame={inGames ? activeTab : undefined} />
       {isAdmin && composingNotice && <DirectNoticeComposer senderId={me.id} people={club.members} busy={busy}
         onSend={(draft, onError) => act("sendDirectNotice", draft, "Đã gửi thông báo", false, onError)}
         onClose={() => setComposingNotice(false)} />}

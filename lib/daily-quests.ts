@@ -69,6 +69,15 @@ export type DailyQuestsView = {
   allGames: readonly DailyQuestGame[];
   quests: DailyQuestItemView[];
   canClaim: boolean;
+  event?: {
+    name: string;
+    startDate: string;
+    endDate: string;
+    pointsPerDay: number;
+    maxPoints: number;
+    earnedPoints: number;
+    awardedToday: boolean;
+  };
 };
 
 export type DailyQuestCommand =
@@ -351,9 +360,7 @@ export function buildDailyQuestsView(
   const remainingCredits = Math.max(0, DAILY_QUEST_MAX_CREDITS - earnedCredits);
 
   const quests: DailyQuestItemView[] = defs.map(def => {
-    const rawProgress = def.metric === "distinctGames"
-      ? playedGames.length
-      : (active?.counts[def.metric] ?? 0);
+    const rawProgress = questProgress(active, def.metric, playedGames.length);
     const progress = Math.min(def.target, Math.max(0, rawProgress));
     const completed = rawProgress >= def.target;
     const claimed = claimedSet.has(def.id);
@@ -387,6 +394,15 @@ export function buildDailyQuestsView(
     quests,
     canClaim,
   };
+}
+
+function questProgress(stored: StoredDailyQuestState | undefined, metric: DailyQuestMetric, playedGameCount: number) {
+  return metric === "distinctGames" ? playedGameCount : stored?.counts[metric] ?? 0;
+}
+
+export function allDailyQuestsCompleted(stored: StoredDailyQuestState) {
+  const playedGameCount = stored.playedGames.filter(game => validGames.has(game)).length;
+  return dailyQuestsForDay(stored.day).every(quest => questProgress(stored, quest.metric, playedGameCount) >= quest.target);
 }
 
 export function parseDailyQuestCommand(body: unknown): DailyQuestCommand {

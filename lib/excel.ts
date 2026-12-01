@@ -324,7 +324,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const event = eventForActivity(club, r);
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
         (r.kind === "special" && r.points !== undefined);
-      const state = r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
+      const state = event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
+        : r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
       const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
       const criterionLabel = "criterionId" in r && r.criterionId ? criterionLabels.get(r.criterionId) : undefined;
       return [

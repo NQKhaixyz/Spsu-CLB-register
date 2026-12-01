@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createClub, type Member } from "../lib/club";
-import { applyBaccaratDeal, applyBlackjackCommand, applyCityCreditsCommand, applyCoinFlip, applyCreditLoanCommand, applyDailyQuestCommand, applyGameCommand, applyLudoCreditsCommand, applyMysteryBoxCommand, applyTienLenCreditsCommand, dailyQuestsView, dropMemberFromGames, drawBlackjackDeck } from "../lib/games";
+import { createClub, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
+import { applyAction } from "../lib/actions";
+import { publishDailyQuestEvent } from "../lib/daily-quest-event";
+import { settleRoundEventNotices } from "../lib/round-event-notifications";
+import { workspaceNotificationsFor } from "../lib/workspace-notifications";
+import { applyBaccaratDeal, applyBlackjackCommand, applyCityCreditsCommand, applyCoinFlip, applyCreditLoanCommand, applyDailyQuestCommand, applyGameCommand, applyLudoCreditsCommand, applyMysteryBoxCommand, applyTienLenCreditsCommand, dailyQuestsView, dropMemberFromGames, drawBlackjackDeck, trackDailyQuest } from "../lib/games";
 import { applyGameChatMessage } from "../lib/game-chat";
 import {
   DAILY_QUEST_GAMES,
@@ -53,6 +57,60 @@ function questFixture() {
   club.members = [alice, bob, paused];
   return { club, alice, bob, paused };
 }
+
+test("The 1–4 December quest event awards one point for all tasks each day, including progress before publication", () => {
+  const { club, alice, bob, paused } = questFixture();
+  const admin: Member = { ...alice, id: "admin", userId: club.ownerId, role: "admin" };
+  club.members.push(admin);
+  const identity = { userId: club.ownerId, email: "", displayName: "BĐH" };
+  const firstDay = Date.parse("2026-12-01T19:00:00+07:00");
+  const oneDay = 86_400_000;
+  const recordTasks = (memberId: string, at: number, leaveLastChat = false) => {
+    for (const { metric, target } of dailyQuestsForDay(vietnamDayKey(at))) {
+      if (metric === "distinctGames") continue;
+      const count = leaveLastChat && metric === "chat" ? target - 1 : target;
+      for (let i = 0; i < count; i++) trackDailyQuest(club, memberId, metric, at);
+    }
+  };
+  assert.equal(publishDailyQuestEvent(club, firstDay - oneDay), false);
+  recordTasks(alice.id, firstDay);
+  recordTasks(bob.id, firstDay, true);
+  recordTasks(paused.id, firstDay);
+  recordTasks(admin.id, firstDay);
+  assert.equal(publishDailyQuestEvent(club, firstDay), true);
+  assert.equal(publishDailyQuestEvent(club, firstDay + 1), false);
+  const [event] = club.events!;
+  assert.deepEqual([event.startDate, event.endDate, event.points], ["2026-12-01", "2026-12-04", 1]);
+  assert.equal(club.eventAnnouncements!.length, 1);
+  assert.equal(dailyQuestsView(club, alice.id, firstDay).event?.earnedPoints, 1);
+  assert.equal(dailyQuestsView(club, bob.id, firstDay).completedCount, 11);
+  assert.equal(dailyQuestsView(club, bob.id, firstDay).event?.earnedPoints, 0);
+  assert.equal(dailyQuestsView(club, paused.id, firstDay).event, undefined);
+  assert.equal(dailyQuestsView(club, admin.id, firstDay).event, undefined);
+  assert.equal(scoreFor(club, alice.id, "2026-12").activityPoints.event, 1);
+  assert.ok(workspaceNotificationsFor(club, bob.id, firstDay).some(notice =>
+    notice.kind === "activity" && notice.target.area === "event" && notice.target.eventId === event.id));
+  assert.throws(() => applyAction(club, identity, "addEventParticipant", { eventId: event.id, memberId: bob.id }), /tự động/);
+  assert.throws(() => applyAction(club, identity, "saveEventRounds", { eventId: event.id, memberId: bob.id, quantity: 4 }), /tự động/);
+  applyGameChatMessage(club, bob.id, { text: "Mời cả Đội vào bàn nhé" }, firstDay + 1);
+  assert.equal(dailyQuestsView(club, bob.id, firstDay + 1).event?.awardedToday, true);
+  assert.equal(dailyQuestsView(club, bob.id, firstDay + 1).earnedCredits, 0);
+  recordTasks(alice.id, firstDay + 2);
+  for (let offset = 1; offset <= 4; offset++) {
+    const at = firstDay + offset * oneDay;
+    assert.equal(dailyQuestsView(club, alice.id, at).event?.awardedToday, offset === 4 ? undefined : false);
+    recordTasks(alice.id, at);
+  }
+  assert.deepEqual(club.activityRegistrations!.filter(row => row.memberId === alice.id).map(row => row.date),
+    ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
+  assert.equal(weeklyScoreFor(club, alice.id, "2026-11-30").activityPoints.event, 4);
+  assert.equal(scoreFor(club, alice.id, "2026-12").activityPoints.event, 4);
+  assert.equal(scoreFor(club, bob.id, "2026-12").activityPoints.event, 1);
+  settleRoundEventNotices(club, firstDay);
+  settleRoundEventNotices(club, firstDay + 4 * oneDay);
+  assert.ok(workspaceNotificationsFor(club, alice.id, firstDay + 4 * oneDay).some(notice =>
+    notice.kind === "activity" && notice.eventScore?.points === 4 && notice.eventScore.rounds === 4));
+});
 
 test("Daily Quests cover all 9 games + chat + milestones and sum to exactly 2,000 credits every day", () => {
   assert.equal(DAILY_QUEST_MAX_CREDITS, 2_000);

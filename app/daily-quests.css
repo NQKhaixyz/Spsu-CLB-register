@@ -28,6 +28,22 @@
   gap: 14px 18px;
 }
 
+.dq-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: rgba(255, 196, 80, .16);
+  border: 1px solid rgba(157, 109, 39, .38);
+  border-radius: 16px;
+}
+.dq-event h3 { margin: 0; font-size: 1rem; font-weight: 750; }
+.dq-event p { margin: 3px 0 0; font-size: .875rem; }
+.dq-event-progress { display: grid; gap: 2px; }
+.dq-event-progress small { font-size: .8125rem; }
+
 .dq-head-left {
   display: flex;
   align-items: center;

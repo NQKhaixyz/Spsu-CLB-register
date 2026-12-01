@@ -26,13 +26,14 @@ import {
   ludoView, removeLudoMember, tickLudoRoom, tickLudoRooms,
   type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
 } from "./co-ca-ngua";
-import type { GameChatMessage } from "./game-chat";
+import type { StoredGameChatMessage } from "./game-chat";
 import {
   buildDailyQuestsView, DAILY_QUEST_MAX_CENTS, DailyQuestError,
   ensureDailyQuestBucket, recordDailyQuestMetric,
   type DailyQuestClaimReceipt, type DailyQuestCommand, type DailyQuestGame,
   type DailyQuestsView, type StoredDailyQuestState,
 } from "./daily-quests";
+import { awardDailyQuestEventPoint, dailyQuestEventView } from "./daily-quest-event";
 import {
   PLINKO_MAX_BALLS, PLINKO_RECENT_LIMIT, PLINKO_REFUND_EVERY, PLINKO_REFUND_PERCENT, PLINKO_RISKS, PLINKO_ROWS,
   plinkoBallPayoutCents, plinkoMaxMultiplier, resolvePlinkoBatch,
@@ -298,7 +299,7 @@ export type GamesState = {
   mysteryRooms?: MysteryRoom[];
   ludoRooms?: LudoRoom[];
   tienLenRooms?: TienLenRoom[];
-  chat?: GameChatMessage[];
+  chat?: StoredGameChatMessage[];
   dailyQuests?: Record<string, StoredDailyQuestState>;
   baccaratShoe?: BaccaratShoeState;
   baccaratTable?: BaccaratLiveTable;
@@ -2534,7 +2535,13 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
     const memberName = club.members.find(member => member.id === memberId)?.name;
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
-    if (games.chat) games.chat = games.chat.filter(msg => msg.memberId !== memberId);
+    if (games.chat) {
+      games.chat = games.chat.filter(msg => msg.memberId !== memberId);
+      for (const message of games.chat) {
+        if (message.mentions) message.mentions = message.mentions.filter(mention => mention.memberId !== memberId);
+        if (message.mentionReadBy) message.mentionReadBy = message.mentionReadBy.filter(id => id !== memberId);
+      }
+    }
     if (games.dailyQuests) delete games.dailyQuests[memberId];
     if (games.exchangeReceipts) games.exchangeReceipts = games.exchangeReceipts.filter(row => row.memberId !== memberId);
     if (games.loanOperations) games.loanOperations = games.loanOperations.filter(row => row.memberId !== memberId);
@@ -2690,10 +2697,11 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
   else if (room.moves.length === size * size) finishRoom(club, room, at, "draw");
 }
 
-function trackDailyQuest(club: Club, memberId: string, metric: DailyQuestGame | "chat", now: number) {
+export function trackDailyQuest(club: Club, memberId: string, metric: DailyQuestGame | "chat", now: number) {
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const store = games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>;
-  recordDailyQuestMetric(store, memberId, metric, now);
+  const bucket = recordDailyQuestMetric(store, memberId, metric, now);
+  awardDailyQuestEventPoint(club, memberId, bucket, now);
 }
 
 export function dailyQuestsView(club: Club, memberId: string, now: number): DailyQuestsView {
@@ -2702,7 +2710,9 @@ export function dailyQuestsView(club: Club, memberId: string, now: number): Dail
   const stored = club.games?.dailyQuests && Object.hasOwn(club.games.dailyQuests, memberId)
     ? club.games.dailyQuests[memberId]
     : undefined;
-  return buildDailyQuestsView(stored, creditWalletBalance(club, memberId), canClaim, now);
+  const view = buildDailyQuestsView(stored, creditWalletBalance(club, memberId), canClaim, now);
+  const event = dailyQuestEventView(club, memberId, view.day);
+  return event ? { ...view, event } : view;
 }
 
 export function applyDailyQuestCommand(

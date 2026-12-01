@@ -33,6 +33,7 @@ export type WorkspaceNotification = Notice & (
   | ScoreUpdate
   | (DutyHours & { kind: "duty"; week: string; shiftId: string; dutyChange?: DutyChange })
   | ActivityUpdate
+  | { kind: "chat"; title: string; body: string }
   | DirectNotice
 );
 

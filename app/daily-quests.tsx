@@ -21,6 +21,7 @@ import {
   type DailyQuestItemView,
   type DailyQuestsView,
 } from "../lib/daily-quests";
+import { dateLabel } from "../lib/club";
 import { formatCredits } from "../lib/games";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
@@ -242,6 +243,17 @@ export default function DailyQuestsPanel({
           </div>
         </div>
       </header>
+
+      {view?.event && <aside className="dq-event" aria-label={view.event.name}>
+        <div>
+          <h3>{view.event.name}</h3>
+          <p>{dateLabel(view.event.startDate)} – {dateLabel(view.event.endDate)} · Hoàn thành {view.totalCount}/{view.totalCount} nhiệm vụ để nhận {view.event.pointsPerDay} điểm sự kiện mỗi ngày</p>
+        </div>
+        <div className="dq-event-progress">
+          <strong>{view.event.earnedPoints}/{view.event.maxPoints} điểm sự kiện</strong>
+          <small>{view.event.awardedToday ? "Đã cộng điểm hôm nay" : `Hôm nay hoàn thành ${view.completedCount}/${view.totalCount} nhiệm vụ`}</small>
+        </div>
+      </aside>}
 
       {error && <p className="dq-alert dq-alert-error" role="alert">{error}</p>}
       {notice && <p className="dq-alert dq-alert-success" role="status"><Sparkles size={15} aria-hidden="true" /> {notice}</p>}

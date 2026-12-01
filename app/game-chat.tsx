@@ -1,13 +1,17 @@
 "use client";
 
 import { ArrowDown, LoaderCircle, MessageCircle, PawPrint, Send, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { callBong } from "../components/screen-cat";
 import {
   GAME_CHAT_MAX_LENGTH,
   GAME_CHAT_QUICK_REACTIONS,
+  gameChatMentionKey,
+  gameChatMentionOptions,
+  type GameChatMentionOption,
   type GameChatMessage,
 } from "../lib/game-chat";
+import type { Member } from "../lib/club";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
 import { Avatar } from "./ui";
@@ -54,11 +58,29 @@ function formatChatTime(at: number): string {
   }
 }
 
+function mentionAtCaret(text: string, caret: number) {
+  const match = /(^|[^\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}' .-]*)$/u.exec(text.slice(0, caret));
+  if (!match || /\s$/.test(match[2])) return undefined;
+  return { start: match.index + match[1].length, end: caret, query: match[2] };
+}
+
+function ChatMessageText({ message }: { message: GameChatMessage }) {
+  let offset = 0;
+  const mentions = message.mentions?.map(({ start, end }) => {
+    const before = message.text.slice(offset, start);
+    offset = end;
+    return <Fragment key={start}>{before}<mark className="gc-mention">{message.text.slice(start, end)}</mark></Fragment>;
+  });
+  return <p className="gc-text">{mentions}{message.text.slice(offset)}</p>;
+}
+
 export default function GameChat({
   memberId,
+  members,
   currentGame,
 }: {
   memberId: string;
+  members: readonly Pick<Member, "id" | "name" | "studentId" | "active">[];
   currentGame?: string;
 }) {
   const { enabled: soundEnabled, play: playSound, unlock: unlockSound } = useGameSound();
@@ -66,6 +88,9 @@ export default function GameChat({
   const [messages, setMessages] = useState<GameChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState("");
+  const [mentionDraft, setMentionDraft] = useState<ReturnType<typeof mentionAtCaret>>();
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [messageFocus, setMessageFocus] = useState<{ id: string }>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
@@ -79,6 +104,50 @@ export default function GameChat({
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const nearBottomRef = useRef(true);
+  const scrolledToMention = useRef<typeof messageFocus>(undefined);
+
+  const mentionOptions = useMemo(() => gameChatMentionOptions(members, memberId), [members, memberId]);
+  const mentionQuery = mentionDraft ? gameChatMentionKey(mentionDraft.query) : undefined;
+  const suggestions = mentionQuery === undefined ? []
+    : mentionOptions.filter(option => gameChatMentionKey(option.token).includes(mentionQuery)).slice(0, 8);
+  const selectedMention = Math.min(mentionIndex, suggestions.length - 1);
+
+  function updateMentionDraft(input: HTMLInputElement) {
+    setMentionDraft(mentionAtCaret(input.value, input.selectionStart ?? input.value.length));
+    setMentionIndex(0);
+  }
+
+  function chooseMention(option: GameChatMentionOption) {
+    if (!mentionDraft) return;
+    const token = "@" + option.token + " ";
+    const next = draft.slice(0, mentionDraft.start) + token + draft.slice(mentionDraft.end);
+    if (next.length > GAME_CHAT_MAX_LENGTH) {
+      setError("Tin nhắn tối đa " + GAME_CHAT_MAX_LENGTH + " ký tự");
+      return;
+    }
+    const caret = mentionDraft.start + token.length;
+    setDraft(next);
+    setMentionDraft(undefined);
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(caret, caret);
+    });
+  }
+
+  function onMentionKey(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (!suggestions.length || event.nativeEvent.isComposing) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      setMentionIndex((selectedMention + direction + suggestions.length) % suggestions.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      chooseMention(suggestions[selectedMention]);
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      setMentionDraft(undefined);
+    }
+  }
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = listRef.current;
@@ -198,13 +267,17 @@ export default function GameChat({
 
   // Allow Daily Quests ("Chat tổng" quest CTA) to open the drawer cleanly
   useEffect(() => {
-    const onOpenChat = () => {
+    const onOpenChat = (event: Event) => {
+      const messageId = (event as CustomEvent<{ messageId?: string }>).detail?.messageId;
       openRef.current = true;
       setOpen(true);
       setUnreadCount(0);
       setError("");
       setShowJumpBottom(false);
+      setMessageFocus(messageId ? { id: messageId } : undefined);
+      if (messageId) nearBottomRef.current = false;
       void load();
+      if (messageId) return;
       window.requestAnimationFrame(() => {
         scrollToBottom(false);
         if (window.innerWidth > 640) inputRef.current?.focus();
@@ -214,6 +287,18 @@ export default function GameChat({
     return () => window.removeEventListener("nhipdoi:open-game-chat", onOpenChat);
   }, [load, scrollToBottom]);
 
+  useEffect(() => {
+    if (!open || !messageFocus || scrolledToMention.current === messageFocus) return;
+    const message = document.getElementById("game-chat-message-" + messageFocus.id);
+    if (!message) return;
+    const frame = window.requestAnimationFrame(() => {
+      scrolledToMention.current = messageFocus;
+      message.scrollIntoView({ block: "nearest" });
+      message.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, messageFocus, messages]);
+
   const toggleOpen = () => {
     unlockSound();
     if (soundEnabled) playSound("click");
@@ -221,6 +306,7 @@ export default function GameChat({
     openRef.current = next;
     setOpen(next);
     if (next) {
+      setMessageFocus(undefined);
       setUnreadCount(0);
       setError("");
       setShowJumpBottom(false);
@@ -249,6 +335,7 @@ export default function GameChat({
     unlockSound();
     if (soundEnabled) playSound("click");
     setError("");
+    setMentionDraft(undefined);
     setDraft(prev => {
       const next = prev.length > 0 && !prev.endsWith(" ") ? `${prev} ${emoji}` : `${prev}${emoji}`;
       return next.length <= GAME_CHAT_MAX_LENGTH ? next : prev;
@@ -279,6 +366,7 @@ export default function GameChat({
         throw new Error(data.error || (res.status === 429 ? "Bạn gửi hơi nhanh, chờ một chút nhé!" : "Chưa gửi được tin nhắn"));
       }
       setDraft("");
+      setMentionDraft(undefined);
       if (soundEnabled) playSound("click");
       applyChatPayload(data, "post");
       window.requestAnimationFrame(() => scrollToBottom(true));
@@ -364,8 +452,11 @@ export default function GameChat({
                 return (
                   <article
                     key={msg.id}
+                    id={"game-chat-message-" + msg.id}
                     className="gc-msg-row"
                     data-own={isOwn || undefined}
+                    data-focused={messageFocus?.id === msg.id || undefined}
+                    tabIndex={messageFocus?.id === msg.id ? -1 : undefined}
                   >
                     {!isOwn && (
                       <span className="gc-msg-avatar">
@@ -390,7 +481,7 @@ export default function GameChat({
                           {formatChatTime(msg.at)}
                         </time>
                       </div>
-                      <p className="gc-text">{msg.text}</p>
+                      <ChatMessageText message={msg} />
                     </div>
                   </article>
                 );
@@ -428,6 +519,14 @@ export default function GameChat({
             ))}
           </div>
 
+          {!!suggestions.length && <div className="gc-mentions" id="gc-mentions" role="listbox" aria-label="Gợi ý nhắc tên">
+            {suggestions.map((option, index) => <button type="button" key={option.memberId ?? "all"}
+              id={"gc-mention-" + index} role="option" tabIndex={-1} aria-selected={selectedMention === index}
+              onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(option)}>
+              <strong>@{option.token}</strong>
+              {!option.memberId && <small>{option.label}</small>}
+            </button>)}
+          </div>}
           <form className="gc-form" onSubmit={handleSubmit}>
             <div className="gc-input-wrap">
               <input
@@ -437,11 +536,19 @@ export default function GameChat({
                 data-near-limit={nearLimit || undefined}
                 value={draft}
                 maxLength={GAME_CHAT_MAX_LENGTH}
-                placeholder="Nhắn gì đó cho cả đội…"
+                placeholder="Nhắn tin, gõ @ để nhắc tên"
                 aria-label="Nhập tin nhắn Chat Tổng Muôn Màu"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestions.length > 0}
+                aria-controls={suggestions.length ? "gc-mentions" : undefined}
+                aria-activedescendant={selectedMention >= 0 ? "gc-mention-" + selectedMention : undefined}
                 disabled={sending}
+                onKeyDown={onMentionKey}
+                onSelect={event => updateMentionDraft(event.currentTarget)}
                 onChange={event => {
                   setDraft(event.currentTarget.value);
+                  updateMentionDraft(event.currentTarget);
                   if (error) setError("");
                 }}
               />

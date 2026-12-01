@@ -64,6 +64,7 @@ export type ClubEvent = {
   location?: string;
   requiresEvidence?: boolean;
   scoringMode?: EventScoringMode;
+  dailyQuestEvent?: true;
   participationMultiplier?: number;
   points: number;
   startDate: string;
@@ -579,6 +580,7 @@ export function reviewEventRegistration(
   requireValue(member, "Chỉ duyệt đăng ký sự kiện của tài khoản thành viên.");
   const event = eventForActivity(club, row);
   requireValue(event, "Không tìm thấy sự kiện của đăng ký.");
+  requireValue(!event.dailyQuestEvent, "Điểm sự kiện được ghi tự động theo nhiệm vụ hằng ngày.");
   requireValue(!event.cancelledAt, "Sự kiện đã hủy.");
   requireValue(typeof data.confirmed === "boolean", "Kết quả xác nhận không hợp lệ.");
   requireValue(!row.supersededBy && row.status !== "withdrawn", "Đăng ký này đã rút hoặc đã gộp vào kết quả.");
@@ -716,6 +718,8 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         existing.scoringMode === scoringMode;
       const sameSchedule = existing.startDate === startDate && existing.endDate === endDate &&
         (existing.startTime ?? "") === startTime && (existing.endTime ?? "") === endTime;
+      requireValue(!existing.dailyQuestEvent || (sameScoring && sameSchedule),
+        "Lịch và điểm của thử thách được ghi theo từng ngày nhiệm vụ.");
       const same = existing.name === name && (existing.description ?? "") === body.description &&
         existing.descriptionFormat === body.descriptionFormat &&
         JSON.stringify(existing.richDescription) === JSON.stringify(body.richDescription) &&
@@ -777,6 +781,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireValue(!me.needsStudentId, "Bổ sung MSSV trước khi đăng ký hoạt động.");
     const event = club.events?.find(event => event.id === data.eventId);
     requireValue(event, "Không tìm thấy sự kiện.");
+    requireValue(!event.dailyQuestEvent, "Hoàn thành nhiệm vụ hằng ngày để tham gia sự kiện này.");
     requireValue(!event.cancelledAt, "Sự kiện đã hủy.");
     const rows = club.activityRegistrations ??= [];
     const existing = eventRegistration(club, event, me.id, data.registrationId);
@@ -819,6 +824,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   if (action === "saveEventRounds" || action === "declineEventParticipant") {
     const event = club.events?.find(item => item.id === data.eventId);
     requireValue(event?.scoringMode === "perRound" && !event.cancelledAt, "Chỉ chỉnh kết quả lượt cho sự kiện đang tính theo số lượt.");
+    requireValue(!event.dailyQuestEvent, "Điểm sự kiện được ghi tự động theo nhiệm vụ hằng ngày.");
     const member = club.members.find(item => item.id === data.memberId);
     requireValue(member, "Không tìm thấy thành viên.");
     requireValue(member.role === "member", "Điểm chỉ áp dụng cho tài khoản thành viên.");
@@ -848,6 +854,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   if (action === "addEventParticipant") {
     const event = club.events?.find(item => item.id === data.eventId);
     requireValue(event, "Không tìm thấy sự kiện.");
+    requireValue(!event.dailyQuestEvent, "Điểm sự kiện được ghi tự động theo nhiệm vụ hằng ngày.");
     requireValue(!event.cancelledAt, "Sự kiện đã hủy.");
     const member = club.members.find(item => item.id === data.memberId);
     requireValue(member && member.role !== "admin", "Chỉ thêm tài khoản thành viên vào danh sách tính điểm sự kiện.");

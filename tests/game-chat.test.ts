@@ -9,9 +9,11 @@ import {
   GAME_CHAT_QUICK_REACTIONS,
   GameChatError,
   gameChatView,
+  gameChatMentionOptions,
   parseGameChatCommand,
 } from "../lib/game-chat";
 import { dropMemberFromGames } from "../lib/games";
+import { markWorkspaceNotificationRead, workspaceNotificationsFor } from "../lib/workspace-notifications";
 
 function chatFixture() {
   const club = createClub("test-game-chat");
@@ -52,6 +54,39 @@ function chatFixture() {
   club.members = [alice, bob, paused];
   return { club, alice, bob, paused };
 }
+
+test("Chat mentions resolve names and @ALL, with private read state", () => {
+  const { club, alice, bob, paused } = chatFixture();
+  const other: Member = { ...bob, id: "other", studentId: "CHAT-4", name: "Người khác" };
+  club.members.push(other);
+  const now = Date.parse("2026-12-01T13:00:00Z");
+  const privateMessage = applyGameChatMessage(club, alice.id, { text: "Gửi @chi soc nau! Thử @ALLabc và a@ALL nhé." }, now);
+  assert.deepEqual(privateMessage.mentions?.map(mention => ({
+    member: mention.memberId,
+    text: privateMessage.text.slice(mention.start, mention.end),
+  })), [{ member: bob.id, text: "@chi soc nau" }]);
+  assert.equal(workspaceNotificationsFor(club, bob.id, now).length, 1);
+  assert.equal(markWorkspaceNotificationRead(club, other.id, privateMessage.id, now), false);
+  assert.equal(markWorkspaceNotificationRead(club, bob.id, privateMessage.id, now), true);
+  assert.equal(workspaceNotificationsFor(club, bob.id, now)[0].read, true);
+  assert.equal(Object.hasOwn(gameChatView(club, now).messages[0], "mentionReadBy"), false);
+
+  const broadcast = applyGameChatMessage(club, alice.id, { text: "@all @Chị Sóc Nâu vào chơi nhé" }, now + 10);
+  const notices = (member: Member) => workspaceNotificationsFor(club, member.id, now + 10).filter(notice => notice.id === broadcast.id);
+  assert.equal(notices(alice).length, 0);
+  assert.equal(notices(paused).length, 0);
+  assert.equal(notices(bob).length, 1);
+  assert.equal(notices(other).length, 1);
+  assert.equal(markWorkspaceNotificationRead(club, bob.id, broadcast.id, now + 10), true);
+  assert.equal(notices(bob)[0].read, true);
+  assert.equal(notices(other)[0].read, undefined);
+
+  other.name = bob.name;
+  const selection = gameChatMentionOptions(club.members, alice.id).find(option => option.memberId === other.id);
+  assert.equal(selection?.token, "Chị Sóc Nâu (CHAT-4)");
+  const duplicateName = applyGameChatMessage(club, alice.id, { text: "Mời @" + selection!.token }, now + 20);
+  assert.deepEqual(duplicateName.mentions?.map(mention => mention.memberId), [other.id]);
+});
 
 test("Global Games Chat validates commands, trims text, and records messages with game tag & avatar", () => {
   assert.equal(GAME_CHAT_MAX_LENGTH, 280);

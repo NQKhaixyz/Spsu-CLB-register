@@ -13,6 +13,7 @@ import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history
 import { initializeCreditDebtHistory } from "./credit-debt-history";
 import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemReceipt } from "./credit-item-receipts";
 import { activateCreditSharing } from "./sharing";
+import { publishDailyQuestEvent } from "./daily-quest-event";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -31,6 +32,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const initializedHistory = initializeCreditHistory(club, now);
   const clearedInactivity = clearLegacyInactivity(club.games);
   const settledEvents = settleEndedEventRegistrations(club, now);
+  const publishedQuestEvent = publishDailyQuestEvent(club, now);
   const changedRounds = settleRoundEventNotices(club, now);
   const changedSharing = activateCreditSharing(club, now);
   const advancedBlackjack = settleExpiredBlackjackTurns(club, now);
@@ -40,7 +42,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedTienLen = settleExpiredTienLenRooms(club, now);
   const advancedBaccarat = settleExpiredBaccaratTable(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
-  return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents ||
+  return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt;
 }

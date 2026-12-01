@@ -1,6 +1,5 @@
-import type { Club } from "./club";
-import { recordDailyQuestMetric, type StoredDailyQuestState } from "./daily-quests";
-import type { GamesState } from "./games";
+import type { Club, Member } from "./club";
+import { trackDailyQuest, type GamesState } from "./games";
 
 export const GAME_CHAT_MAX_LENGTH = 280;
 export const GAME_CHAT_HISTORY_LIMIT = 80;
@@ -35,7 +34,12 @@ export type GameChatMessage = {
   game?: string;
   text: string;
   at: number;
+  mentions?: GameChatMention[];
 };
+
+export type GameChatMention = { start: number; end: number; memberId?: string };
+export type StoredGameChatMessage = GameChatMessage & { mentionReadBy?: string[] };
+export type GameChatMentionOption = { token: string; label: string; memberId?: string };
 
 export type GameChatView = {
   messages: GameChatMessage[];
@@ -62,7 +66,58 @@ function normalizeChatText(raw: string): string {
     }
     cleaned += raw[i];
   }
-  return cleaned.replace(/\s+/g, " ").trim();
+  return cleaned.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
+export function gameChatMentionKey(text: string) {
+  return text.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
+}
+
+export function gameChatMentionOptions(members: readonly Pick<Member, "id" | "name" | "studentId" | "active">[], senderId: string) {
+  const candidates = members.filter(member => member.active && member.id !== senderId)
+    .map(member => ({ ...member, name: normalizeChatText(member.name) }));
+  const nameCounts = new Map<string, number>();
+  for (const member of candidates) {
+    const key = gameChatMentionKey(member.name);
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+  const options: GameChatMentionOption[] = [{ token: "ALL", label: "Cả Đội" }];
+  for (const member of candidates) {
+    if (!member.name) continue;
+    const key = gameChatMentionKey(member.name);
+    const unique = key !== "all" && nameCounts.get(key) === 1;
+    if (!unique && !member.studentId) continue;
+    options.push({
+      token: unique ? member.name : member.name + " (" + member.studentId + ")",
+      label: member.name,
+      memberId: member.id,
+    });
+  }
+  return options;
+}
+
+function parseGameChatMentions(text: string, club: Club, senderId: string): GameChatMention[] {
+  if (!text.includes("@")) return [];
+  const options = gameChatMentionOptions(club.members, senderId)
+    .map(option => ({ ...option, key: gameChatMentionKey(option.token) }))
+    .sort((a, b) => b.token.length - a.token.length);
+  const mentions: GameChatMention[] = [];
+  for (const marker of text.matchAll(/(^|[^\p{L}\p{M}\p{N}_@])@/gu)) {
+    const start = marker.index + marker[1].length;
+    if (start < (mentions.at(-1)?.end ?? 0)) continue;
+    const option = options.find(item => {
+      const end = start + 1 + item.token.length;
+      return !/^[\p{L}\p{M}\p{N}_@]/u.test(text.slice(end)) &&
+        gameChatMentionKey(text.slice(start + 1, end)) === item.key;
+    });
+    if (option) mentions.push({ start, end: start + 1 + option.token.length, ...(option.memberId ? { memberId: option.memberId } : {}) });
+  }
+  return mentions;
+}
+
+export function gameChatMentionsMember(message: GameChatMessage, memberId: string) {
+  return message.memberId !== memberId &&
+    !!message.mentions?.some(mention => !mention.memberId || mention.memberId === memberId);
 }
 
 export function parseGameChatCommand(body: unknown): GameChatCommand {
@@ -137,12 +192,14 @@ export function applyGameChatMessage(
     }
   }
 
+  const mentions = parseGameChatMentions(text, club, memberId);
   const message: GameChatMessage = {
     id: crypto.randomUUID(),
     memberId: member.id,
     memberName: member.name,
     ...(member.avatarId ? { avatarId: member.avatarId } : {}),
     ...(game ? { game } : {}),
+    ...(mentions.length ? { mentions } : {}),
     text,
     at: now,
   };
@@ -150,12 +207,7 @@ export function applyGameChatMessage(
   if (chat.length > GAME_CHAT_HISTORY_LIMIT) {
     games.chat = chat.slice(-GAME_CHAT_HISTORY_LIMIT);
   }
-  recordDailyQuestMetric(
-    games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>,
-    memberId,
-    "chat",
-    now,
-  );
+  trackDailyQuest(club, memberId, "chat", now);
   return message;
 }
 
@@ -171,6 +223,7 @@ export function gameChatView(club: Club, now = Date.now()): GameChatView {
       memberName: live?.name ?? msg.memberName,
       ...(avatarId ? { avatarId } : {}),
       ...(msg.game ? { game: msg.game } : {}),
+      ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
       text: msg.text,
       at: msg.at,
     };
