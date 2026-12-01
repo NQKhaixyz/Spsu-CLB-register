@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, newEntry, rulesFor, scoreFor, scorePenaltyMultiplier, syncWeeks, weekId, weeklyScoreFor, type DutyResult, type Member } from "../lib/club";
+import { makeReport } from "../lib/excel";
 import { captureScoreItems, scoreItemNotices } from "../lib/score-notice-details";
+import { semesterScores } from "../lib/semester-scores";
 
 function rosterMember(id: string, fields: Partial<Member> = {}): Member {
   return {
@@ -98,4 +101,71 @@ test("Swapping the Điều hành committee preserves prior penalties and notifie
   assert.equal(scorePenaltyMultiplier(target, "2026-12-08"), 1);
   assert.equal(scorePenaltyMultiplier(target, "2026-12-11"), 2);
   assert.equal(scoreFor(club, target.id, "2026-12").points, -0.75);
+});
+
+test("A saved Điều hành penalty multiplier applies by month across score reports and respects locked weeks", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T05:00:00Z") });
+  const club = createClub("admin");
+  const admin = { userId: "admin", email: "", displayName: "BĐH" };
+  const target = { userId: "executive", email: "", displayName: "Điều hành QA" };
+  const regular = rosterMember("regular");
+  const executive = rosterMember(target.userId, { committee: "cs" });
+  club.members = [rosterMember(admin.userId, { role: "admin" }), executive, regular];
+  const rates = { A: 0.5, B: 1, C: 0.5, D: 0.25, E: 0.25 };
+  club.rules = [{ ...rates, month: "2026-11" }, { ...rates, month: "2027-01" }];
+  const shift = (date: string, period: "am" | "pm", result: DutyResult, late = false) => ({
+    id: `${date}-${period}`, date, period,
+    assignments: [executive, regular].map(member => ({ memberId: member.id, result, late })),
+  });
+  club.schedules = [
+    { month: "2026-11", published: true, shifts: [shift("2026-11-30", "am", "unexcused")] },
+    { month: "2026-12", published: true, shifts: [
+      shift("2026-12-01", "am", "unexcused"), shift("2026-12-01", "pm", "completed", true),
+    ] },
+  ];
+  const week = "2026-11-30";
+  club.weeks = [{
+    id: week, meetingDate: "2026-12-01", location: "Phòng QA", time: "08:00", closed: true, cancelled: false,
+    entries: [executive, regular].map(member => ({ ...newEntry(member.id), absent: true })),
+  }];
+  const rule = { ...rates, month: "2026-12", executivePenaltyMultiplier: 1.5 };
+  assert.equal(rulesFor(club, "2026-12").executivePenaltyMultiplier, 2);
+  assert.throws(() => applyAction(club, target, "settings", { rule }), /Chỉ BĐH/);
+  for (const invalid of [-1, Infinity, 100001, "1.5", null]) {
+    assert.throws(() => applyAction(club, admin, "settings", {
+      rule: { ...rule, executivePenaltyMultiplier: invalid },
+    }), /Hệ số trừ điểm ban Điều hành/);
+  }
+  applyAction(club, admin, "settings", { rule });
+  applyAction(club, admin, "settings", { rule: { ...rates, month: "2026-12" } });
+  assert.equal(rulesFor(club, "2027-01").executivePenaltyMultiplier, 1.5);
+  const before = captureScoreItems(club, executive.id);
+  applyAction(club, admin, "deductPoints", {
+    id: "configured-exec-penalty", memberId: executive.id, week, date: "2026-12-01",
+    points: 0.25, reason: "Vi phạm nội quy",
+  });
+  assert.equal(scoreItemNotices(before, captureScoreItems(club, executive.id))[0].change, -0.375);
+  const december = scoreFor(club, executive.id, "2026-12");
+  assert.deepEqual(december.attendancePoints, { completed: 0.5, dutyMissed: -1.5, meetingMissed: -0.75, lateCount: -0.375, passed: 0 });
+  assert.equal(december.points, -2.5);
+  assert.equal(scoreFor(club, regular.id, "2026-12").points, -1.25);
+  assert.equal(weeklyScoreFor(club, executive.id, week).points, -3.5);
+  assert.equal(semesterScores(club, "2026-11", "2026-12").rows.find(row => row.memberId === executive.id)?.points, -3.5);
+
+  const report = new ExcelJS.Workbook();
+  await report.xlsx.load((await makeReport(club, "2026-12")).buffer);
+  const ruleSheet = report.getWorksheet("Quy tắc điểm")!;
+  assert.equal(ruleSheet.getCell(ruleSheet.getColumn(1).values.indexOf("Điều hành"), 2).value, 1.5);
+  const meetingSheet = report.getWorksheet("Chi tiết họp")!;
+  const meetingRow = meetingSheet.getColumn(3).values.indexOf(executive.studentId);
+  assert.equal(meetingSheet.getCell(meetingRow, 13).value, 0.75);
+  assert.equal(report.getWorksheet("Chi tiết hoạt động")!.getCell("H4").value, -0.375);
+
+  t.mock.timers.setTime(Date.parse("2026-12-20T17:00:00Z"));
+  assert.throws(() => applyAction(club, admin, "settings", {
+    rule: { ...rule, executivePenaltyMultiplier: 1 },
+  }), /tuần đã hết hạn 14 ngày/);
+  applyAction(club, admin, "settings", { rule: { ...rule, month: "2027-01", executivePenaltyMultiplier: 1 } });
+  assert.equal(rulesFor(club, "2027-01").executivePenaltyMultiplier, 1);
+  assert.equal(scoreFor(club, executive.id, "2026-12").points, -2.5);
 });

@@ -78,7 +78,7 @@ function pointSources(club: Club, relevant: ReadonlySet<string>): PointSource[] 
       sources.push({ key: sharingSourceKey("meeting", meeting.id, entry.memberId), type: "meeting",
         memberId: entry.memberId, date: meeting.meetingDate, time: meeting.time, month,
         week: weekId(meeting.meetingDate),
-        points: (passed ? rule.E : 0) - (absent ? rule.C * scorePenaltyMultiplier(member, meeting.meetingDate) : 0) });
+        points: (passed ? rule.E : 0) - (absent ? rule.C * scorePenaltyMultiplier(member, meeting.meetingDate, rule.executivePenaltyMultiplier) : 0) });
     }
   }
   for (const row of creditedActivities(club)) {

@@ -17,7 +17,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 14rem));
   gap: 10px 14px;
-  padding: 16px 22px;
 }
 .semester-score-filters .field { margin: 0; min-width: 0; }
 .semester-score-filters select { min-width: 0; width: 100%; }
@@ -618,7 +617,6 @@ option[data-weekly-rank] { color: var(--weekly-name-ink); font-weight: 700; }
 
 @media (max-width: 760px) {
   .score-frame-source { padding-inline: 16px; }
-  .semester-score-filters { padding-inline: 16px; }
   .ranked-score-list summary { padding: 9px 12px; column-gap: 7px; }
   .ranked-score-list .score-avatar {
     --avatar-frame-size: 3.125rem;

@@ -7,9 +7,9 @@ import {
   isShiftPublished,
   latePenaltyFor,
   monthLabel,
+  type rulesFor,
   type Member,
   type Schedule,
-  type Rule,
 } from "../lib/club";
 import { formatScore } from "../lib/score-format";
 import { executivePenaltyStartDate } from "../lib/committees";
@@ -26,7 +26,7 @@ export default function DutyRegister({
   members: Member[];
   busy: boolean;
   onUpdate: (data: Record<string, unknown>) => Promise<boolean>;
-  rule: Rule;
+  rule: ReturnType<typeof rulesFor>;
 }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(0);
@@ -49,7 +49,7 @@ export default function DutyRegister({
     <section className="panel duty-register">
       <PanelHead
         title="Theo dõi trực và đến muộn"
-        description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt${schedule.month >= executivePenaltyStartDate.slice(0, 7) ? " · Điều hành trừ gấp đôi" : ""}`}
+        description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt${schedule.month >= executivePenaltyStartDate.slice(0, 7) ? ` · Điều hành ×${formatScore(rule.executivePenaltyMultiplier)}` : ""}`}
       />
       <div className="availability-toolbar">
         <input

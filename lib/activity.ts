@@ -7,6 +7,7 @@ import {
   scoreCriterionNameKey, scoreCriterionNameLimit, scoreCriterionOverlaps,
 } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeCutoff, scoreChangeThrough } from "./score-deadlines";
+import { formatScore } from "./score-format";
 import { sharingSourceKey } from "./sharing-types";
 
 export const activityLabels = {
@@ -311,7 +312,10 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
     return row.points ?? (row.committee ? committeeRate(club, row.committee, row.date) : 0);
   }
   if (row.kind === "special" && row.points !== undefined) return row.points;
-  if (row.kind === "deduction") return -scorePenaltyMultiplier(member, row.date);
+  if (row.kind === "deduction") {
+    const rule = rulesFor(club, row.date.slice(0, 7));
+    return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
+  }
   if (row.kind === "event") {
     const event = eventForActivity(club, row);
     if (!event || event.cancelledAt) return 0;
@@ -920,9 +924,11 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         "Khoản trừ đã được lưu với nội dung khác. Tải lại trang.");
       return true;
     }
-    (club.pointDeductions ??= []).push({ id, memberId: member.id, week, date, time, individual, points: data.points, reason,
-      createdAt: new Date().toISOString(), createdBy: me.id });
-    log(`Trừ ${data.points * scorePenaltyMultiplier(member, date)} điểm: ${member.name}, ngày ${date}. Lý do: ${reason}`);
+    const row: PointDeduction = { id, memberId: member.id, week, date, time, individual, points: data.points, reason,
+      createdAt: new Date().toISOString(), createdBy: me.id };
+    (club.pointDeductions ??= []).push(row);
+    const points = -activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points });
+    log(`Trừ ${formatScore(points)} điểm: ${member.name}, ngày ${date}. Lý do: ${reason}`);
     return true;
   }
   if (action === "cancelPointDeduction") {
@@ -936,7 +942,8 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     row.cancelledBy = me.id;
     row.cancelReason = reason;
     const member = club.members.find(m => m.id === row.memberId);
-    log(`Hủy khoản trừ ${row.points * scorePenaltyMultiplier(member, row.date)} điểm: ${member?.name ?? "Thành viên"}, ngày ${row.date}. Lý do hủy: ${reason}`);
+    const points = -activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points });
+    log(`Hủy khoản trừ ${formatScore(points)} điểm: ${member?.name ?? "Thành viên"}, ngày ${row.date}. Lý do hủy: ${reason}`);
     return true;
   }
   if (action === "reviewActivity") {

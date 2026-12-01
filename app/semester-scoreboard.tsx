@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
 import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
 import { formatBoardScore } from "../lib/score-format";
-import { RankNumber, SharingScoreMetrics } from "./scoreboard";
+import { RankNumber, ScorePageHeader, SharingScoreMetrics } from "./scoreboard";
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
@@ -36,8 +36,7 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
   }
 
   return <>
-    <div className="page-heading score-page-heading"><h1>Tổng kết học kỳ</h1></div>
-    <section className="panel score-panel">
+    <ScorePageHeader title="Tổng kết học kỳ">
       <form className="semester-score-filters" onSubmit={save}>
         <Field label="Từ tháng">
           <select disabled={busy} value={from} onChange={event => {
@@ -58,6 +57,8 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
           <p className="hint">{valid ? publicationStatus : `Chọn tối đa ${semesterMonthLimit} tháng`}</p>
         </div>
       </form>
+    </ScorePageHeader>
+    <section className="panel score-panel">
       <SemesterResults key={`${from}:${through}`} {...result} />
     </section>
   </>;
@@ -97,9 +98,9 @@ export function MemberSemesterScoreboard() {
     };
   }, [retry]);
   return <>
-    <div className="page-heading score-page-heading"><h1>Tổng kết học kỳ</h1>
-      {report && <p>Kỳ tổng kết {rangeLabel(report.range)}</p>}
-    </div>
+    <ScorePageHeader title="Tổng kết học kỳ">
+      {report && <p className="activity-action-hint">Kỳ tổng kết {rangeLabel(report.range)}</p>}
+    </ScorePageHeader>
     <section className="panel score-panel">
       {report ? <SemesterResults key={rangeLabel(report.range)} months={report.months} rows={report.rows} />
         : error ? <Empty title={error}><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Thử lại</Button></Empty>

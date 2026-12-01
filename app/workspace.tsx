@@ -18,7 +18,7 @@ import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabe
 import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
-import { MemberMonthlyScoreboard, Scoreboard, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
+import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
 import { ScoreInput } from "./score-input";
 import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scoreboard";
@@ -125,7 +125,7 @@ import {
   monthLabel,
   reportMembers,
   rulesFor,
-  scorePenaltyMultiplier,
+  latePenaltyFor,
   scoreFor,
   shiftCapacity,
   canReplanDutyShift,
@@ -2179,8 +2179,8 @@ export default function Workspace() {
                                                   <small>
                                                     Không tích = không đến muộn,
                                                     tích ô sẽ trừ{" "}
-                                                    {formatScore((rulesFor(club, schedule.month).D ?? 0) *
-                                                      scorePenaltyMultiplier(m ?? undefined, shift.date))}{" "}
+                                                    {formatScore(latePenaltyFor({ ...a, late: true },
+                                                      rulesFor(club, schedule.month), m ?? undefined, shift.date))}{" "}
                                                     điểm, lý do hợp lệ thì để
                                                     trống
                                                   </small>
@@ -2446,22 +2446,18 @@ export default function Workspace() {
     const pointsPageLabel = canEditPoints ? "Nhập điểm / trừ điểm" : "Xem chi tiết điểm";
     return (
       <>
-        <section className="panel activity-panel weekly-score-action-panel" aria-labelledby="weekly-score-title">
-          <div className="activity-panel-title">
-            <h1 id="weekly-score-title">Điểm tuần</h1>
-            <div className="heading-actions">
-              {weekSelect}
-              {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
-                {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
-              </Button>}
-            </div>
-          </div>
+        <ScorePageHeader title="Điểm tuần" actions={<>
+          {weekSelect}
+          {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
+            {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
+          </Button>}
+        </>}>
           {isAdmin && <p className="activity-action-hint">
             {canEditPoints ? `BĐH có thể chỉnh điểm đến hết ${dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam`
               : week.id > currentMonday ? "Chưa đến tuần này để nhập điểm"
                 : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
           </p>}
-        </section>
+        </ScorePageHeader>
         {isAdmin && editingWeeklyPoints ? <>
           <div className="member-section-tools">{committeeSelect()}</div>
           <WeeklyActivityPoints key={week.id} club={club} me={me!} isAdmin week={week.id}
@@ -2714,7 +2710,8 @@ export default function Workspace() {
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
-          {month >= executivePenaltyStartDate.slice(0, 7) && <span>Từ {dateLabel(executivePenaltyStartDate, true)}, thành viên ban Điều hành bị trừ gấp đôi mỗi lỗi</span>}
+          {month >= executivePenaltyStartDate.slice(0, 7) &&
+            <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>
             Điều chỉnh <Settings2 size={14} />
           </button>
@@ -2723,17 +2720,14 @@ export default function Workspace() {
     );
     return (
       <>
-        <div className="page-heading score-page-heading">
-          <h1>Điểm tháng</h1>
-          <div className="heading-actions">
-            {monthSelect}
-            {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
-              onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
-            <Button disabled={busy} onClick={exportReport}>
-              <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
-            </Button>
-          </div>
-        </div>
+        <ScorePageHeader title="Điểm tháng" actions={<>
+          {monthSelect}
+          {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
+            onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
+          <Button disabled={busy} onClick={exportReport}>
+            <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
+          </Button>
+        </>} />
         <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           rated={activeRatedActivities(club)}
@@ -2778,7 +2772,9 @@ export default function Workspace() {
   }
 
   function settings() {
-    const rule = rulesFor(club, month);
+    const currentMonth = currentDay.slice(0, 7);
+    const ruleMonth = month < currentMonth ? currentMonth : month;
+    const rule = rulesFor(club, ruleMonth);
     const criteria = activeScoreCriteria(club);
     const rated = activeRatedActivities(club);
     return (
@@ -2856,18 +2852,19 @@ export default function Workspace() {
               description="Mức điểm cho kết quả trực, họp và phiếu điểm danh"
             />
             <form
-              key={JSON.stringify([month, rule, rated])}
+              key={JSON.stringify([ruleMonth, rule, rated])}
               onSubmit={(e) => {
                 const f = getForm(e);
                 const coefficients = Object.fromEntries(scoreRateFields.map(([key]) => [key, parseScoreInput(f[key])]));
                 const activities = Object.fromEntries(rated.map(k => [k, parseScoreInput(f["activity-" + k])]));
-                if (![...Object.values(coefficients), ...Object.values(activities)].every(value => value >= 0 && value <= 100000)) {
+                const executivePenaltyMultiplier = parseScoreInput(f.executivePenaltyMultiplier);
+                if (![...Object.values(coefficients), ...Object.values(activities), executivePenaltyMultiplier].every(value => value >= 0 && value <= 100000)) {
                   notify("Nhập hệ số điểm từ 0 đến 100000, ví dụ 0.25", true);
                   return;
                 }
                 act(
                   "settings",
-                  { rule: { month: f.month, ...coefficients, activities } },
+                  { rule: { month: f.month, ...coefficients, activities, executivePenaltyMultiplier } },
                   "Đã lưu hệ số điểm",
                   false,
                 );
@@ -2877,8 +2874,8 @@ export default function Workspace() {
                 <input
                   name="month"
                   type="month"
-                  defaultValue={month}
-                  min={today().slice(0, 7)}
+                  defaultValue={ruleMonth}
+                  min={currentMonth}
                   required
                 />
               </Field>
@@ -2889,6 +2886,9 @@ export default function Workspace() {
                   </Field>
                 ))}
               </div>
+              <Field label="Hệ số trừ điểm ban Điều hành" hint="Áp dụng khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc bị trừ điểm do vi phạm">
+                <ScoreInput name="executivePenaltyMultiplier" defaultValue={rule.executivePenaltyMultiplier} required />
+              </Field>
               <h3>Điểm theo lượt</h3>
               {rated.length > 0 && <>
                 <div className="form-grid">
@@ -3576,7 +3576,7 @@ export default function Workspace() {
               : <MemberSemesterScoreboard key={view.revision} />
           ) : activeTab === "reports" ? (
             isAdmin ? reports() : <>
-              <div className="page-heading score-page-heading"><h1>Điểm tháng</h1>{monthSelect}</div>
+              <ScorePageHeader title="Điểm tháng" actions={monthSelect} />
               <MemberMonthlyScoreboard key={`${me.id}:${month}:${view.revision}`} month={month} memberId={me.id} avatarForMember={id => findMember(id)?.avatarId}
                 criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
                 rated={activeRatedActivities(club)}

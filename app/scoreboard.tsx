@@ -1,6 +1,6 @@
 "use client";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { activityLabels, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
@@ -12,6 +12,21 @@ import { Avatar, Button, Empty, PanelHead } from "./ui";
 import { displayMessage } from "../lib/display-message";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { sharingKinds, sharingScoreLabels, type SharingAmounts } from "../lib/sharing-types";
+
+export function ScorePageHeader({ title, actions, children }: {
+  title: string;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  const titleId = useId();
+  return <section className="panel activity-panel score-action-panel" aria-labelledby={titleId}>
+    <div className="activity-panel-title">
+      <h1 id={titleId}>{title}</h1>
+      {actions && <div className="heading-actions">{actions}</div>}
+    </div>
+    {children}
+  </section>;
+}
 
 const scopes = [
   { id: "mine", label: "Điểm của tôi" },

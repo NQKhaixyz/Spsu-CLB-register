@@ -1347,6 +1347,13 @@ function applyClubAction(
           Number.isFinite(value) && value >= 0 && value <= 100000,
           "Hệ số điểm phải là số không âm.",
         );
+      if (r.executivePenaltyMultiplier !== undefined) {
+        const value = r.executivePenaltyMultiplier;
+        check(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100000,
+          "Hệ số trừ điểm ban Điều hành phải từ 0 đến 100000.");
+      }
+      const executivePenaltyMultiplier = r.executivePenaltyMultiplier ??
+        club.rules.find(rule => rule.month === r.month)?.executivePenaltyMultiplier;
       const previous = previousRule.activities ?? {};
       const activities: ActivityRates = { ...previous };
       for (const kind of activeRatedActivities(club)) {
@@ -1356,7 +1363,7 @@ function applyClubAction(
         activities[kind] = value;
       }
       const rules = [...club.rules.filter(rule => rule.month !== r.month),
-        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, activities, committees: previousRule.committees }];
+        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, activities, committees: previousRule.committees, executivePenaltyMultiplier }];
       check(!changesLockedWeeklyScores(club, rules, r.month, new Date()),
         "Hệ số này sẽ đổi điểm của tuần đã hết hạn 14 ngày. Chọn tháng áp dụng tiếp theo.");
       club.rules = rules;
@@ -1416,8 +1423,9 @@ function applyClubAction(
     ]);
     for (const month of months) {
       const current = rulesFor(club, month);
+      const executivePenaltyMultiplier = club.rules.find(rule => rule.month === month)?.executivePenaltyMultiplier;
       club.rules = club.rules.filter((r) => r.month !== month);
-      club.rules.push({ ...current, month, D: penalty });
+      club.rules.push({ ...current, month, D: penalty, executivePenaltyMultiplier });
     }
     note(
       `Đưa ${ids.size} thành viên từ file vào hệ thống chính thức; mức trừ đi muộn D=${penalty}`,
