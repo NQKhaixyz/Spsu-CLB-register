@@ -16,12 +16,15 @@ import { formatCredits, type PlinkoView } from "../lib/games";
 import {
   PLINKO_BALL_PRESETS,
   PLINKO_MAX_BALLS,
+  PLINKO_REFUND_EVERY,
+  PLINKO_REFUND_PERCENT,
   PLINKO_RISKS,
   PLINKO_ROWS,
   plinkoBallPayoutCents,
   plinkoMaxMultiplier,
   plinkoMultipliers,
   type PlinkoDropBatch,
+  type PlinkoDropMode,
   type PlinkoRecentItem,
   type PlinkoRisk,
   type PlinkoRows,
@@ -47,6 +50,7 @@ type QueuedDropJob = {
   count: number;
   rows: PlinkoRows;
   risk: PlinkoRisk;
+  mode: PlinkoDropMode;
 };
 
 type FlyingBall = {
@@ -57,6 +61,7 @@ type FlyingBall = {
   bucket: number;
   multiplier: number;
   payoutCents: number;
+  refundCents?: number;
   stakeCents: number;
   startTime: number;
   stepMs: number;
@@ -281,6 +286,7 @@ export default function Plinko() {
         bucket: ball.bucket,
         multiplier: ball.multiplier,
         payoutCents: ball.payoutCents,
+        refundCents: idx === drop.balls.length - 1 ? drop.refundCents : undefined,
         stakeCents,
         startTime,
         stepMs,
@@ -353,15 +359,12 @@ export default function Plinko() {
     }
   }, [applyServerSnapshot, spawnBatchBalls]);
 
-  const enqueueDrop = useCallback((customStake?: number, customCount?: number) => {
+  const enqueueDrop = useCallback((mode: PlinkoDropMode) => {
     if (!view) return;
     unlockSound();
-    const targetCount = customCount ?? ballCount;
-    const targetStake = customStake ?? parsedStake;
-    const maxAllowed = Math.floor((view.maxStakeByMode[`${rows}:${risk}`] ?? 0) / Math.max(1, targetCount));
-    if (targetStake < 1 || targetStake > maxAllowed) {
+    if (!stakeValid) {
       setAutoDrop(false);
-      setError(targetStake < 1 ? "Nhập mức cược từ 1 credit trở lên" : "Không đủ credits cho số xu đang chọn");
+      setError(parsedStake < 1 ? "Nhập mức cược từ 1 credit trở lên" : "Không đủ credits cho số xu đang chọn");
       return;
     }
     if (ballsRef.current.length + dropQueueRef.current.length * PLINKO_MAX_BALLS >= 90) {
@@ -371,18 +374,19 @@ export default function Plinko() {
     setError("");
     dropQueueRef.current.push({
       id: crypto.randomUUID(),
-      stake: targetStake,
-      count: targetCount,
+      stake: parsedStake,
+      count: ballCount,
       rows,
       risk,
+      mode,
     });
     setQueuedCount(dropQueueRef.current.length);
     void drainDropQueue();
-  }, [ballCount, drainDropQueue, parsedStake, playSound, risk, rows, soundEnabled, unlockSound, view]);
+  }, [ballCount, drainDropQueue, parsedStake, playSound, risk, rows, soundEnabled, stakeValid, unlockSound, view]);
 
   const enqueueAutoDrop = useEffectEvent(() => {
     if (autoDrop && !document.hidden && !workerRunningRef.current &&
-        dropQueueRef.current.length === 0 && ballsRef.current.length < 60) enqueueDrop();
+        dropQueueRef.current.length === 0 && ballsRef.current.length < 60) enqueueDrop("auto");
   });
 
   // Auto-Drop loop
@@ -726,9 +730,10 @@ export default function Plinko() {
           pocketDipsRef.current.set(ball.bucket, 1);
           const lx = bPocketX(ball.bucket);
           const ly = bottomPocketY;
-          settledPayoutDelta += ball.payoutCents;
+          const returnedCents = ball.payoutCents + (ball.refundCents ?? 0);
+          settledPayoutDelta += returnedCents;
           landedCount += 1;
-          landedNetDelta += ball.payoutCents - ball.stakeCents;
+          landedNetDelta += returnedCents - ball.stakeCents;
           if (ball.multiplier > topLandedMult) topLandedMult = ball.multiplier;
           newlyLandedBadges.push({
             id: ball.id,
@@ -889,6 +894,8 @@ export default function Plinko() {
   }, [playPlink, playSound]);
 
   const displayedBalanceCents = Math.max(0, (view?.balanceCents ?? 0) + pendingHoldCents);
+  const refundProgress = view?.refundProgress;
+  const lastRefundCents = view?.recent[0]?.refundCents ?? 0;
   const hypeLabel = activeBallCount >= 12 || sessionStats.bestMultiplier >= 10
     ? "CHÁY MÁY! 🔥"
     : activeBallCount >= 4
@@ -1067,7 +1074,7 @@ export default function Plinko() {
             <Button
               className="plinko-drop-btn"
               disabled={!view || !stakeValid}
-              onClick={() => enqueueDrop()}
+              onClick={() => enqueueDrop("manual")}
             >
               <Sparkles size={18} aria-hidden="true" />
               Thả {ballCount} xu ngay! {totalBatchStake > 0 ? `(${numberFmt.format(totalBatchStake)} cr)` : ""}
@@ -1099,6 +1106,17 @@ export default function Plinko() {
               <small className="plinko-queue-hint">Đang xếp hàng {queuedCount} đợt thả liên tiếp…</small>
             )}
           </div>
+
+          {refundProgress && <div className="plinko-refund">
+            <div className="plinko-refund-head">
+              <strong>Hoàn cược {PLINKO_REFUND_PERCENT}%</strong>
+              <span>{refundProgress.manualDrops}/{PLINKO_REFUND_EVERY} lượt bấm</span>
+            </div>
+            <progress aria-label="Tiến độ hoàn cược Plinko" value={refundProgress.manualDrops} max={PLINKO_REFUND_EVERY} />
+            <small>Tính trên lỗ ròng của các lượt bấm thả xu</small>
+            {lastRefundCents > 0 ? <small role="status">Đã hoàn {formatCredits(lastRefundCents)} credits</small>
+              : refundProgress.pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(refundProgress.pendingRefundCents)} credits</small>}
+          </div>}
 
           <div className="plinko-stats-grid" aria-label="Thống kê phiên chơi">
             <div>
@@ -1161,10 +1179,11 @@ export default function Plinko() {
                 {view.recent.slice(0, 6).map(item => (
                   <li key={item.id}>
                     <div className="plinko-recent-meta">
-                      <strong>{item.count} xu · {item.rows} tầng · {riskLabels[item.risk].label}</strong>
+                      <strong>{item.count} xu · {item.rows} tầng · {riskLabels[item.risk].label}{item.mode === "auto" && " · Tự thả"}</strong>
                       <small>
                         Cược {formatCredits(item.totalStakeCents)} → Thu {formatCredits(item.totalPayoutCents)} cr · Đỉnh {formatMultiplier(item.maxMultiplier)}
                         {item.loanRepaymentCents ? ` · Trả nợ -${formatCredits(item.loanRepaymentCents)}` : ""}
+                        {item.refundCents ? ` · Hoàn cược +${formatCredits(item.refundCents)} cr` : ""}
                       </small>
                     </div>
                     <span

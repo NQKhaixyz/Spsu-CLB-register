@@ -7,6 +7,8 @@ export type PlinkoRisk = (typeof PLINKO_RISKS)[number];
 export const PLINKO_MAX_BALLS = 20;
 export const PLINKO_BALL_PRESETS = [1, 3, 5, 10, 20] as const;
 export const PLINKO_RECENT_LIMIT = 15;
+export const PLINKO_REFUND_EVERY = 10;
+export const PLINKO_REFUND_PERCENT = 19;
 
 export class PlinkoError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -32,6 +34,7 @@ export const PLINKO_MULTIPLIERS: Record<PlinkoRows, Record<PlinkoRisk, readonly 
   },
 };
 
+export type PlinkoDropMode = "manual" | "auto";
 export type PlinkoCommand = {
   id: string;
   stake: number;
@@ -39,6 +42,7 @@ export type PlinkoCommand = {
   rows: PlinkoRows;
   risk: PlinkoRisk;
   walletVersion: number;
+  mode?: PlinkoDropMode;
 };
 
 export type PlinkoBallOutcome = {
@@ -62,6 +66,8 @@ export type PlinkoDropBatch = {
   balanceCents: number;
   walletVersion?: number;
   balls: PlinkoBallOutcome[];
+  mode?: PlinkoDropMode;
+  refundCents?: number;
   loanRepaymentCents?: number;
   walletChangeCents?: number;
 };
@@ -168,6 +174,9 @@ export function parsePlinkoCommand(body: unknown): PlinkoCommand {
   if (typeof data.walletVersion !== "number" || !Number.isSafeInteger(data.walletVersion) || data.walletVersion < 0) {
     throw new PlinkoError("Phiên bản số dư không hợp lệ", 400);
   }
+  if (data.mode !== undefined && data.mode !== "manual" && data.mode !== "auto") {
+    throw new PlinkoError("Chế độ thả xu không hợp lệ", 400);
+  }
   return {
     id: data.id,
     stake: data.stake,
@@ -175,5 +184,6 @@ export function parsePlinkoCommand(body: unknown): PlinkoCommand {
     rows: data.rows,
     risk: data.risk,
     walletVersion: data.walletVersion,
+    ...(data.mode === undefined ? {} : { mode: data.mode }),
   };
 }

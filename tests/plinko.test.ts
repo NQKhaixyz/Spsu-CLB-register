@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub, type Member } from "../lib/club";
+import { pendingCreditEntries } from "../lib/credit-history";
 import { applyCreditLoanCommand, applyPlinkoDrop, maxPlinkoStake, plinkoView } from "../lib/games";
 import {
   PLINKO_MAX_BALLS,
@@ -10,6 +11,8 @@ import {
   PlinkoError,
   parsePlinkoCommand,
   resolvePlinkoBatch,
+  type PlinkoCommand,
+  type PlinkoDropMode,
 } from "../lib/plinko";
 
 function binomialCoeff(n: number, k: number): number {
@@ -73,6 +76,8 @@ test("Plinko payout tables are symmetric with ~99% binomial RTP and parsePlinkoC
   assert.throws(() => parsePlinkoCommand({ id: validId, stake: 0, count: 1, rows: 8, risk: "low", walletVersion: 0 }), PlinkoError);
   assert.throws(() => parsePlinkoCommand({ id: validId, stake: 10, count: PLINKO_MAX_BALLS + 1, rows: 8, risk: "low", walletVersion: 0 }), PlinkoError);
   assert.throws(() => parsePlinkoCommand({ id: validId, stake: 10, count: 1, rows: 10, risk: "low", walletVersion: 0 }), PlinkoError);
+  assert.equal(parsePlinkoCommand({ id: validId, stake: 1, count: 1, rows: 8, risk: "low", walletVersion: 0, mode: "auto" }).mode, "auto");
+  assert.throws(() => parsePlinkoCommand({ id: validId, stake: 1, count: 1, rows: 8, risk: "low", walletVersion: 0, mode: "other" }), PlinkoError);
 });
 
 test("Plinko multi-coin batch drops settle Credits atomically, support replay idempotency, auto-repay loans, and enforce wallet guards", () => {
@@ -172,4 +177,50 @@ test("Plinko multi-coin batch drops settle Credits atomically, support replay id
     () => applyPlinkoDrop(club, paused.id, { id: "99999999-9999-4999-8999-999999999999", stake: 1, count: 1, rows: 8, risk: "low", walletVersion: 0 }, tick()),
     err => err instanceof Error && "status" in err && err.status === 403,
   );
+});
+
+test("Plinko refunds 19% of each ten manual batches once and skips automatic and legacy drops", () => {
+  const { club, alice } = plinkoFixture();
+  const view = () => plinkoView(club, alice.id, 1);
+  const drop = (bucket: number, count = 1, mode: PlinkoDropMode | undefined = "manual") => {
+    const command: PlinkoCommand = {
+      id: crypto.randomUUID(), stake: 1, count, rows: 8, risk: "low", walletVersion: view().walletVersion, mode,
+    };
+    let step = 0;
+    return { command, result: applyPlinkoDrop(club, alice.id, command, 1000, () => step++ % 8 < bucket ? 1 : 0) };
+  };
+
+  assert.equal(drop(4, 20).result.netCents, -1_000);
+  assert.deepEqual(view().refundProgress, { manualDrops: 1, pendingRefundCents: 190 });
+  assert.equal(drop(0).result.netCents, 460);
+  for (let i = 0; i < 7; i++) drop(3);
+  const progress = { manualDrops: 9, pendingRefundCents: 103 };
+  assert.deepEqual(view().refundProgress, progress);
+
+  assert.equal(drop(0, 1, "auto").result.netCents, 460);
+  assert.equal(drop(4, 2, "auto").result.netCents, -100);
+  const { command: autoCommand } = drop(3, 1, "auto");
+  assert.throws(() => applyPlinkoDrop(club, alice.id, { ...autoCommand, mode: "manual" }, 1001), /cấu hình khác/);
+  const { mode: _mode, ...legacyCommand } = autoCommand;
+  const legacy = applyPlinkoDrop(club, alice.id, { ...legacyCommand, id: crypto.randomUUID(), walletVersion: view().walletVersion }, 1001, () => 1);
+  assert.equal(legacy.netCents, 460);
+  assert.deepEqual(view().refundProgress, progress);
+
+  const before = view().balanceCents;
+  const tenth = drop(4);
+  assert.equal(tenth.result.refundCents, 112);
+  assert.equal(tenth.result.walletChangeCents, 62);
+  assert.equal(view().balanceCents, before + 62);
+  assert.deepEqual(view().refundProgress, { manualDrops: 0, pendingRefundCents: 0 });
+  const replay = applyPlinkoDrop(club, alice.id, tenth.command, 1002);
+  assert.equal(replay.refundCents, 112);
+  assert.deepEqual(pendingCreditEntries(club.games)?.filter(row => row.kind === "refund").map(row => row.changeCents), [112]);
+  assert.equal(view().balanceCents, before + 62);
+
+  drop(0);
+  for (let i = 0; i < 8; i++) drop(3);
+  assert.equal(drop(3).result.refundCents, undefined);
+  assert.deepEqual(view().refundProgress, { manualDrops: 0, pendingRefundCents: 0 });
+  drop(4);
+  assert.deepEqual(view().refundProgress, { manualDrops: 1, pendingRefundCents: 10 });
 });

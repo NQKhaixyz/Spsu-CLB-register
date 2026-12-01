@@ -34,7 +34,7 @@ import {
   type DailyQuestsView, type StoredDailyQuestState,
 } from "./daily-quests";
 import {
-  PLINKO_MAX_BALLS, PLINKO_RECENT_LIMIT, PLINKO_RISKS, PLINKO_ROWS,
+  PLINKO_MAX_BALLS, PLINKO_RECENT_LIMIT, PLINKO_REFUND_EVERY, PLINKO_REFUND_PERCENT, PLINKO_RISKS, PLINKO_ROWS,
   plinkoBallPayoutCents, plinkoMaxMultiplier, resolvePlinkoBatch,
   type PlinkoCommand, type PlinkoDropBatch, type PlinkoRecentItem,
   type PlinkoRisk, type PlinkoRows,
@@ -86,6 +86,7 @@ const rankNames = new Intl.Collator("vi-VN", { numeric: true });
 
 type WheelProgress = { spins: number; netCredits: number };
 const emptyWheelProgress: WheelProgress = { spins: 0, netCredits: 0 };
+type PlinkoRefundProgress = { manualDrops: number; netCents: string };
 type Wallet = {
   balanceCents: number;
   version: number;
@@ -95,6 +96,7 @@ type Wallet = {
   spins: WheelSpin[];
   flips?: CoinFlip[];
   plinko?: PlinkoRecentItem[];
+  plinkoRefund?: PlinkoRefundProgress;
   baccarat?: BaccaratRoundResult[];
   blackjack?: {
     active?: BlackjackRound;
@@ -854,6 +856,13 @@ function wheelRefundCents(netCredits = 0) {
   return Math.max(0, -netCredits) * (creditCents * WHEEL_REFUND_PERCENT / 100);
 }
 
+function plinkoRefundCents(net: string | bigint = zero) {
+  const netCents = BigInt(net);
+  return netCents < zero
+    ? (-netCents * BigInt(PLINKO_REFUND_PERCENT) + BigInt(50)) / BigInt(100)
+    : zero;
+}
+
 function reservedMysteryCredits(games: GamesState | undefined, memberId: string) {
   if (isMysteryBot(memberId)) return zero;
   let reserve = zero;
@@ -925,7 +934,7 @@ function reservedCredits(club: Club, memberId: string) {
   const roomPayout = Math.max((roomSeat?.stake ?? 0) * blackjackNaturalCents,
     roomSeat?.player ? blackjackTotalStake(roomSeat.player) * blackjackWinCents : 0);
   return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
-    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) +
+    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + plinkoRefundCents(wallet.plinkoRefund?.netCents) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
     reservedLudoCredits(games, memberId) + reservedTienLenCredits(games, memberId) +
     reservedBaccaratCredits(games, memberId);
@@ -2771,6 +2780,7 @@ export type PlinkoView = {
   maxStakeByMode: Record<string, number>;
   cupidPartnerId?: string;
   recent: PlinkoRecentItem[];
+  refundProgress: { manualDrops: number; pendingRefundCents: number };
 };
 
 export function maxPlinkoStake(
@@ -2811,6 +2821,10 @@ export function plinkoView(club: Club, memberId: string, revision: number): Plin
     maxStakeByMode,
     ...(cupidPartnerId ? { cupidPartnerId } : {}),
     recent: wallet.plinko ?? [],
+    refundProgress: {
+      manualDrops: wallet.plinkoRefund?.manualDrops ?? 0,
+      pendingRefundCents: Number(plinkoRefundCents(wallet.plinkoRefund?.netCents)),
+    },
   };
 }
 
@@ -2834,7 +2848,8 @@ export function applyPlinkoDrop(
       previous.stake !== command.stake ||
       previous.count !== command.count ||
       previous.rows !== command.rows ||
-      previous.risk !== command.risk
+      previous.risk !== command.risk ||
+      previous.mode !== command.mode
     ) {
       throw new GameRuleError("Lượt thả Plinko đã dùng cấu hình khác", 409);
     }
@@ -2867,7 +2882,17 @@ export function applyPlinkoDrop(
     ? [{ kind: "plinko", label, changeCents: outcome.netCents }]
     : [];
 
+  // Earlier clients send the same command for manual and automatic drops.
+  const manual = command.mode === "manual";
+  const progress = wallet.plinkoRefund;
+  const manualDrops = (progress?.manualDrops ?? 0) + 1;
+  const cycleNetCents = BigInt(progress?.netCents ?? 0) + BigInt(outcome.netCents);
+  const closesCycle = manual && manualDrops >= PLINKO_REFUND_EVERY;
+  const refundCents = closesCycle ? Number(plinkoRefundCents(cycleNetCents)) : 0;
+  if (refundCents > 0) movements.push({ kind: "refund", label: "Hoàn cược Plinko", changeCents: refundCents });
+
   const { wallet: next, repaidCents } = updateCreditIncome(club, memberId, at, movements, outcome.netCents);
+  if (manual) next.plinkoRefund = closesCycle ? undefined : { manualDrops, netCents: cycleNetCents.toString() };
   const recentEntry: PlinkoRecentItem = {
     id: command.id,
     at,
@@ -2882,8 +2907,10 @@ export function applyPlinkoDrop(
     balanceCents: next.balanceCents,
     buckets: outcome.balls.map(b => b.bucket),
     multipliers: outcome.balls.map(b => b.multiplier),
+    ...(command.mode ? { mode: command.mode } : {}),
+    ...(refundCents ? { refundCents } : {}),
     ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
-    ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - beforeBalance } : {}),
+    ...(refundCents || repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - beforeBalance } : {}),
   };
   next.plinko = [recentEntry, ...(wallet.plinko ?? [])].slice(0, PLINKO_RECENT_LIMIT);
 

@@ -326,6 +326,35 @@
   color: #b5650c;
 }
 
+.plinko-refund {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid #efd8c4;
+  border-radius: 16px;
+  background: #fff7ed;
+  color: #5c3b24;
+  font-size: .82rem;
+}
+
+.plinko-refund-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plinko-refund progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #b36312;
+}
+
+.plinko-refund small {
+  font-size: .78rem;
+}
+
 .plinko-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

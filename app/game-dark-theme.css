@@ -1132,11 +1132,20 @@
 }
 
 .casino-lounge[data-game-theme="dark"] .plinko-batch-summary,
+.casino-lounge[data-game-theme="dark"] .plinko-refund,
 .casino-lounge[data-game-theme="dark"] .plinko-stats-grid,
 .casino-lounge[data-game-theme="dark"] .plinko-recent li,
 .casino-lounge[data-game-theme="dark"] .plinko-guide-row {
   background: #172144;
   border-color: rgba(125, 211, 252, 0.24);
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-refund {
+  color: #e4eeff;
+}
+
+.casino-lounge[data-game-theme="dark"] .plinko-refund progress {
+  accent-color: #ffd464;
 }
 
 .casino-lounge[data-game-theme="dark"] .plinko-mini-op,
