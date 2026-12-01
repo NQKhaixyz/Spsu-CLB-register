@@ -34,6 +34,7 @@ const titles = {
   coinflip: "Tung Xu Cầu Vồng",
   wheel: "Vòng Quay Muôn Màu",
   plinko: "Plinko Hạt Dẻ 3D",
+  off: "Trò chơi off",
 } as const;
 
 type Game = keyof typeof titles;
@@ -47,11 +48,21 @@ type GameCatalogEntry = {
   players: string;
   payout: string;
   mode: "multi" | "solo";
-  cover: string;
+  cover?: string;
   accent: string;
 };
 
 const catalog: readonly GameCatalogEntry[] = [
+  {
+    id: "off",
+    title: "Trò chơi off",
+    subtitle: "Mở phòng cược credits để chơi cùng nhau. Chủ phòng chọn người nhận phần quỹ.",
+    tag: "Phòng của thành viên",
+    players: "Chơi theo nhóm",
+    payout: "Chia đều quỹ",
+    mode: "multi",
+    accent: "mint",
+  },
   {
     id: "nhip-pho",
     title: "Phố Mèo Tỷ Phú",
@@ -253,6 +264,7 @@ const roomGames: GameLobbyRoom["game"][] = [
   "co-ca-ngua",
   "mystery-box",
   "xo",
+  "off",
 ];
 
 const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
@@ -263,11 +275,13 @@ const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
   "co-ca-ngua": "Cá Ngựa",
   "mystery-box": "Roulette 3D",
   xo: "Cờ XO",
+  off: "Trò chơi off",
 };
 
 const numberFormat = new Intl.NumberFormat("vi-VN");
 
 function friendlyRoomTitle(room: GameLobbyRoom) {
+  if (room.game === "off") return room.name;
   if (room.game === "baccarat") {
     return "Bàn Baccarat Cánh Cụt & Sóc Nâu";
   }
@@ -598,8 +612,12 @@ export default function GameLobby({ isAdmin, onOpen }: {
               onClick={() => onOpen(item.id)}
             >
               <div className="game-tile-media">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.cover} alt="" loading="lazy" />
+                {item.cover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={item.cover} alt="" loading="lazy" />
+                ) : (
+                  <div className="off-game-tile-cover"><PenguinAndSquirrelDuo /></div>
+                )}
                 <span className="game-tile-tag">{item.tag}</span>
                 {liveBaccarat ? (
                   <span className="game-tile-live">

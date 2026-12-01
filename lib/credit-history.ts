@@ -1,6 +1,6 @@
 import type { GamesState } from "./games";
 
-export type CreditHistoryKind = "coinflip" | "wheel" | "xo" | "blackjack" | "mysteryBox" | "nhipPho" | "coCaNgua" | "baccarat" | "tienLen" | "plinko" | "quest" | "refund" | "adjustment" | "inactivity" | "exchange" | "cupid" | "loan" | "loanRepayment";
+export type CreditHistoryKind = "coinflip" | "wheel" | "xo" | "blackjack" | "mysteryBox" | "nhipPho" | "coCaNgua" | "baccarat" | "tienLen" | "plinko" | "offGame" | "quest" | "refund" | "adjustment" | "inactivity" | "exchange" | "cupid" | "loan" | "loanRepayment";
 type ItemMovementKind = "shieldFee" | "hammerFee" | "hammerIncome" | "hammerLoss" | "hammerRepayment";
 export type CreditMovement = { kind: CreditHistoryKind | ItemMovementKind; changeCents: number; label: string };
 export type PendingCreditEntry = CreditMovement & { memberId: string; at: number; balanceCents: number | null };

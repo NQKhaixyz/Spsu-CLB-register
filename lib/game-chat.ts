@@ -16,6 +16,7 @@ export const GAME_CHAT_GAMES = [
   "coinflip",
   "wheel",
   "plinko",
+  "off",
 ] as const;
 
 export type GameChatGame = typeof GAME_CHAT_GAMES[number];

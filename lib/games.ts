@@ -27,6 +27,7 @@ import {
   type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
 } from "./co-ca-ngua";
 import type { StoredGameChatMessage } from "./game-chat";
+import { OffGameError, splitOffGamePot, type OffGameCommand, type OffGameRoom, type OffGameView } from "./off-game";
 import {
   buildDailyQuestsView, DAILY_QUEST_MAX_CENTS, DailyQuestError,
   ensureDailyQuestBucket, recordDailyQuestMetric,
@@ -295,6 +296,7 @@ export type OpenXoRoom = Pick<XoRoom, "id" | "hostId" | "stake"> & { size: XoSiz
 export type GamesState = {
   wallets: Record<string, Wallet>;
   rooms: XoRoom[];
+  offGameRooms?: OffGameRoom[];
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
   ludoRooms?: LudoRoom[];
@@ -924,6 +926,15 @@ function reservedBaccaratCredits(games: GamesState | undefined, memberId: string
   return seat ? BigInt(baccaratMaxGrossReturnCents(seat.bets)) : zero;
 }
 
+function reservedOffGameCredits(games: GamesState | undefined, memberId: string) {
+  let reserved = zero;
+  for (const room of games?.offGameRooms ?? []) {
+    if (room.status === "open" && room.memberIds.includes(memberId))
+      reserved += BigInt(room.stakeCents) * BigInt(room.memberIds.length);
+  }
+  return reserved;
+}
+
 function reservedCredits(club: Club, memberId: string) {
   const games = club.games;
   const room = liveRoomFor(games, memberId);
@@ -938,7 +949,7 @@ function reservedCredits(club: Club, memberId: string) {
     BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + plinkoRefundCents(wallet.plinkoRefund?.netCents) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
     reservedLudoCredits(games, memberId) + reservedTienLenCredits(games, memberId) +
-    reservedBaccaratCredits(games, memberId);
+    reservedBaccaratCredits(games, memberId) + reservedOffGameCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -2496,11 +2507,124 @@ function finishRoom(club: Club, room: XoRoom, at: number,
   trimFinishedRooms(club.games!);
 }
 
+export function offGameView(club: Club, memberId: string, revision: number): OffGameView {
+  const wallet = walletFor(club.games, memberId);
+  const rooms = (club.games?.offGameRooms ?? [])
+    .filter(room => room.status === "open" || room.memberIds.includes(memberId))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const participants = new Set(rooms.flatMap(room => room.memberIds));
+  const people = club.members.filter(member => participants.has(member.id))
+    .map(({ id, name, avatarId }) => ({ id, name, avatarId }));
+  return { revision, balanceCents: wallet.balanceCents, walletVersion: wallet.version, rooms, people };
+}
+
+function reserveOffGameStake(club: Club, memberId: string, walletVersion: number, room: OffGameRoom, at: number) {
+  const games = club.games!;
+  const wallet = walletFor(games, memberId);
+  if (walletVersion !== wallet.version) throw new OffGameError("Số dư vừa thay đổi, hãy kiểm tra lại mức cược", 409);
+  if (wallet.balanceCents < room.stakeCents) throw new OffGameError("Bạn không đủ credits để đặt cược", 409);
+  const stake = BigInt(room.stakeCents);
+  if (stake * BigInt(room.memberIds.length) > maxCreditBalance)
+    throw new OffGameError("Quỹ phòng vượt giới hạn tính toán", 409);
+
+  const priorRooms = games.offGameRooms;
+  games.offGameRooms = [room, ...(priorRooms ?? []).filter(existing => existing.id !== room.id)];
+  const partnerId = cupidCreditPartnerId(club, memberId);
+  const fits = room.memberIds.every(id => {
+    const debit = id === memberId || id === partnerId ? stake : zero;
+    return creditHeadroom(club, id) + debit >= zero;
+  });
+  if (!fits) {
+    games.offGameRooms = priorRooms;
+    throw new OffGameError("Quỹ phòng vượt mức credits có thể trả cho người chơi", 409);
+  }
+  updateBalance(club, memberId, at, [{ kind: "offGame", label: "Trò chơi off · Đặt cược", changeCents: -room.stakeCents }]);
+}
+
+function cancelOffGameRoom(club: Club, room: OffGameRoom, at: number) {
+  room.status = "cancelled";
+  room.updatedAt = at;
+  room.revision++;
+  for (const id of room.memberIds) {
+    if (!club.members.some(member => member.id === id)) continue;
+    updateBalance(club, id, at, [{ kind: "offGame", label: "Trò chơi off · Hoàn cược", changeCents: room.stakeCents }]);
+  }
+}
+
+function settleOffGameRoom(club: Club, room: OffGameRoom, recipientIds: readonly string[], at: number) {
+  const awards = splitOffGamePot(room.stakeCents * room.memberIds.length, recipientIds);
+  room.status = "settled";
+  room.updatedAt = at;
+  room.revision++;
+  room.awards = awards;
+
+  const unpaid = new Map(awards.map(award => [award.memberId, award.amountCents]));
+  for (const award of awards) {
+    if (!unpaid.delete(award.memberId)) continue;
+    const partner = cupidCreditPartnerId(club, award.memberId);
+    const partnerShare = partner ? unpaid.get(partner) ?? 0 : 0;
+    if (partnerShare && partner) unpaid.delete(partner);
+    const gross = award.amountCents + partnerShare;
+    const stake = room.stakeCents * (partner && room.memberIds.includes(partner) ? 2 : 1);
+    updateCreditIncome(club, award.memberId, at,
+      [{ kind: "offGame", label: "Trò chơi off · Nhận phần quỹ", changeCents: gross }], gross - stake);
+  }
+}
+
+export function applyOffGameCommand(club: Club, memberId: string, command: OffGameCommand, at: number) {
+  const actor = club.members.find(member => member.id === memberId);
+  if (!actor || !canReceiveCredits(club, actor)) throw new OffGameError("Tài khoản không thể tham gia phòng", 403);
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const room = games.offGameRooms?.find(item => item.id === command.id);
+
+  if (command.kind === "create") {
+    if (room) {
+      if (room.hostId === memberId && room.stakeCents === command.stakeCents && room.title === command.title) return;
+      throw new OffGameError("Mã phòng đã được dùng", 409);
+    }
+    reserveOffGameStake(club, memberId, command.walletVersion, {
+      id: command.id, title: command.title, hostId: memberId, stakeCents: command.stakeCents,
+      memberIds: [memberId], status: "open", revision: 1, updatedAt: at,
+    }, at);
+    return;
+  }
+  if (!room) throw new OffGameError("Không tìm thấy phòng", 404);
+  if (command.kind === "join") {
+    if (command.stakeCents !== room.stakeCents) throw new OffGameError("Mức cược không khớp với phòng", 409);
+    if (room.memberIds.includes(memberId)) return;
+    if (room.status !== "open") throw new OffGameError("Phòng đã kết thúc", 409);
+    reserveOffGameStake(club, memberId, command.walletVersion, {
+      ...room, memberIds: [...room.memberIds, memberId], revision: room.revision + 1, updatedAt: at,
+    }, at);
+    return;
+  }
+  if (room.hostId !== memberId) throw new OffGameError("Chỉ chủ phòng mới được chia quỹ hoặc hủy phòng", 403);
+  if (command.kind === "cancel" && room.status === "cancelled") return;
+  if (command.kind === "settle" && room.status === "settled" && room.awards?.length === command.recipientIds.length &&
+    room.awards.every(award => command.recipientIds.includes(award.memberId))) return;
+  if (room.status !== "open") throw new OffGameError("Phòng đã kết thúc", 409);
+  if (room.revision !== command.roomRevision)
+    throw new OffGameError("Quỹ phòng vừa thay đổi, hãy kiểm tra lại trước khi xác nhận", 409);
+
+  if (command.kind === "cancel") {
+    cancelOffGameRoom(club, room, at);
+    return;
+  }
+  const selected = new Set(command.recipientIds);
+  const recipients = room.memberIds.filter(id => selected.has(id));
+  if (recipients.length !== selected.size || recipients.length === 0)
+    throw new OffGameError("Chọn người nhận trong danh sách đã đặt cược của phòng", 409);
+  settleOffGameRoom(club, room, recipients, at);
+}
+
 export function dropMemberFromGames(club: Club, memberId: string, erase = false, at = Date.now()) {
   if (club.cityGame?.rooms.length)
     removeCityMember(club.cityGame, memberId, at, club.games ? cityFunds(club, at) : undefined, erase);
   const games = club.games;
   if (!games) return;
+  for (const room of games.offGameRooms ?? []) {
+    if (room.status === "open" && room.memberIds.includes(memberId)) cancelOffGameRoom(club, room, at);
+  }
   const room = liveRoomFor(games, memberId);
   if (room) finishRoom(club, room, at, "cancelled", undefined, "unavailable");
   if (!erase) settleBlackjack(club, memberId, at, true);
@@ -2535,6 +2659,7 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
     const memberName = club.members.find(member => member.id === memberId)?.name;
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
+    if (games.offGameRooms) games.offGameRooms = games.offGameRooms.filter(room => !room.memberIds.includes(memberId));
     if (games.chat) {
       games.chat = games.chat.filter(msg => msg.memberId !== memberId);
       for (const message of games.chat) {
