@@ -53,7 +53,7 @@ import SharingPanel from "./sharing-panel";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
-import { evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { dutyCheckInGraceMinutes, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
 import { dutyWeekTimesFor } from "../lib/duty-times";
@@ -1841,39 +1841,41 @@ export default function Workspace() {
       }));
     return (
       <>
-        <div className="page-heading activity-page-heading">
-          <div className="duty-heading-title">
-            <h1>Lịch trực</h1>
-            {isAdmin && <div className="duty-settings-buttons">
-              <button type="button" className="btn secondary duty-setting-icon" aria-label="Địa điểm trực"
-                title="Địa điểm trực" aria-haspopup="dialog" onClick={() => setDutySettings("location")}>
-                <MapPin size={18} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
-                title="Giờ trực" aria-haspopup="dialog" onClick={() => setDutySettings("time")}>
-                <Clock3 size={18} aria-hidden="true" />
-              </button>
-            </div>}
-          </div>
-          <div className="heading-actions">
-            <div className="duty-week-nav">
-              <Button variant="secondary" aria-label="Tuần trực trước" onClick={() => setDutyWeek(addDays(dutyWeek, -7))}><ChevronLeft size={16} /></Button>
-              <select className="week-select" aria-label="Chọn tuần trực" value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
-                {weeks.map(start => <option key={start} value={start}>{weekLabel(start)}{start === thisDutyWeek ? " · Tuần này" : ""}</option>)}
-              </select>
-              <Button variant="secondary" aria-label="Tuần trực sau" onClick={() => setDutyWeek(addDays(dutyWeek, 7))}><ChevronRight size={16} /></Button>
+        <section className="panel activity-panel duty-schedule-header" aria-labelledby="duty-schedule-title">
+          <div className="activity-panel-title">
+            <div className="duty-heading-title">
+              <h1 id="duty-schedule-title">Lịch trực</h1>
+              {isAdmin && <div className="duty-settings-buttons">
+                <button type="button" className="btn secondary duty-setting-icon" aria-label="Địa điểm trực"
+                  title="Địa điểm trực" aria-haspopup="dialog" onClick={() => setDutySettings("location")}>
+                  <MapPin size={18} aria-hidden="true" />
+                </button>
+                <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
+                  title="Giờ trực" aria-haspopup="dialog" onClick={() => setDutySettings("time")}>
+                  <Clock3 size={18} aria-hidden="true" />
+                </button>
+              </div>}
             </div>
-            {isAdmin && <Button disabled={busy || !canPlan}
-              onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
-              Xếp ca nháp
-            </Button>}
+            <div className="heading-actions">
+              <div className="duty-week-nav">
+                <Button variant="secondary" aria-label="Tuần trực trước" onClick={() => setDutyWeek(addDays(dutyWeek, -7))}><ChevronLeft size={16} /></Button>
+                <select className="week-select" aria-label="Chọn tuần trực" value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
+                  {weeks.map(start => <option key={start} value={start}>{weekLabel(start)}{start === thisDutyWeek ? " · Tuần này" : ""}</option>)}
+                </select>
+                <Button variant="secondary" aria-label="Tuần trực sau" onClick={() => setDutyWeek(addDays(dutyWeek, 7))}><ChevronRight size={16} /></Button>
+              </div>
+              {isAdmin && <Button disabled={busy || !canPlan}
+                onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
+                Xếp ca nháp
+              </Button>}
+            </div>
           </div>
-        </div>
-        {isAdmin && <p className="activity-action-hint">
-          {canEditDutyResults
-            ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
-            : "Đã hết hạn chỉnh kết quả trực của tuần này"}
-        </p>}
+          {isAdmin && <p className="activity-action-hint">
+            {canEditDutyResults
+              ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
+              : "Đã hết hạn chỉnh kết quả trực của tuần này"}
+          </p>}
+        </section>
         {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : "Giờ trực"}
           description={`Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
           onClose={() => setDutySettings(undefined)}>
@@ -2159,6 +2161,7 @@ export default function Workspace() {
                                                   <input
                                                     type="checkbox"
                                                     aria-label={`Đến muộn: ${m?.name}`}
+                                                    aria-describedby={`duty-late-hint-${shift.id}-${position}`}
                                                     defaultChecked={!!a.late}
                                                     disabled={busy || !canEditDutyResults || shift.cancelled || [
                                                       "unexcused",
@@ -2181,13 +2184,12 @@ export default function Workspace() {
                                                     }
                                                   />{" "}
                                                   Đến muộn{" "}
-                                                  <small>
-                                                    Không tích = không đến muộn,
-                                                    tích ô sẽ trừ{" "}
+                                                  <small id={`duty-late-hint-${shift.id}-${position}`}>
+                                                    Ảnh check-in đầu tiên gửi quá {dutyCheckInGraceMinutes} phút kể từ giờ bắt đầu ca trực
+                                                    được tính là đến muộn. Tích ô này trừ{" "}
                                                     {formatScore(latePenaltyFor({ ...a, late: true },
                                                       rulesFor(club, schedule.month), m ?? undefined, shift.date))}{" "}
-                                                    điểm, lý do hợp lệ thì để
-                                                    trống
+                                                    điểm. Bỏ tích nếu có lý do hợp lệ
                                                   </small>
                                                 </label>
                                               ) : null}
