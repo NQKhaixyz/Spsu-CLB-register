@@ -4,7 +4,7 @@ import {
   weekId, type Club, type Member, type Schedule, type Shift,
 } from "./club";
 import { eventNoticeScore } from "./event-notice-score";
-import type { ActivityNoticeDraft, ActivityNoticeTarget, ActivityUpdate, DutyHours, EventNoticeScore } from "./notification-types";
+import type { ActivityNoticeDraft, ActivityNoticeTarget, ActivityUpdate, DutyHours, EventNoticeScore, StoredActivityNotice } from "./notification-types";
 import { captureScoreItems, scoreItemNotices } from "./score-notice-details";
 import { roundSharingScore } from "./sharing-scores";
 import { appendActivityNotices } from "./workspace-notifications";
@@ -18,6 +18,15 @@ const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "re
 function dutyHours(club: Club, shift: Shift): DutyHours {
   return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: dutyLocationFor(club, shift) };
 }
+
+function sameDutyHours(a: DutyHours, b: DutyHours) {
+  return a.date === b.date && a.period === b.period && a.startTime === b.startTime &&
+    a.endTime === b.endTime && a.location === b.location;
+}
+
+type DutyNotice = Extract<StoredActivityNotice, { kind: "duty" }>;
+const dutyNoticeKey = ({ memberId, month, shiftId }: Pick<DutyNotice, "memberId" | "month" | "shiftId">) =>
+  JSON.stringify([memberId, month, shiftId]);
 
 function eventContext(club: Club, action: string, data: Record<string, unknown>) {
   if (!eventActions.has(action) && !individualEventActions.has(action)) return;
@@ -138,7 +147,35 @@ function dutySnapshot(club: Club, eligible: ReadonlySet<string>, matches: (sched
       month: schedule.month, shiftId: shift.id, hours, memberId, result, late: !!late,
     }] : []);
   }));
-  return new Map(entries.map(entry => [JSON.stringify([entry.memberId, entry.month, entry.shiftId]), entry]));
+  return new Map(entries.map(entry => [dutyNoticeKey(entry), entry]));
+}
+
+export function settlePublishedDutyNotices(club: Club, now = Date.now()) {
+  const week = weekId(today(new Date(now)));
+  const eligible = new Set(club.members.filter(member => member.active && isRosterMember(member)).map(member => member.id));
+  const assigned = dutySnapshot(club, eligible, (_schedule, shift) => shift.date >= week);
+  if (!assigned.size) return false;
+
+  const latest = new Map<string, DutyNotice>();
+  for (const notice of club.activityNotices ?? []) {
+    if (notice.kind !== "duty") continue;
+    const key = dutyNoticeKey(notice);
+    if (!assigned.has(key)) continue;
+    const previous = latest.get(key);
+    if (!previous || notice.createdAt > previous.createdAt) latest.set(key, notice);
+  }
+
+  const notices: ActivityNoticeDraft[] = [];
+  for (const [key, { month, shiftId, memberId, hours, result }] of assigned) {
+    if (result === "cancelled") continue;
+    const previous = latest.get(key);
+    const wasAnnounced = previous && (previous.dutyChange === undefined ||
+      previous.dutyChange === "assigned" || previous.dutyChange === "updated");
+    if (wasAnnounced && (!previous.hours || sameDutyHours(previous.hours, hours))) continue;
+    notices.push({ kind: "duty", month, shiftId, memberId, hours, dutyChange: wasAnnounced ? "updated" : "assigned" });
+  }
+  appendActivityNotices(club, undefined, notices, now);
+  return notices.length > 0;
 }
 
 export function captureWorkspaceNotifications(
@@ -194,7 +231,7 @@ export function captureWorkspaceNotifications(
           }
           notices.push({ kind: "duty", memberId, month, shiftId, hours,
             dutyChange: action === "cancelShift" ? "cancelled" : action === "withdrawDutyWeek" ? "withdrawn" : "removed" });
-        } else if (isAssigned && (!wasAssigned || JSON.stringify(before.hours) !== JSON.stringify(hours))) {
+        } else if (isAssigned && (!wasAssigned || !sameDutyHours(before.hours, hours))) {
           notices.push({ kind: "duty", memberId, month, shiftId, hours, dutyChange: wasAssigned ? "updated" : "assigned" });
         } else if (before && after && (before.result !== after.result || before.late !== after.late)) {
           notices.push({

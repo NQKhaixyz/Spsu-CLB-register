@@ -10,6 +10,7 @@ import { removeEventNotices, workspaceNotificationsFor, markWorkspaceNotificatio
 import { workspaceView } from "../lib/workspace-view";
 import { settleRoundEventNotices } from "../lib/round-event-notifications";
 import { captureScoreItems, scoreItemNotices } from "../lib/score-notice-details";
+import { settlePublishedDutyNotices } from "../lib/activity-notifications";
 
 function fixture() {
   const [admin, minh, other] = ["admin", "minh", "other"].map((id, index): Member => ({
@@ -216,6 +217,53 @@ test("Duty notices start at publication and retain a separate update for cancell
   assert.equal(restored.length, 3);
   assert.notEqual(restored[0].id, published.id);
   assert.equal(restored[0].dutyChange, "assigned");
+});
+
+test("Existing published assignments receive one private notice for the current or an upcoming week", () => {
+  const { club, admin, minh, other } = fixture();
+  const now = Date.parse("2026-12-01T10:00:00+07:00");
+  const shift = (id: string, date: string, memberId: string) => ({
+    id, date, period: "am" as const, startTime: "08:00", endTime: "11:30", location: "C1-101",
+    assignments: [{ memberId, result: "unverified" as const }],
+  });
+  const current = shift("current-week", "2026-11-30", minh.id);
+  const upcoming = shift("upcoming-week", "2026-12-08", other.id);
+  club.schedules = [
+    { month: "2026-11", published: true, shifts: [shift("expired-week", "2026-11-23", minh.id), current] },
+    { month: "2026-12", published: true, shifts: [
+      upcoming,
+      { ...shift("draft", "2026-12-02", minh.id), draft: true },
+      { ...shift("cancelled", "2026-12-03", other.id), cancelled: true },
+      shift("bdh", "2026-12-04", admin.id),
+    ] },
+  ];
+  const knownId = crypto.randomUUID();
+  club.activityNotices = [{
+    id: knownId, kind: "duty", memberId: other.id, month: "2026-12", shiftId: upcoming.id, createdAt: now - 1_000,
+  }];
+
+  assert.equal(settlePublishedDutyNotices(club, now), true);
+  const [notice] = memberNotificationsFor(club, minh.id, true, now);
+  assert.ok(notice.kind === "duty");
+  assert.equal(notice.dutyChange, "assigned");
+  assert.deepEqual([notice.shiftId, notice.week, notice.date, notice.startTime, notice.endTime, notice.location],
+    [current.id, "2026-11-30", current.date, "08:00", "11:30", "C1-101"]);
+  assert.deepEqual(memberNotificationsFor(club, other.id, true, now).map(item => item.id), [knownId]);
+  assert.deepEqual(memberNotificationsFor(club, admin.id, true, now), []);
+  assert.equal(markMemberNotificationsRead(club, other.id, new Set([notice.id]), "all", now), 0);
+  assert.equal(markMemberNotificationsRead(club, minh.id, new Set([notice.id]), "all", now), 1);
+  assert.equal(dismissMemberNotification(club, minh.id, notice.id, now), true);
+
+  const saved = JSON.parse(JSON.stringify(club)) as Club;
+  assert.equal(settlePublishedDutyNotices(saved, now + 1000), false);
+  assert.deepEqual(memberNotificationsFor(saved, minh.id, true, now + 1000), []);
+  saved.schedules[0].shifts[1].location = "C1-102";
+  assert.equal(settlePublishedDutyNotices(saved, now + 2000), true);
+  const [updated] = memberNotificationsFor(saved, minh.id, true, now + 2000);
+  assert.ok(updated.kind === "duty");
+  assert.equal(updated.dutyChange, "updated");
+  assert.equal(updated.location, "C1-102");
+  assert.equal(settlePublishedDutyNotices(saved, now + 3000), false);
 });
 
 test("Reading a bulletin and confirming it with a reaction persist independently for each account", () => {

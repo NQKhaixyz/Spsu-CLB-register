@@ -114,7 +114,7 @@ export function markWorkspaceNotificationRead(club: Club, viewerId: string, id: 
   return true;
 }
 
-export function appendActivityNotices(club: Club, actorId: string, items: ActivityNoticeDraft[], createdAt: number) {
+export function appendActivityNotices(club: Club, actorId: string | undefined, items: ActivityNoticeDraft[], createdAt: number) {
   if (!items.length) return;
   (club.activityNotices ??= []).unshift(...items.map(item => ({ ...item, id: crypto.randomUUID(), actorId, createdAt })));
 }

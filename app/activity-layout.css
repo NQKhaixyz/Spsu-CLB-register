@@ -37,11 +37,11 @@
   line-height: 1.35;
 }
 
-.meeting-action-panel, .duty-week-actions {
+.meeting-action-panel, .weekly-score-action-panel, .duty-week-actions {
   margin-block-end: 16px;
 }
 
-.meeting-action-panel {
+.meeting-action-panel, .weekly-score-action-panel {
   display: grid;
   gap: 14px;
   padding: var(--activity-padding);
@@ -424,6 +424,7 @@
 
 @media (max-width: 760px) {
   .activity-page-heading > .heading-actions, .score-page-heading > .heading-actions { justify-content: flex-start; }
+  .weekly-score-action-panel .heading-actions { justify-content: flex-start; }
   .duty-action-row { grid-template-columns: minmax(0, 1fr); }
   .duty-action-row > .btn { width: fit-content; }
   .event-index .event-toolbar { grid-template-columns: minmax(0, 1fr); justify-items: start; }

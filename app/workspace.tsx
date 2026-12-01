@@ -632,6 +632,7 @@ export default function Workspace() {
     go("duties");
     setDutyWeek(week);
     setDutyFocus({ id: shiftId });
+    void load();
   }
   function showNoticeDetail(notice: InboxNotification, destination?: { label: string; open: () => void }) {
     closeProfile();
@@ -2445,21 +2446,22 @@ export default function Workspace() {
     const pointsPageLabel = canEditPoints ? "Nhập điểm / trừ điểm" : "Xem chi tiết điểm";
     return (
       <>
-        <div className="page-heading score-page-heading">
-          <h1>Điểm tuần</h1>
-          <div className="heading-actions">
-            {weekSelect}
-            {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
-              {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
-            </Button>}
+        <section className="panel activity-panel weekly-score-action-panel" aria-labelledby="weekly-score-title">
+          <div className="activity-panel-title">
+            <h1 id="weekly-score-title">Điểm tuần</h1>
+            <div className="heading-actions">
+              {weekSelect}
+              {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
+                {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
+              </Button>}
+            </div>
           </div>
-        </div>
-        {isAdmin && !canEditPoints && <p className="notice weekly-score-note">
-          {week.id > currentMonday ? "Chưa đến tuần này để nhập điểm" : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
-        </p>}
-        {isAdmin && canEditPoints && <p className="notice weekly-score-note">
-          BĐH có thể chỉnh điểm đến hết {dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam
-        </p>}
+          {isAdmin && <p className="activity-action-hint">
+            {canEditPoints ? `BĐH có thể chỉnh điểm đến hết ${dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam`
+              : week.id > currentMonday ? "Chưa đến tuần này để nhập điểm"
+                : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
+          </p>}
+        </section>
         {isAdmin && editingWeeklyPoints ? <>
           <div className="member-section-tools">{committeeSelect()}</div>
           <WeeklyActivityPoints key={week.id} club={club} me={me!} isAdmin week={week.id}

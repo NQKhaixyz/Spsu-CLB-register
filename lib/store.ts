@@ -5,6 +5,7 @@ import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
 import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
+import { settlePublishedDutyNotices } from "./activity-notifications";
 import { removeWithdrawnEventRegistrations, settleEndedEventRegistrations } from "./activity";
 import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
 import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-submissions";
@@ -25,6 +26,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   }
   const absentDuties = settleMissedDutySubmissions(club, now);
   const removedInactiveDuties = removeInactiveDutyAssignments(club, new Date(now));
+  const changedDutyNotices = settlePublishedDutyNotices(club, now);
   const removedWithdrawals = removeWithdrawnEventRegistrations(club);
   const initializedHistory = initializeCreditHistory(club, now);
   const clearedInactivity = clearLegacyInactivity(club.games);
@@ -39,7 +41,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedBaccarat = settleExpiredBaccaratTable(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents ||
-    removedInactiveDuties || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
+    removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt;
 }
 
