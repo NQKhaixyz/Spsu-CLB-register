@@ -2,11 +2,13 @@
 
 import { Coins, Hammer, Shield } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatCredits, HAMMER_PRICE_CENTS, type CreditItemCommand, type CreditItemReceipt, type CreditItemsView } from "../lib/games";
+import { formatCredits, HAMMER_PRICE_CENTS, parseCreditItemCommand, type CreditItemCommand, type CreditItemReceipt, type CreditItemsView } from "../lib/games";
 import type { CreditItemHistoryPage } from "../lib/credit-item-receipts";
 import { Button, Field } from "./ui";
 
 const endpoint = "/api/games/items";
+const confirmationTimeoutMs = 60_000;
+const pendingMessage = "Chưa nhận được kết quả. Chọn Kiểm tra giao dịch để tiếp tục";
 const clock = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 type Snapshot = { view: CreditItemsView; receivedAt: number };
 type ItemHistory = CreditItemHistoryPage & { revision: number; expanded?: boolean };
@@ -34,7 +36,17 @@ function mergeReceipts(first: CreditItemReceipt[], rest: CreditItemReceipt[]) {
   return [...first, ...rest.filter(item => !ids.has(item.id))];
 }
 
-export default function CreditItems() {
+function pendingItemCommand(storageKey: string) {
+  try {
+    const saved = window.sessionStorage.getItem(storageKey);
+    return saved ? parseCreditItemCommand(JSON.parse(saved)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export default function CreditItems({ memberId }: { memberId: string }) {
+  const storageKey = "nhip-credit-item-pending:" + memberId;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [history, setHistory] = useState<ItemHistory>();
   const [target, setTarget] = useState("");
@@ -48,6 +60,7 @@ export default function CreditItems() {
   const [localNow, setLocalNow] = useState(0);
   const reading = useRef<AbortSignal | undefined>(undefined);
   const sending = useRef(false);
+  const pending = useRef<CreditItemCommand | undefined>(undefined);
 
   const view = snapshot?.view;
   const expiresAt = view?.shieldExpiresAt;
@@ -60,6 +73,21 @@ export default function CreditItems() {
     setSnapshot(current => current && (current.view.revision > next.revision ||
       (current.view.revision === next.revision && current.view.serverNow > next.serverNow)) ? current : { view: next, receivedAt });
   }, []);
+
+  const clearPending = useCallback((operationId: string) => {
+    if (pending.current?.operationId === operationId) pending.current = undefined;
+    try {
+      if (pendingItemCommand(storageKey)?.operationId === operationId) window.sessionStorage.removeItem(storageKey);
+    } catch {}
+  }, [storageKey]);
+
+  const showReceipt = useCallback((result: CreditItemReceipt) => {
+    clearPending(result.id);
+    setRetry(undefined);
+    setActionError("");
+    setReceipt(result);
+    if (result.kind === "hammer") setTarget("");
+  }, [clearPending]);
 
   const refresh = useCallback(async (signal?: AbortSignal, quiet = false, before?: number) => {
     if (reading.current && !reading.current.aborted && before === undefined) return;
@@ -75,6 +103,10 @@ export default function CreditItems() {
       if (signal?.aborted) return;
       showView(next);
       setLoadError("");
+      if (before === undefined && !sending.current && pending.current) {
+        const saved = next.history.entries.find(item => item.id === pending.current?.operationId);
+        if (saved) showReceipt(saved);
+      }
       setHistory(current => {
         if (before !== undefined && current) return {
           ...current, entries: mergeReceipts(current.entries, next.history.entries), before: next.history.before, expanded: true,
@@ -91,9 +123,15 @@ export default function CreditItems() {
       if (before !== undefined) setPaging(false);
       else if (reading.current === requestSignal) reading.current = undefined;
     }
-  }, [showView]);
+  }, [showReceipt, showView]);
 
   useEffect(() => {
+    const saved = pendingItemCommand(storageKey);
+    if (saved) {
+      pending.current = saved;
+      setRetry(saved);
+      setActionError(pendingMessage);
+    }
     const controller = new AbortController();
     void refresh(controller.signal);
     const sync = () => {
@@ -108,7 +146,7 @@ export default function CreditItems() {
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [refresh]);
+  }, [refresh, storageKey]);
 
   useEffect(() => {
     if (expiresAt === undefined) return;
@@ -123,27 +161,32 @@ export default function CreditItems() {
     setActionError("");
     setReceipt(undefined);
     setConfirm(undefined);
+    pending.current = command;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(command));
+    } catch {}
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(command), signal: AbortSignal.timeout(20_000) });
+        body: JSON.stringify(command), keepalive: true, signal: AbortSignal.timeout(confirmationTimeoutMs) });
       const next = await response.json() as CreditItemsView & { receipt: CreditItemReceipt; error?: string };
       if (response.status >= 500) throw new Error("Chưa xác nhận được giao dịch");
-      setRetry(undefined);
       if (!response.ok) {
+        clearPending(command.operationId);
+        setRetry(undefined);
         setActionError(next.error || "Chưa mua được vật phẩm");
         if (response.status === 409) void refresh(undefined, true);
         return;
       }
       showView(next);
-      setReceipt(next.receipt);
+      showReceipt(next.receipt);
       setHistory(current => ({
         ...current, revision: Math.max(current?.revision ?? 0, next.revision),
         entries: mergeReceipts([next.receipt], current?.entries ?? []).sort((a, b) => b.at - a.at),
       }));
-      if (command.kind === "hammer") setTarget("");
     } catch {
       setRetry(command);
-      setActionError("Chưa xác nhận được giao dịch. Kiểm tra lại để nhận kết quả");
+      setActionError(pendingMessage);
+      void refresh(undefined, true);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -165,6 +208,7 @@ export default function CreditItems() {
       </div>}
     </header>
     {!view && !loadError && <p className="games-note" role="status">Đang tải vật phẩm</p>}
+    {busy && <p className="games-note" role="status">Đang xác nhận giao dịch…</p>}
     {loadError && <div className="games-note credit-items-status" role="status">
       <span>{loadError}</span><Button variant="secondary" onClick={() => void refresh()}>Tải lại</Button>
     </div>}

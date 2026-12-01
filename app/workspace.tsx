@@ -3540,7 +3540,7 @@ export default function Workspace() {
               ) : activeTab === "creditLoans" ? (
                 <CreditLoans key={me.id} memberId={me.id} />
               ) : activeTab === "creditItems" ? (
-                <CreditItems key={me.id} />
+                <CreditItems key={me.id} memberId={me.id} />
               ) : (
                 <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
               )}

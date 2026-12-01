@@ -52,24 +52,33 @@ export async function POST(request: Request) {
     await ensureCreditItemReceipts(db);
     const memberId = user.member.id;
     const roll = command.kind === "hammer" ? drawHammerPercent() : 0;
+    const targetMemberId = command.kind === "hammer" ? command.targetMemberId : undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
       const state = attempt === 0 ? user : await readState(user.userId, false);
       if (!state.club.members.some(member => member.id === memberId && member.userId === user.userId && member.active))
         return json({ error: signIn }, 401);
+      let ruleError: GameRuleError | undefined;
+      try {
+        const result = applyCreditItemCommand(state.club, memberId, command, Date.now(), roll);
+        if (await writeState(state.club, state.revision, [], { operationId: command.operationId, memberId, targetMemberId, commandHash, result }))
+          return json({ ...creditItemsView(state.club, memberId, state.revision + 1, Date.now()),
+            receipt: creditItemReceiptView(state.club, command.operationId, result, targetMemberId) });
+      } catch (error) {
+        if (!(error instanceof GameRuleError)) throw error;
+        ruleError = error;
+      }
+
       const saved = await readCreditItemReceipt(db, command.operationId);
       if (saved) {
         if (saved.ownerId !== memberId || saved.commandHash !== commandHash)
           return json({ error: "Mã giao dịch đã được sử dụng" }, 409);
-        const current = state.revision < saved.revision ? await readState(user.userId, false) : state;
+        const current = await readState(user.userId, false);
+        if (!current.club.members.some(member => member.id === memberId && member.userId === user.userId && member.active))
+          return json({ error: signIn }, 401);
         return json({ ...creditItemsView(current.club, memberId, current.revision, Date.now()),
           receipt: savedCreditItemView(current.club, saved) });
       }
-
-      const targetMemberId = command.kind === "hammer" ? command.targetMemberId : undefined;
-      const result = applyCreditItemCommand(state.club, memberId, command, Date.now(), roll);
-      if (await writeState(state.club, state.revision, [], { operationId: command.operationId, memberId, targetMemberId, commandHash, result }))
-        return json({ ...creditItemsView(state.club, memberId, state.revision + 1, Date.now()),
-          receipt: creditItemReceiptView(state.club, command.operationId, result, targetMemberId) });
+      if (ruleError) throw ruleError;
     }
     return json({ error: "Ví đang được cập nhật. Hãy thử lại cùng giao dịch" }, 503);
   } catch (error) {
