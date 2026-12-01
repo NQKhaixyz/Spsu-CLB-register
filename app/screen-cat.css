@@ -69,6 +69,7 @@
 .pet-panel-footer button { display:flex; align-items:center; gap:6px; background:none; padding:3px 0; border:0; color:#748772; cursor:pointer; font-size:10px; font-weight:500; }
 .pet-panel button:focus-visible,.pet-menu-toggle:focus-visible,.pet-restore:focus-visible { outline:2px solid #6e9684; outline-offset:3px; }
 .pet-restore { position:fixed; z-index:65; right:18px; bottom:max(18px,env(safe-area-inset-bottom)); padding:11px 14px; border:1px solid #d9e3d6; border-radius:28px; background:#fffef8; color:#617e69; display:flex; gap:8px; align-items:center; box-shadow:0 4px 18px #28482e12; cursor:pointer; font-size:12px; }
+body:has(.gc-corner-launchers) > .pet-restore { display:none; }
 .pet-ball { position:fixed; left:0; top:0; z-index:64; width:30px; height:30px; border-radius:50%; pointer-events:none; background:repeating-linear-gradient(35deg,transparent 0 7px,#b6846e55 8px 9px),radial-gradient(circle at 30% 25%,#f4d8bb,#d7a78a 72%); border:1px solid #bd947b; box-shadow:0 5px 6px #513a2720; }
 .pet-ball span { position:absolute; inset:5px -1px; border-radius:50%; border:1px solid #c3957855; transform:rotate(40deg); }
 .pet-announcement { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }

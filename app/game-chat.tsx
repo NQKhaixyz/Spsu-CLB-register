@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowDown, LoaderCircle, MessageCircle, Send, X } from "lucide-react";
+import { ArrowDown, LoaderCircle, MessageCircle, PawPrint, Send, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { callBong } from "../components/screen-cat";
 import {
   GAME_CHAT_MAX_LENGTH,
   GAME_CHAT_QUICK_REACTIONS,
@@ -41,8 +42,8 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   plinko: { label: "Plinko", tone: "gold" },
 };
 
-function normalizeGameSlug(tab: string): string {
-  return Object.hasOwn(gameBadgeMeta, tab) ? tab : "games";
+function normalizeGameSlug(tab?: string): string {
+  return tab && Object.hasOwn(gameBadgeMeta, tab) ? tab : "games";
 }
 
 function formatChatTime(at: number): string {
@@ -58,7 +59,7 @@ export default function GameChat({
   currentGame,
 }: {
   memberId: string;
-  currentGame: string;
+  currentGame?: string;
 }) {
   const { enabled: soundEnabled, play: playSound, unlock: unlockSound } = useGameSound();
   const [open, setOpen] = useState(false);
@@ -162,7 +163,7 @@ export default function GameChat({
       if (!document.hidden) void load(controller.signal);
     }, 0);
 
-    const pollMs = open ? 3_000 : 8_000;
+    const pollMs = open ? 3_000 : currentGame ? 8_000 : 30_000;
     const interval = window.setInterval(() => {
       if (!document.hidden) void load(controller.signal);
     }, pollMs);
@@ -180,7 +181,7 @@ export default function GameChat({
       window.removeEventListener("focus", onWake);
       controller.abort();
     };
-  }, [open, load]);
+  }, [open, load, currentGame]);
 
   // Close drawer cleanly on Escape
   useEffect(() => {
@@ -467,33 +468,42 @@ export default function GameChat({
         </section>
       )}
 
-      <button
-        type="button"
-        className="gc-launcher"
-        data-open={open || undefined}
-        aria-expanded={open}
-        aria-label={
-          unreadCount > 0 && !open
-            ? `Mở Chat Tổng Muôn Màu (${unreadCount} tin nhắn mới)`
-            : open
-              ? "Thu gọn Chat Tổng Muôn Màu"
-              : "Mở Chat Tổng Muôn Màu"
-        }
-        onClick={toggleOpen}
-      >
-        <span className="gc-launcher-mascot" aria-hidden="true">
-          <PenguinMascot size={24} />
-        </span>
-        <span className="gc-launcher-label">
-          <MessageCircle size={14} aria-hidden="true" />
-          <span>Chat tổng</span>
-        </span>
-        {unreadCount > 0 && !open && (
-          <span className="gc-unread-badge" aria-hidden="true">
-            {unreadLabel}
+      <div className="gc-corner-launchers" role="group" aria-label="Chat tổng và Bông">
+        <button
+          type="button"
+          className="gc-launcher"
+          data-open={open || undefined}
+          aria-expanded={open}
+          aria-label={
+            unreadCount > 0 && !open
+              ? `Mở Chat Tổng Muôn Màu (${unreadCount} tin nhắn mới)`
+              : open
+                ? "Thu gọn Chat Tổng Muôn Màu"
+                : "Mở Chat Tổng Muôn Màu"
+          }
+          onClick={toggleOpen}
+        >
+          <span className="gc-launcher-mascot" aria-hidden="true">
+            <PenguinMascot size={24} />
           </span>
-        )}
-      </button>
+          <span className="gc-launcher-label">
+            <MessageCircle size={14} aria-hidden="true" />
+            <span>Chat tổng</span>
+          </span>
+          {unreadCount > 0 && !open && (
+            <span className="gc-unread-badge" aria-hidden="true">
+              {unreadLabel}
+            </span>
+          )}
+        </button>
+        <button type="button" className="gc-launcher gc-pet-launcher" data-pet-ui onClick={() => {
+          closeDrawer();
+          callBong();
+        }}>
+          <PawPrint size={17} aria-hidden="true" />
+          <span>Gọi Bông</span>
+        </button>
+      </div>
     </aside>
   );
 }

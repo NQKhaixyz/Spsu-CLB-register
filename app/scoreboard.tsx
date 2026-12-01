@@ -5,7 +5,7 @@ import { activityLabels, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
-import { formatScore } from "../lib/score-format";
+import { formatBoardScore, formatScore } from "../lib/score-format";
 import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { Avatar, Button, Empty, PanelHead } from "./ui";
@@ -28,7 +28,7 @@ type ScoreTier = NonNullable<ReturnType<typeof monthlyScoreTier>>;
 type ScoreTableRow = ScoreboardRow & { studentId?: string; avatarId?: string; lateDeduction?: number };
 type RankedScoreRow = ScoreTableRow & { rank?: number; tier?: ScoreTier };
 
-const signedScore = (value: number) => (value > 0 ? "+" : "") + formatScore(value);
+const signedScore = (value: number) => (value >= 0.005 ? "+" : "") + formatBoardScore(value);
 
 const attendanceMetrics = {
   completed: { label: "Trực đủ", unit: "ca" },
@@ -102,6 +102,14 @@ export function activityScoreColumnValue(
   return row?.activityCounts[column.kind] ?? 0;
 }
 
+export function formatActivityScoreColumnValue(
+  row: Parameters<typeof activityScoreColumnValue>[0],
+  column: ActivityScoreColumn,
+) {
+  const value = activityScoreColumnValue(row, column);
+  return column.kind === "initiative" || column.kind === "ddv" ? formatScore(value) : formatBoardScore(value);
+}
+
 function ScoreMetric({ label, count, unit, points }: {
   label: string; count?: number; unit?: string; points?: number;
 }) {
@@ -158,7 +166,7 @@ function MobileScoreList({ rows, memberId, period, activityColumns }: {
               {row.committeeNames && <small className="score-committee">{row.committeeNames}</small>}
             </span>
             <strong className={`mobile-score-total${row.points < 0 ? " score-negative" : ""}`}>
-              {formatScore(row.points)}<span> điểm</span>
+              {formatBoardScore(row.points)}<span> điểm</span>
             </strong>
             <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />
           </summary>
@@ -222,7 +230,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
       {frameMonth && (weekly || reportMonth !== frameMonth) &&
         <div className="score-frame-source">Khung avatar theo {monthLabel(frameMonth).toLowerCase()}</div>}
       {memberId && !onlyMine && rows.length > 0 && (
-        <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatScore(Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10)))} · {rows.length} thành viên</p>
+        <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10)))} · {rows.length} thành viên</p>
       )}
       {visible.length ? (
         <>
@@ -256,14 +264,14 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                   <ScoreAvatar row={row} index={index} />{name}
                 </div></td>
                 <td className="score-numeric">{adminReport ? <span className={`score ${row.points < 0 ? "negative" : ""}`}>{signedScore(row.points)}</span> :
-                  <strong>{formatScore(row.points)}</strong>}</td>
+                  <strong>{formatBoardScore(row.points)}</strong>}</td>
                 {adminReport && <td className="muted mono">{row.studentId}</td>}
                 {columns.map(column => <td key={column.key} className={`score-numeric${"start" in column ? " score-column-group-start" : ""}`}>
                   {column.key === "lateDeduction" ? signedScore(-(row.lateDeduction ?? 0) || 0) : row[column.key]}
                 </td>)}
                 {activityColumns.map(column => <td key={column.key}
                   className={`score-numeric${!weekly && (column.kind === "initiative" || column.kind === "committee") ? " score-column-group-start" : ""}`}>
-                  {formatScore(activityScoreColumnValue(row, column))}
+                  {formatActivityScoreColumnValue(row, column)}
                 </td>)}
                 {sharingColumns.map(kind => <td key={kind} className="score-numeric">{signedScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
                 {imported && <td className="score-numeric">{row.monthlyAdjustment === undefined ? "—" : signedScore(row.monthlyAdjustment)}</td>}

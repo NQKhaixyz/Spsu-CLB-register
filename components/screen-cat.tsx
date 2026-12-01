@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CloudRain, Cookie, Ellipsis, Hand, Moon, PawPrint, RotateCw, Sun, Volume2, VolumeX, Wind, X } from "lucide-react";
 import { createScreenPet, type PetAction, type PetController } from "../lib/screen-pet";
 import { FurballArt } from "./furball-art";
+
+const callBongEvent = "nhipdoi:call-bong";
+export function callBong() {
+  window.dispatchEvent(new Event(callBongEvent));
+}
 
 export function ScreenCat() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -50,10 +55,17 @@ export function ScreenCat() {
     controller.current?.act(action); setOpen(false);
     toggleRef.current?.focus({ preventScroll: true });
   }
-  function hide(value: boolean) {
-    setHidden(value); setOpen(false);
+  const hide = useCallback((value: boolean, showMenu = false) => {
+    setHidden(value); setOpen(showMenu);
     try { localStorage.setItem("nhip-pet-hidden", String(value)); } catch { /* Optional preference. */ }
-  }
+  }, []);
+
+  useEffect(() => {
+    const restore = () => hide(false, true);
+    window.addEventListener(callBongEvent, restore);
+    return () => window.removeEventListener(callBongEvent, restore);
+  }, [hide]);
+
   function sound() {
     const value = !muted; setMuted(value); controller.current?.setMuted(value);
     if (!value) controller.current?.act("hello");

@@ -71,9 +71,9 @@ test("Dọn ảnh qua nhiều trang chỉ xóa ảnh từ tuần trước", asyn
   assert.equal(cutoff, +now);
 });
 
-test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 40 phút theo giờ Việt Nam", () => {
+test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 30 phút theo giờ Việt Nam", () => {
   const shift: Shift = { id: "duty-late", date: "2026-11-23", period: "pm", startTime: "14:30", assignments: [] };
-  const threshold = Date.parse("2026-11-23T08:10:00.000Z");
+  const threshold = Date.parse("2026-11-23T08:00:00.000Z");
   const onTime: Assignment = { memberId: member.id, result: "unverified", late: false };
   recordDutyEvidenceSubmission(shift, onTime, threshold);
   assert.equal(onTime.firstEvidenceSubmittedAt, threshold);

@@ -264,12 +264,18 @@
 }
 .event-end-date b { font-size: 1.125rem; }
 .event-card-title strong { color: var(--ink); font-size: 1.0625rem; }
-.event-card-title > span {
+.event-card-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: .875rem;
+  color: var(--muted);
+}
+.event-card-schedule > span {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  font-size: .875rem;
-  color: var(--muted);
+  min-width: 0;
 }
 .event-card-title svg { flex: none; margin-top: 2px; }
 .event-card-chevron { color: var(--green-dark); }

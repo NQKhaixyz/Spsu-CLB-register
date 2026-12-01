@@ -3535,7 +3535,6 @@ export default function Workspace() {
               ) : (
                 <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
               )}
-              <GameChat memberId={me.id} currentGame={activeTab} />
             </div>
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
@@ -3604,6 +3603,7 @@ export default function Workspace() {
           </footer>
         </main>
       </div>
+      <GameChat key={me.id} memberId={me.id} currentGame={inGames ? activeTab : undefined} />
       {isAdmin && composingNotice && <DirectNoticeComposer senderId={me.id} people={club.members} busy={busy}
         onSend={(draft, onError) => act("sendDirectNotice", draft, "Đã gửi thông báo", false, onError)}
         onClose={() => setComposingNotice(false)} />}

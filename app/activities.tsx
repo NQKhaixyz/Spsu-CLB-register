@@ -14,13 +14,13 @@ import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, mem
 import { eventEvidenceView } from "../lib/event-evidence";
 import { activeRatedActivities, activeScoreCriteria, isRetiredRatedActivity, retiredScoreCriteriaKey, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
-import { formatScore, parseScoreInput } from "../lib/score-format";
+import { formatBoardScore, formatScore, parseScoreInput } from "../lib/score-format";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
 import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
 import { Avatar, Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
-import { activityScoreColumns, activityScoreColumnValue } from "./scoreboard";
+import { activityScoreColumns, formatActivityScoreColumnValue } from "./scoreboard";
 import { EventRoundField } from "./event-round-field";
 import { EventDescription } from "./event-description";
 import { TitleField } from "./title-field";
@@ -274,15 +274,16 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             <EventEndDate date={event.endDate} />
             <span className="event-card-title">
               <strong>{event.name}</strong>
-              <span><CalendarDays size={16} aria-hidden="true" /> {eventScheduleLabel(event)}</span>
+              <span className="event-card-schedule">
+                <span><CalendarDays size={16} aria-hidden="true" /> {eventScheduleLabel(event)}</span>
+                {event.location && <span><MapPin size={16} aria-hidden="true" /> {event.location}</span>}
+              </span>
             </span>
             <ChevronDown size={18} className="event-card-chevron" aria-hidden="true" />
           </summary>
           <div className="event-card-details">
             <header className="event-card-header">
-              <div className="activity-meta">
-                <span><MapPin size={16} aria-hidden="true" /> {event.location || "Chưa cập nhật địa điểm"}</span>
-              </div>
+              {!event.location && <div className="activity-meta"><span>Chưa cập nhật địa điểm</span></div>}
               <Badge status={cancelled ? "absent" : "neutral"}>{status}</Badge>
             </header>
             {event.description && <EventDescription content={event.description} contentFormat={event.descriptionFormat}
@@ -746,8 +747,8 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
               <Button variant="secondary" aria-label={`Trừ điểm · ${m.name}`} disabled={busy} onClick={() => {setDeducting(true); setMember(m);}}>Trừ điểm</Button>
             </div> : null}</td>
             <td className="center">{score?.passed ?? 0}</td>
-            {activityColumns.map(column => <td className="center" key={column.key}>{formatScore(activityScoreColumnValue(score, column))}</td>)}
-            {sharingColumns.map(kind => <td className="center" key={kind}>{formatScore(score?.sharingAdjustment?.[kind] ?? 0)}</td>)}
+            {activityColumns.map(column => <td className="center" key={column.key}>{formatActivityScoreColumnValue(score, column)}</td>)}
+            {sharingColumns.map(kind => <td className="center" key={kind}>{formatBoardScore(score?.sharingAdjustment?.[kind] ?? 0)}</td>)}
           </tr>;
         })}
       </tbody></table></div>

@@ -3,7 +3,7 @@
 import { Camera, ImagePlus, Image as ImageIcon, Link2, Minus, Plus, X, ZoomIn } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { isEventRoundQuantity, isPointAmount } from "../lib/activity";
-import type { DutyEvidenceView, EvidenceAssignment } from "../lib/duty-evidence";
+import { dutyCheckInGraceMinutes, type DutyEvidenceView, type EvidenceAssignment } from "../lib/duty-evidence";
 import { eventEvidenceLinkLimit, type EventEvidenceView } from "../lib/event-evidence";
 import { parseScoreInput } from "../lib/score-format";
 import { preparePhoto } from "./prepare-photo";
@@ -313,7 +313,8 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         <p className="hint">{inlineDuty ? "Ảnh không còn khả dụng" : "Ảnh không còn khả dụng, mở lại minh chứng để kiểm tra"}</p>}
       {data?.canUpload && (
         <>
-          <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)` : "Gửi một ảnh cho ca trực, ảnh được lưu đến 00:00 thứ Hai"}</p>
+          <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)`
+            : `Gửi ảnh trong ${dutyCheckInGraceMinutes} phút đầu ca để được tính đúng giờ. Ảnh được lưu đến 00:00 thứ Hai`}</p>
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={choosePhoto} />
           <input ref={filePicker} type="file" accept="image/*" hidden onChange={choosePhoto} />
           <div className="duty-evidence-actions">

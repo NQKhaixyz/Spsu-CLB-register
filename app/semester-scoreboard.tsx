@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
 import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
-import { formatScore } from "../lib/score-format";
+import { formatBoardScore } from "../lib/score-format";
 import { RankNumber, SharingScoreMetrics } from "./scoreboard";
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
@@ -114,7 +114,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
   const accordion = useId();
   const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
   return rows.length > 0 ? <>
-        <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatScore(teamTotal)} · {rows.length} thành viên</p>
+        <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
         <ul className="mobile-score-list" role="list" aria-label="Tổng kết học kỳ">
           {rows.map(row => <li key={row.memberId}>
             <details name={accordion}>
@@ -125,14 +125,14 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
                   <small className="score-committee">{row.committeeNames}</small>
                 </span>
                 <strong className={`mobile-score-total${row.points < 0 ? " score-negative" : ""}`}>
-                  {formatScore(row.points)}<span> điểm</span>
+                  {formatBoardScore(row.points)}<span> điểm</span>
                 </strong>
                 <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />
               </summary>
               <dl className="mobile-score-details">
                 {months.map(month => <div key={month} className="score-metric">
                   <dt>{monthLabel(month)}</dt>
-                  <dd>{row.byMonth[month] === undefined ? "—" : `${formatScore(row.byMonth[month])} điểm`}</dd>
+                  <dd>{row.byMonth[month] === undefined ? "—" : `${formatBoardScore(row.byMonth[month])} điểm`}</dd>
                 </div>)}
                 <SharingScoreMetrics amounts={row.sharingAdjustment} />
               </dl>
@@ -151,11 +151,11 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
             <tbody>{rows.map(row => <tr key={row.memberId}>
               <td className="score-rank-column"><RankNumber rank={row.rank} /></td>
               <td><MemberName as="strong" memberId={row.memberId} name={row.name} /><small className="score-committee">{row.committeeNames}</small></td>
-              <td className="score-numeric"><strong>{formatScore(row.points)}</strong></td>
+              <td className="score-numeric"><strong>{formatBoardScore(row.points)}</strong></td>
               {months.map(month => <td key={month} className="score-numeric">
-                {row.byMonth[month] === undefined ? "—" : formatScore(row.byMonth[month])}
+                {row.byMonth[month] === undefined ? "—" : formatBoardScore(row.byMonth[month])}
               </td>)}
-              {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
+              {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatBoardScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
             </tr>)}</tbody>
           </table>
         </div>

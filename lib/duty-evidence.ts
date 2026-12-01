@@ -6,6 +6,7 @@ export type DutyEvidenceView = PhotoEvidenceView & { firstSubmittedAt?: number }
 
 export type EvidenceAssignment = { month: string; shiftId: string; memberId: string };
 export const dutyRecapLimit = 1200;
+export const dutyCheckInGraceMinutes = 30;
 export type DutyEvidenceSummary = {
   week: string;
   rows: (EvidenceAssignment & Pick<PhotoEvidence, "status" | "submittedAt">)[];
@@ -56,5 +57,5 @@ export function recordDutyEvidenceSubmission(shift: Shift, assignment: Assignmen
   if (previousSubmittedAt !== undefined || assignment.lateSetByAdmin || shift.cancelled || !shift.startTime ||
       ["unexcused", "excused", "cancelled"].includes(assignment.result) ||
       !canChangeScoreThrough(addDays(weekId(shift.date), 6), new Date(submittedAt))) return;
-  if (submittedAt - dutyShiftStart(shift) > 40 * 60_000) assignment.late = true;
+  if (submittedAt - dutyShiftStart(shift) > dutyCheckInGraceMinutes * 60_000) assignment.late = true;
 }
