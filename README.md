@@ -60,12 +60,6 @@ dữ liệu máy chủ cho pet; dữ liệu và điểm Đội độc lập hoà
 
 Ứng dụng dùng Node >=22.13, React 19, Vinext/Vite, Cloudflare Workers, D1, R2 và ExcelJS.
 
-### Thông báo Android
-
-Ứng dụng `vn.nhipdoi.spsu` nhận thông báo qua Firebase Cloud Messaging. Đặt `FCM_ANDROID_CONFIG` thành JSON cấu hình Android của dự án Firebase và `FCM_SERVICE_ACCOUNT` thành bí mật runtime chứa JSON của tài khoản dịch vụ có vai trò Firebase Cloud Messaging API Admin trong cùng dự án. Giữ khóa ngoài repo và APK. Khi thiếu cấu hình, chuông trong web vẫn hoạt động.
-
-Worker gửi thông báo khi phát sinh thay đổi và chạy đồng bộ định kỳ bằng Cron Triggers. Thiết bị đăng ký theo phiên đăng nhập sau khi người dùng cho phép thông báo. Nhấn thông báo sẽ mở lại mục trong chuông theo tài khoản đang đăng nhập.
-
 Trên PowerShell, khởi tạo cơ sở dữ liệu local mới và chạy bản build bằng các lệnh sau.
 
 ```powershell

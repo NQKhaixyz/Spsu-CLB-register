@@ -44,12 +44,11 @@ import GameTopBar, { type GameNavTab } from "./game-topbar";
 import GameChat from "./game-chat";
 import { useGameTheme } from "./game-theme";
 import CreditExchange from "./credit-exchange";
+import { gameplayEnabled } from "../lib/games-availability";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
 import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-notifications";
-import { useAndroidPush } from "./use-android-push";
 import type { InboxNotification } from "../lib/feedback-notifications";
-import { isNoticeId } from "../lib/notification-types";
 import { AcademicWeekSettings } from "./academic-week-settings";
 import { TeamSidebarSettings } from "./team-sidebar-settings";
 import SharingPanel from "./sharing-panel";
@@ -66,7 +65,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -206,10 +204,11 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   scoreboard: { icon: ClipboardCheck, sections: ["weeklyScores", "reports", "semesterScores"] },
   activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
-  personal: { icon: UserRound, sections: ["personal", "feedback"] },
+  personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "exchange", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
 const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", "off", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const personalCreditTabs: readonly Tab[] = ["exchange", "creditLoans"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
@@ -288,7 +287,6 @@ export default function Workspace() {
   const currentMonday = weekId(currentDate);
   const currentMonth = currentDate.slice(0, 7);
   const notificationState = useWorkspaceNotifications(view?.me?.active ? view.me.id : undefined);
-  useAndroidPush(view?.me?.active ? view.me.id : undefined, auth);
   const { notifications, read: readNotices, refresh: refreshNotices } = notificationState;
   const noticeCounts = useMemo(() => sidebarNoticeCounts(notifications), [notifications]);
   const sharingIndex = useMemo(() => indexSharingAdjustments(view?.sharingReport?.adjustments), [view?.sharingReport?.adjustments]);
@@ -369,9 +367,14 @@ export default function Workspace() {
     if (isBulletinId(id)) {
       setLinkedBulletin(id);
       setTab("bulletin");
-    } else if (game) {
+    } else if (game && (gameplayEnabled || personalCreditTabs.includes(game))) {
       setTab(game);
-      setFocusGameRoom(query.get("room") ?? undefined);
+      if (gameplayEnabled) setFocusGameRoom(query.get("room") ?? undefined);
+    }
+    if (!gameplayEnabled && query.has("game")) {
+      const url = new URL(window.location.href);
+      for (const key of ["game", "room", "phong"]) url.searchParams.delete(key);
+      window.history.replaceState(window.history.state, "", url);
     }
   }, []);
   useEffect(() => {
@@ -583,8 +586,9 @@ export default function Workspace() {
     setLinkedBulletin(undefined);
   }
   const go = (next: Tab, roomId?: string) => {
+    if (!gameplayEnabled && gameTabs.includes(next) && !personalCreditTabs.includes(next)) return;
     if (next !== "bulletin") dismissBulletinLink();
-    if (gameTabs.includes(next) || gameTabs.includes(tab)) {
+    if (gameplayEnabled && (gameTabs.includes(next) || gameTabs.includes(tab))) {
       const url = new URL(window.location.href);
       if (gameTabs.includes(next)) url.searchParams.set("game", next);
       else url.searchParams.delete("game");
@@ -685,24 +689,6 @@ export default function Workspace() {
     }
     showNoticeDetail(notice);
   }
-  const openPhoneNotice = useEffectEvent((id: string) => {
-    const notice = notifications.find(entry => entry.id === id);
-    if (!notice) {
-      notify("Thông báo không còn hiển thị", true);
-      return;
-    }
-    openWorkspaceNotification(notice);
-    if (!notice.read) void readNotices([notice.id]);
-  });
-  useEffect(() => {
-    if (!activeSession || !notificationState.loaded) return;
-    const url = new URL(window.location.href);
-    const notice = url.searchParams.get("thongBao");
-    if (notice === null) return;
-    url.searchParams.delete("thongBao");
-    window.history.replaceState(window.history.state, "", url);
-    if (isNoticeId(notice)) openPhoneNotice(notice.toLowerCase());
-  }, [activeSession, notificationState.loaded]);
   if (loading) return <Loading />;
   if (auth) return <Login onSuccess={load} />;
   if (!view)
@@ -782,10 +768,10 @@ export default function Workspace() {
         </Button>
       </div>
     );
-  const activeTab = !isAdmin && tab === "settings" ? "personal" : tab;
+  const activeTab = !isAdmin && tab === "settings" || isAdmin && !gameplayEnabled && personalCreditTabs.includes(tab) ? "personal" : tab;
   const activeSidebarTab = sidebarTabs.find(id => sidebarGroups[id].sections.includes(activeTab));
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
-  const inGames = gameTabs.includes(activeTab);
+  const inGames = gameplayEnabled && gameTabs.includes(activeTab);
   const headerTitle = activeSidebarTab ? sidebarTabLabels[activeSidebarTab]
     : inGames ? "Thế Giới Trò Chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
   const accountRole = memberRoleLabel(me);
@@ -830,6 +816,10 @@ export default function Workspace() {
   ] : activeSidebarTab === "personal" ? [
     { id: "personal", label: "Cá nhân" },
     { id: "feedback", label: "Feedback", unread: noticeCounts.feedback },
+    ...(!gameplayEnabled && !isAdmin ? [
+      { id: "exchange" as const, label: "Đổi credits" },
+      { id: "creditLoans" as const, label: "Khoản vay" },
+    ] : []),
   ] : [];
   const count = (s: Registration) =>
     week.entries.filter((e) => e.status === s).length;
@@ -3453,10 +3443,10 @@ export default function Workspace() {
           </details>
           <div className="topbar-right">
             <MusicPlayer obscured={Boolean(modal || profileMember) || avatarEditing} />
-            <button type="button" className="icon-button header-games-button" aria-label="Trò chơi" title="Trò chơi"
+            {gameplayEnabled && <button type="button" className="icon-button header-games-button" aria-label="Trò chơi" title="Trò chơi"
               aria-current={inGames ? "page" : undefined} onClick={() => go("games")}>
               <Gamepad2 size={19} aria-hidden="true" />
-            </button>
+            </button>}
             <button
               className="icon-button"
               aria-label="Cập nhật dữ liệu"
@@ -3573,13 +3563,17 @@ export default function Workspace() {
                 <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
               )}
             </div>
+          ) : activeTab === "exchange" || activeTab === "creditLoans" ? (
+            activeTab === "exchange"
+              ? <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
+              : <CreditLoans key={me.id} memberId={me.id} />
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
           ) : activeTab === "weeklyScores" ? (
             weeklyScorePage()
           ) : activeTab === "requests" ? (
             <Activities club={club} me={me} isAdmin={isAdmin} busy={busy} onAction={act} onEvidenceSaved={load} focusEvent={eventFocus}
-              onOpenQuests={() => go("games")}
+              onOpenQuests={gameplayEnabled ? () => go("games") : undefined}
               onViewEvent={eventId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "event" && notice.target.eventId === eventId)} />
           ) : activeTab === "duties" ? (
