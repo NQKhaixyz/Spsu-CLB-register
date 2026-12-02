@@ -5,7 +5,7 @@ export function formatScore(value: number) {
 }
 
 export function roundBoardScore(value: number) {
-  const magnitude = Math.round(Math.abs(value) * 2) / 2;
+  const magnitude = Math.round(Math.abs(value) * 4) / 4;
   return value < 0 && magnitude !== 0 ? -magnitude : magnitude;
 }
 
