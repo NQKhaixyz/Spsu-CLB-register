@@ -2154,6 +2154,22 @@ tbody tr:hover {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
+.date-time-input {
+  min-width: 0;
+}
+.date-time-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.date-time-parts input[type="date"] {
+  flex: 1 1 8.25rem;
+  min-width: 0;
+}
+.date-time-parts input[inputmode="numeric"] {
+  flex: 0 1 6rem;
+  min-width: 0;
+}
 .form-footer {
   display: flex;
   align-items: center;

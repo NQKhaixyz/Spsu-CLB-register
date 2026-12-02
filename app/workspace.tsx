@@ -21,6 +21,7 @@ import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
 import { ScoreInput } from "./score-input";
+import { TimeInput } from "./time-input";
 import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scoreboard";
 import CreditsLeaderboard from "./credits-leaderboard";
 import Login from "./login";
@@ -865,9 +866,8 @@ export default function Workspace() {
               />
             </Field>
             <Field label="Giờ họp">
-              <input
+              <TimeInput
                 name="time"
-                type="time"
                 defaultValue={week.time}
                 required
                 disabled={week.closed}

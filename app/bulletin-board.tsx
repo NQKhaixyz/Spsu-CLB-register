@@ -30,7 +30,7 @@ const feedTabs: { id: Feed; label: string }[] = [
   { id: "scheduled", label: "Đã hẹn" },
 ];
 const bulletinClock = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "short", timeStyle: "short", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh",
 });
 const compactCount = new Intl.NumberFormat("vi-VN", { notation: "compact" });
 const postChanges = {

@@ -1,4 +1,6 @@
 "use client";
+
+import { TimeInput } from "./time-input";
 import { useState } from "react";
 import {
   CalendarDays,
@@ -257,33 +259,29 @@ export default function AvailabilityPage({
                   />
                 </Field>
                 <Field label="Ca sáng bắt đầu">
-                  <input
+                  <TimeInput
                     name="amStart"
-                    type="time"
                     required
                     defaultValue={dataset.settings?.amStart ?? "08:30"}
                   />
                 </Field>
                 <Field label="Ca sáng kết thúc">
-                  <input
+                  <TimeInput
                     name="amEnd"
-                    type="time"
                     required
                     defaultValue={dataset.settings?.amEnd ?? "11:30"}
                   />
                 </Field>
                 <Field label="Ca chiều bắt đầu">
-                  <input
+                  <TimeInput
                     name="pmStart"
-                    type="time"
                     required
                     defaultValue={dataset.settings?.pmStart ?? "14:00"}
                   />
                 </Field>
                 <Field label="Ca chiều kết thúc">
-                  <input
+                  <TimeInput
                     name="pmEnd"
-                    type="time"
                     required
                     defaultValue={dataset.settings?.pmEnd ?? "17:30"}
                   />

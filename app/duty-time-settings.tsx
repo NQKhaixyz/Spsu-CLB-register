@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { addDays, dateLabel, today, type Shift } from "../lib/club";
 import { parseDutyTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
+import { TimeInput } from "./time-input";
 
 type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
 const fields = [
@@ -44,7 +45,7 @@ function TimesForm({ value, initial, label, button, reset, disabled, onSave }: {
       <legend>{label}</legend>
       <div className="duty-time-fields">
         {fields.map(field => <Field key={field.key} label={field.label}>
-          <input name={field.key} type="time" defaultValue={initial[field.key] ?? ""} required />
+          <TimeInput name={field.key} defaultValue={initial[field.key] ?? ""} required />
         </Field>)}
       </div>
       <div className="duty-time-controls">

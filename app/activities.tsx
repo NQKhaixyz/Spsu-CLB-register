@@ -1,4 +1,6 @@
 "use client";
+
+import { TimeInput } from "./time-input";
 import { CalendarDays, Check, ChevronDown, ListOrdered, MapPin, MoreHorizontal, Paperclip, Pencil, Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, canEditWeeklyScore, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
@@ -825,9 +827,9 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         {questEvent ? <p className="hint">{eventScheduleLabel(event!)}</p> : <>
         <div className="form-grid event-schedule-fields">
           <Field label="Ngày bắt đầu"><input name="startDate" type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></Field>
-          <Field label="Giờ bắt đầu"><input name="startTime" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></Field>
+          <Field label="Giờ bắt đầu"><TimeInput name="startTime" value={startTime} onChange={e => setStartTime(e.currentTarget.value)} /></Field>
           <Field label="Ngày kết thúc"><input name="endDate" type="date" required min={minEndDate} value={endDate} onChange={e => setEndDate(e.target.value)} /></Field>
-          <Field label="Giờ kết thúc"><input name="endTime" type="time" min={(startDate === endDate && startTime) || undefined}
+          <Field label="Giờ kết thúc"><TimeInput name="endTime" min={(startDate === endDate && startTime) || undefined}
             value={endTime} onChange={e => setEndTime(e.currentTarget.value)} /></Field>
         </div>
         <p className="hint event-schedule-hint">Giờ Việt Nam · Có thể để trống</p>
@@ -979,7 +981,7 @@ function ManualEntryForm({club,member,week,kind,busy,onAction,onClose,committee,
     ) : null}
     {!direct && !byCommittee ? <Field label={quantityLabel}><input name="quantity" type="number" min={0} max={10000} step={1} defaultValue={old?.quantity??0} required /></Field> : null}
     <Field label="Ngày ghi nhận hoạt động"><input name="date" type="date" min={dates.min} max={dates.max} value={date} onChange={e=>setDate(e.target.value)} required /></Field>
-    <Field label="Giờ thực tế"><input name="time" type="time" defaultValue={old?.time} /></Field>
+    <Field label="Giờ thực tế"><TimeInput name="time" defaultValue={old?.time} /></Field>
     <Field label="Ghi chú"><textarea name="note" defaultValue={old?.note??""} maxLength={500}/></Field>
     <p className="hint">{direct ? "Nhập trực tiếp số điểm riêng của tuần này. Giá trị mới thay thế số cũ, nhập 0 để bỏ điểm"
       : byCommittee ? "Điểm được lưu riêng cho từng ban trong tuần. Nhập 0 để bỏ điểm của ban đang chọn"
@@ -997,7 +999,7 @@ function DeductionForm({club,member,week,busy,onAction,onClose}:{club:Club;membe
     <form onSubmit={async e=>{const f=formData(e);const form=e.currentTarget;if(await onAction("deductPoints",{...f,id,memberId:member.id,week,points:parseScoreInput(f.points)},"Đã ghi nhận điểm trừ và lý do",false)){setId(uid());form.reset();}}}>
       <Field label="Số điểm trừ cơ bản"><ScoreInput name="points" required placeholder="Nhập số điểm cần trừ" /></Field>
       <Field label="Ngày ghi nhận khoản trừ"><input name="date" type="date" min={week>member.joined?week:member.joined} max={addDays(week,6)} defaultValue={week===weekId()?today():addDays(week,6)} required /></Field>
-      <Field label="Giờ thực tế"><input type="time" name="time" /></Field>
+      <Field label="Giờ thực tế"><TimeInput name="time" /></Field>
       <Field label="Lý do trừ điểm (bắt buộc)"><textarea name="reason" minLength={3} maxLength={500} required placeholder="Ghi rõ lý do trừ điểm" /></Field>
       <p className="hint">Từ 01/12/2026, khoản trừ của thành viên thuộc ban Điều hành được nhân đôi. Mỗi lần lưu tạo một khoản trừ riêng</p>
       <FormFooter label="Trừ điểm" onCancel={onClose} busy={busy}/>
