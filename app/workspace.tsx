@@ -46,7 +46,9 @@ import CreditExchange from "./credit-exchange";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
 import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-notifications";
+import { useAndroidPush } from "./use-android-push";
 import type { InboxNotification } from "../lib/feedback-notifications";
+import { isNoticeId } from "../lib/notification-types";
 import { AcademicWeekSettings } from "./academic-week-settings";
 import { TeamSidebarSettings } from "./team-sidebar-settings";
 import SharingPanel from "./sharing-panel";
@@ -63,6 +65,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -284,6 +287,7 @@ export default function Workspace() {
   const currentMonday = weekId(currentDate);
   const currentMonth = currentDate.slice(0, 7);
   const notificationState = useWorkspaceNotifications(view?.me?.active ? view.me.id : undefined);
+  useAndroidPush(view?.me?.active ? view.me.id : undefined, auth);
   const { notifications, read: readNotices, refresh: refreshNotices } = notificationState;
   const noticeCounts = useMemo(() => sidebarNoticeCounts(notifications), [notifications]);
   const sharingIndex = useMemo(() => indexSharingAdjustments(view?.sharingReport?.adjustments), [view?.sharingReport?.adjustments]);
@@ -680,6 +684,24 @@ export default function Workspace() {
     }
     showNoticeDetail(notice);
   }
+  const openPhoneNotice = useEffectEvent((id: string) => {
+    const notice = notifications.find(entry => entry.id === id);
+    if (!notice) {
+      notify("Thông báo không còn hiển thị", true);
+      return;
+    }
+    openWorkspaceNotification(notice);
+    if (!notice.read) void readNotices([notice.id]);
+  });
+  useEffect(() => {
+    if (!activeSession || !notificationState.loaded) return;
+    const url = new URL(window.location.href);
+    const notice = url.searchParams.get("thongBao");
+    if (notice === null) return;
+    url.searchParams.delete("thongBao");
+    window.history.replaceState(window.history.state, "", url);
+    if (isNoticeId(notice)) openPhoneNotice(notice.toLowerCase());
+  }, [activeSession, notificationState.loaded]);
   if (loading) return <Loading />;
   if (auth) return <Login onSuccess={load} />;
   if (!view)

@@ -7,12 +7,22 @@ import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { synchronize } from "../lib/store";
+import { deliverAndroidPush } from "../lib/android-push";
 
 let nextPhotoCleanup = 0;
 let eventPhotosCompleteUntil = 0;
 let eventPhotosRetryAfter = 0;
 let eventPhotosRun: Promise<boolean> | undefined;
 let nextQueuedPhotoCheck = 0;
+let nextAndroidPushCheck = 0;
+
+function androidPushEnabled(env: Cloudflare.Env) {
+  return !!(env.DB && env.FCM_ANDROID_CONFIG && env.FCM_SERVICE_ACCOUNT);
+}
+
+function androidPushFailed(error: unknown) {
+  console.error("android-push:dispatch", error instanceof Error ? error.name : "failure");
+}
 
 function checkEventPhotoRetention(env: Cloudflare.Env, now: number) {
   if (!env.BUCKET || !env.DB) return Promise.resolve(false);
@@ -75,6 +85,15 @@ const worker = {
     const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
     // Catch a missed scheduled run on the next authenticated workspace load.
     const now = Date.now();
+    if (response.ok && androidPushEnabled(env) && path.startsWith("/api/")) {
+      const changed = request.method !== "GET" && path !== "/api/android-push" && path !== "/api/feedback-notifications";
+      const checking = request.method === "GET" &&
+        (path === "/api/workspace" || path === "/api/feedback-notifications") && now >= nextAndroidPushCheck;
+      if (changed || checking) {
+        nextAndroidPushCheck = now + 30_000;
+        ctx.waitUntil(deliverAndroidPush(env, now).catch(androidPushFailed));
+      }
+    }
     if (request.method === "GET" && path === "/api/workspace" && response.ok && env.BUCKET && env.DB) {
       ctx.waitUntil(checkEventPhotoRetention(env, now));
       if (now >= nextQueuedPhotoCheck) {
@@ -96,6 +115,10 @@ const worker = {
     headers.set("Cache-Control", "no-store");
     if (siteVersion) headers.set(siteVersionHeader, siteVersion);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  },
+  async scheduled(_controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    if (androidPushEnabled(env))
+      ctx.waitUntil(synchronize().then(() => deliverAndroidPush(env)).catch(androidPushFailed));
   },
 };
 

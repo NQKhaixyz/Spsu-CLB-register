@@ -11,6 +11,7 @@ import { workspaceView } from "../lib/workspace-view";
 import { settleRoundEventNotices } from "../lib/round-event-notifications";
 import { captureScoreItems, scoreItemNotices } from "../lib/score-notice-details";
 import { settlePublishedDutyNotices } from "../lib/activity-notifications";
+import { pendingAndroidDeliveries, pushTokenFrom } from "../lib/android-push";
 
 function fixture() {
   const [admin, minh, other] = ["admin", "minh", "other"].map((id, index): Member => ({
@@ -26,6 +27,31 @@ function fixture() {
 }
 const eventDecisions = (club: Club, memberId: string) => workspaceNotificationsFor(club, memberId)
   .filter(item => item.kind === "activity").filter(item => item.target.area === "event" && !item.title.startsWith("Sự kiện mới · "));
+
+test("Android push selects only newer unread notices for the device's current account", () => {
+  const { club, admin, minh, other, run } = fixture();
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  run(admin, "sendDirectNotice", { id, audience: "members", recipientIds: [minh.id], title: "Tin riêng", body: "Nội dung riêng" });
+  const due = memberNotificationsFor(club, minh.id)[0].createdAt;
+  const device = (member: Member, since = now - 1000) => ({
+    memberId: member.id, userId: member.userId!, since, version: 1,
+    installation: crypto.randomUUID(), binding: crypto.randomUUID(), token: "sample-android-registration-token",
+  });
+  const recipient = device(minh), secondary = device(minh), excluded = device(other);
+  const forgedBinding = { ...device(minh), userId: other.userId! };
+  const laterInstallation = device(minh, due);
+  const devices = [recipient, secondary, excluded, forgedBinding, laterInstallation];
+  assert.equal(pushTokenFrom(recipient)?.binding, recipient.binding);
+  assert.equal(pushTokenFrom({ ...recipient, token: "bad\nvalue" }), undefined);
+  assert.deepEqual(pendingAndroidDeliveries(club, devices, new Set(), due - 1), []);
+  assert.deepEqual(pendingAndroidDeliveries(club, devices, new Set(), due).map(({ device, notice, kind }) =>
+    [device.binding, notice, kind]), [[recipient.binding, id, "direct"], [secondary.binding, id, "direct"]]);
+  assert.deepEqual(pendingAndroidDeliveries(club, devices, new Set([`${recipient.binding}:${id}`]), due)
+    .map(({ device }) => device.binding), [secondary.binding]);
+  markMemberNotificationRead(club, minh.id, id, true);
+  assert.deepEqual(pendingAndroidDeliveries(club, devices, new Set(), due), []);
+});
 
 test("A post announces once when published and only the reader's receipt changes", () => {
   const { club, admin, minh, other, run, identity } = fixture();

@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     private ProgressBar loading;
     private LinearLayout errorPanel;
     private WorkbookDownload workbook;
+    private AndroidPush push;
     private android.view.View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> fileCallback;
@@ -80,12 +81,36 @@ public final class MainActivity extends Activity {
         bars.setAppearanceLightNavigationBars(true);
 
         workbook = new WorkbookDownload(this, web, SITE_ORIGIN, SAVE_WORKBOOK);
+        push = new AndroidPush(this, web, SITE_ORIGIN);
         configureWebView();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
-        if (state == null || web.restoreState(state) == null) web.loadUrl(SITE + "/");
+        String notice = AndroidPush.noticeFrom(getIntent());
+        if (notice != null) openNotice(notice);
+        else if (state == null || web.restoreState(state) == null) web.loadUrl(SITE + "/");
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String notice = AndroidPush.noticeFrom(intent);
+        if (notice != null) openNotice(notice);
+    }
+
+    private void openNotice(String notice) {
+        web.loadUrl(SITE + "/?thongBao=" + notice);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (push != null) push.refresh();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == AndroidPush.PERMISSION_REQUEST) push.permissionChanged();
     }
 
     private void configureWebView() {
@@ -107,6 +132,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 workbook.disconnect();
+                push.disconnect();
                 errorPanel.setVisibility(android.view.View.GONE);
                 loading.setVisibility(android.view.View.VISIBLE);
             }
@@ -116,6 +142,7 @@ public final class MainActivity extends Activity {
                 if (isTeamOrigin(Uri.parse(url)) && errorPanel.getVisibility() != android.view.View.VISIBLE) {
                     CookieManager.getInstance().flush();
                     workbook.connect();
+                    push.connect();
                 }
             }
 
@@ -290,6 +317,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         workbook.dispose();
+        push.dispose();
         root.removeView(web);
         web.destroy();
         super.onDestroy();

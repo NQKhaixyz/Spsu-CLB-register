@@ -58,6 +58,10 @@ function cookieToken(request: Request, scope: SessionScope = "workspace") {
       ?.split("=")[1] ?? ""
   );
 }
+export async function workspaceSessionHash(request: Request) {
+  const token = cookieToken(request, "workspace");
+  if (/^[0-9a-f]{64}$/.test(token)) return tokenHash(token);
+}
 async function sessionAccount(request: Request, scope: SessionScope) {
   const token = cookieToken(request, scope);
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
