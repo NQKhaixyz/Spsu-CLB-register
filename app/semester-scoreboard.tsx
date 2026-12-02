@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
 import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
-import { formatBoardScore } from "../lib/score-format";
+import { formatBoardScore, roundBoardScore } from "../lib/score-format";
 import { RankNumber, ScorePageHeader, SharingScoreMetrics } from "./scoreboard";
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
@@ -125,7 +125,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
                   <MemberName as="strong" memberId={row.memberId} name={row.name} />
                   <small className="score-committee">{row.committeeNames}</small>
                 </span>
-                <strong className={`mobile-score-total${row.points < 0 ? " score-negative" : ""}`}>
+                <strong className={`mobile-score-total${roundBoardScore(row.points) < 0 ? " score-negative" : ""}`}>
                   {formatBoardScore(row.points)}<span> điểm</span>
                 </strong>
                 <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />

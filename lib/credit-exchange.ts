@@ -8,22 +8,19 @@ import { sharingScoreBook } from "./sharing-scores";
 export const POINTS_TO_CREDITS = "points-to-credits";
 export const CREDITS_TO_POINTS = "credits-to-points";
 export const POINT_EXCHANGE_UNIT_CENTS = 5;
-export const CREDIT_EXCHANGE_COST_CENTS = 500_000;
-export const CREDIT_EXCHANGE_BASE_POINT_CENTS = 25;
-export const CREDIT_EXCHANGE_FEE_PERCENT = 10;
-export const CREDIT_EXCHANGE_DAILY_LIMIT_CENTS = 500_000;
+export const CREDITS_PER_POINT_UNIT_CENTS = 90_000;
+export const CREDIT_EXCHANGE_COST_CENTS = 555_500;
+export const CREDIT_EXCHANGE_AWARD_CENTS = 25;
+export const CREDIT_EXCHANGE_DAILY_LIMIT_CENTS = CREDIT_EXCHANGE_COST_CENTS;
 export const CREDIT_EXCHANGE_START_DATE = "2026-12-01";
 export const CREDIT_EXCHANGE_START_AT = Date.parse(CREDIT_EXCHANGE_START_DATE + "T00:00:00+07:00");
 export const creditExchangeOpeningMessage =
   `Đổi điểm và credits mở lúc 00:00 ngày ${dateLabel(CREDIT_EXCHANGE_START_DATE, true)} theo giờ Việt Nam`;
 export const CREDIT_EXCHANGE_RATE = [
-  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_BASE_POINT_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS,
+  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS,
+  POINT_EXCHANGE_UNIT_CENTS, CREDITS_PER_POINT_UNIT_CENTS,
 ].join("-");
 export const creditExchangeUpdateMessage = "Quy tắc đổi credits đã cập nhật. Tải lại trang để tiếp tục";
-const exchangeNetRate = (100 - CREDIT_EXCHANGE_FEE_PERCENT) / 100;
-export const CREDIT_EXCHANGE_AWARD_CENTS = CREDIT_EXCHANGE_BASE_POINT_CENTS * exchangeNetRate;
-export const CREDITS_PER_POINT_UNIT_CENTS = CREDIT_EXCHANGE_COST_CENTS * POINT_EXCHANGE_UNIT_CENTS /
-  CREDIT_EXCHANGE_BASE_POINT_CENTS * exchangeNetRate;
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const maxUnits = Math.floor(Number.MAX_SAFE_INTEGER / CREDITS_PER_POINT_UNIT_CENTS);
 

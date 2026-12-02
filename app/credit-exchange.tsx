@@ -2,8 +2,8 @@
 
 import { Coins } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_BASE_POINT_CENTS,
-  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS, CREDIT_EXCHANGE_FEE_PERCENT, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT,
+import { CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS,
+  CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT,
   POINT_EXCHANGE_UNIT_CENTS, POINTS_TO_CREDITS, creditExchangeOpeningMessage,
   type creditExchangeView, type CreditExchangeCommand, type CreditExchangeReceipt } from "../lib/credit-exchange";
 import { monthLabel } from "../lib/club";
@@ -32,8 +32,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   const cents = parseCreditAmount(amount);
   const units = cents && cents % POINT_EXCHANGE_UNIT_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
   const canBuyCredits = !!view?.open && !!selected && units > 0 && units <= selected.units;
-  const dailyRemaining = Math.max(0, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS - (view?.creditsToPointsDay.spentCents ?? 0));
-  const hasDailyQuota = dailyRemaining >= CREDIT_EXCHANGE_COST_CENTS;
+  const hasDailyQuota = (view?.creditsToPointsDay.spentCents ?? 0) + CREDIT_EXCHANGE_COST_CENTS <= CREDIT_EXCHANGE_DAILY_LIMIT_CENTS;
   const canBuyPoints = !!view?.open && hasDailyQuota && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
 
   useEffect(() => {
@@ -103,7 +102,6 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
     <div className="games-heading">
       <div>
         <h1>Đổi điểm tháng</h1>
-        <p>{price} credits = {formatScore(CREDIT_EXCHANGE_BASE_POINT_CENTS / 100)} điểm · Phí {CREDIT_EXCHANGE_FEE_PERCENT}% trên phần nhận</p>
       </div>
       {view && <div className="games-wallet"><Coins size={20} aria-hidden="true" />
         <div><span>Số dư credits</span><strong>{formatCredits(view.balanceCents)}</strong></div></div>}
@@ -138,10 +136,8 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       </form>}
       <form className="games-card" onSubmit={submitPoints} aria-label="Credits sang điểm tháng">
         <h2>Credits sang điểm tháng</h2>
-        <p className="games-caption">Đổi {price} credits · Cộng {award} vào Điểm riêng sau phí</p>
-        <p className="games-caption" aria-live="polite">
-          {hasDailyQuota ? `Hạn mức hôm nay còn ${formatCredits(dailyRemaining)} credits` : "Đã hết hạn mức hôm nay · Làm mới lúc 00:00 giờ Việt Nam"}
-        </p>
+        <p className="games-caption">Đổi {price} credits mỗi ngày để cộng {award} điểm vào Điểm riêng</p>
+        {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
         <p className="games-caption">{monthLabel(view.month)} · Điểm hiện tại <strong>{formatScore(view.points)}</strong></p>
         {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
         {hasDailyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}

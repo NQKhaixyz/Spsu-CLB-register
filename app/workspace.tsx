@@ -7,7 +7,7 @@ import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommi
 import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
-import { formatScore, parseScoreInput } from "../lib/score-format";
+import { formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { activeRatedActivities, activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
 import { displayMessage } from "../lib/display-message";
@@ -3237,10 +3237,7 @@ export default function Workspace() {
             <PanelHead title="Đóng góp tháng này" action={monthSelect} />
             <div className="my-score">
               <span>TỔNG ĐIỂM THÁNG</span>
-              <strong>
-                {mine.points > 0 ? "+" : ""}
-                {formatScore(mine.points)}
-              </strong>
+              <strong>{formatSignedBoardScore(mine.points)}</strong>
               <p>
                 {mine.completed} ca trực đủ · {mine.passed} lượt đạt phiếu điểm danh
               </p>

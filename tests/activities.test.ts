@@ -11,7 +11,7 @@ import { detachExpiredEventPhotos, eventEvidenceLink, eventEvidenceTarget, event
 import { eventPhotoKey, purgeExpiredEventPhotos } from "../lib/event-photo-storage";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
-import { formatBoardScore, formatScore, parseScoreInput } from "../lib/score-format";
+import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { publishedSemesterScores, semesterScores } from "../lib/semester-scores";
 import { makeReport } from "../lib/excel";
 import ExcelJS from "exceljs";
@@ -28,10 +28,13 @@ const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>
 const resultVersion = (club: ReturnType<typeof fixture>, eventId: string, memberId: string) =>
   eventMemberResultVersion(club.events!.find(event => event.id === eventId)!, memberEventRegistrations(club, eventId, memberId));
 
-test("Score display uses a decimal point and accepts both separators in existing score inputs", () => {
-  assert.deepEqual([1.25, -1.25, 0.125, 1234.5, 0.1 + 0.2].map(formatScore),
-    ["1.25", "-1.25", "0.125", "1234.5", "0.3"]);
-  assert.deepEqual([1, 0.225, -0.075, -0.004].map(formatBoardScore), ["1.00", "0.23", "-0.08", "0.00"]);
+test("Scoreboards display half-point increments and exact score formatting and inputs retain precision", () => {
+  assert.deepEqual([1.25, -1.25, 0.125, 0.225, 1234.5, 0.1 + 0.2].map(formatScore),
+    ["1.25", "-1.25", "0.125", "0.225", "1234.5", "0.3"]);
+  assert.deepEqual([0, 0.225, 0.25, 0.5, 0.749, 0.75, 1, 1.25, -0.225, -0.25, -0.75].map(formatBoardScore),
+    ["0", "0", "0.5", "0.5", "0.5", "1", "1", "1.5", "0", "-0.5", "-1"]);
+  assert.deepEqual([0.225, -0.225, 0.25, -0.25, 1].map(formatSignedBoardScore),
+    ["0", "0", "+0.5", "-0.5", "+1"]);
   for (const value of ["1.25", "1,25", "  1,25  "]) assert.equal(parseScoreInput(value), 1.25);
   assert.equal(parseScoreInput(".25"), 0.25);
   assert.equal(parseScoreInput("1e-5"), 0.00001);

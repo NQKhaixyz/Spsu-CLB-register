@@ -11,7 +11,7 @@ import { MemberName, useMemberIdentity } from "./member-identity";
 import { Avatar, Button } from "./ui";
 import { ProfileFeedback, type EditFeedback, type FeedbackConversationActions, type RecallFeedback, type SubmitFeedback } from "./feedback";
 import { SharingProfileCard } from "./sharing-panel";
-import { formatScore } from "../lib/score-format";
+import { formatBoardScore } from "../lib/score-format";
 import { ProfileCreditHistory } from "./profile-credit-history";
 
 const weekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -60,14 +60,14 @@ function ProfileScores({ memberId }: { memberId: string }) {
     <div>
       <dt title={`${dateLabel(identity.rankWeek, true)} – ${dateLabel(addDays(identity.rankWeek, 6), true)}`}>Điểm tuần</dt>
       <dd>
-        <strong>{week ? formatScore(week.points) : "—"}</strong>
+        <strong>{week ? formatBoardScore(week.points) : "—"}</strong>
         <span>{week ? `Hạng ${week.rank}` : "Chưa xếp hạng"}</span>
       </dd>
     </div>
     <div>
       <dt title={monthLabel(identity.rankMonth)}>Điểm tháng</dt>
       <dd>
-        <strong>{month ? formatScore(month.points) : "—"}</strong>
+        <strong>{month ? formatBoardScore(month.points) : "—"}</strong>
         <span className={tier ? "score-rank-title" : undefined} data-tier={tier?.id}>
           {tier?.label ?? (month ? `Hạng ${month.rank}` : "Chưa xếp hạng")}
         </span>
