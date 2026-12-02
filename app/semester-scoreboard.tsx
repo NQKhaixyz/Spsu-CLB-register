@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
+import { creditScoreLabel } from "../lib/activity";
 import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
 import { formatBoardScore, roundBoardScore } from "../lib/score-format";
 import { RankNumber, ScorePageHeader, SharingScoreMetrics } from "./scoreboard";
@@ -135,6 +136,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
                   <dt>{monthLabel(month)}</dt>
                   <dd>{row.byMonth[month] === undefined ? "—" : `${formatBoardScore(row.byMonth[month])} điểm`}</dd>
                 </div>)}
+                <div className="score-metric"><dt>{creditScoreLabel}</dt><dd>{formatBoardScore(row.creditPoints)} điểm</dd></div>
                 <SharingScoreMetrics amounts={row.sharingAdjustment} />
               </dl>
             </details>
@@ -147,6 +149,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
               <th scope="col">Thành viên</th>
               <th scope="col" className="score-numeric" aria-sort="descending">Tổng điểm học kỳ</th>
               {months.map(month => <th key={month} scope="col" className="score-numeric">{monthLabel(month)}</th>)}
+              <th scope="col" className="score-numeric">{creditScoreLabel}</th>
               {sharingColumns.map(kind => <th key={kind} scope="col" className="score-numeric">{sharingScoreLabels[kind]}</th>)}
             </tr></thead>
             <tbody>{rows.map(row => <tr key={row.memberId}>
@@ -156,6 +159,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
               {months.map(month => <td key={month} className="score-numeric">
                 {row.byMonth[month] === undefined ? "—" : formatBoardScore(row.byMonth[month])}
               </td>)}
+              <td className="score-numeric">{formatBoardScore(row.creditPoints)}</td>
               {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatBoardScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
             </tr>)}</tbody>
           </table>

@@ -35,6 +35,7 @@ import DutyTimeSettings from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
+import ClubForms from "./club-forms";
 import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type RecallFeedback, type SubmitFeedback } from "./feedback";
 import WorkspaceNotifications, { NotificationDetail, notificationClock, notificationCopy } from "./feedback-notifications";
 import { DirectNoticeComposer } from "./direct-notice-composer";
@@ -118,6 +119,7 @@ import {
   addDays,
   canAssignDutyMember,
   canEditWeeklyScore,
+  canPassMeetingSlip,
   dateLabel,
   dutyLocationFor,
   dutyLocationLabel,
@@ -125,6 +127,7 @@ import {
   dutyNames,
   monthDays,
   monthLabel,
+  meetingPass,
   reportMembers,
   rulesFor,
   latePenaltyFor,
@@ -167,6 +170,7 @@ type Tab =
   | "weeklyScores"
   | "meetings"
   | "requests"
+  | "forms"
   | "duties"
   | "bulletin"
   | "bulletinArchive"
@@ -202,7 +206,7 @@ type Modal = {
 };
 const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [Tab, ...Tab[]] }> = {
   scoreboard: { icon: ClipboardCheck, sections: ["weeklyScores", "reports", "semesterScores"] },
-  activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
+  activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests", "forms"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "exchange", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
@@ -223,9 +227,12 @@ const getForm = (e: FormEvent<HTMLFormElement>) => {
 const scoreRateFields = [
   ["A", "Cộng mỗi ca trực đủ"],
   ["B", "Trừ mỗi ca trực vắng không phép"],
-  ["C", "Trừ mỗi buổi họp vắng không phép"],
   ["D", "Trừ mỗi lượt đi muộn"],
-  ["E", "Cộng mỗi phiếu điểm danh đạt"],
+] as const;
+const meetingRateFields = [
+  ["E", "Có mặt và đạt phiếu · Điểm cộng"],
+  ["F", "Vắng có phép và đạt phiếu · Điểm cộng"],
+  ["C", "Vắng không phép · Điểm trừ"],
 ] as const;
 const digits = (number: number) => String(number).padStart(2, "0");
 const meetingFilterOrder: readonly Registration[] = ["attending", "absent", "unregistered", "pending"];
@@ -262,6 +269,7 @@ export default function Workspace() {
   const [eventFocus, setEventFocus] = useState<{ id: string }>();
   const [dutyFocus, setDutyFocus] = useState<{ id: string }>();
   const [meetingFocusWeek, setMeetingFocusWeek] = useState<string>();
+  const [focusedForm, setFocusedForm] = useState<string>();
   const [composingNotice, setComposingNotice] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [sharingTarget, setSharingTarget] = useState<{ id: string }>();
@@ -605,6 +613,7 @@ export default function Workspace() {
     setDutyFocus(undefined);
     setDutySettings(undefined);
     setMeetingFocusWeek(undefined);
+    setFocusedForm(undefined);
     setTab(next);
     setEditingWeeklyPoints(false);
     setFilter("all");
@@ -673,6 +682,12 @@ export default function Workspace() {
     }
     if (notice.kind === "activity") {
       const { target } = notice;
+      if (target.area === "form") {
+        closeProfile();
+        go("forms");
+        setFocusedForm(target.formId);
+        return;
+      }
       if (target.area === "duty") return openDutyFromNotification(target.week, target.shiftId);
       if (target.area === "event" && !target.deleted) {
         return showNoticeDetail(notice, { label: "Xem sự kiện", open: () => {
@@ -779,6 +794,7 @@ export default function Workspace() {
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
   const meetingResultThrough = addDays(week.id, 6);
   const canEditMeetingResult = canChangeScoreThrough(meetingResultThrough);
+  const meetingRule = rulesFor(club, (week.meetingDate || week.id).slice(0, 7));
   const weeklyScores = (view.weeklyScores ?? []).filter(score => score.week === week.id);
   const currentWeek = club.weeks.find((w) => w.id === currentMonday) ?? club.weeks.at(-1)!;
   const findMember = (id: string) => memberIdentity.members.get(id);
@@ -813,6 +829,7 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
+    { id: "forms", label: "Form", unread: notifications.filter(notice => !notice.read && notice.kind === "activity" && notice.target.area === "form").length },
   ] : activeSidebarTab === "personal" ? [
     { id: "personal", label: "Cá nhân" },
     { id: "feedback", label: "Feedback", unread: noticeCounts.feedback },
@@ -1707,13 +1724,12 @@ export default function Workspace() {
                       <input
                         type="checkbox"
                         aria-label={`Đạt phiếu điểm danh: ${m.name}`}
-                        checked={e.passed}
+                        checked={meetingPass(e, meetingRule)}
                         disabled={
                           busy ||
                           week.cancelled ||
                           !canEditMeetingResult ||
-                          e.status !== "attending" ||
-                          !!e.absent
+                          !canPassMeetingSlip(e, meetingRule)
                         }
                         onChange={(ev) =>
                           updateEntry(e, { passed: ev.target.checked })
@@ -2706,7 +2722,7 @@ export default function Workspace() {
           <Stat
             title="Lượt đạt phiếu điểm danh"
             value={total.reduce((a, s) => a + s.passed, 0)}
-            description={`Cộng ${formatScore(rule.E)} điểm mỗi phiếu đạt`}
+            description={`Có mặt đạt phiếu +${formatScore(rule.E)}${rule.F === undefined ? "" : ` · Vắng có phép đạt phiếu +${formatScore(rule.F)}`}`}
             icon={ClipboardCheck}
             color="amber"
           />
@@ -2724,11 +2740,11 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + <i>E</i> × phiếu điểm danh đạt + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm riêng − điểm trừ
+            <i>D</i> × đi muộn + điểm phiếu điểm danh + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm credits + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
-            A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
+            A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}{rule.F === undefined ? "" : ` · F = ${formatScore(rule.F)}`}
           </span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
@@ -2875,7 +2891,7 @@ export default function Workspace() {
               key={JSON.stringify([ruleMonth, rule, rated])}
               onSubmit={(e) => {
                 const f = getForm(e);
-                const coefficients = Object.fromEntries(scoreRateFields.map(([key]) => [key, parseScoreInput(f[key])]));
+                const coefficients = Object.fromEntries([...scoreRateFields, ...meetingRateFields].map(([key]) => [key, parseScoreInput(f[key])]));
                 const activities = Object.fromEntries(rated.map(k => [k, parseScoreInput(f["activity-" + k])]));
                 const executivePenaltyMultiplier = parseScoreInput(f.executivePenaltyMultiplier);
                 if (![...Object.values(coefficients), ...Object.values(activities), executivePenaltyMultiplier].every(value => value >= 0 && value <= 100000)) {
@@ -2906,6 +2922,15 @@ export default function Workspace() {
                   </Field>
                 ))}
               </div>
+              <h3>Họp và phiếu điểm danh</h3>
+              <div className="rule-fields">
+                {meetingRateFields.map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <ScoreInput name={key} defaultValue={rule[key] ?? 0} required />
+                  </Field>
+                ))}
+              </div>
+              <p className="hint">Vắng có phép và chưa đạt phiếu tính 0 điểm</p>
               <Field label="Hệ số trừ điểm ban Điều hành" hint="Áp dụng khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc bị trừ điểm do vi phạm">
                 <ScoreInput name="executivePenaltyMultiplier" defaultValue={rule.executivePenaltyMultiplier} required />
               </Field>
@@ -3303,7 +3328,7 @@ export default function Workspace() {
                   ) : (
                     <Badge status={e.status} />
                   )}
-                  {e.passed ? (
+                  {meetingPass(e, rulesFor(club, (w.meetingDate || w.id).slice(0, 7))) ? (
                     <span className="green-text">
                       <Check size={14} /> Đạt phiếu điểm danh
                     </span>
@@ -3578,6 +3603,11 @@ export default function Workspace() {
                 notice.target.area === "event" && notice.target.eventId === eventId)} />
           ) : activeTab === "duties" ? (
             duties()
+          ) : activeTab === "forms" ? (
+            <ClubForms key={focusedForm ?? "list"} forms={view.forms ?? []} members={club.members} weeks={club.weeks}
+              selectedWeek={week.id} focusId={focusedForm} isAdmin={isAdmin} busy={busy} onAction={act}
+              onView={formId => readMatchingNotices(notice => notice.kind === "activity" &&
+                notice.target.area === "form" && notice.target.formId === formId)} />
           ) : activeTab === "bulletin" || activeTab === "bulletinArchive" ? (
             <BulletinBoard key={activeTab === "bulletinArchive" ? "archive" : linkedBulletin ?? "feed"}
               posts={(activeTab === "bulletinArchive" ? view.bulletin?.archive : view.bulletin?.posts) ?? []}

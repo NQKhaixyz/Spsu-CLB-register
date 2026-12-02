@@ -1,7 +1,7 @@
 "use client";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { activityLabels, visibleActivityKinds } from "../lib/activity";
+import { activityLabels, creditScoreLabel, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
@@ -79,11 +79,12 @@ const reservedScoreHeadings = [
   ...Object.values(sharingScoreLabels),
   monthlyAdjustmentLabel,
   retiredScoreCriteriaLabel,
+  creditScoreLabel,
 ];
 
 type BuiltInActivity = (typeof visibleActivityKinds)[number];
 type ActivityScoreColumn = { key: string; label: string } &
-  ({ kind: BuiltInActivity } | { kind: "criterion"; criterionId: string });
+  ({ kind: BuiltInActivity | "credit" } | { kind: "criterion"; criterionId: string });
 
 export function activityScoreColumns(
   criteria: ScoreCriteriaProps["criteria"] = [], includeRetired = false, rated: readonly RatedActivityKind[] = ratedActivityKinds,
@@ -101,16 +102,18 @@ export function activityScoreColumns(
     columnFor("event"),
     columnFor("committee"),
     ...criterionColumns,
+    { key: "credit", label: creditScoreLabel, kind: "credit" },
     columnFor("special"),
     columnFor("deduction"),
   ];
 }
 
 export function activityScoreColumnValue(
-  row: Pick<WeeklyScore, "activityCounts" | "activityPoints" | "criterionPoints"> | undefined,
+  row: Pick<WeeklyScore, "activityCounts" | "activityPoints" | "criterionPoints" | "creditPoints"> | undefined,
   column: ActivityScoreColumn,
 ) {
   if (column.kind === "criterion") return row?.criterionPoints?.[column.criterionId] ?? 0;
+  if (column.kind === "credit") return row?.creditPoints ?? 0;
   if (column.kind === "event") return row?.activityPoints.event ?? 0;
   return row?.activityCounts[column.kind] ?? 0;
 }
@@ -195,7 +198,7 @@ function MobileScoreList({ rows, memberId, period, activityColumns }: {
                     unit="lượt" points={activityScoreColumnValue(row, column)} />
                 : <ScoreMetric key={key} label={label}
                     count={kind === "initiative" || kind === "ddv" ? row.activityCounts[kind] : undefined}
-                    unit="lượt" points={row.activityPoints?.[kind]} />;
+                    unit="lượt" points={kind === "credit" ? row.creditPoints ?? 0 : row.activityPoints?.[kind]} />;
             })}
             <SharingScoreMetrics amounts={row.sharingAdjustment} />
             {row.monthlyAdjustment !== undefined && <ScoreMetric label={monthlyAdjustmentLabel} points={row.monthlyAdjustment} />}

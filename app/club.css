@@ -2170,6 +2170,107 @@ tbody tr:hover {
   flex: 0 1 6rem;
   min-width: 0;
 }
+.club-forms-panel {
+  padding: clamp(14px, 3vw, 24px);
+}
+.club-forms-panel .panel-head {
+  padding-inline: 0;
+}
+.form-detail-header, .form-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 8px 12px;
+}
+.club-form-list, .club-form-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.club-form-link {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.club-form-link strong, .club-form-link small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.club-form-link small, .form-list-status {
+  color: var(--muted);
+  font-size: .85rem;
+}
+.club-form-composer, .club-form-question, .form-recipient-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.club-form-question, .form-recipient-list {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.club-form-question legend, .form-recipient-list legend {
+  padding-inline: 6px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.form-recipient-list {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.form-recipient-list label, .form-answer-option, .form-correct-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.form-draft-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.form-draft-option:has(button) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.form-draft-option input:not([type="radio"]) {
+  width: 100%;
+  min-width: 0;
+}
+.club-form-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.club-form-results li > span:last-child {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+}
+.form-answer-key {
+  margin-top: 16px;
+}
+.form-answer-key li {
+  overflow-wrap: anywhere;
+}
 .form-footer {
   display: flex;
   align-items: center;

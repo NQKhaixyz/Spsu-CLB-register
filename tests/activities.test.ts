@@ -411,7 +411,7 @@ test("Members see the same monthly totals as the admin report across a split wee
     assert.deepEqual(row.attendancePoints, report.attendancePoints);
     assert.deepEqual(Object.keys(row).sort(), [
       "memberId", "name", "committeeNames", "points", "completed", "dutyMissed", "meetingMissed",
-      "attended", "passed", "lateCount", "activityCounts", "activityPoints", "criterionCounts", "criterionPoints", "attendancePoints",
+      "attended", "passed", "lateCount", "activityCounts", "activityPoints", "criterionCounts", "criterionPoints", "creditPoints", "attendancePoints",
     ].sort());
   }
   const published = JSON.stringify([...august, ...september]);
@@ -1396,7 +1396,7 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Tổng hợp tháng")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-12),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ","Lý do điểm riêng","Lý do điểm cộng","Lý do điểm trừ"]);
+ assert.deepEqual(headers.slice(-13),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm credits","Điểm riêng","Điểm trừ","Lý do điểm riêng","Lý do điểm cộng","Lý do điểm trừ"]);
  assert.deepEqual(["Điểm phiếu điểm danh","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  assert.equal(summary.getCell("H4").value,1);

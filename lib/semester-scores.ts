@@ -19,6 +19,7 @@ type SemesterMember = {
   name: string;
   committeeNames: string;
   points: number;
+  creditPoints: number;
   byMonth: Record<string, number>;
   sharingAdjustment?: SharingAmounts;
 };
@@ -36,11 +37,12 @@ export function semesterScores(club: Club, from: string, through: string, asOf =
   for (const month of months) {
     for (const member of reportMembers(club, month, asOf)) {
       const row = totals.get(member.id) ?? {
-        memberId: member.id, name: member.name, committeeNames: memberCommitteeNames(member), points: 0, byMonth: {},
+        memberId: member.id, name: member.name, committeeNames: memberCommitteeNames(member), points: 0, creditPoints: 0, byMonth: {},
       };
       const score = scoreFor(club, member.id, month, undefined, sharingIndex);
       row.byMonth[month] = score.points;
       row.points += score.pointsBeforeSharing;
+      row.creditPoints += score.creditPoints;
       if (score.sharingAdjustment.cupid || score.sharingAdjustment.guild) {
         const adjustment = row.sharingAdjustment ??= { cupid: 0, guild: 0 };
         adjustment.cupid += score.sharingAdjustment.cupid;
@@ -50,6 +52,7 @@ export function semesterScores(club: Club, from: string, through: string, asOf =
     }
   }
   const rows = rankScoreRows([...totals.values()].map(row => ({ ...row,
+    creditPoints: roundSharingScore(row.creditPoints),
     points: roundSharingScore(row.points + (row.sharingAdjustment?.cupid ?? 0) + (row.sharingAdjustment?.guild ?? 0)),
   })));
   return { months, rows };

@@ -3,6 +3,7 @@ import { committeeLabels, memberCommitteeNames } from "./committees";
 import { bulletinView } from "./bulletin";
 import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
+import { clubFormsFor } from "./club-forms";
 import { sharingViewFor } from "./sharing";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
@@ -38,12 +39,12 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, criterionCounts, criterionPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
+      activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, criterionCounts, criterionPoints, attendancePoints,
+      activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints,
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
@@ -87,6 +88,7 @@ export function workspaceView(
   };
   const feedback = me?.active ? memberFeedbackView(club, me.id) : undefined;
   const bulletin = me?.active ? bulletinView(club, me) : undefined;
+  const forms = me?.active ? clubFormsFor(club, me, now) : undefined;
   const isAdmin = me?.role === "admin" && me.active;
   const sharing = me?.active ? sharingViewFor(club, me, book, now) : undefined;
   const sharingReport = isAdmin && club.sharing ? {
@@ -140,10 +142,10 @@ export function workspaceView(
   const { memberFeedback: _privateFeedback, feedbackResetReceipt: _feedbackResetReceipt, sharing: _sharing,
     activityNotices: _activityNotices, directNotices: _directNotices, eventAnnouncements: _eventAnnouncements,
     games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
-    dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, ...visibleClub } = club;
+    dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset, forms: _forms, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
-    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharing, sharingReport });
+    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharing, sharingReport, forms });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;
   if (view.club.activityRegistrations) {

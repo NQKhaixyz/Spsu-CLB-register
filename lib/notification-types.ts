@@ -15,6 +15,7 @@ export type DutyChange = "assigned" | "updated" | "removed" | "cancelled" | "wit
 export type ActivityNoticeTarget =
   | { area: "event"; eventId: string; deleted?: true }
   | { area: "meeting"; week: string }
+  | { area: "form"; formId: string }
   | { area: "duty"; week: string; shiftId: string };
 export type EventNoticeScore = { eventName: string; points: number; rounds?: number; change?: number; current?: true };
 export type ActivityUpdate = {

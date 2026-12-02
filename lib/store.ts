@@ -14,6 +14,7 @@ import { initializeCreditDebtHistory } from "./credit-debt-history";
 import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemReceipt } from "./credit-item-receipts";
 import { activateCreditSharing } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
+import { gameplayEnabled } from "./games-availability";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -35,12 +36,12 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const publishedQuestEvent = publishDailyQuestEvent(club, now);
   const changedRounds = settleRoundEventNotices(club, now);
   const changedSharing = activateCreditSharing(club, now);
-  const advancedBlackjack = settleExpiredBlackjackTurns(club, now);
-  const advancedMystery = settleExpiredMysteryTurns(club, now);
-  const advancedCity = settleExpiredCityRooms(club, now);
-  const advancedLudo = settleExpiredLudoRooms(club, now);
-  const advancedTienLen = settleExpiredTienLenRooms(club, now);
-  const advancedBaccarat = settleExpiredBaccaratTable(club, now);
+  const advancedBlackjack = gameplayEnabled && settleExpiredBlackjackTurns(club, now);
+  const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
+  const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
+  const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
+  const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
+  const advancedBaccarat = gameplayEnabled && settleExpiredBaccaratTable(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||

@@ -33,7 +33,9 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   const units = cents && cents % POINT_EXCHANGE_UNIT_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
   const canBuyCredits = !!view?.open && !!selected && units > 0 && units <= selected.units;
   const hasDailyQuota = (view?.creditsToPointsDay.spentCents ?? 0) + CREDIT_EXCHANGE_COST_CENTS <= CREDIT_EXCHANGE_DAILY_LIMIT_CENTS;
-  const canBuyPoints = !!view?.open && hasDailyQuota && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
+  const monthlyQuota = view?.creditsToPointsMonth;
+  const hasMonthlyQuota = !!monthlyQuota && monthlyQuota.pointCents + CREDIT_EXCHANGE_AWARD_CENTS <= monthlyQuota.limitCents;
+  const canBuyPoints = !!view?.open && hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && view.balanceCents >= CREDIT_EXCHANGE_COST_CENTS;
 
   useEffect(() => {
     const control = new AbortController();
@@ -136,11 +138,13 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       </form>}
       <form className="games-card" onSubmit={submitPoints} aria-label="Credits sang điểm tháng">
         <h2>Credits sang điểm tháng</h2>
-        <p className="games-caption">Đổi {price} credits mỗi ngày để cộng {award} điểm vào Điểm riêng</p>
+        <p className="games-caption">Mỗi lượt đổi {price} credits lấy {award} điểm credits</p>
+        {monthlyQuota && <p className="games-caption">Đã đổi {formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)} điểm tháng này</p>}
+        {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
         <p className="games-caption">{monthLabel(view.month)} · Điểm hiện tại <strong>{formatScore(view.points)}</strong></p>
         {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
-        {hasDailyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
+        {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>
       </form>
     </div>}

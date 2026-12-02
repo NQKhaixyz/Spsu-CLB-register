@@ -1,4 +1,4 @@
-import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
+import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, monthlyCreditPointCents, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { committeeLabels, isCommitteeKind, type CommitteeKind } from "./committees";
 import {
@@ -374,6 +374,8 @@ export function creditedActivities(club: Club) {
     ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt).map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
   ];
 }
+export const creditScoreLabel = "Điểm credits";
+
 export function activityScoreFor(club: Club, memberId: string, period: string, weekly = false, weekFilter?: string) {
   const counts = Object.fromEntries(activityKinds.map((kind) => [kind, 0])) as Record<ActivityKind, number>;
   const points = { ...counts };
@@ -396,16 +398,24 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
     counts[row.kind] = Number((counts[row.kind] + count).toFixed(10));
     points[row.kind] = Number((points[row.kind] + value).toFixed(10));
   }
+  let creditPoints = 0;
+  const creditWeek = weekly ? period : weekFilter;
+  if (!admin && creditWeek) {
+    const start = Date.parse(creditWeek + "T00:00:00+07:00");
+    const end = Date.parse(addDays(creditWeek, 7) + "T00:00:00+07:00");
+    creditPoints = (club.games?.exchangeReceipts ?? []).reduce((points, row) =>
+      "pointCents" in row && row.refundedAt === undefined && row.resetAt === undefined && row.memberId === memberId && row.at >= start && row.at < end &&
+        (weekly || row.month === period) ? points + row.pointCents : points, 0) / 100;
+  }
   if (!admin && !weekly && !weekFilter) {
     const used = (club.monthlyCreditUses ?? []).filter(use => use.memberId === memberId && use.month === period)
       .reduce((sum, use) => sum + use.units, 0) / 20;
-    const earned = (club.monthlyCreditAwards?.find(award => award.memberId === memberId && award.month === period)?.pointCents ?? 0) / 100;
-    counts.special = points.special = Number((points.special + earned).toFixed(10));
+    creditPoints = monthlyCreditPointCents(club, memberId, period) / 100;
     counts.deduction = Number((counts.deduction + used).toFixed(10));
     points.deduction = Number((points.deduction - used).toFixed(10));
   }
-  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, 0);
-  return { activityCounts: counts, activityPoints: points, criterionCounts, criterionPoints, activityTotal: Number(activityTotal.toFixed(10)) };
+  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, creditPoints);
+  return { activityCounts: counts, activityPoints: points, criterionCounts, criterionPoints, creditPoints, activityTotal: Number(activityTotal.toFixed(10)) };
 }
 function requireValue(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);

@@ -6,6 +6,7 @@ import {
   adminMemberIds,
   canAssignDutyMember,
   canEditWeeklyScore,
+  canPassMeetingSlip,
   closeWeek,
   reopenWeek,
   shiftCapacity,
@@ -69,6 +70,7 @@ import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-ev
 import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
+import { closeClubForm, publishClubForm, submitClubForm } from "./club-forms";
 import type { AvailabilitySettings } from "./club";
 
 export type Identity = { userId: string; email: string; displayName: string };
@@ -190,6 +192,9 @@ function applyClubAction(
     return;
   }
   check(me?.active, "Tài khoản chưa có hồ sơ hoặc đã ngừng hoạt động.");
+  if (action === "publishForm") return publishClubForm(club, me, data);
+  if (action === "submitForm") return submitClubForm(club, me, data);
+  if (action === "closeForm") return closeClubForm(club, me, data.id);
   if (action === "sendDirectNotice") {
     sendDirectNotice(club, me, data);
     return;
@@ -632,14 +637,16 @@ function applyClubAction(
       e.status = data.absent ? "absent" : "attending";
     }
     if (typeof data.excused === "boolean") e.excused = data.excused;
+    const meetingRule = rulesFor(club, (w.meetingDate || w.id).slice(0, 7));
     if (typeof data.passed === "boolean") {
       check(
-        !data.passed || (e.status === "attending" && !e.absent),
-        "Chỉ ghi nhận đạt phiếu điểm danh cho người có mặt.",
+        !data.passed || canPassMeetingSlip(e, meetingRule),
+        "Phiếu điểm danh chỉ tính cho người có mặt hoặc được ghi nhận vắng có phép theo quy tắc tháng.",
       );
       e.passed = data.passed;
+      delete e.formPassed;
     }
-    if (e.absent) e.passed = false;
+    if (e.absent && !canPassMeetingSlip(e, meetingRule)) e.passed = false;
     if (
       data.status !== undefined ||
       typeof data.absent === "boolean" ||
@@ -1342,7 +1349,8 @@ function applyClubAction(
       const previousRule = rulesFor(club, r.month);
       const D = r.D ?? previousRule.D ?? 0;
       const E = r.E ?? previousRule.E;
-      for (const value of [r.A, r.B, r.C, D, E])
+      const F = r.F ?? previousRule.F;
+      for (const value of [r.A, r.B, r.C, D, E, F ?? 0])
         check(
           Number.isFinite(value) && value >= 0 && value <= 100000,
           "Hệ số điểm phải là số không âm.",
@@ -1363,7 +1371,7 @@ function applyClubAction(
         activities[kind] = value;
       }
       const rules = [...club.rules.filter(rule => rule.month !== r.month),
-        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, activities, committees: previousRule.committees, executivePenaltyMultiplier }];
+        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, F, activities, committees: previousRule.committees, executivePenaltyMultiplier }];
       check(!changesLockedWeeklyScores(club, rules, r.month, new Date()),
         "Hệ số này sẽ đổi điểm của tuần đã hết hạn 14 ngày. Chọn tháng áp dụng tiếp theo.");
       club.rules = rules;

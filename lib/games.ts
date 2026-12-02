@@ -760,6 +760,22 @@ function saveWalletBalance(games: GamesState, memberId: string, balanceCents: nu
   return wallet;
 }
 
+export function restoreStartingCreditBalances(club: Club, at: number) {
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  const members = club.members.filter(member => member.role === "member");
+  for (const { id } of members) {
+    const before = walletFor(games, id).balanceCents;
+    const pair = creditPair(club, id);
+    if (pair) delete pair.period.creditRemainder;
+    saveWalletBalance(games, id, startingBalance);
+    if (before !== startingBalance) {
+      recordCreditEntry(games, { kind: "adjustment", label: "Đặt lại số dư credits", at, memberId: id,
+        balanceCents: startingBalance, changeCents: startingBalance - before });
+    }
+  }
+  return members.length;
+}
+
 function updateBalance(club: Club, memberId: string, at: number, movements: readonly CreditMovement[], multiplier = 1) {
   const games = club.games!;
   const pair = creditPair(club, memberId);

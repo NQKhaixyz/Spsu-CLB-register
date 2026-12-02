@@ -3,6 +3,8 @@ import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement 
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
 import type { MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
+import type { DecemberCreditReset } from "./december-credit-reset";
+import type { ClubForm, ClubFormView } from "./club-forms";
 import type { SharedLink } from "./shared-links";
 import type { BulletinPost, BulletinView } from "./bulletin";
 import type { BulletinUpload } from "./bulletin-media";
@@ -64,6 +66,7 @@ export type Entry = {
   absent?: boolean;
   excused: boolean;
   passed: boolean;
+  formPassed?: true;
   attendanceVerified?: boolean;
 };
 export type Week = {
@@ -129,6 +132,7 @@ export type Rule = {
   C: number;
   D: number;
   E?: number;
+  F?: number;
   executivePenaltyMultiplier?: number;
 };
 const defaultExecutivePenaltyMultiplier = 2;
@@ -186,6 +190,8 @@ export type Club = {
   creditSharingSince?: number;
   monthlyCreditUses?: MonthlyCreditUse[];
   monthlyCreditAwards?: MonthlyCreditAward[];
+  decemberCreditReset?: DecemberCreditReset;
+  forms?: ClubForm[];
   games?: GamesState;
   feedbackResetReceipt?: FeedbackResetReceipt;
   bulletinUploads?: BulletinUpload[];
@@ -236,6 +242,7 @@ export type View = {
   directoryAvailability?: Record<string, Pick<AvailabilityDetail, "day" | "period" | "weeks" | "note">[]>;
   currentAcademicWeek?: number;
   bulletin?: BulletinView;
+  forms?: ClubFormView[];
 };
 export const statusNames: Record<Registration, string> = {
   unregistered: "Chưa đăng ký",
@@ -306,6 +313,10 @@ export function dateLabel(date: string, year = false) {
 export function monthLabel(month: string) {
   return `Tháng ${Number(month.slice(5))}, ${month.slice(0, 4)}`;
 }
+export function monthlyCreditPointCents(club: Club, memberId: string, month: string) {
+  return (club.monthlyCreditAwards ?? []).reduce((points, award) =>
+    award.memberId === memberId && award.month === month ? points + award.pointCents : points, 0);
+}
 export function rulesFor(club: Club, month: string) {
   const applicable = club.rules
     .filter((r) => r.month <= month)
@@ -313,9 +324,10 @@ export function rulesFor(club: Club, month: string) {
   const rule: Rule = applicable[0] ?? { month, A: 0, B: 0, C: 0, D: 0 };
   // Rule snapshots created before the attendance bonus may omit it.
   const E = rule.E ?? applicable.find(r => typeof r.E === "number")?.E ?? 0;
+  const F = applicable.find(r => typeof r.F === "number")?.F;
   const executivePenaltyMultiplier = applicable.find(r => typeof r.executivePenaltyMultiplier === "number")?.executivePenaltyMultiplier
     ?? defaultExecutivePenaltyMultiplier;
-  return { ...rule, E, executivePenaltyMultiplier };
+  return { ...rule, E, F, executivePenaltyMultiplier };
 }
 export function createClub(ownerId: string): Club {
   return {
@@ -475,7 +487,7 @@ export function closeWeek(week: Week, adminIds?: ReadonlySet<string>) {
       e.excused = false;
     }
     if (e.status === "absent") e.absent = true;
-    if (e.absent) e.passed = false;
+    if (e.absent && !e.excused) e.passed = false;
   }
   week.closed = true;
   week.closingSnapshot = { before, after: structuredClone(week.entries) };
@@ -488,9 +500,14 @@ export function reopenWeek(week: Week) {
     week.entries = week.entries.map((entry) => {
       const before = snapshot.before.find((e) => e.memberId === entry.memberId);
       const after = snapshot.after.find((e) => e.memberId === entry.memberId);
-      return before && after && !entry.attendanceVerified &&
-        JSON.stringify(entry) === JSON.stringify(after)
-        ? structuredClone(before) : entry;
+      if (!before || !after || entry.attendanceVerified) return entry;
+      const { formPassed, ...attendance } = entry;
+      const { formPassed: _closedForm, ...closedAttendance } = after;
+      if (JSON.stringify(attendance) !== JSON.stringify(closedAttendance)) return entry;
+      const restored = structuredClone(before);
+      if (formPassed) restored.formPassed = true;
+      else delete restored.formPassed;
+      return restored;
     });
   }
   week.closed = false;
@@ -562,7 +579,16 @@ export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date =
 type AttendancePoints = Record<"completed" | "dutyMissed" | "meetingMissed" | "lateCount" | "passed", number>;
 
 export const meetingAbsence = (closed: boolean, entry?: Entry) => !!(closed && entry?.absent && !entry.excused);
-export const meetingPass = (entry?: Entry) => !!(entry?.passed && !entry.absent);
+export function canPassMeetingSlip(entry: Entry | undefined, rule: Pick<Rule, "F">) {
+  return !!entry && (entry.absent ? entry.excused && rule.F !== undefined : entry.status === "attending");
+}
+export function meetingPass(entry?: Entry, rule?: Pick<Rule, "F">) {
+  if (!entry) return false;
+  return (entry.passed && (!entry.absent || (entry.excused && rule?.F !== undefined))) ||
+    (!!entry.formPassed && canPassMeetingSlip(entry, rule ?? {}));
+}
+export const meetingPassPoints = (entry: Entry | undefined, rule: Pick<Rule, "E" | "F">) =>
+  !meetingPass(entry, rule) ? 0 : (entry?.absent ? rule.F : rule.E) ?? 0;
 
 export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex) {
   const rule = rulesFor(club, month);
@@ -603,14 +629,14 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const attended = entries.filter(
     ({ closed, e }) => closed && e?.status === "attending" && !e.absent,
   ).length;
-  const passed = entries.filter(({ e }) => meetingPass(e)).length;
+  const passed = entries.filter(({ e }) => meetingPass(e, rule)).length;
   const activities = activityScoreFor(club, memberId, month, false, onlyWeek);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
     meetingMissed: missedMeetings.reduce((sum, { date }) => sum - rule.C * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier), 0),
     lateCount: -lateDeduction || 0,
-    passed: passed * rule.E,
+    passed: entries.reduce((points, { e }) => points + meetingPassPoints(e, rule), 0),
   };
   const monthlyAdjustment = onlyWeek || member?.role !== "member" ? undefined :
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;
@@ -925,7 +951,7 @@ export type ScoreboardRow = Omit<WeeklyScore, "week" | "activityTotal"> & {
 export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index): WeeklyScore {
   const months = [...new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])];
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex));
-  const { activityCounts, activityPoints, criterionCounts, criterionPoints } = activityScoreFor(club, memberId, week, true);
+  const { activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
   }
@@ -942,6 +968,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     activityPoints,
     criterionCounts,
     criterionPoints,
+    creditPoints,
     activityTotal: Number(parts.reduce((sum, score) => sum + score.activityTotal, 0).toFixed(10)),
     completed: parts.reduce((sum, score) => sum + score.completed, 0),
     dutyMissed: parts.reduce((sum, score) => sum + score.dutyMissed, 0),

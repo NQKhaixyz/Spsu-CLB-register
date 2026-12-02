@@ -109,6 +109,11 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
   eraseCityMember(club.cityGame, member.id);
   if (club.monthlyCreditUses) club.monthlyCreditUses = club.monthlyCreditUses.filter(use => use.memberId !== member.id);
   if (club.monthlyCreditAwards) club.monthlyCreditAwards = club.monthlyCreditAwards.filter(award => award.memberId !== member.id);
+  if (club.decemberCreditReset) club.decemberCreditReset.awards = club.decemberCreditReset.awards.filter(award => award.memberId !== member.id);
+  for (const form of club.forms ?? []) {
+    form.recipients = form.recipients.filter(id => id !== member.id);
+    form.responses = form.responses.filter(response => response.memberId !== member.id);
+  }
   if (club.monthlyScoreAdjustments) club.monthlyScoreAdjustments = club.monthlyScoreAdjustments.filter(row => row.memberId !== member.id);
   removeFromHistory(club, member.id, eventPhotos);
   eraseFeedbackMembers(club, new Set([member.id]));

@@ -74,7 +74,7 @@ test("Personal loans accept top-ups, retry once, and block the points purchase u
   assert.equal(creditWalletBalance(club, a.id), 617_990);
   exchangeMonthlyCredits(club, a, command, at + 2);
   assert.equal(creditWalletBalance(club, a.id), 62_490);
-  assert.equal(scoreFor(club, a.id, month).activityPoints.special, 0.25);
+  assert.equal(scoreFor(club, a.id, month).creditPoints, 0.25);
   assert.deepEqual(pendingCreditEntries(club.games)?.map(entry => entry.kind),
     ["loan", "loan", "loanRepayment", "loanRepayment", "exchange"]);
   assert.throws(() => loan(a, "borrow", 0), /lớn hơn 0/);
