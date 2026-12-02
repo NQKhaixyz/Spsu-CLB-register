@@ -53,7 +53,7 @@ import SharingPanel from "./sharing-panel";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
-import { dutyCheckInGraceMinutes, evidenceSubmissionOpen } from "../lib/duty-evidence";
+import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
 import { dutyWeekTimesFor } from "../lib/duty-times";
@@ -1295,7 +1295,7 @@ export default function Workspace() {
     try {
       const { makeReport, saveFile } = await import("../lib/excel");
       const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex);
-      saveFile(
+      await saveFile(
         buffer,
         `Nhịp-Đội-${month}${warnings.length ? "-ban-tam" : ""}.xlsx`,
       );
@@ -2187,8 +2187,7 @@ export default function Workspace() {
                                                   />{" "}
                                                   Đến muộn{" "}
                                                   <small id={`duty-late-hint-${shift.id}-${position}`}>
-                                                    Ảnh check-in đầu tiên gửi quá {dutyCheckInGraceMinutes} phút kể từ giờ bắt đầu ca trực
-                                                    được tính là đến muộn. Tích ô này trừ{" "}
+                                                    Tích ô này trừ{" "}
                                                     {formatScore(latePenaltyFor({ ...a, late: true },
                                                       rulesFor(club, schedule.month), m ?? undefined, shift.date))}{" "}
                                                     điểm. Bỏ tích nếu có lý do hợp lệ

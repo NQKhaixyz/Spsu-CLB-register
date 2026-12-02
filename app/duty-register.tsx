@@ -13,6 +13,7 @@ import {
 } from "../lib/club";
 import { formatScore } from "../lib/score-format";
 import { executivePenaltyStartDate } from "../lib/committees";
+import { dutyCheckInGraceMinutes } from "../lib/duty-evidence";
 import { Button, PanelHead } from "./ui";
 import { MemberName } from "./member-identity";
 export default function DutyRegister({
@@ -51,6 +52,9 @@ export default function DutyRegister({
         title="Theo dõi trực và đến muộn"
         description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt${schedule.month >= executivePenaltyStartDate.slice(0, 7) ? ` · Điều hành ×${formatScore(rule.executivePenaltyMultiplier)}` : ""}`}
       />
+      <p className="hint duty-register-hint">
+        Ảnh check-in đầu tiên gửi sau {dutyCheckInGraceMinutes} phút kể từ giờ bắt đầu ca được tính là đến muộn
+      </p>
       <div className="availability-toolbar">
         <input
           aria-label="Tìm người trong bảng trực"

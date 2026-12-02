@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application' version '8.9.1'
+}
+
+def launcherResources = layout.buildDirectory.dir('generated/launcher')
+def copyLauncher = tasks.register('copyLauncherIcon', Copy) {
+    from(layout.projectDirectory.file('../public/icons/nhip-doi-512.png'))
+    into(launcherResources.map { it.dir('drawable-nodpi') })
+    rename 'nhip-doi-512.png', 'launcher_art.png'
+}
+
+android {
+    namespace 'vn.nhipdoi.spsu'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'vn.nhipdoi.spsu'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    sourceSets.main.res.srcDir launcherResources
+}
+
+tasks.named('preBuild').configure { dependsOn copyLauncher }
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+}

@@ -16,6 +16,9 @@
 /out/
 next-env.d.ts
 *.tsbuildinfo
+/android/.gradle/
+/android/build/
+/android/local.properties
 
 # Test output
 /coverage/

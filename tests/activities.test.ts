@@ -1382,11 +1382,11 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  c.rules[0].E=2.75;
  c.weeks.find(w=>w.id===data.week)!.meetingDate=data.date;
  applyAction(c,admin,"entry",{...data,status:"attending",passed:true});
- applyAction(c,admin,"saveManualActivity",{...data,kind:"initiative",quantity:3});
- applyAction(c,admin,"saveManualActivity",{...data,kind:"ddv",quantity:2});
- applyAction(c,admin,"saveManualActivity",{...data,kind:"committee",committee:"cm",points:3.25});
+ applyAction(c,admin,"saveManualActivity",{...data,kind:"initiative",quantity:3,note:"Đề xuất mẫu mới"});
+ applyAction(c,admin,"saveManualActivity",{...data,kind:"ddv",quantity:2,note:"Tư vấn thành viên"});
+ applyAction(c,admin,"saveManualActivity",{...data,kind:"committee",committee:"cm",points:3.25,note:"Soạn tài liệu"});
  applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:9.5,note:"Bản cũ"});
- applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:2.5});
+ applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:2.5,note:"Hỗ trợ ngoài lịch"});
  applyAction(c,admin,"deductPoints",{...data,id:"excel-all-kinds",points:1.5,reason:"Điều chỉnh điểm"});
  const {buffer,warnings}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);
  assert.equal(book.worksheets.length,5);assert.ok(warnings.some(w=>w.includes("hoạt động")));
@@ -1396,11 +1396,18 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Tổng hợp tháng")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-9),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]);
+ assert.deepEqual(headers.slice(-12),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ","Lý do điểm riêng","Lý do điểm cộng","Lý do điểm trừ"]);
  assert.deepEqual(["Điểm phiếu điểm danh","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  assert.equal(summary.getCell("H4").value,1);
  assert.equal(summary.getCell("I4").value,44);
+ const reason = (label: string) => String(summary.getCell(4,headers.indexOf(label)).value);
+ assert.match(reason("Lý do điểm riêng"), /\+2\.5 · Hỗ trợ ngoài lịch/);
+ assert.doesNotMatch(reason("Lý do điểm riêng"), /Bản cũ/);
+ assert.match(reason("Lý do điểm cộng"), /Sáng kiến · \+21 · Đề xuất mẫu mới/);
+ assert.match(reason("Lý do điểm cộng"), /Đồng đẳng viên · \+10 · Tư vấn thành viên/);
+ assert.match(reason("Lý do điểm cộng"), /Chuyên môn · \+3\.25 · Soạn tài liệu/);
+ assert.match(reason("Lý do điểm trừ"), /-1\.5 · Điều chỉnh điểm/);
  assert.equal(weeklyScoreFor(c,"a1",weekId()).points,44);
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,44);
 });
@@ -1443,11 +1450,16 @@ test("Deduction reason is visible only to BĐH and involved member; aggregate we
 });
 test("Monthly Excel exports final effective deductions with reasons and net total",async()=>{
  const c=fixture();const data={id:'deduction-excel-1',memberId:'a1',week:weekId(),date:today(),points:4,reason:'Lý do xuất Excel'};
- applyAction(c,admin,'deductPoints',data);applyAction(c,admin,'deductPoints',{...data,id:'deduction-excel-2',points:2});applyAction(c,admin,'cancelPointDeduction',{id:'deduction-excel-2',reason:'Điều chỉnh nhập nhầm'});
+ applyAction(c,admin,'deductPoints',data);applyAction(c,admin,'deductPoints',{...data,id:'deduction-excel-2',points:2,reason:'Khoản đã hủy'});applyAction(c,admin,'cancelPointDeduction',{id:'deduction-excel-2',reason:'Điều chỉnh nhập nhầm'});
  const {buffer}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);const detail=book.getWorksheet('Chi tiết hoạt động')!;
  assert.equal(detail.getCell('H4').value,-4);assert.equal(detail.getCell('J4').value,data.reason);assert.equal(detail.rowCount,4);
  assert.ok(!JSON.stringify(detail.getSheetValues()).includes('Điều chỉnh nhập nhầm'));
- assert.equal(book.getWorksheet('Tổng hợp tháng')!.getCell('I4').value,-4);
+ const summary = book.getWorksheet('Tổng hợp tháng')!;
+ const headers = summary.getRow(3).values as string[];
+ assert.equal(summary.getCell('I4').value,-4);
+ const reasons = String(summary.getCell(4,headers.indexOf('Lý do điểm trừ')).value);
+ assert.match(reasons, /-4 · Lý do xuất Excel/);
+ assert.doesNotMatch(reasons, /Khoản đã hủy|Điều chỉnh nhập nhầm/);
 });
 
 test("Monthly Excel separates each doubled December penalty and agrees with the canonical total", async () => {
