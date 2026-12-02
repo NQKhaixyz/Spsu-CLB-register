@@ -49,11 +49,11 @@ export const metadata: Metadata = {
   title: "Nhịp Đội · Họp & lịch trực",
   description:
     "Cùng một nhịp, quản lý họp tuần, lịch trực và hoạt động thành viên",
-  manifest: "/app-manifest.webmanifest",
+  manifest: "/app-manifest.webmanifest?v=2",
   appleWebApp: { capable: true, title: "Nhịp Đội" },
   icons: {
-    icon: [{ url: "/icons/nhip-doi-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/icons/nhip-doi-180.png", sizes: "180x180", type: "image/png" }],
+    icon: [{ url: "/icons/nhip-doi-192.png?v=2", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/nhip-doi-180.png?v=2", sizes: "180x180", type: "image/png" }],
   },
 };
 

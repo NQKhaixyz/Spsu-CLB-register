@@ -15,10 +15,10 @@
   background: color-mix(in srgb, var(--paper) 84%, var(--surface-warm));
   border-color: var(--line);
 }
-:root[data-interface-theme] :is(.brand, .brand-mark) {
+:root[data-interface-theme] .brand {
   color: var(--green);
 }
-:root[data-interface-theme] :is(.workspace-section-nav, .brand-mark) {
+:root[data-interface-theme] .workspace-section-nav {
   background: var(--mint);
   border-color: var(--line);
 }

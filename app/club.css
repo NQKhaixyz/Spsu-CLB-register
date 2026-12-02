@@ -226,11 +226,10 @@ input[type="checkbox"]:disabled {
 .brand-mark {
   width: 42px;
   height: 42px;
-  display: grid;
-  place-items: center;
-  background: #edf4ea;
-  border-radius: 13px;
-  color: #47704d;
+  display: block;
+  flex: none;
+  object-fit: contain;
+  border-radius: 50%;
 }
 .brand > span:last-child {
   display: block;

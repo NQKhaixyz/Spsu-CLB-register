@@ -14,7 +14,6 @@ body { font-size:16px; font-weight:500; }
 .entry-masthead { display:flex; align-items:center; justify-content:space-between; gap:24px; }
 .entry-masthead .brand { color:#294b39; font-size:32px; }
 .entry-masthead .brand small { color:#7a897a; font-size:10px; letter-spacing:2px; }
-.entry-masthead .brand-mark { background:#e5ecdf; color:#354b36; border-radius:14px; box-shadow:none; }
 .entry-masthead>span { color:#657765; font-size:12px; font-weight:600; letter-spacing:1.5px; }
 .entry-login-layout { width:100%; max-width:1480px; margin:auto; padding:56px 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,430px); align-items:start; gap:clamp(40px,6vw,100px); }
 .entry-intro { padding-top:22px;  }

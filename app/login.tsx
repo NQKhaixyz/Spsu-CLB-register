@@ -168,7 +168,7 @@ export default function Login({
       </div>
       <footer className="entry-login-footer">
         <span>Nhịp Đội</span>
-        <a href="/downloads/nhip-doi.apk" download="nhip-doi.apk">Tải APK Android</a>
+        <a href="/downloads/nhip-doi.apk?v=2" download="nhip-doi.apk">Tải APK Android</a>
       </footer>
     </main>
   );

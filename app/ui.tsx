@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
-  Clover,
   Heart,
   LoaderCircle,
   X,
@@ -20,9 +19,8 @@ import { useMemberIdentity } from "./member-identity";
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-mark">
-        <Clover size={27} strokeWidth={1.9} />
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="brand-mark" src="/icons/nhip-doi-192.png?v=2" alt="SPSU" width={42} height={42} />
       <span>
         nhịp
         <small>KHÔNG GIAN ĐỘI</small>
