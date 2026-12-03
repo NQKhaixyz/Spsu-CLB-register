@@ -73,6 +73,7 @@ import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, publishClubForm, submitClubForm } from "./club-forms";
+import { assignClubWork } from "./club-assignments";
 import type { AvailabilitySettings } from "./club";
 
 export type Identity = { userId: string; email: string; displayName: string };
@@ -197,6 +198,7 @@ function applyClubAction(
   if (action === "publishForm") return publishClubForm(club, me, data);
   if (action === "submitForm") return submitClubForm(club, me, data);
   if (action === "closeForm") return closeClubForm(club, me, data.id);
+  if (action === "assignClubWork") return assignClubWork(club, me, data);
   if (action === "sendDirectNotice") {
     sendDirectNotice(club, me, data);
     return;

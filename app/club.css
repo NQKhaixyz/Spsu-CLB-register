@@ -2271,6 +2271,31 @@ tbody tr:hover {
 .form-answer-key li {
   overflow-wrap: anywhere;
 }
+.assignment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assignment-results, .assignment-submit {
+  margin-block-start: 18px;
+}
+.assignment-answer {
+  display: grid;
+  gap: 12px;
+}
+.assignment-answer-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assignment-answer-link svg { flex: none; }
+.club-form-results li > .assignment-result-meta {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  white-space: normal;
+  text-align: end;
+}
 .form-footer {
   display: flex;
   align-items: center;

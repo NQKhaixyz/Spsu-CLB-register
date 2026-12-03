@@ -96,24 +96,24 @@ test("One BĐH sidebar order applies to both roles, and member positions cannot 
   const admin = c.members.find(m => m.userId === owner.userId)!;
   pending.sidebarOrder = ["members", "personal"];
   admin.sidebarOrder = ["overview", "scoreboard"];
-  assert.deepEqual(sidebarTabs.map(tab => sidebarTabLabels[tab]), ["Bảng tin", "Hoạt động", "Bảng điểm", "Góc của tôi", "Thành viên"]);
+  assert.deepEqual(sidebarTabs.map(tab => sidebarTabLabels[tab]), ["Bảng tin", "Hoạt động", "Bài tập", "Bảng điểm", "Góc của tôi", "Thành viên"]);
   assert.deepEqual(teamSidebarOrder(c.sidebarOrder), sidebarTabs);
-  assert.deepEqual(teamSidebarOrder(["members", "games", "activity"]), ["members", "activity", "bulletin", "scoreboard", "personal"]);
+  assert.deepEqual(teamSidebarOrder(["members", "games", "activity"]), ["members", "activity", "assignments", "bulletin", "scoreboard", "personal"]);
   assert.deepEqual(teamSidebarOrder(["scoreboard", "feedback", "bulletin", "members", "personal", "activity"]),
-    ["scoreboard", "personal", "bulletin", "members", "activity"]);
+    ["scoreboard", "personal", "bulletin", "members", "activity", "assignments"]);
   c.sidebarOrder = ["scoreboard", "connection", "bulletin", "activity"];
   for (const identity of [owner, member]) {
     const view = workspaceView(c, identity, 1);
-    assert.deepEqual(teamSidebarOrder(view.club.sidebarOrder), ["scoreboard", "personal", "members", "bulletin", "activity"]);
+    assert.deepEqual(teamSidebarOrder(view.club.sidebarOrder), ["scoreboard", "personal", "members", "bulletin", "activity", "assignments"]);
   }
   const legacyOrder = ["members", "activity", "feedback", "personal", "bulletin", "scoreboard"];
   applyAction(c, owner, "setTeamSidebarOrder", { order: legacyOrder });
-  assert.deepEqual(c.sidebarOrder, ["members", "activity", "personal", "bulletin", "scoreboard"]);
+  assert.deepEqual(c.sidebarOrder, ["members", "activity", "assignments", "personal", "bulletin", "scoreboard"]);
   const logs = c.logs.length;
   applyAction(c, owner, "setTeamSidebarOrder", { order: legacyOrder });
   assert.equal(c.logs.length, logs);
   applyAction(c, owner, "setTeamSidebarOrder", { order: ["connection", "activity", "scoreboard", "bulletin"] });
-  assert.deepEqual(c.sidebarOrder, ["personal", "members", "activity", "scoreboard", "bulletin"]);
+  assert.deepEqual(c.sidebarOrder, ["personal", "members", "activity", "assignments", "scoreboard", "bulletin"]);
   const order = [...sidebarTabs].reverse();
   assert.throws(() => applyAction(c, member, "setTeamSidebarOrder", { order }), /Chỉ BĐH/);
   for (const order of [

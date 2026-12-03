@@ -4,6 +4,7 @@ import { bulletinView } from "./bulletin";
 import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
 import { clubFormsFor } from "./club-forms";
+import { clubAssignmentsFor } from "./club-assignments";
 import { sharingViewFor } from "./sharing";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
@@ -89,6 +90,7 @@ export function workspaceView(
   const feedback = me?.active ? memberFeedbackView(club, me.id) : undefined;
   const bulletin = me?.active ? bulletinView(club, me) : undefined;
   const forms = me?.active ? clubFormsFor(club, me, now) : undefined;
+  const assignments = me?.active ? clubAssignmentsFor(club, me, now) : undefined;
   const isAdmin = me?.role === "admin" && me.active;
   const sharing = me?.active ? sharingViewFor(club, me, book, now) : undefined;
   const sharingReport = isAdmin && club.sharing ? {
@@ -142,10 +144,11 @@ export function workspaceView(
   const { memberFeedback: _privateFeedback, feedbackResetReceipt: _feedbackResetReceipt, sharing: _sharing,
     activityNotices: _activityNotices, directNotices: _directNotices, eventAnnouncements: _eventAnnouncements,
     games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
-    dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset, forms: _forms, ...visibleClub } = club;
+    dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset,
+    forms: _forms, clubAssignments: _clubAssignments, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
-    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharing, sharingReport, forms });
+    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharing, sharingReport, forms, assignments });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;
   if (view.club.activityRegistrations) {

@@ -16,6 +16,7 @@ export type ActivityNoticeTarget =
   | { area: "event"; eventId: string; deleted?: true }
   | { area: "meeting"; week: string }
   | { area: "form"; formId: string }
+  | { area: "assignment"; assignmentId: string }
   | { area: "duty"; week: string; shiftId: string };
 export type EventNoticeScore = { eventName: string; points: number; rounds?: number; change?: number; current?: true };
 export type ActivityUpdate = {
@@ -45,4 +46,4 @@ export const canReceiveDirectNotice = (member: Member, senderId: string) =>
 export const isNoticeId = (id: unknown): id is string =>
   typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
 
-export type NoticeArea = "bulletin" | "activity" | "scoreboard" | "feedback";
+export type NoticeArea = "bulletin" | "activity" | "assignments" | "scoreboard" | "feedback";

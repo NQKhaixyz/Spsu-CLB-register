@@ -1,4 +1,4 @@
-export const gameplayEnabled = false;
+export const gameplayEnabled = true;
 
 const workspaceCreditPaths = new Set([
   "/api/games/exchange",

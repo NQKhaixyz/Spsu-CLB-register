@@ -9,12 +9,13 @@ const emptyInbox: InboxNotification[] = [];
 const pollInterval = 30_000;
 
 export function sidebarNoticeCounts(notices: readonly InboxNotification[]) {
-  const counts: Record<NoticeArea, number> = { bulletin: 0, activity: 0, scoreboard: 0, feedback: 0 };
+  const counts: Record<NoticeArea, number> = { bulletin: 0, activity: 0, assignments: 0, scoreboard: 0, feedback: 0 };
   for (const notice of notices) {
     if (notice.kind === "bulletin") {
       if (!notice.confirmed) counts.bulletin++;
     } else if (!notice.read) {
       if (notice.kind === "score") counts.scoreboard++;
+      else if (notice.kind === "activity" && (notice.target.area === "form" || notice.target.area === "assignment")) counts.assignments++;
       else if (notice.kind === "activity" || notice.kind === "duty") counts.activity++;
       else if ("feedbackId" in notice) counts.feedback++;
     }

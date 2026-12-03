@@ -7,6 +7,7 @@ import "./workspace-regressions.test";
 import "./meeting-capacity.test";
 import "./activities.test";
 import "./club-forms.test";
+import "./club-assignments.test";
 import "./duty-evidence-and-links.test";
 import "./duty-week-and-member-deletion.test";
 import "./duty-submissions.test";
