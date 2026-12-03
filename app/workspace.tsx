@@ -280,6 +280,7 @@ export default function Workspace() {
   const [dutyFocus, setDutyFocus] = useState<{ id: string }>();
   const [meetingFocusWeek, setMeetingFocusWeek] = useState<string>();
   const [focusedWork, setFocusedWork] = useState<string>();
+  const [returnAssignment, setReturnAssignment] = useState<string>();
   const [composingNotice, setComposingNotice] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [sharingTarget, setSharingTarget] = useState<{ id: string }>();
@@ -625,6 +626,7 @@ export default function Workspace() {
     setDutySettings(undefined);
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
+    setReturnAssignment(undefined);
     setTab(next);
     setEditingWeeklyPoints(false);
     setFilter("all");
@@ -3630,13 +3632,20 @@ export default function Workspace() {
           ) : activeTab === "duties" ? (
             duties()
           ) : activeTab === "assignments" ? (
-            <ClubAssignments key={focusedWork ?? "list"} assignments={view.assignments ?? []} members={club.members}
+            <ClubAssignments key={focusedWork ?? "list"} assignments={view.assignments ?? []} forms={view.forms ?? []} members={club.members}
               focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onSubmitted={load}
+              onOpenForm={(formId, assignmentId) => {
+                go("forms");
+                setFocusedWork(formId);
+                setReturnAssignment(assignmentId);
+                readMatchingNotices(notice => notice.kind === "activity" && notice.target.area === "form" && notice.target.formId === formId);
+              }}
               onView={assignmentId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "assignment" && notice.target.assignmentId === assignmentId)} />
           ) : activeTab === "forms" ? (
             <ClubForms key={focusedWork ?? "list"} forms={view.forms ?? []} members={club.members} weeks={club.weeks}
               selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onRefresh={load}
+              onBackToAssignment={returnAssignment ? () => { go("assignments"); setFocusedWork(returnAssignment); } : undefined}
               onView={formId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "form" && notice.target.formId === formId)} />
           ) : activeTab === "bulletin" || activeTab === "bulletinArchive" ? (

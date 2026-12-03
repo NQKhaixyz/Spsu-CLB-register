@@ -1,161 +1,160 @@
 "use client";
 
-import { ArrowLeft, ClipboardList, Download, Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { bulletinDocumentAccept } from "../lib/bulletin-media";
-import { assignmentLimits, canReceiveAssignment, type AssignmentAnswer, type ClubAssignmentView } from "../lib/club-assignments";
-import { dateLabel, today, uid, type Member } from "../lib/club";
-import { displayMessage } from "../lib/display-message";
+import { ArrowLeft, CalendarDays, ClipboardList, Clock, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { assignmentClosingTime, assignmentDeadline, canReceiveAssignment, type AssignmentReceipt, type ClubAssignmentView } from "../lib/club-assignments";
+import { dateLabel, type Member } from "../lib/club";
+import type { ClubFormView } from "../lib/club-forms";
+import { formatScore } from "../lib/score-format";
+import { AssignmentComposer } from "./assignment-composer";
+import { AssignmentGradeDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
 import { notificationClock } from "./feedback-notifications";
+import type { FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
-import { Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
+import { Badge, Button, Empty, PanelHead } from "./ui";
 
-type Act = (action: string, data: Record<string, unknown>, message: string, close?: boolean, onError?: (message: string) => void) => Promise<boolean>;
-const submissionUrl = (assignment: string, options: Record<string, string> = {}) =>
-  "/api/assignment-submission?" + new URLSearchParams({ assignment, ...options });
-const dueLabel = (dueOn?: string) => dueOn ? "Hạn nộp " + dateLabel(dueOn, true) : "Không có hạn nộp";
+const dueLabel = (work: ClubAssignmentView) => work.dueAt !== undefined ? notificationClock.format(work.dueAt)
+  : work.dueOn ? dateLabel(work.dueOn, true) : undefined;
 
-export default function ClubAssignments({ assignments, members, isAdmin, busy, focusId, onAction, onView, onSubmitted }: {
+export default function ClubAssignments({ assignments, forms, members, isAdmin, busy, focusId, onAction, onView, onOpenForm, onSubmitted }: {
   assignments: ClubAssignmentView[];
+  forms: ClubFormView[];
   members: Member[];
   isAdmin: boolean;
   busy: boolean;
   focusId?: string;
-  onAction: Act;
+  onAction: FormAct;
   onView: (id: string) => void;
+  onOpenForm: (formId: string, assignmentId: string) => void;
   onSubmitted: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState(focusId);
   const [compose, setCompose] = useState(false);
-  const [answer, setAnswer] = useState<{ url: string; data: AssignmentAnswer; memberId?: string }>();
-  const [opening, setOpening] = useState(false);
-  const [requestError, setRequestError] = useState("");
   const work = assignments.find(item => item.id === selected);
-
-  async function openAnswer(assignmentId: string, memberId?: string) {
-    setOpening(true);
-    setRequestError("");
-    try {
-      const url = submissionUrl(assignmentId, memberId ? { member: memberId } : {});
-      const response = await fetch(url, { cache: "no-store" });
-      const data = await response.json() as AssignmentAnswer & { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Chưa tải được bài nộp.");
-      setAnswer({ url, data, memberId });
-    } catch (failure) {
-      setRequestError(displayMessage(failure instanceof Error ? failure.message : "Chưa tải được bài nộp"));
-    } finally {
-      setOpening(false);
-    }
+  if (compose) {
+    const attached = new Set(assignments.map(item => item.formId));
+    return <AssignmentComposer members={members.filter(canReceiveAssignment)} busy={busy}
+      availableForms={forms.filter(form => !attached.has(form.id))} onClose={() => setCompose(false)} onAction={onAction} />;
   }
-
-  if (compose) return <AssignmentComposer members={members.filter(canReceiveAssignment)} busy={busy}
-    onClose={() => setCompose(false)} onAction={onAction} />;
-
-  if (work) return <section className="panel club-forms-panel">
-    <div className="form-detail-header">
-      <Button variant="secondary" onClick={() => { setSelected(undefined); setRequestError(""); }}>
-        <ArrowLeft size={16} aria-hidden="true" /> Danh sách bài tập
-      </Button>
-      <Badge status={work.pastDue ? "absent" : "neutral"}>{dueLabel(work.dueOn)}</Badge>
-    </div>
-    <PanelHead title={work.title} />
-    <p className="assignment-text">{work.instructions}</p>
-    {requestError && <p className="notice amber" role="alert">{requestError}</p>}
-    {isAdmin
-      ? <AssignmentResults work={work} opening={opening} onOpen={memberId => { void openAnswer(work.id, memberId); }} />
-      : <MemberSubmission key={work.id} work={work} opening={opening}
-        onSubmitted={onSubmitted} onOpen={() => { void openAnswer(work.id); }} />}
-    {answer && <Dialog title="Bài đã nộp" description={answer.memberId ? <MemberName memberId={answer.memberId} /> : undefined}
-      portal wide onClose={() => setAnswer(undefined)}>
-      <div className="assignment-answer">
-        {answer.data.text && <p className="assignment-text">{answer.data.text}</p>}
-        {answer.data.link && <a className="assignment-answer-link" href={answer.data.link} target="_blank" rel="noopener noreferrer">
-          {answer.data.link}
-        </a>}
-        {answer.data.file && <a className="assignment-answer-link" href={answer.url + "&file=1"} download={answer.data.file.name}>
-          <Download size={17} aria-hidden="true" /> {answer.data.file.name}
-        </a>}
-      </div>
-    </Dialog>}
-  </section>;
+  if (work) return <AssignmentDetail key={work.id} work={work} form={forms.find(item => item.id === work.formId)}
+    isAdmin={isAdmin} busy={busy} onBack={() => setSelected(undefined)}
+    onOpenForm={formId => onOpenForm(formId, work.id)} onRefresh={onSubmitted} onAction={onAction} />;
 
   return <section className="panel club-forms-panel">
     <PanelHead title={isAdmin ? "Bài đã giao" : "Bài được giao"} action={isAdmin &&
       <Button onClick={() => setCompose(true)}><Plus size={16} aria-hidden="true" /> Giao bài</Button>} />
     {assignments.length ? <ul className="club-form-list">
-      {assignments.map(item => <li key={item.id}>
-        <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
-          <ClipboardList size={20} aria-hidden="true" />
-          <span><strong>{item.title}</strong><small>{dueLabel(item.dueOn)}</small></span>
-          <span className="form-list-status">{isAdmin ? `${item.submissions?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
-            : item.submitted ? "Đã nộp" : item.pastDue ? "Quá hạn" : "Chưa nộp"}</span>
-        </button>
-      </li>)}
+      {assignments.map(item => {
+        const due = dueLabel(item);
+        return <li key={item.id}>
+          <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
+            <ClipboardList size={20} aria-hidden="true" />
+            <span><strong>{item.title}</strong>{due && <small>Hạn nộp {due}</small>}</span>
+            <span className="form-list-status">{isAdmin ? `${item.submissions?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
+              : item.submitted?.grade ? `${formatScore(item.submitted.grade.points)}/${formatScore(item.maxPoints)} điểm`
+                : item.submitted ? "Đã nộp" : item.closed ? "Đã đóng" : item.pastDue ? "Quá hạn" : "Chưa nộp"}</span>
+          </button>
+        </li>;
+      })}
     </ul> : <Empty title={isAdmin ? "Chưa giao bài tập" : "Bạn chưa được giao bài tập"} />}
   </section>;
 }
 
-function AssignmentComposer({ members, busy, onClose, onAction }: {
-  members: Member[];
+function AssignmentDetail({ work, form, isAdmin, busy, onBack, onOpenForm, onRefresh, onAction }: {
+  work: ClubAssignmentView;
+  form?: ClubFormView;
+  isAdmin: boolean;
   busy: boolean;
-  onClose: () => void;
-  onAction: Act;
+  onBack: () => void;
+  onOpenForm: (formId: string) => void;
+  onRefresh: () => Promise<void>;
+  onAction: FormAct;
 }) {
-  const [id] = useState(uid);
-  const [recipients, setRecipients] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const [error, setError] = useState("");
-  const query = search.trim().toLocaleLowerCase("vi");
-  const visible = members.filter(member => (member.name + " " + member.studentId).toLocaleLowerCase("vi").includes(query));
-
-  async function assign(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setError("");
-    if (!recipients.length) return setError("Chọn ít nhất một thành viên để giao bài");
-    if (await onAction("assignClubWork", {
-      id, title: fields.get("title"), instructions: fields.get("instructions"), dueOn: fields.get("dueOn"), recipients,
-    }, "Đã giao bài", false, setError)) onClose();
-  }
-
-  return <section className="panel club-forms-panel work-editor">
-    <div className="form-detail-header">
-      <Button variant="secondary" onClick={onClose} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Bài đã giao</Button>
+  const [reviewId, setReviewId] = useState<string>();
+  const [receivedAt, setReceivedAt] = useState<number>();
+  const review = work.submissions?.find(submission => submission.memberId === reviewId);
+  const grade = work.submitted?.grade;
+  const submittedAt = work.submitted?.submittedAt ?? receivedAt;
+  const due = assignmentDeadline(work);
+  const close = assignmentClosingTime(work);
+  const dueText = dueLabel(work);
+  const closed = work.closed || form?.closed === true;
+  const late = work.submitted?.late ?? (submittedAt !== undefined && due !== undefined && submittedAt >= due);
+  const nextChange = work.closed ? undefined : work.pastDue ? close : due ?? close;
+  useEffect(() => {
+    if (nextChange === undefined) return;
+    const delay = nextChange - Date.now();
+    if (delay > 2_147_483_647) return;
+    const timer = window.setTimeout(() => { void onRefresh(); }, Math.max(200, delay + 120));
+    return () => window.clearTimeout(timer);
+  }, [nextChange, onRefresh]);
+  return <section className="panel club-forms-panel assignment-detail">
+    <div className="assignment-toolbar">
+      <Button variant="secondary" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" /> Danh sách bài tập
+      </Button>
+      {!isAdmin && <div className="assignment-status" role="status">
+        <Badge status={submittedAt === undefined ? "neutral" : late ? "absent" : "attending"}>
+          {grade ? "Đã trả bài" : submittedAt !== undefined ? late ? "Nộp muộn" : "Đã nộp"
+            : closed ? "Đã đóng" : form?.scheduled ? "Chưa mở Form" : work.pastDue ? "Đang nhận bài muộn" : "Chưa nộp"}
+        </Badge>
+        {submittedAt !== undefined && <time dateTime={new Date(submittedAt).toISOString()}>
+          {late && grade ? "Nộp muộn " : "Nộp "}{notificationClock.format(submittedAt)}
+        </time>}
+      </div>}
     </div>
-    <PanelHead title="Giao bài" />
-    <form onSubmit={assign}>
-      <div className="work-editor-layout">
-        <div className="work-editor-fields">
-          <Field label="Tiêu đề"><input name="title" maxLength={assignmentLimits.title} required /></Field>
-          <Field label="Nội dung bài tập"><textarea name="instructions" rows={5} maxLength={assignmentLimits.instructions} required /></Field>
+    <div className="assignment-detail-grid">
+      <header className="assignment-heading">
+        <h2>{work.title}</h2>
+        <div className="assignment-dates">
+          {dueText && <span><CalendarDays size={15} aria-hidden="true" /> Hạn nộp {dueText}</span>}
+          {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
+          <span>1 lượt nộp</span>
         </div>
-        <div className="work-editor-fields work-editor-settings">
-          <Field label="Hạn nộp tùy chọn" hint="Đến hết ngày đã chọn theo giờ Việt Nam">
-            <input name="dueOn" type="date" min={today()} />
-          </Field>
-          <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
-          <fieldset className="form-recipient-list">
-            <legend>Giao cho · {recipients.length} người đã chọn</legend>
-            {visible.length === 0 && <p className="hint">Không tìm thấy thành viên</p>}
-            {visible.map(member => <label key={member.id}>
-              <input type="checkbox" checked={recipients.includes(member.id)} onChange={event => {
-                const checked = event.target.checked;
-                setRecipients(current => checked ? [...current, member.id] : current.filter(person => person !== member.id));
-              }} /> {member.name}
-            </label>)}
-          </fieldset>
-        </div>
+      </header>
+      <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm tối đa"}>
+        <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
+        <p className="assignment-points-value">
+          <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
+          {grade && <span> / {formatScore(work.maxPoints)}</span>} <span>điểm</span>
+        </p>
+        {grade?.feedback && <p className="assignment-text">{grade.feedback}</p>}
+        {grade
+          ? <time className="hint" dateTime={new Date(grade.returnedAt).toISOString()}>Trả lúc {notificationClock.format(grade.returnedAt)}</time>
+          : !isAdmin && submittedAt !== undefined && <p className="hint">Chờ BĐH chấm</p>}
+      </aside>
+      <div className="assignment-detail-body">
+        {work.instructions && <section>
+          <h3>Hướng dẫn</h3>
+          <p className="assignment-text">{work.instructions}</p>
+        </section>}
+        {work.formId && <section>
+          <h3>{isAdmin ? "Form đính kèm" : "Bài làm của tôi"}</h3>
+          {form ? <button type="button" className="assignment-form-link" onClick={() => onOpenForm(form.id)}>
+            <ClipboardList size={22} aria-hidden="true" />
+            <span><strong>{form.title}</strong><small>{submittedAt !== undefined ? "Xem bài đã nộp" : "Mở Form"}</small></span>
+          </button> : <p className="hint">Chưa mở được Form của bài tập này</p>}
+        </section>}
+        {!isAdmin && !work.formId && <section>
+          <h3>Bài làm của tôi</h3>
+          {submittedAt !== undefined ? <AssignmentSubmissionContent workId={work.id} />
+            : closed ? <p className="notice amber">Bài tập đã hết hạn nộp</p>
+              : <AssignmentSubmissionForm workId={work.id} onSubmitted={at => {
+                setReceivedAt(at);
+                void onRefresh();
+              }} />}
+        </section>}
       </div>
-      {error && <p className="notice amber" role="alert">{error}</p>}
-      <FormFooter label="Giao bài" onCancel={onClose} busy={busy} />
-    </form>
+    </div>
+    {isAdmin && <AssignmentResults work={work} onReview={setReviewId} />}
+    {review && <AssignmentGradeDialog key={review.memberId} work={work} form={form}
+      submission={review} busy={busy} onAction={onAction} onClose={() => setReviewId(undefined)} />}
   </section>;
 }
 
-function AssignmentResults({ work, opening, onOpen }: {
+function AssignmentResults({ work, onReview }: {
   work: ClubAssignmentView;
-  opening: boolean;
-  onOpen: (memberId: string) => void;
+  onReview: (memberId: string) => void;
 }) {
   const submissions = new Map(work.submissions?.map(submission => [submission.memberId, submission]));
   const recipients = work.recipients ?? [];
@@ -163,66 +162,18 @@ function AssignmentResults({ work, opening, onOpen }: {
     <h3>Bài nộp · {submissions.size}/{recipients.length}</h3>
     <ul className="club-form-results">
       {recipients.map(memberId => {
-        const submission = submissions.get(memberId);
+        const submission: AssignmentReceipt | undefined = submissions.get(memberId);
         return <li key={memberId}>
           <MemberName memberId={memberId} />
           {submission ? <span className="assignment-result-meta">
-            <time dateTime={new Date(submission.submittedAt).toISOString()}>{notificationClock.format(submission.submittedAt)}</time>
-            <Button variant="secondary" disabled={opening} onClick={() => onOpen(memberId)}>Xem bài</Button>
+            <time dateTime={new Date(submission.submittedAt).toISOString()}>
+              {submission.late && "Nộp muộn · "}{notificationClock.format(submission.submittedAt)}
+            </time>
+            <strong>{submission.grade ? `${formatScore(submission.grade.points)}/${formatScore(work.maxPoints)} điểm` : "Chưa chấm"}</strong>
+            <Button variant="secondary" onClick={() => onReview(memberId)}>{submission.grade ? "Xem điểm" : "Chấm bài"}</Button>
           </span> : <span className="assignment-result-meta">Chưa nộp</span>}
         </li>;
       })}
     </ul>
   </section>;
-}
-
-function MemberSubmission({ work, opening, onOpen, onSubmitted }: {
-  work: ClubAssignmentView;
-  opening: boolean;
-  onOpen: () => void;
-  onSubmitted: () => Promise<void>;
-}) {
-  const [request] = useState(uid);
-  const [saving, setSaving] = useState(false);
-  const [receivedAt, setReceivedAt] = useState<number>();
-  const [error, setError] = useState("");
-  const submittedAt = work.submitted?.submittedAt ?? receivedAt;
-  if (submittedAt !== undefined) return <div className="form-detail-header" role="status">
-    <span><Badge status="attending">Đã nộp</Badge> <time dateTime={new Date(submittedAt).toISOString()}>{notificationClock.format(submittedAt)}</time></span>
-    <Button variant="secondary" disabled={opening} onClick={onOpen}>Xem bài đã nộp</Button>
-  </div>;
-  if (work.pastDue) return <p className="notice amber">Bài tập đã hết hạn nộp</p>;
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving) return;
-    const body = new FormData(event.currentTarget);
-    const file = body.get("file");
-    if (file instanceof File && file.size > assignmentLimits.fileBytes) return setError("Tệp bài làm vượt quá 8 MB");
-    setSaving(true);
-    setError("");
-    try {
-      const response = await fetch(submissionUrl(work.id, { request }), { method: "POST", body });
-      const receipt = await response.json() as { submittedAt?: number; error?: string };
-      if (!response.ok || typeof receipt.submittedAt !== "number") throw new Error(receipt.error ?? "Chưa nộp được bài.");
-      setReceivedAt(receipt.submittedAt);
-      await onSubmitted();
-    } catch (failure) {
-      setError(displayMessage(failure instanceof Error ? failure.message : "Chưa nộp được bài"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return <form onSubmit={submit} className="club-form-composer assignment-submit">
-    <Field label="Bài làm" hint="Nhập nội dung, dán link hoặc đính kèm tệp">
-      <textarea name="text" rows={4} maxLength={assignmentLimits.text} />
-    </Field>
-    <Field label="Link bài làm"><input name="link" type="url" maxLength={assignmentLimits.link} /></Field>
-    <Field label="Tệp bài làm" hint="PDF, Word, Excel hoặc PowerPoint · Tối đa 8 MB">
-      <input name="file" type="file" accept={bulletinDocumentAccept} />
-    </Field>
-    {error && <p className="notice amber" role="alert">{error}</p>}
-    <div><Button type="submit" disabled={saving}>{saving ? "Đang nộp" : "Nộp bài"}</Button></div>
-  </form>;
 }

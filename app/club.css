@@ -2262,21 +2262,13 @@ tbody tr:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.assignment-results, .assignment-submit {
+.assignment-results {
   margin-block-start: 18px;
 }
 .assignment-answer {
   display: grid;
   gap: 12px;
 }
-.assignment-answer-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.assignment-answer-link svg { flex: none; }
 .club-form-results li > .assignment-result-meta {
   flex-wrap: wrap;
   justify-content: flex-end;

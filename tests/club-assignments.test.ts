@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction } from "../lib/actions";
-import { assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission } from "../lib/club-assignments";
+import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission } from "../lib/club-assignments";
+import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { createClub, type Member } from "../lib/club";
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -75,4 +76,82 @@ test("A submission can contain a text answer, web link or file", () => {
   assert.equal(assignmentAnswer({ text: "", link: "" }, file).file, file);
   assert.throws(() => assignmentAnswer({ text: "", link: "" }), /Nhập bài làm/);
   assert.throws(() => assignmentAnswer({ text: "", link: "ftp://example.com/work" }), /http/);
+});
+
+test("BĐH returns a private assignment score and edits use the last returned grade version", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: createdAt });
+  const { club, admin, first, second, other, draft } = fixture();
+  applyAction(club, identity(admin), "assignClubWork", { ...draft, maxPoints: 10 });
+  const grade = { id: draft.id, memberId: first.id, version: 0, points: 8.75, feedback: "Bổ sung nguồn tham khảo" };
+  assert.throws(() => applyAction(club, identity(admin), "returnAssignmentGrade", grade), /chưa nộp/);
+  recordAssignmentSubmission(club, first, draft.id, {
+    id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt,
+  });
+  assert.throws(() => applyAction(club, identity(first), "returnAssignmentGrade", grade), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, identity(admin), "returnAssignmentGrade", { ...grade, points: 10.01 }), /từ 0 đến 10/);
+  applyAction(club, identity(admin), "returnAssignmentGrade", grade);
+  applyAction(club, identity(admin), "returnAssignmentGrade", grade);
+  const own = workspaceView(club, identity(first), 1).assignments?.[0];
+  assert.equal(own?.maxPoints, 10);
+  assert.deepEqual(own?.submitted?.grade, { version: 1, points: 8.75, feedback: grade.feedback, returnedAt: createdAt });
+  assert.equal(own?.submissions, undefined);
+  assert.equal(workspaceView(club, identity(second), 1).assignments?.[0]?.submitted, undefined);
+  assert.deepEqual(workspaceView(club, identity(other), 1).assignments, []);
+  assert.equal(workspaceNotificationsFor(club, first.id, createdAt).filter(notice =>
+    notice.kind === "activity" && notice.title.startsWith("Đã trả bài")).length, 1);
+  assert.equal(workspaceNotificationsFor(club, second.id, createdAt).length, 1);
+  assert.throws(() => applyAction(club, identity(admin), "returnAssignmentGrade", { ...grade, points: 9 }), /vừa được cập nhật/);
+  applyAction(club, identity(admin), "returnAssignmentGrade", { ...grade, points: 0, version: 1 });
+  assert.equal(clubAssignmentsFor(club, first, createdAt)[0].submitted?.grade?.points, 0);
+  eraseMemberData(club, admin, first);
+  assert.deepEqual(club.clubAssignments?.[0].grades, []);
+});
+
+test("The due time marks late work and the closing time blocks new submissions", () => {
+  const { club, admin, first, second, draft } = fixture();
+  const due = Date.parse("2026-12-03T15:10:00+07:00");
+  const close = Date.parse("2026-12-03T15:20:00+07:00");
+  const data = { ...draft, dueOn: undefined, dueAt: "2026-12-03T15:10", closesAt: "2026-12-03T15:20" };
+  assert.throws(() => assignClubWork(club, admin, { ...data, closesAt: "2026-12-03T15:08" }, createdAt), /từ hạn nộp/);
+  assignClubWork(club, admin, data, createdAt);
+  const receipt = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: due + 1 };
+  recordAssignmentSubmission(club, first, draft.id, receipt);
+  assert.equal(clubAssignmentsFor(club, first, due + 2)[0].submitted?.late, true);
+  assert.equal(clubAssignmentsFor(club, second, due + 2)[0].closed, false);
+  assert.equal(clubAssignmentsFor(club, second, close)[0].closed, true);
+  assert.throws(() => recordAssignmentSubmission(club, second, draft.id, {
+    ...receipt, memberId: second.id, submittedAt: close,
+  }), /hết hạn/);
+});
+
+test("A linked Form automatically records the assignment submission for the selected members", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  const close = Date.parse("2026-12-03T15:20:00+07:00");
+  const formId = crypto.randomUUID();
+  const form = { id: formId, title: "Bài trắc nghiệm", audience: "members", recipients: [first.id, second.id, other.id],
+    questions: [{ prompt: "Chọn A", options: ["A", "B"], correct: 0 }] };
+  publishClubForm(club, admin, form, createdAt);
+  const work = { ...draft, dueOn: undefined, closesAt: "2026-12-03T15:20", formId };
+  updateClubForm(club, admin, { ...form, opensAt: "2026-12-03T15:20" }, createdAt);
+  assert.throws(() => assignClubWork(club, admin, work, createdAt), /Giờ mở Form/);
+  updateClubForm(club, admin, { ...form, version: 1 }, createdAt);
+  assignClubWork(club, admin, work, createdAt);
+  assert.throws(() => assignClubWork(club, admin, { ...work, id: crypto.randomUUID() }, createdAt), /đã được gắn/);
+  assert.throws(() => updateClubForm(club, admin, { ...form, version: 2, recipients: [first.id, other.id] }, createdAt), /Giữ người nhận/);
+  assert.throws(() => updateClubForm(club, admin, { ...form, version: 2, opensAt: "2026-12-03T15:21" }, createdAt), /Giờ mở Form/);
+  assert.throws(() => recordAssignmentSubmission(club, first, draft.id, {
+    id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt,
+  }), /Mở Form/);
+  assert.equal(clubFormsFor(club, first, close)[0].closed, true);
+  assert.equal(clubFormsFor(club, other, close)[0].closed, false);
+  const answer = { id: formId, version: 2, answers: [0] };
+  assert.throws(() => submitClubForm(club, second, answer, close), /Bài tập đã hết hạn/);
+  submitClubForm(club, other, answer, close);
+  submitClubForm(club, first, answer, close - 1);
+  assert.equal(clubAssignmentsFor(club, first, close)[0].submitted?.submittedAt, close - 1);
+  assert.equal(clubAssignmentsFor(club, admin, close)[0].submissions?.length, 1);
+  assert.equal(club.clubAssignments?.[0].submissions.length, 0);
+  applyAction(club, identity(admin), "returnAssignmentGrade", { id: draft.id, memberId: first.id, version: 0, points: 90 });
+  assert.equal(clubAssignmentsFor(club, first, close)[0].submitted?.grade?.points, 90);
+  assert.equal(clubFormsFor(club, first, close)[0].result?.points, 1);
 });

@@ -12,19 +12,19 @@ import { FormComposer, type FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 
-const formResultsUrl = (formId: string, options: Record<string, string> = {}) =>
+export const formResultsUrl = (formId: string, options: Record<string, string> = {}) =>
   "/api/form-results?" + new URLSearchParams({ id: formId, ...options });
-type AnswerDetail = { answers: FormAnswer[]; result: FormResult; toGrade?: number[]; marks?: Record<number, number> };
+export type AnswerDetail = { answers: FormAnswer[]; result: FormResult; toGrade?: number[]; marks?: Record<number, number> };
 type Summary = { questions: { answered: number; counts: number[] }[] };
 
-async function loadFormResults<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function loadFormResults<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { cache: "no-store", signal });
   const data = await response.json() as T & { error?: string };
   if (!response.ok) throw new Error(data.error ?? "Chưa tải được kết quả Form.");
   return data;
 }
 
-export default function ClubForms({ forms, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh }: {
+export default function ClubForms({ forms, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh, onBackToAssignment }: {
   forms: ClubFormView[];
   members: Member[];
   weeks: Week[];
@@ -35,6 +35,7 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
   onAction: FormAct;
   onView: (id: string) => void;
   onRefresh: () => Promise<void>;
+  onBackToAssignment?: () => void;
 }) {
   const [selected, setSelected] = useState(focusId);
   const [editor, setEditor] = useState<"new" | "edit">();
@@ -52,7 +53,9 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
     busy={busy} existing={editor === "edit" ? form : undefined} onClose={() => setEditor(undefined)} onAction={onAction} />;
   if (form) return <section className="panel club-forms-panel" key={form.id}>
     <div className="form-detail-header">
-      <Button variant="secondary" onClick={() => setSelected(undefined)}><ArrowLeft size={16} aria-hidden="true" /> Danh sách Form</Button>
+      <Button variant="secondary" onClick={onBackToAssignment ?? (() => setSelected(undefined))}>
+        <ArrowLeft size={16} aria-hidden="true" /> {onBackToAssignment ? "Về bài tập" : "Danh sách Form"}
+      </Button>
       <Badge status={form.closed || form.scheduled ? "neutral" : "attending"}>
         {form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
       </Badge>

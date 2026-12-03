@@ -1,3 +1,5 @@
+import { validIsoDate } from "./vietnam-date-time";
+
 export const formLimits = {
   title: 100, description: 1000, questions: 30, question: 300, options: 10, option: 120, text: 2000, section: 100,
 };
@@ -37,11 +39,6 @@ export const hasOptions = (type: FormQuestionType) => type === "choice" || type 
 const optionNumber = (value: unknown, count: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < count;
 const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
-export function validFormDate(date: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-  const utc = Date.parse(date + "T00:00:00Z");
-  return Number.isFinite(utc) && new Date(utc).toISOString().slice(0, 10) === date;
-}
 
 export function parseFormQuestions(input: unknown, mode: FormMode): FormQuestion[] {
   requireForm(Array.isArray(input) && input.length >= 1 && input.length <= formLimits.questions,
@@ -90,7 +87,7 @@ export function parseFormQuestions(input: unknown, mode: FormMode): FormQuestion
       const keys = raw.acceptedAnswers;
       requireForm(Array.isArray(keys) && keys.length > 0 && keys.length <= 10, label + " cần đáp án để tự chấm.");
       const accepted = keys.map(key => formText(key, formLimits.option, label + " có đáp án không hợp lệ."));
-      requireForm(type !== "date" || (accepted.length === 1 && validFormDate(accepted[0])), label + " cần một ngày đúng.");
+      requireForm(type !== "date" || (accepted.length === 1 && validIsoDate(accepted[0])), label + " cần một ngày đúng.");
       question.acceptedAnswers = [...new Map<string, string>(accepted.map(key => [normalize(key), key])).values()];
     } else requireForm(false, label + " có thể được chấm tay.");
     return question;
@@ -125,7 +122,7 @@ export function parseFormAnswers(questions: FormQuestion[], raw: unknown): FormA
       return type === "ranking" ? [...answer] : [...answer].sort((a, b) => a - b);
     }
     const value = formText(answer, type === "date" ? 10 : formLimits.text, label + " có câu trả lời không hợp lệ.");
-    if (type === "date") requireForm(validFormDate(value), label + " cần một ngày hợp lệ.");
+    if (type === "date") requireForm(validIsoDate(value), label + " cần một ngày hợp lệ.");
     return value;
   });
 }

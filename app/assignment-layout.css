@@ -1,0 +1,75 @@
+.assignment-toolbar, .assignment-status, .assignment-dates, .assignment-dates > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.assignment-toolbar { justify-content: space-between; margin-bottom: clamp(16px, 3vw, 26px); }
+.assignment-status time, .assignment-dates { font-size: .9rem; color: var(--muted); }
+.assignment-dates > span { gap: 6px; }
+.assignment-dates svg, .assignment-form-link svg, .assignment-work-link svg { flex: none; }
+.assignment-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 17rem);
+  grid-template-areas: "title points" "content points";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: clamp(16px, 3vw, 28px);
+}
+.assignment-heading { grid-area: title; min-width: 0; }
+.assignment-heading h2 {
+  font-size: clamp(1.4rem, 3.2vw, 2.05rem);
+  line-height: 1.2;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.assignment-points {
+  grid-area: points;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--green) 6%, var(--surface-warm, white));
+}
+.assignment-detail h3, .assignment-grade-dialog h3 { font-size: 1rem; margin: 0 0 8px; }
+.assignment-points p { margin-block: 0 8px; }
+.assignment-points-value { font-variant-numeric: tabular-nums; }
+.assignment-points-value strong { font-size: 1.55rem; }
+.assignment-detail-body { grid-area: content; display: grid; gap: 20px; min-width: 0; }
+.assignment-detail-body .assignment-text, .assignment-answer .assignment-text { margin: 0; }
+.assignment-form-link, .assignment-work-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--green);
+  background: var(--surface-warm, white);
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.assignment-form-link { width: 100%; cursor: pointer; }
+.assignment-form-link strong, .assignment-form-link small { display: block; }
+.assignment-form-link small { color: var(--muted); }
+.assignment-form-link:hover, .assignment-work-link:hover { border-color: var(--green); }
+.assignment-grade-dialog.wide { width: min(54rem, 100%); }
+.assignment-grade-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr); gap: 20px; }
+.assignment-grade-layout > * { min-width: 0; }
+.assignment-form-answers { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
+.assignment-form-answers li + li { margin-top: 12px; }
+@media (max-width: 820px) {
+  .assignment-detail-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "points" "content"; }
+}
+@media (max-width: 640px) {
+  .assignment-grade-layout { grid-template-columns: minmax(0, 1fr); }
+  .assignment-status { row-gap: 4px; }
+  .assignment-grade-dialog .field > :is(input, textarea), .assignment-submit .field > :is(input, textarea) {
+    font-size: 16px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}

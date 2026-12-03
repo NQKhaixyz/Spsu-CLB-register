@@ -118,6 +118,10 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
     if (assignment.assignedBy === member.id) delete assignment.assignedBy;
     assignment.recipients = assignment.recipients.filter(id => id !== member.id);
     assignment.submissions = assignment.submissions.filter(response => response.memberId !== member.id);
+    if (assignment.grades) assignment.grades = assignment.grades.filter(grade => grade.memberId !== member.id).map(grade => {
+      if (grade.returnedBy === member.id) delete grade.returnedBy;
+      return grade;
+    });
   }
   if (club.monthlyScoreAdjustments) club.monthlyScoreAdjustments = club.monthlyScoreAdjustments.filter(row => row.memberId !== member.id);
   removeFromHistory(club, member.id, eventPhotos);

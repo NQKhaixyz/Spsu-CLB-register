@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./font-faces.css";
 import "./club.css";
+import "./assignment-layout.css";
 import "./theme.css";
 import "./bulletin-board.css";
 import "./screen-cat.css";
