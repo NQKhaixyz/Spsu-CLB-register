@@ -72,7 +72,7 @@ import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-ev
 import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
-import { closeClubForm, publishClubForm, submitClubForm } from "./club-forms";
+import { closeClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
 import { assignClubWork } from "./club-assignments";
 import type { AvailabilitySettings } from "./club";
 
@@ -196,8 +196,11 @@ function applyClubAction(
   }
   check(me?.active, "Tài khoản chưa có hồ sơ hoặc đã ngừng hoạt động.");
   if (action === "publishForm") return publishClubForm(club, me, data);
+  if (action === "updateForm") return updateClubForm(club, me, data);
   if (action === "submitForm") return submitClubForm(club, me, data);
   if (action === "closeForm") return closeClubForm(club, me, data.id);
+  if (action === "reopenForm") return reopenClubForm(club, me, data.id);
+  if (action === "gradeForm") return gradeClubForm(club, me, data);
   if (action === "assignClubWork") return assignClubWork(club, me, data);
   if (action === "sendDirectNotice") {
     sendDirectNotice(club, me, data);

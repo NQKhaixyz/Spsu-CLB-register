@@ -139,10 +139,10 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       <form className="games-card" onSubmit={submitPoints} aria-label="Credits sang điểm tháng">
         <h2>Credits sang điểm tháng</h2>
         <p className="games-caption">Mỗi lượt đổi {price} credits lấy {award} điểm credits</p>
-        {monthlyQuota && <p className="games-caption">Đã đổi {formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)} điểm tháng này</p>}
+        {monthlyQuota && <p className="games-caption">Điểm đã đổi từ credits tháng này <strong>{formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)}</strong></p>}
         {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
-        <p className="games-caption">{monthLabel(view.month)} · Điểm hiện tại <strong>{formatScore(view.points)}</strong></p>
+        <p className="games-caption">{monthLabel(view.month)} · Tổng điểm tháng <strong>{formatScore(view.points)}</strong></p>
         {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
         {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>

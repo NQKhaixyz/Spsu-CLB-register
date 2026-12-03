@@ -11,6 +11,15 @@ import { semesterScores } from "../lib/semester-scores";
 import { activateCreditSharing, applySharingAction } from "../lib/sharing";
 import { activeSharingPeriod, sharingConsentVersion } from "../lib/sharing-types";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
+import { isHiddenGameRequest } from "../lib/games-availability";
+
+test("Pausing gameplay blocks the entire exchange endpoint and allows access to loan repayment and credit history", () => {
+  assert.equal(isHiddenGameRequest("/api/games/exchange", false), true);
+  assert.equal(isHiddenGameRequest("/api/games/exchange/", false), true);
+  assert.equal(isHiddenGameRequest("/api/games/exchange", true), false);
+  assert.equal(isHiddenGameRequest("/api/games/loans", false), false);
+  assert.equal(isHiddenGameRequest("/api/games/history", false), false);
+});
 
 function fixture(at = Date.now()) {
   const [admin, a, b] = ["admin", "a", "b"].map((id, index): Member => ({

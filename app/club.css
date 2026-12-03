@@ -2176,7 +2176,7 @@ tbody tr:hover {
 .club-forms-panel .panel-head {
   padding-inline: 0;
 }
-.form-detail-header, .form-question-actions {
+.form-detail-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2232,24 +2232,11 @@ tbody tr:hover {
   max-height: 14rem;
   overflow-y: auto;
 }
-.form-recipient-list label, .form-answer-option, .form-correct-option {
+.form-recipient-list label, .form-answer-option {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 36px;
-}
-.form-draft-option {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-.form-draft-option:has(button) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.form-draft-option input:not([type="radio"]) {
-  width: 100%;
-  min-width: 0;
 }
 .club-form-results li {
   display: flex;
@@ -2295,6 +2282,101 @@ tbody tr:hover {
   justify-content: flex-end;
   white-space: normal;
   text-align: end;
+}
+.work-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(15rem, 2fr);
+  gap: clamp(16px, 3vw, 30px);
+  align-items: start;
+}
+.work-editor-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.work-editor-settings {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.work-editor .field > :is(input, textarea, select), .work-editor .date-time-parts > input,
+.form-answer-group :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.work-editor .form-recipient-list {
+  margin-block: 0;
+}
+.form-admin-toolbar, .form-question-toolbar, .form-question-tools, .form-question-flags, .form-add-question,
+.form-result-card, .form-status-details {
+  display: flex;
+  gap: 8px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.form-admin-toolbar, .form-question-toolbar {
+  justify-content: space-between;
+}
+.form-admin-toolbar, .form-status-details {
+  margin-block: 12px;
+}
+.form-status-details { color: var(--muted); }
+.form-question-toolbar > .field, .form-add-question > .field { flex: 1 1 12rem; margin: 0; }
+.form-add-question { align-items: end; }
+.form-question-tools .btn { padding-inline: 10px; }
+.form-question-editor {
+  margin: 2px 0 0;
+}
+.form-question-editor .field, .work-editor-settings .field { margin-block: 0; }
+.form-option-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.form-option-edit > input:not([type="checkbox"], [type="radio"]) { flex: 1; min-width: 0; }
+.form-question-hint { margin: 0; }
+.form-required { color: var(--accent, var(--green)); }
+.form-section-title {
+  font-size: 1.1rem;
+  margin: 12px 0 4px;
+  overflow-wrap: anywhere;
+}
+.form-ratings {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.form-ratings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.form-ranking { display: grid; gap: 8px; }
+.form-summary { padding-inline-start: 22px; }
+.form-summary > li { padding: 10px 0; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.form-distribution {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 6px;
+}
+.form-distribution meter { width: 100%; }
+@media (max-width: 900px) {
+  .work-editor-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .work-editor .field :is(input:not([type="checkbox"], [type="radio"]), textarea, select),
+  .form-option-edit > input:not([type="checkbox"], [type="radio"]),
+  .form-answer-group :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { font-size: 16px; }
+  .work-editor-settings { padding: 10px; }
+  .work-editor .form-footer .btn { flex: 1; }
+  .club-forms-panel .form-admin-toolbar > .form-question-tools { width: 100%; }
 }
 .form-footer {
   display: flex;

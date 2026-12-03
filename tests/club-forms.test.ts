@@ -3,7 +3,7 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, publishClubForm, submitClubForm } from "../lib/club-forms";
+import { clubFormsFor, closeClubForm, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -171,4 +171,60 @@ test("October and November meetings use each month's own historical rates and ig
   assert.throws(() => applyAction(club, { userId: admin.userId!, displayName: admin.name, email: "" },
     "settings", { rule: { ...rulesFor(club, "2026-12"), month: "2026-11" } }), /tháng hiện tại/);
   assert.equal(rulesFor(club, "2026-11").E, 0.25);
+});
+
+test("Quizzes score multi-select and short answers and let BĐH grade a written response privately", () => {
+  const { club, admin, present, excused, at, draft } = fixture();
+  const mixed = { ...draft, audience: "all", mode: "quiz", showResults: true, questions: [
+    { type: "multiple", prompt: "Chọn A và C", options: ["A", "B", "C"], score: "auto", points: 3, correctOptions: [0, 2] },
+    { type: "text", prompt: "Tên Đội", options: [], score: "auto", points: 2, acceptedAnswers: ["Nhịp Đội"] },
+    { type: "text", prompt: "Giải thích", options: [], score: "manual", points: 4, longAnswer: true },
+    { type: "date", prompt: "Ngày tùy chọn", options: [], required: false },
+  ] };
+  publishClubForm(club, admin, mixed, at);
+  const publicQuestions = clubFormsFor(club, present, at)[0].questions;
+  assert.equal(publicQuestions[0].correctOptions, undefined);
+  assert.equal(publicQuestions[1].acceptedAnswers, undefined);
+  const entry = { id: mixed.id, answers: [[2, 0], "  NHỊP   ĐỘI  ", "Bài làm", null] };
+  const written = submitClubForm(club, present, entry, at + 1, "receipt-one");
+  assert.deepEqual(written?.answers, [[0, 2], "NHỊP   ĐỘI", "Bài làm", null]);
+  assert.equal(club.forms?.[0].responses[0].answers, undefined);
+  assert.equal(submitClubForm(club, present, entry, at + 2, "receipt-one"), undefined);
+  assert.throws(() => submitClubForm(club, present, entry, at + 2, "other-receipt"), /đã nộp/);
+  assert.equal(clubFormsFor(club, present, at + 1)[0].result?.points, 5);
+  assert.equal(clubFormsFor(club, present, at + 1)[0].result?.pending, 1);
+  assert.equal(clubFormsFor(club, excused, at + 1)[0].result, undefined);
+  assert.throws(() => gradeClubForm(club, excused, { id: mixed.id, memberId: present.id, marks: { 2: 3 } }), /Chỉ BĐH/);
+  assert.throws(() => gradeClubForm(club, admin, { id: mixed.id, memberId: present.id, marks: { 2: 5 } }), /mức của câu/);
+  gradeClubForm(club, admin, { id: mixed.id, memberId: present.id, marks: { 2: 3 }, feedback: "Làm rõ ví dụ" });
+  assert.equal(clubFormsFor(club, present, at + 1)[0].result?.points, 8);
+  assert.equal(clubFormsFor(club, present, at + 1)[0].result?.pending, 0);
+  updateClubForm(club, admin, { id: mixed.id, title: "Kết quả riêng", showResults: false }, at + 2);
+  assert.equal(clubFormsFor(club, present, at + 2)[0].result?.points, undefined);
+  assert.equal(clubFormsFor(club, present, at + 2)[0].result?.feedback, undefined);
+  assert.equal(clubFormsFor(club, admin, at + 2)[0].results?.[0].points, 8);
+  assert.equal(clubFormsFor(club, admin, at + 2)[0].results?.[0].feedback, "Làm rõ ví dụ");
+});
+
+test("Surveys validate rating, date and ranking and enforce the scheduled window in Vietnam", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const definition = { ...draft, audience: "all", mode: "survey", opensAt: "2026-12-02T20:10", endsAt: "2026-12-02T20:30", questions: [
+    { type: "rating", prompt: "Đánh giá", scale: 5 },
+    { type: "date", prompt: "Ngày dự kiến" },
+    { type: "ranking", prompt: "Ưu tiên", options: ["A", "B", "C"] },
+    { type: "text", prompt: "Góp ý", required: false },
+  ] };
+  publishClubForm(club, admin, definition, at);
+  const input = { id: draft.id, answers: [5, "2026-12-05", [2, 0, 1], null] };
+  assert.equal(clubFormsFor(club, present, at)[0].scheduled, true);
+  assert.throws(() => submitClubForm(club, present, input, at), /chưa mở/);
+  assert.throws(() => submitClubForm(club, present, { ...input, answers: [5, "2026-02-30", [2, 0, 1], null] }, at + 660_000), /ngày hợp lệ/);
+  assert.throws(() => submitClubForm(club, present, { ...input, answers: [5, "2026-12-05", [2, 2, 1], null] }, at + 660_000), /phương án/);
+  updateClubForm(club, admin, { ...definition, title: "Ưu tiên tháng 12" }, at + 600_001);
+  assert.throws(() => submitClubForm(club, present, input, at + 660_000), /vừa được chỉnh sửa/);
+  assert.throws(() => submitClubForm(club, present, { ...input, version: 1 }, at + 1_800_000), /đã đóng/);
+  submitClubForm(club, present, { ...input, version: 1 }, at + 660_000);
+  assert.equal(clubFormsFor(club, present, at + 660_000)[0].result?.correct, undefined);
+  assert.equal(clubFormsFor(club, present, at + 660_000)[0].maxPoints, 0);
+  assert.equal(scoreFor(club, present.id, "2026-12").passed, 0);
 });

@@ -15,6 +15,7 @@ import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemRec
 import { activateCreditSharing } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
+import type { FormAnswerWrite } from "./club-forms";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -78,7 +79,8 @@ export async function readState(ownerId: string, canInitialize: boolean, { refre
   }
   throw new Error("Dữ liệu Đội vừa thay đổi, vui lòng thử lại.");
 }
-export async function writeState(club: Club, revision: number, removedObjects: string[] = [], itemReceipt?: NewCreditItemReceipt) {
+export async function writeState(club: Club, revision: number, removedObjects: string[] = [],
+  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerWrite) {
   const db = env.DB!;
   if (itemReceipt) await ensureCreditItemReceipts(db);
   const payload = JSON.stringify(club);
@@ -89,6 +91,9 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   const statements = [update];
   statements.push(...await creditHistoryWrites(db, club.games, revision + 1, payload));
   if (itemReceipt) statements.push(writeCreditItemReceipt(db, itemReceipt, revision + 1, payload));
+  if (formAnswer) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
+    SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
+    .bind(formAnswer.formId, formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
   if (removedObjects.length) statements.push(queuePhotoDeletions(db, removedObjects, revision + 1, payload));
   const r = statements.length > 1 ? (await db.batch(statements))[0] : await update.run();
   if (r.meta.changes) clearPendingCreditEntries(club.games);
@@ -99,6 +104,7 @@ export async function mutate<T>(
   operation: (club: Club) => T,
   canInitialize = false,
   extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
+  formAnswerFor?: (result: T) => FormAnswerWrite | undefined,
 ) {
   for (let i = 0; i < 5; i++) {
     const { club, revision } = await readState(ownerId, canInitialize);
@@ -112,7 +118,7 @@ export async function mutate<T>(
       const photosAfter = extraPhotoKeys(club);
       for (const key of photosBefore) if (!photosAfter.has(key)) removedObjects.push(key);
     }
-    if (await writeState(club, revision, removedObjects))
+    if (await writeState(club, revision, removedObjects, undefined, formAnswerFor?.(result)))
       return { club, revision: revision + 1, result, removedObjects };
   }
   throw new Error("Có người đang cập nhật cùng lúc. Vui lòng thử lại.");

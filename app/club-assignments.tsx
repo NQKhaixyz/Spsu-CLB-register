@@ -48,6 +48,9 @@ export default function ClubAssignments({ assignments, members, isAdmin, busy, f
     }
   }
 
+  if (compose) return <AssignmentComposer members={members.filter(canReceiveAssignment)} busy={busy}
+    onClose={() => setCompose(false)} onAction={onAction} />;
+
   if (work) return <section className="panel club-forms-panel">
     <div className="form-detail-header">
       <Button variant="secondary" onClick={() => { setSelected(undefined); setRequestError(""); }}>
@@ -63,7 +66,7 @@ export default function ClubAssignments({ assignments, members, isAdmin, busy, f
       : <MemberSubmission key={work.id} work={work} opening={opening}
         onSubmitted={onSubmitted} onOpen={() => { void openAnswer(work.id); }} />}
     {answer && <Dialog title="Bài đã nộp" description={answer.memberId ? <MemberName memberId={answer.memberId} /> : undefined}
-      wide onClose={() => setAnswer(undefined)}>
+      portal wide onClose={() => setAnswer(undefined)}>
       <div className="assignment-answer">
         {answer.data.text && <p className="assignment-text">{answer.data.text}</p>}
         {answer.data.link && <a className="assignment-answer-link" href={answer.data.link} target="_blank" rel="noopener noreferrer">
@@ -89,8 +92,6 @@ export default function ClubAssignments({ assignments, members, isAdmin, busy, f
         </button>
       </li>)}
     </ul> : <Empty title={isAdmin ? "Chưa giao bài tập" : "Bạn chưa được giao bài tập"} />}
-    {compose && <AssignmentComposer members={members.filter(canReceiveAssignment)} busy={busy}
-      onClose={() => setCompose(false)} onAction={onAction} />}
   </section>;
 }
 
@@ -117,28 +118,38 @@ function AssignmentComposer({ members, busy, onClose, onAction }: {
     }, "Đã giao bài", false, setError)) onClose();
   }
 
-  return <Dialog title="Giao bài" wide onClose={onClose} busy={busy}>
-    <form onSubmit={assign} className="club-form-composer">
-      <Field label="Tiêu đề"><input name="title" maxLength={assignmentLimits.title} required /></Field>
-      <Field label="Nội dung bài tập"><textarea name="instructions" rows={5} maxLength={assignmentLimits.instructions} required /></Field>
-      <Field label="Hạn nộp tùy chọn" hint="Đến hết ngày đã chọn theo giờ Việt Nam">
-        <input name="dueOn" type="date" min={today()} />
-      </Field>
-      <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
-      <fieldset className="form-recipient-list">
-        <legend>Giao cho · {recipients.length} người đã chọn</legend>
-        {visible.length === 0 && <p className="hint">Không tìm thấy thành viên</p>}
-        {visible.map(member => <label key={member.id}>
-          <input type="checkbox" checked={recipients.includes(member.id)} onChange={event => {
-            const checked = event.target.checked;
-            setRecipients(current => checked ? [...current, member.id] : current.filter(person => person !== member.id));
-          }} /> {member.name}
-        </label>)}
-      </fieldset>
+  return <section className="panel club-forms-panel work-editor">
+    <div className="form-detail-header">
+      <Button variant="secondary" onClick={onClose} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Bài đã giao</Button>
+    </div>
+    <PanelHead title="Giao bài" />
+    <form onSubmit={assign}>
+      <div className="work-editor-layout">
+        <div className="work-editor-fields">
+          <Field label="Tiêu đề"><input name="title" maxLength={assignmentLimits.title} required /></Field>
+          <Field label="Nội dung bài tập"><textarea name="instructions" rows={5} maxLength={assignmentLimits.instructions} required /></Field>
+        </div>
+        <div className="work-editor-fields work-editor-settings">
+          <Field label="Hạn nộp tùy chọn" hint="Đến hết ngày đã chọn theo giờ Việt Nam">
+            <input name="dueOn" type="date" min={today()} />
+          </Field>
+          <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
+          <fieldset className="form-recipient-list">
+            <legend>Giao cho · {recipients.length} người đã chọn</legend>
+            {visible.length === 0 && <p className="hint">Không tìm thấy thành viên</p>}
+            {visible.map(member => <label key={member.id}>
+              <input type="checkbox" checked={recipients.includes(member.id)} onChange={event => {
+                const checked = event.target.checked;
+                setRecipients(current => checked ? [...current, member.id] : current.filter(person => person !== member.id));
+              }} /> {member.name}
+            </label>)}
+          </fieldset>
+        </div>
+      </div>
       {error && <p className="notice amber" role="alert">{error}</p>}
       <FormFooter label="Giao bài" onCancel={onClose} busy={busy} />
     </form>
-  </Dialog>;
+  </section>;
 }
 
 function AssignmentResults({ work, opening, onOpen }: {

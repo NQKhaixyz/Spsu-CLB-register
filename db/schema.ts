@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, uniqueIndex, index, primaryKey } from "drizzle-orm/sqlite-core";
 
 export const clubState = sqliteTable("club_state", {
   id: text("id").primaryKey(),
@@ -56,3 +56,12 @@ export const dutyEvidence = sqliteTable("duty_evidence", {
 export const pendingPhotoDeletion = sqliteTable("pending_photo_deletion", {
   key: text("key").primaryKey(),
 });
+
+export const clubFormAnswers = sqliteTable("club_form_answers", {
+  formId: text("form_id").notNull(),
+  memberId: text("member_id").notNull(),
+  answers: text("answers").notNull(),
+}, table => [
+  primaryKey({ columns: [table.formId, table.memberId] }),
+  index("club_form_answers_member").on(table.memberId),
+]);

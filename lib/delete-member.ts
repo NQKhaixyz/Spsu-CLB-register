@@ -42,6 +42,7 @@ export async function deleteMember(identity: Identity, data: Record<string, unkn
     await Promise.all([ensureCreditHistory(db), ensureCreditItemReceipts(db)]);
     statements.push(...await creditHistoryWrites(db, club.games, updated, payload),
       db.prepare(`DELETE FROM credit_history WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload),
+      db.prepare(`DELETE FROM club_form_answers WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload),
       db.prepare(`DELETE FROM credit_debt_history WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload));
     statements.push(...eraseCreditItemReceipts(db, member.id, updated, payload));
     for (const archived of archives.results) {

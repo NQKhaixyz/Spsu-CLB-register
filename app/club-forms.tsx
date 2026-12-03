@@ -1,23 +1,30 @@
 "use client";
 
-import { ArrowLeft, Check, ClipboardList, Plus, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
-import { canReceiveForm, formLimits, type ClubFormView, type FormAudience } from "../lib/club-forms";
-import { canChangeScoreThrough } from "../lib/score-deadlines";
+import { ArrowLeft, ClipboardList, Download, Plus } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { dateLabel, type Member, type Week } from "../lib/club";
+import { canReceiveForm, type ClubFormView, type FormResult } from "../lib/club-forms";
+import { correctFormAnswer, formLimits, formatFormAnswer, questionPoints, questionScore, questionType, type FormAnswer } from "../lib/form-questions";
+import { displayMessage } from "../lib/display-message";
+import { notificationClock } from "./feedback-notifications";
+import { FormAnswerFields } from "./form-answer-fields";
+import { FormComposer, type FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 
-type Act = (action: string, data: Record<string, unknown>, message: string, close?: boolean, onError?: (message: string) => void) => Promise<boolean>;
-type DraftQuestion = { id: string; prompt: string; options: string[]; correct: number };
-const newQuestion = (): DraftQuestion => ({ id: uid(), prompt: "", options: ["", ""], correct: -1 });
-const audienceOptions: { id: FormAudience; label: string }[] = [
-  { id: "all", label: "Tất cả thành viên" },
-  { id: "meeting", label: "Người đăng ký họp" },
-  { id: "members", label: "Thành viên được chọn" },
-];
+const formResultsUrl = (formId: string, options: Record<string, string> = {}) =>
+  "/api/form-results?" + new URLSearchParams({ id: formId, ...options });
+type AnswerDetail = { answers: FormAnswer[]; result: FormResult; toGrade?: number[]; marks?: Record<number, number> };
+type Summary = { questions: { answered: number; counts: number[] }[] };
 
-export default function ClubForms({ forms, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView }: {
+async function loadFormResults<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { cache: "no-store", signal });
+  const data = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "Chưa tải được kết quả Form.");
+  return data;
+}
+
+export default function ClubForms({ forms, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh }: {
   forms: ClubFormView[];
   members: Member[];
   weeks: Week[];
@@ -25,198 +32,229 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
   focusId?: string;
   isAdmin: boolean;
   busy: boolean;
-  onAction: Act;
+  onAction: FormAct;
   onView: (id: string) => void;
+  onRefresh: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState(focusId);
-  const [compose, setCompose] = useState(false);
+  const [editor, setEditor] = useState<"new" | "edit">();
   const form = forms.find(item => item.id === selected);
   const meeting = form?.attendance && weeks.find(week => week.id === form.attendance?.week);
-  const recipients = members.filter(canReceiveForm);
-  if (form) return <section className="panel club-forms-panel">
+  const nextChange = !form || form.closed ? undefined : form.scheduled ? form.opensAt : form.endsAt;
+  useEffect(() => {
+    if (nextChange === undefined) return;
+    const duration = nextChange - Date.now();
+    if (duration > 2_147_483_647) return;
+    const timer = window.setTimeout(() => { void onRefresh(); }, Math.max(200, duration + 120));
+    return () => window.clearTimeout(timer);
+  }, [nextChange, onRefresh]);
+  if (editor) return <FormComposer members={members.filter(canReceiveForm)} weeks={weeks} selectedWeek={selectedWeek}
+    busy={busy} existing={editor === "edit" ? form : undefined} onClose={() => setEditor(undefined)} onAction={onAction} />;
+  if (form) return <section className="panel club-forms-panel" key={form.id}>
     <div className="form-detail-header">
-      <Button variant="secondary" onClick={() => setSelected(undefined)}><ArrowLeft size={16} /> Danh sách Form</Button>
-      <Badge status={form.closed ? "neutral" : "attending"}>{form.closed ? "Đã đóng" : "Đang nhận câu trả lời"}</Badge>
+      <Button variant="secondary" onClick={() => setSelected(undefined)}><ArrowLeft size={16} aria-hidden="true" /> Danh sách Form</Button>
+      <Badge status={form.closed || form.scheduled ? "neutral" : "attending"}>
+        {form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
+      </Badge>
     </div>
-    <PanelHead title={form.title} description={form.description || undefined} />
-    {form.attendance && <p className="hint">
-      Phiếu điểm danh{meeting?.meetingDate ? " · " + dateLabel(meeting.meetingDate, true) : ""} · Đạt từ {form.attendance.threshold}/{form.questions.length} câu đúng
-    </p>}
+    <PanelHead title={form.title} />
+    {form.description && <p className="assignment-text">{form.description}</p>}
+    <div className="form-status-details">
+      {form.attendance && <span>Phiếu điểm danh {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · Đạt từ {form.attendance.threshold}/{form.autoCount} câu tự chấm</span>}
+      {form.scheduled && form.opensAt !== undefined && <span>Mở lúc {notificationClock.format(form.opensAt)}</span>}
+      {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
+    </div>
     {isAdmin
-      ? <AdminFormResults form={form} members={members} busy={busy} onAction={onAction} />
-      : <RespondToForm key={form.id} form={form} busy={busy} onAction={onAction} />}
+      ? <AdminFormResults form={form} busy={busy} onAction={onAction} onEdit={() => setEditor("edit")} />
+      : <MemberForm form={form} busy={busy} onAction={onAction} />}
   </section>;
+
   return <section className="panel club-forms-panel">
-    <PanelHead title="Form" />
-    {isAdmin && <div className="form-detail-header">
-      <Button onClick={() => setCompose(true)}><Plus size={16} /> Tạo Form</Button>
-    </div>}
-    {forms.length > 0 ? <ul className="club-form-list">
+    <PanelHead title="Form" action={isAdmin && <Button onClick={() => setEditor("new")}><Plus size={16} aria-hidden="true" /> Tạo Form</Button>} />
+    {forms.length ? <ul className="club-form-list">
       {forms.map(item => <li key={item.id}>
         <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
           <ClipboardList size={20} aria-hidden="true" />
-          <span><strong>{item.title}</strong><small>{item.questions.length} câu hỏi{item.attendance ? " · Phiếu điểm danh" : ""}</small></span>
+          <span><strong>{item.title}</strong><small>{item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questions.length} câu</small></span>
           <span className="form-list-status">{isAdmin ? `${item.results?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
-            : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : "Chưa nộp"}</span>
+            : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp"}</span>
         </button>
       </li>)}
     </ul> : <Empty title={isAdmin ? "Chưa tạo Form nào" : "Bạn chưa có Form cần trả lời"} />}
-    {compose && <FormComposer members={recipients} weeks={weeks} selectedWeek={selectedWeek} busy={busy}
-      onClose={() => setCompose(false)} onAction={onAction} />}
   </section>;
 }
 
-function FormComposer({ members, weeks, selectedWeek, busy, onClose, onAction }: {
-  members: Member[];
-  weeks: Week[];
-  selectedWeek: string;
-  busy: boolean;
-  onClose: () => void;
-  onAction: Act;
-}) {
-  const [formId] = useState(uid);
-  const [audience, setAudience] = useState<FormAudience>("all");
-  const [questions, setQuestions] = useState<DraftQuestion[]>(() => [newQuestion()]);
-  const [error, setError] = useState("");
-  const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled && canChangeScoreThrough(addDays(week.id, 6)))
-    .sort((a, b) => b.id.localeCompare(a.id));
-  const changeQuestion = (id: string, update: Partial<DraftQuestion>) =>
-    setQuestions(items => items.map(item => item.id === id ? { ...item, ...update } : item));
-  const publish = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setError("");
-    if (questions.some(question => question.correct < 0)) return setError("Chọn một đáp án đúng cho mỗi câu hỏi.");
-    if (await onAction("publishForm", {
-      id: formId, title: data.get("title"), description: data.get("description"), audience,
-      questions: questions.map(({ prompt, options, correct }) => ({ prompt, options, correct })),
-      ...(audience === "meeting" ? { week: data.get("week"), threshold: Number(data.get("threshold")) } : {}),
-      ...(audience === "members" ? { recipients: data.getAll("recipient") } : {}),
-    }, "Đã gửi Form", false, setError)) onClose();
-  };
-
-  return <Dialog title="Tạo Form" wide onClose={onClose} busy={busy}>
-    <form onSubmit={publish} className="club-form-composer">
-      <Field label="Tiêu đề"><input name="title" maxLength={formLimits.title} required /></Field>
-      <Field label="Mô tả"><textarea name="description" rows={2} maxLength={formLimits.description} /></Field>
-      <Field label="Gửi đến">
-        <select value={audience} onChange={event => setAudience(event.currentTarget.value as FormAudience)}>
-          {audienceOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select>
-      </Field>
-      {audience === "meeting" && <div className="form-grid">
-        <Field label="Buổi họp" hint="Gửi cho người đã đăng ký tham gia hoặc vắng có phép">
-          <select name="week" required defaultValue={eligibleWeeks.find(week => week.id === selectedWeek)?.id ?? eligibleWeeks[0]?.id ?? ""}>
-            {eligibleWeeks.length === 0 && <option value="">Chưa có buổi họp còn hạn ghi điểm</option>}
-            {eligibleWeeks.map(week => <option key={week.id} value={week.id}>{dateLabel(week.meetingDate, true)} · {week.time}</option>)}
-          </select>
-        </Field>
-        <Field label="Số câu đúng để đạt phiếu điểm danh">
-          <input name="threshold" type="number" min={1} max={questions.length} step={1} defaultValue={1} required />
-        </Field>
-      </div>}
-      {audience === "members" && <fieldset className="form-recipient-list">
-        <legend>Thành viên nhận Form</legend>
-        {members.map(member => <label key={member.id}><input type="checkbox" name="recipient" value={member.id} /> {member.name}</label>)}
-      </fieldset>}
-      {questions.map((question, index) => <fieldset key={question.id} className="club-form-question">
-        <legend>Câu {index + 1}</legend>
-        <Field label="Nội dung câu hỏi">
-          <input value={question.prompt} maxLength={formLimits.question} required
-            onChange={event => changeQuestion(question.id, { prompt: event.currentTarget.value })} />
-        </Field>
-        {question.options.map((option, choice) => <div key={choice} className="form-draft-option">
-          <label className="form-correct-option">
-            <input type="radio" name={question.id} checked={question.correct === choice}
-              onChange={() => changeQuestion(question.id, { correct: choice })}
-              aria-label={`Đáp án ${choice + 1} đúng cho câu ${index + 1}`} />
-            <span>Đúng</span>
-          </label>
-          <input aria-label={`Đáp án ${choice + 1} câu ${index + 1}`} value={option} placeholder={`Đáp án ${choice + 1}`}
-            maxLength={formLimits.option} required onChange={event => {
-              const options = [...question.options];
-              options[choice] = event.currentTarget.value;
-              changeQuestion(question.id, { options });
-            }} />
-          {question.options.length > 2 && <Button variant="secondary" aria-label={`Xóa đáp án ${choice + 1}`} onClick={() => {
-            const correct = question.correct === choice ? -1 : question.correct > choice ? question.correct - 1 : question.correct;
-            changeQuestion(question.id, { options: question.options.filter((_, item) => item !== choice), correct });
-          }}><Trash2 size={15} /></Button>}
-        </div>)}
-        <div className="form-question-actions">
-          {question.options.length < formLimits.options && <Button variant="secondary" onClick={() => changeQuestion(question.id, { options: [...question.options, ""] })}>
-            <Plus size={15} /> Đáp án
-          </Button>}
-          {questions.length > 1 && <Button variant="secondary" onClick={() => setQuestions(items => items.filter(item => item.id !== question.id))}>
-            <Trash2 size={15} /> Xóa câu
-          </Button>}
-        </div>
-      </fieldset>)}
-      {questions.length < formLimits.questions && <Button variant="secondary" onClick={() => setQuestions(items => [...items, newQuestion()])}>
-        <Plus size={16} /> Thêm câu hỏi
-      </Button>}
-      {error && <p className="notice amber" role="alert">{error}</p>}
-      <FormFooter label="Gửi Form" onCancel={onClose} busy={busy} />
-    </form>
-  </Dialog>;
-}
-
-function RespondToForm({ form, busy, onAction }: { form: ClubFormView; busy: boolean; onAction: Act }) {
-  const [error, setError] = useState("");
-  if (form.result) {
-    const passed = form.attendance && form.result.correct >= form.attendance.threshold;
-    return <p className="notice" role="status">Đúng <strong>{form.result.correct}/{form.questions.length}</strong> câu
-      {form.attendance && (passed ? " · Đạt ngưỡng phiếu điểm danh" : " · Chưa đạt ngưỡng phiếu điểm danh")}
-    </p>;
-  }
-  if (form.closed) return <Empty title="Form đã đóng" />;
-  return <form className="club-form-composer" onSubmit={event => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const values = form.questions.map((_, index) => data.get(`answer-${index}`));
-    if (values.some(value => value === null)) return setError("Chọn đáp án cho tất cả câu hỏi.");
-    const answers = values.map(Number);
-    setError("");
-    void onAction("submitForm", { id: form.id, answers }, "Đã nộp Form", false, setError);
-  }}>
-    {form.questions.map((question, index) => <fieldset className="club-form-question" key={index}>
-      <legend>{index + 1}. {question.prompt}</legend>
-      {question.options.map((option, choice) => <label key={choice} className="form-answer-option">
-        <input type="radio" name={`answer-${index}`} value={choice} required />
-        <span>{option}</span>
-      </label>)}
-    </fieldset>)}
-    {error && <p className="notice amber" role="alert">{error}</p>}
-    <Button type="submit" disabled={busy}>Nộp Form</Button>
-  </form>;
-}
-
-function AdminFormResults({ form, members, busy, onAction }: {
-  form: ClubFormView; members: Member[]; busy: boolean; onAction: Act;
-}) {
-  const [error, setError] = useState("");
-  const results = new Map(form.results?.map(result => [result.memberId, result]));
-  const people = new Map(members.map(member => [member.id, member]));
+function ResultLabel({ form, result }: { form: ClubFormView; result: FormResult }) {
   return <>
+    {result.points !== undefined && <span>{result.pending ? "Điểm tạm tính " : "Điểm "}<strong>{result.points}/{form.maxPoints}</strong></span>}
+    {result.correct !== undefined && form.autoCount > 0 && <span>Đúng <strong>{result.correct}/{form.autoCount}</strong> câu</span>}
+    {!!result.pending && <span>Chờ chấm {result.pending} câu</span>}
+    {result.attendancePassed !== undefined && <Badge status={result.attendancePassed ? "attending" : "absent"}>
+      {result.attendancePassed ? "Đạt ngưỡng phiếu điểm danh" : "Chưa đạt ngưỡng phiếu điểm danh"}
+    </Badge>}
+  </>;
+}
+
+function MemberForm({ form, busy, onAction }: { form: ClubFormView; busy: boolean; onAction: FormAct }) {
+  const [showDetail, setShowDetail] = useState(false);
+  if (form.result) return <>
+    <div className="notice form-result-card" role="status">
+      <strong>Đã nộp</strong>
+      <ResultLabel form={form} result={form.result} />
+    </div>
+    {form.result.feedback && <p className="assignment-text">{form.result.feedback}</p>}
     <div className="form-detail-header">
+      <Button variant="secondary" onClick={() => setShowDetail(true)}>Xem câu đã trả lời</Button>
+    </div>
+    {showDetail && <ReviewAnswer form={form} memberId={form.result.memberId} busy={busy}
+      onClose={() => setShowDetail(false)} />}
+  </>;
+  if (form.closed || form.scheduled) return <Empty title={form.closed ? "Form đã đóng" : "Form chưa mở"} />;
+  return <FormAnswerFields questions={form.questions} busy={busy} onAnswer={async answers => {
+    await onAction("submitForm", { id: form.id, version: form.version ?? 0, answers }, "Đã nộp Form", false, message => { throw new Error(message); });
+  }} />;
+}
+
+function AdminFormResults({ form, busy, onAction, onEdit }: {
+  form: ClubFormView;
+  busy: boolean;
+  onAction: FormAct;
+  onEdit: () => void;
+}) {
+  const [review, setReview] = useState<string>();
+  const [summary, setSummary] = useState(false);
+  const [error, setError] = useState("");
+  const results = new Map(form.results?.map(item => [item.memberId, item]));
+  const toggleClosed = () => {
+    setError("");
+    void onAction(form.closed ? "reopenForm" : "closeForm", { id: form.id },
+      form.closed ? "Đã mở lại Form" : "Đã đóng Form", false, setError);
+  };
+  return <>
+    <div className="form-admin-toolbar">
       <strong>{results.size}/{form.recipients?.length ?? 0} thành viên đã nộp</strong>
-      {!form.closed && <Button variant="secondary" disabled={busy}
-        onClick={() => { void onAction("closeForm", { id: form.id }, "Đã đóng Form", false, setError); }}>Đóng Form</Button>}
+      <div className="form-question-tools">
+        <Button variant="secondary" disabled={busy} onClick={onEdit}>Sửa Form</Button>
+        <Button variant="secondary" disabled={busy} aria-pressed={summary} onClick={() => setSummary(value => !value)}>
+          {summary ? "Người nộp" : "Tổng hợp"}
+        </Button>
+        {(!form.closed || form.closedAt !== undefined) && <Button variant="secondary" disabled={busy} onClick={toggleClosed}>
+          {form.closed ? "Mở lại Form" : "Đóng Form"}
+        </Button>}
+        <a className="btn secondary" href={formResultsUrl(form.id, { format: "xlsx" })} download>
+          <Download size={16} aria-hidden="true" /> Xuất Excel
+        </a>
+      </div>
     </div>
     {error && <p className="notice amber" role="alert">{error}</p>}
-    <ul className="club-form-results">
+    {summary ? <FormSummary form={form} /> : <ul className="club-form-results">
       {form.recipients?.map(id => {
         const result = results.get(id);
-        const passed = result && form.attendance && result.correct >= form.attendance.threshold;
         return <li key={id}>
-          <MemberName memberId={id} name={people.get(id)?.name ?? "Thành viên"} />
-          <span>{result ? `${result.correct}/${form.questions.length}` : "Chưa nộp"} {passed && <Check size={15} aria-label="Đạt phiếu điểm danh" />}</span>
+          <MemberName memberId={id} />
+          <span className="assignment-result-meta">
+            {result ? <><ResultLabel form={form} result={result} />
+              <Button variant="secondary" onClick={() => setReview(id)}>Xem bài</Button></> : "Chưa nộp"}
+          </span>
         </li>;
       })}
-    </ul>
-    <details className="form-answer-key">
-      <summary>Đáp án</summary>
-      <ol>{form.questions.map((question, index) => <li key={index}>{question.prompt} <strong>{question.options[question.correct ?? -1]}</strong></li>)}</ol>
-    </details>
+    </ul>}
+    {review && <ReviewAnswer key={review} form={form} memberId={review} busy={busy} onAction={onAction} onClose={() => setReview(undefined)} />}
   </>;
+}
+
+function FormSummary({ form }: { form: ClubFormView }) {
+  const [result, setResult] = useState<Summary>();
+  const [error, setError] = useState("");
+  const count = form.results?.length ?? 0;
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadFormResults<Summary>(formResultsUrl(form.id), controller.signal).then(data => {
+      if (!controller.signal.aborted) setResult(data);
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(displayMessage(error.message));
+    });
+    return () => controller.abort();
+  }, [form.id, count]);
+  if (error) return <p className="notice amber" role="alert">{error}</p>;
+  if (!result) return <p className="hint" role="status">Đang tải tổng hợp</p>;
+  return <ol className="form-summary">
+    {form.questions.map((question, index) => {
+      const row = result.questions[index];
+      if (!row) return null;
+      return <li key={index}>
+        <strong>{question.prompt}</strong>
+        <p className="hint">{row.answered}/{count} người trả lời</p>
+        {row.counts.map((responses, choice) => {
+          const label = questionType(question) === "rating" ? "Mức " + (choice + 1) : question.options[choice];
+          return <div className="form-distribution" key={choice}>
+            <span>{label}</span>
+            <meter aria-label={label} max={Math.max(row.answered, 1)} value={responses} />
+            <strong>{responses}</strong>
+          </div>;
+        })}
+      </li>;
+    })}
+  </ol>;
+}
+
+function ReviewAnswer({ form, memberId, busy, onAction, onClose }: {
+  form: ClubFormView;
+  memberId: string;
+  busy: boolean;
+  onAction?: FormAct;
+  onClose: () => void;
+}) {
+  const [detail, setDetail] = useState<AnswerDetail>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadFormResults<AnswerDetail>(formResultsUrl(form.id, { member: memberId }), controller.signal).then(data => {
+      if (!controller.signal.aborted) setDetail(data);
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(displayMessage(error.message));
+    });
+    return () => controller.abort();
+  }, [form.id, memberId]);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!onAction) return;
+    const fields = new FormData(event.currentTarget);
+    const marks: Record<number, number> = {};
+    for (const index of detail?.toGrade ?? []) {
+      const text = fields.get("mark-" + index);
+      if (text !== null && text !== "") marks[index] = Number(text);
+    }
+    setError("");
+    if (await onAction("gradeForm", { id: form.id, memberId, marks, feedback: fields.get("feedback") },
+      "Đã lưu kết quả", false, setError)) onClose();
+  }
+  return <Dialog portal wide focusDialog title="Câu trả lời" description={<MemberName memberId={memberId} />} busy={busy} onClose={onClose}>
+    {!error && !detail && <p className="hint" role="status">Đang tải bài nộp</p>}
+    {error && <p className="notice amber" role="alert">{error}</p>}
+    {detail && <form onSubmit={save} className="club-form-composer">
+      <div className="form-status-details">
+        <time dateTime={new Date(detail.result.submittedAt).toISOString()}>{notificationClock.format(detail.result.submittedAt)}</time>
+        <ResultLabel form={form} result={detail.result} />
+      </div>
+      {form.questions.map((question, index) => {
+        const answer = detail.answers[index] ?? null;
+        const correct = correctFormAnswer(question, answer);
+        return <div className="club-form-question" key={index}>
+        <strong>{index + 1}. {question.prompt}</strong>
+        <p className="assignment-text form-question-hint">{formatFormAnswer(question, answer) || "Bỏ qua"}</p>
+        {onAction && questionScore(question) === "auto" && <span className="hint">
+          {correct ? "Đúng" : "Chưa đúng"} · {correct ? questionPoints(question) : 0}/{questionPoints(question)} điểm
+        </span>}
+        {onAction && detail.toGrade?.includes(index) && <Field label={`Điểm câu ${index + 1} · Tối đa ${questionPoints(question)}`}>
+          <input name={"mark-" + index} type="number" min={0} max={questionPoints(question)} defaultValue={detail.marks?.[index]} />
+        </Field>}
+        </div>;
+      })}
+      {onAction && form.mode === "quiz" && <>
+        <Field label="Nhận xét"><textarea name="feedback" rows={3} maxLength={formLimits.description} defaultValue={detail.result.feedback} /></Field>
+        <FormFooter label="Lưu kết quả" busy={busy} onCancel={onClose} />
+      </>}
+    </form>}
+  </Dialog>;
 }

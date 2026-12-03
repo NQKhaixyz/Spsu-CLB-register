@@ -216,11 +216,10 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
   assignments: { icon: ClipboardList, sections: ["assignments", "forms"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
-  personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "exchange", "creditLoans"] },
+  personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
 const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", "off", "exchange", "creditLoans", "creditItems", "creditsRank"];
-const personalCreditTabs: readonly Tab[] = ["exchange", "creditLoans"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
@@ -386,7 +385,7 @@ export default function Workspace() {
     if (isBulletinId(id)) {
       setLinkedBulletin(id);
       setTab("bulletin");
-    } else if (game && (gameplayEnabled || personalCreditTabs.includes(game))) {
+    } else if (game && (gameplayEnabled || game === "creditLoans")) {
       setTab(game);
       if (gameplayEnabled) setFocusGameRoom(query.get("room") ?? undefined);
     }
@@ -605,7 +604,7 @@ export default function Workspace() {
     setLinkedBulletin(undefined);
   }
   const go = (next: Tab, roomId?: string) => {
-    if (!gameplayEnabled && gameTabs.includes(next) && !personalCreditTabs.includes(next)) return;
+    if (!gameplayEnabled && gameTabs.includes(next) && next !== "creditLoans") return;
     if (next !== "bulletin") dismissBulletinLink();
     if (gameplayEnabled && (gameTabs.includes(next) || gameTabs.includes(tab))) {
       const url = new URL(window.location.href);
@@ -795,7 +794,7 @@ export default function Workspace() {
         </Button>
       </div>
     );
-  const activeTab = !isAdmin && tab === "settings" || isAdmin && !gameplayEnabled && personalCreditTabs.includes(tab) ? "personal" : tab;
+  const activeTab = !isAdmin && tab === "settings" || isAdmin && !gameplayEnabled && tab === "creditLoans" ? "personal" : tab;
   const activeSidebarTab = sidebarTabs.find(id => sidebarGroups[id].sections.includes(activeTab));
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameplayEnabled && gameTabs.includes(activeTab);
@@ -849,7 +848,6 @@ export default function Workspace() {
     { id: "personal", label: "Cá nhân" },
     { id: "feedback", label: "Feedback", unread: noticeCounts.feedback },
     ...(!gameplayEnabled && !isAdmin ? [
-      { id: "exchange" as const, label: "Đổi credits" },
       { id: "creditLoans" as const, label: "Khoản vay" },
     ] : []),
   ] : [];
@@ -3638,7 +3636,7 @@ export default function Workspace() {
                 notice.target.area === "assignment" && notice.target.assignmentId === assignmentId)} />
           ) : activeTab === "forms" ? (
             <ClubForms key={focusedWork ?? "list"} forms={view.forms ?? []} members={club.members} weeks={club.weeks}
-              selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act}
+              selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onRefresh={load}
               onView={formId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "form" && notice.target.formId === formId)} />
           ) : activeTab === "bulletin" || activeTab === "bulletinArchive" ? (

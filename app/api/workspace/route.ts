@@ -6,7 +6,8 @@ import { workspaceView as view } from "../../../lib/workspace-view";
 import { purgeTestData } from "../../../lib/maintenance";
 import { deleteEvent } from "../../../lib/delete-event";
 import { deleteMember } from "../../../lib/delete-member";
-import { AuthError } from "../../../lib/password";
+import { AuthError, tokenHash } from "../../../lib/password";
+import { submitClubForm } from "../../../lib/club-forms";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 import { eventPhotoKeys } from "../../../lib/event-photo-storage";
@@ -64,6 +65,16 @@ export async function POST(request: Request) {
       return json({ ...view(club, user, revision), ...(photoDeleted ? {} : {
         notice: "Đã gỡ người khỏi ca. Hệ thống sẽ thử lại việc dọn ảnh minh chứng.",
       }) });
+    }
+    if (action === "submitForm") {
+      const answerHash = await tokenHash(JSON.stringify(data.answers ?? null));
+      const at = Date.now();
+      const { club, revision } = await mutate(user.userId, club => {
+        const member = club.members.find(item => item.userId === user.userId && item.active);
+        if (!member) throw new AuthError("Vui lòng đăng nhập lại.", 401);
+        return submitClubForm(club, member, data, at, answerHash);
+      }, false, undefined, result => result);
+      return json(view(club, user, revision));
     }
     const { club, revision, removedObjects } = await mutate(
       user.userId,
