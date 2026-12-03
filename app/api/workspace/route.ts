@@ -1,16 +1,18 @@
 import { env } from "cloudflare:workers";
 import { getNativeUserWithClub, updateOwnProfile } from "../../../lib/native-auth";
 import { applyAction } from "../../../lib/actions";
-import { mutate, ClubNotReadyError } from "../../../lib/store";
+import { mutate, readState, ClubNotReadyError } from "../../../lib/store";
 import { workspaceView as view } from "../../../lib/workspace-view";
 import { purgeTestData } from "../../../lib/maintenance";
 import { deleteEvent } from "../../../lib/delete-event";
 import { deleteMember } from "../../../lib/delete-member";
 import { AuthError, tokenHash } from "../../../lib/password";
-import { submitClubForm } from "../../../lib/club-forms";
+import { formStoredKeys, submitClubForm } from "../../../lib/club-forms";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 import { eventPhotoKeys } from "../../../lib/event-photo-storage";
+import { assignmentStoredKeys } from "../../../lib/club-assignments";
+import { loadWorkspaceAction } from "../../../lib/work-action-upload";
 
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
@@ -27,18 +29,15 @@ export async function GET(request: Request) {
   }
 }
 export async function POST(request: Request) {
+  const pendingUploads = new Set<string>();
+  let committed = false;
   try {
     const user = await getNativeUserWithClub(request);
     if (!user) return json({ error: "Vui lòng đăng nhập." }, 401);
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin)
       return json({ error: "Nguồn yêu cầu không hợp lệ." }, 403);
-    if (Number(request.headers.get("content-length")) > 1_000_000)
-      return json({ error: "Dữ liệu quá lớn." }, 413);
-    const { action, data = {} } = (await request.json()) as {
-      action: string;
-      data?: Record<string, unknown>;
-    };
+    const { action, data } = await loadWorkspaceAction(request, user.member, env.BUCKET, pendingUploads);
     const allowed = false;
     if (action === "profile") {
       const { club, revision } = await updateOwnProfile(request, data);
@@ -67,6 +66,8 @@ export async function POST(request: Request) {
       }) });
     }
     if (action === "submitForm") {
+      if (Array.isArray(data.answers) && data.answers.some(answer => answer && typeof answer === "object" && !Array.isArray(answer)))
+        throw new AuthError("Dùng trang điền Form để gửi tệp.");
       const answerHash = await tokenHash(JSON.stringify(data.answers ?? null));
       const at = Date.now();
       const { club, revision } = await mutate(user, club => {
@@ -74,18 +75,34 @@ export async function POST(request: Request) {
         if (!member) throw new AuthError("Vui lòng đăng nhập lại.", 401);
         return submitClubForm(club, member, data, at, answerHash);
       }, false, undefined, result => result);
+      committed = true;
       return json(view(club, user, revision));
     }
     const { club, revision, removedObjects } = await mutate(
       user,
       (c) => applyAction(c, user, action, data),
       allowed,
-      action === "withdrawActivity" ? eventPhotoKeys : undefined,
+      action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
+        : action === "updateForm" ? formStoredKeys : undefined,
     );
+    committed = true;
+    if (pendingUploads.size && env.BUCKET) {
+      const referenced = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+      const abandoned = [...pendingUploads].filter(key => !referenced.has(key));
+      if (abandoned.length) await env.BUCKET.delete(abandoned).catch(error => console.error("workspace:upload-cleanup", error));
+    }
     if (removedObjects.length && env.BUCKET && env.DB)
       await deleteQueuedPhotos(env.BUCKET, env.DB).catch(error => console.error("workspace:photo-deletion", error));
     return json(view(club, user, revision));
   } catch (e) {
+    if (!committed && pendingUploads.size && env.BUCKET) {
+      const current = await readState("", false).catch(() => undefined);
+      if (current) {
+        const referenced = new Set([...assignmentStoredKeys(current.club), ...formStoredKeys(current.club)]);
+        const abandoned = [...pendingUploads].filter(key => !referenced.has(key));
+        if (abandoned.length) await env.BUCKET.delete(abandoned).catch(error => console.error("workspace:upload-cleanup", error));
+      }
+    }
     return json(
       {
         error: e instanceof Error ? e.message : "Không lưu được thay đổi.",

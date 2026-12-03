@@ -73,7 +73,7 @@ import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
-import { assignClubWork, returnAssignmentGrade } from "./club-assignments";
+import { assignClubWork, deleteClubAssignment, requestAssignmentRevision, returnAssignmentGrade } from "./club-assignments";
 import type { AvailabilitySettings } from "./club";
 
 export type Identity = { userId: string; email: string; displayName: string };
@@ -201,8 +201,13 @@ function applyClubAction(
   if (action === "closeForm") return closeClubForm(club, me, data.id);
   if (action === "reopenForm") return reopenClubForm(club, me, data.id);
   if (action === "gradeForm") return gradeClubForm(club, me, data);
+  if (action === "publishFormResult") return gradeClubForm(club, me, data, true);
   if (action === "assignClubWork") return assignClubWork(club, me, data);
+  if (action === "editClubAssignment") return assignClubWork(club, me, data, Date.now(), true);
+  if (action === "deleteClubAssignment") return deleteClubAssignment(club, me, data);
   if (action === "returnAssignmentGrade") return returnAssignmentGrade(club, me, data);
+  if (action === "saveAssignmentGrade") return returnAssignmentGrade(club, me, data, Date.now(), true);
+  if (action === "requestAssignmentRevision") return requestAssignmentRevision(club, me, data);
   if (isRetiredSharingAction(action)) throw new Error("Cupid và Bang hội đã ngừng hoạt động.");
   if (action === "sendDirectNotice") {
     sendDirectNotice(club, me, data);

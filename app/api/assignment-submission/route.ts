@@ -1,14 +1,16 @@
 import { env } from "cloudflare:workers";
 import {
-  assignmentAnswer, assignmentAnswerKey, assignmentFileKey, assignmentForSubmission, assignmentLimits,
-  assignmentObjectKeys, getAssignmentSubmission, recordAssignmentSubmission, type AssignmentAnswer, type AssignmentSubmission,
+  assignmentAnswer, assignmentAnswerKey, assignmentFileKey, assignmentForSubmission,
+  assignmentStoredKeys, getAssignmentSubmission, recordAssignmentSubmission, type AssignmentAnswer, type AssignmentSubmission, type AssignmentWrite,
 } from "../../../lib/club-assignments";
-import { bulletinDocumentName, bulletinDocumentType, validBulletinDocumentPrefix } from "../../../lib/bulletin-media";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { isNoticeId } from "../../../lib/notification-types";
 import { AuthError } from "../../../lib/password";
-import { privatePhotoHeaders, readBody, verifyOrigin } from "../../../lib/photo-upload";
+import { privatePhotoHeaders, verifyOrigin } from "../../../lib/photo-upload";
 import { mutate, readState } from "../../../lib/store";
+import { saveWorkFiles, workFileResponse, workMultipart } from "../../../lib/work-file-storage";
+import { workFileLimit } from "../../../lib/work-files";
+import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: privatePhotoHeaders });
@@ -33,12 +35,14 @@ async function submissionContext(request: Request) {
 export async function GET(request: Request) {
   try {
     const { user, bucket, query, assignmentId } = await submissionContext(request);
-    const submission = getAssignmentSubmission(user.club, user.member, assignmentId, query.get("member") ?? user.member.id);
+    const submission = getAssignmentSubmission(user.club, user.member, assignmentId, query.get("member") ?? user.member.id,
+      query.get("submission") ?? undefined, query.get("draft") === "1");
     if (!submission) throw notFound();
     const object = await bucket.get(assignmentAnswerKey(submission.id));
     if (!object) throw notFound();
     const answer = await object.json<AssignmentAnswer>();
     if (query.get("file") !== "1") return json(answer);
+    if (answer.files?.length) return await workFileResponse(bucket, answer.files[0], true);
     if (!answer.file || !submission.hasFile) throw notFound();
     const file = await bucket.get(assignmentFileKey(submission.id));
     if (!file) throw notFound();
@@ -57,60 +61,47 @@ export async function GET(request: Request) {
   }
 }
 
-async function fileDetails(file: FormDataEntryValue | null): Promise<AssignmentAnswer["file"]> {
-  if (!file || typeof file === "string" || (!file.name && !file.size)) return;
-  if (!file.size) throw new AuthError("Tệp bài làm đang trống.");
-  if (file.size > assignmentLimits.fileBytes) throw new AuthError("Tệp bài làm vượt quá 8 MB.", 413);
-  const name = bulletinDocumentName(file.name);
-  const type = bulletinDocumentType(name);
-  const prefix = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (!name || name.length > 200 || !type || !validBulletinDocumentPrefix(prefix, type)) {
-    throw new AuthError("Chọn tài liệu PDF, Word, Excel hoặc PowerPoint đúng định dạng.", 415);
-  }
-  return { name, type, bytes: file.size };
-}
-
 export async function POST(request: Request) {
   try {
     verifyOrigin(request);
     const { user, bucket, query, assignmentId } = await submissionContext(request);
     const operationId = query.get("request");
     if (!isNoticeId(operationId)) throw new AuthError("Mã nộp bài không hợp lệ.");
-    const maxBytes = assignmentLimits.fileBytes + 64 * 1024;
-    const declared = Number(request.headers.get("content-length"));
-    const limit = Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, maxBytes) : maxBytes;
-    const bytes = await readBody(request, "multipart/form-data", limit, "Bài nộp vượt quá 8 MB.");
-    const { previous } = assignmentForSubmission(user.club, user.member, assignmentId, operationId);
-    if (previous) return json({ submittedAt: previous.submittedAt });
-    const form = await new Response(bytes, { headers: { "Content-Type": request.headers.get("content-type")! } })
-      .formData().catch(() => { throw new AuthError("Bài nộp không hợp lệ."); });
-    const upload = form.get("file");
-    if (form.getAll("file").length > 1) throw new AuthError("Mỗi bài chỉ đính kèm một tệp.");
-    const file = await fileDetails(upload);
-    const answer = assignmentAnswer({ text: form.get("text"), link: form.get("link") }, file);
-    const submission: AssignmentSubmission = {
-      id: crypto.randomUUID(), operationId, memberId: user.member.id, submittedAt: Date.now(), ...(file ? { hasFile: true } : {}),
-    };
-    const cleanup = () => bucket.delete(assignmentObjectKeys(submission)).catch(error =>
-      console.error("assignment-submission:cleanup", error));
+    const options: AssignmentWrite = { draft: query.get("draft") === "1", previousDraft: query.get("previousDraft") ?? undefined,
+      previousSubmission: query.get("previousSubmission") ?? undefined };
+    const at = Date.now();
+    const { previous, savedDraft } = assignmentForSubmission(user.club, user.member, assignmentId, operationId, at, options);
+    if (previous) return json({ submittedAt: previous.submittedAt, id: previous.id });
+    const form = await workMultipart(request);
+    const base = savedDraft ?? getAssignmentSubmission(user.club, user.member, assignmentId, user.member.id);
+    const keep = new Set(form.getAll("keepFile"));
+    const pending = new Set<string>();
+    const cleanup = (keys: string[]) => keys.length ? bucket.delete(keys).catch(error => console.error("assignment-submission:cleanup", error)) : undefined;
     let saving = false;
     try {
-      await bucket.put(assignmentAnswerKey(submission.id), JSON.stringify(answer));
-      if (file && upload && typeof upload !== "string") await bucket.put(assignmentFileKey(submission.id), upload, {
-        httpMetadata: { contentType: file.type },
-      });
+      const files = [...(base?.files ?? []).filter(file => keep.has(file.id)), ...await saveWorkFiles(bucket, form.getAll("file"), pending)];
+      if (files.length > workFileLimit) throw new AuthError(`Mỗi bài đính kèm tối đa ${workFileLimit} tệp.`);
+      const answer = assignmentAnswer({ text: form.get("text"), link: form.get("link") }, undefined, files, options.draft);
+      const submission: AssignmentSubmission = { id: crypto.randomUUID(), operationId, memberId: user.member.id, submittedAt: at, files };
+      const key = assignmentAnswerKey(submission.id);
+      pending.add(key);
+      await bucket.put(key, JSON.stringify(answer));
       saving = true;
-      const { result } = await mutate(user.userId, club => {
+      const { result, removedObjects } = await mutate(user, club => {
         const member = club.members.find(item => item.userId === user.userId && item.id === submission.memberId);
-        return recordAssignmentSubmission(club, member, assignmentId, submission);
-      });
-      if (result.id !== submission.id) await cleanup();
-      return json({ submittedAt: result.submittedAt });
+        return recordAssignmentSubmission(club, member, assignmentId, submission, options);
+      }, false, assignmentStoredKeys);
+      if (result.id !== submission.id) await cleanup([...pending]);
+      if (removedObjects.length && env.DB) await deleteQueuedPhotos(bucket, env.DB).catch(error => console.error("assignment-submission:delete", error));
+      return json({ submittedAt: result.submittedAt, id: result.id });
     } catch (error) {
       // A failed response can follow a successful write. Only discard unreferenced content.
       const state = saving ? await readState("", false).catch(() => undefined) : undefined;
-      const recorded = state?.club.clubAssignments?.find(work => work.id === assignmentId)?.submissions.some(record => record.id === submission.id);
-      if (!saving || (state && !recorded)) await cleanup();
+      if (!saving) await cleanup([...pending]);
+      else if (state) {
+        const referenced = assignmentStoredKeys(state.club);
+        await cleanup([...pending].filter(key => !referenced.has(key)));
+      }
       throw error;
     }
   } catch (error) {

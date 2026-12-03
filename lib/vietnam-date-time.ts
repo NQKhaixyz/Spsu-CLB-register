@@ -10,3 +10,5 @@ export function parseVietnamDateTime(value: unknown) {
     !validIsoDate(value.slice(0, 10))) return NaN;
   return Date.parse(value + ":00+07:00");
 }
+
+export const vietnamInputTime = (at?: number) => at === undefined ? "" : new Date(at + 7 * 3_600_000).toISOString().slice(0, 16);

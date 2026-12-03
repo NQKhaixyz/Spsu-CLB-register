@@ -10,5 +10,5 @@ export function meetingEligible(club: Club, form: ClubForm, at: number) {
 }
 
 export function isFormClosed(club: Club, form: ClubForm, at: number) {
-  return form.closedAt !== undefined || (form.endsAt !== undefined && at >= form.endsAt) || !meetingEligible(club, form, at);
+  return !!form.draft || (form.closedAt !== undefined && at >= form.closedAt) || (form.endsAt !== undefined && at >= form.endsAt) || !meetingEligible(club, form, at);
 }

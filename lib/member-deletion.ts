@@ -111,13 +111,21 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
   if (club.monthlyCreditAwards) club.monthlyCreditAwards = club.monthlyCreditAwards.filter(award => award.memberId !== member.id);
   if (club.decemberCreditReset) club.decemberCreditReset.awards = club.decemberCreditReset.awards.filter(award => award.memberId !== member.id);
   for (const form of club.forms ?? []) {
+    if (form.authorId === member.id) {
+      delete form.authorId;
+      form.responses.forEach(response => { delete response.emailJob; });
+    }
     form.recipients = form.recipients.filter(id => id !== member.id);
     form.responses = form.responses.filter(response => response.memberId !== member.id);
+    form.sessions = form.sessions?.filter(session => session.memberId !== member.id);
   }
   for (const assignment of club.clubAssignments ?? []) {
     if (assignment.assignedBy === member.id) delete assignment.assignedBy;
     assignment.recipients = assignment.recipients.filter(id => id !== member.id);
     assignment.submissions = assignment.submissions.filter(response => response.memberId !== member.id);
+    assignment.drafts = assignment.drafts?.filter(response => response.memberId !== member.id);
+    assignment.gradeDrafts = assignment.gradeDrafts?.filter(grade => grade.memberId !== member.id);
+    assignment.revisionRequests = assignment.revisionRequests?.filter(request => request.memberId !== member.id);
     if (assignment.grades) assignment.grades = assignment.grades.filter(grade => grade.memberId !== member.id).map(grade => {
       if (grade.returnedBy === member.id) delete grade.returnedBy;
       return grade;

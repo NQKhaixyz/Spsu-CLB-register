@@ -16,6 +16,7 @@ import { retireSharingRoles } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
 import type { FormAnswerWrite } from "./club-forms";
+import { settleExpiredFormAttempts } from "./form-attempts";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -44,9 +45,10 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
   const advancedBaccarat = gameplayEnabled && settleExpiredBaccaratTable(club, now);
+  const settledForms = await settleExpiredFormAttempts(db, club, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt;
+    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms;
 }
 
 export type ClubStateRow = { payload: string; revision: number };
@@ -97,8 +99,9 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   statements.push(...await creditHistoryWrites(db, club.games, revision + 1, payload));
   if (itemReceipt) statements.push(writeCreditItemReceipt(db, itemReceipt, revision + 1, payload));
   if (formAnswer) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
-    SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
-    .bind(formAnswer.formId, formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
+    SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)` +
+    (formAnswer.replace ? " ON CONFLICT(form_id, member_id) DO UPDATE SET answers=excluded.answers" : ""))
+    .bind(formAnswer.formId, formAnswer.responseKey ?? formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
   if (removedObjects.length) statements.push(queuePhotoDeletions(db, removedObjects, revision + 1, payload));
   const r = statements.length > 1 ? (await db.batch(statements))[0] : await update.run();
   if (r.meta.changes) clearPendingCreditEntries(club.games);

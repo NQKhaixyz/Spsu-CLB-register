@@ -49,7 +49,7 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
   }
   if (!isRosterMember(viewer)) return notifications;
   for (const { memberId, ...notice } of club.activityNotices ?? []) {
-    if (memberId !== viewerId) continue;
+    if (memberId !== viewerId || notice.createdAt > now) continue;
     if (notice.kind !== "duty") {
       if (notice.kind === "activity" && notice.target.area === "event") {
         const event = events.get(notice.target.eventId);

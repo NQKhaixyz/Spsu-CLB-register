@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import type { Identity } from "./actions";
 import { avatarKey } from "./avatar";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
-import { assignmentObjectKeys } from "./club-assignments";
+import { assignmentStoredKeys } from "./club-assignments";
+import { formResponseKey, formStoredKeys } from "./club-forms";
 import { syncWeeks } from "./club";
 import { queueDutyPhotoDeletions } from "./duty-photo-storage";
 import { eventPhotoKey } from "./event-photo-storage";
@@ -28,9 +29,14 @@ export async function deleteMember(identity: Identity, data: Record<string, unkn
     if (!canDeleteMember(club, admin, member)) throw new AuthError("Bạn không có quyền xóa hồ sơ này.", 403);
 
     const mediaBefore = bulletinMediaIds(club);
-    const assignmentFiles = (club.clubAssignments ?? []).flatMap(assignment =>
-      assignment.submissions.filter(submission => submission.memberId === member.id).flatMap(assignmentObjectKeys));
+    const workFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+    const answerKeys = [member.id, ...(club.forms ?? []).flatMap(form => [
+      ...form.responses.filter(response => response.memberId === member.id).map(formResponseKey),
+      ...(form.sessions ?? []).filter(session => session.memberId === member.id).map(session => session.id),
+    ])];
     const eventPhotos = eraseMemberData(club, admin, member);
+    const remainingWorkFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+    const assignmentFiles = [...workFiles].filter(key => !remainingWorkFiles.has(key));
     syncWeeks(club);
     const payload = JSON.stringify(club);
     const updated = revision + 1;
@@ -42,7 +48,8 @@ export async function deleteMember(identity: Identity, data: Record<string, unkn
     await Promise.all([ensureCreditHistory(db), ensureCreditItemReceipts(db)]);
     statements.push(...await creditHistoryWrites(db, club.games, updated, payload),
       db.prepare(`DELETE FROM credit_history WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload),
-      db.prepare(`DELETE FROM club_form_answers WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload),
+      db.prepare(`DELETE FROM club_form_answers WHERE member_id IN (SELECT value FROM json_each(?)) AND ${gate}`)
+        .bind(JSON.stringify(answerKeys), updated, payload),
       db.prepare(`DELETE FROM credit_debt_history WHERE member_id=? AND ${gate}`).bind(member.id, updated, payload));
     statements.push(...eraseCreditItemReceipts(db, member.id, updated, payload));
     for (const archived of archives.results) {

@@ -1,21 +1,23 @@
 "use client";
 
-import { ArrowLeft, ClipboardList, Download, Plus } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Link2, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
 import { canReceiveForm, type ClubFormView, type FormResult } from "../lib/club-forms";
-import { correctFormAnswer, formLimits, formatFormAnswer, questionPoints, questionScore, questionType, type FormAnswer } from "../lib/form-questions";
+import { formLimits, questionPoints, questionType, type FormAnswer, type FormQuestion } from "../lib/form-questions";
 import { displayMessage } from "../lib/display-message";
 import { notificationClock } from "./feedback-notifications";
-import { FormAnswerFields } from "./form-answer-fields";
+import FormRunner, { AnswerItems, EntryResult } from "./form-runner";
 import { FormComposer, type FormAct } from "./form-composer";
-import { MemberName } from "./member-identity";
-import { Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
+import { MemberName, useMemberIdentity } from "./member-identity";
+import { Badge, Button, Dialog, Empty, Field, PanelHead } from "./ui";
 
 export const formResultsUrl = (formId: string, options: Record<string, string> = {}) =>
   "/api/form-results?" + new URLSearchParams({ id: formId, ...options });
-export type AnswerDetail = { answers: FormAnswer[]; result: FormResult; toGrade?: number[]; marks?: Record<number, number> };
-type Summary = { questions: { answered: number; counts: number[] }[] };
+export type AnswerDetail = { answers: FormAnswer[]; result: FormResult; questions: FormQuestion[]; editedAt: number; toGrade?: number[]; marks?: Record<number, number> };
+type Summary = { questions: { answered: number; counts: number[]; correctRate?: number; statements?: number[][] }[];
+  stats: { submissions: number; participants: number; assignedSubmitted: number; average: number | null; high: number | null;
+    low: number | null; pass: number; fail: number } };
 
 export async function loadFormResults<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { cache: "no-store", signal });
@@ -57,19 +59,20 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
         <ArrowLeft size={16} aria-hidden="true" /> {onBackToAssignment ? "Về bài tập" : "Danh sách Form"}
       </Button>
       <Badge status={form.closed || form.scheduled ? "neutral" : "attending"}>
-        {form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
+        {form.draft ? "Bản nháp" : form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
       </Badge>
     </div>
-    <PanelHead title={form.title} />
+    <PanelHead title={form.title || "Form chưa có tên"} />
     {form.description && <p className="assignment-text">{form.description}</p>}
     <div className="form-status-details">
-      {form.attendance && <span>Phiếu điểm danh {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · Đạt từ {form.attendance.threshold}/{form.autoCount} câu tự chấm</span>}
+      {form.attendance && <span>Phiếu điểm danh {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
+        ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>}
       {form.scheduled && form.opensAt !== undefined && <span>Mở lúc {notificationClock.format(form.opensAt)}</span>}
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
     </div>
     {isAdmin
       ? <AdminFormResults form={form} busy={busy} onAction={onAction} onEdit={() => setEditor("edit")} />
-      : <MemberForm form={form} busy={busy} onAction={onAction} />}
+      : <FormRunner key={form.id} id={form.id} onSubmitted={onRefresh} />}
   </section>;
 
   return <section className="panel club-forms-panel">
@@ -78,44 +81,13 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
       {forms.map(item => <li key={item.id}>
         <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
           <ClipboardList size={20} aria-hidden="true" />
-          <span><strong>{item.title}</strong><small>{item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questions.length} câu</small></span>
-          <span className="form-list-status">{isAdmin ? `${item.results?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
+          <span><strong>{item.title || "Form chưa có tên"}</strong><small>{item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questions.length} câu</small></span>
+          <span className="form-list-status">{isAdmin ? item.draft ? "Bản nháp" : `${item.results?.length ?? 0} lượt nộp`
             : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp"}</span>
         </button>
       </li>)}
     </ul> : <Empty title={isAdmin ? "Chưa tạo Form nào" : "Bạn chưa có Form cần trả lời"} />}
   </section>;
-}
-
-function ResultLabel({ form, result }: { form: ClubFormView; result: FormResult }) {
-  return <>
-    {result.points !== undefined && <span>{result.pending ? "Điểm tạm tính " : "Điểm "}<strong>{result.points}/{form.maxPoints}</strong></span>}
-    {result.correct !== undefined && form.autoCount > 0 && <span>Đúng <strong>{result.correct}/{form.autoCount}</strong> câu</span>}
-    {!!result.pending && <span>Chờ chấm {result.pending} câu</span>}
-    {result.attendancePassed !== undefined && <Badge status={result.attendancePassed ? "attending" : "absent"}>
-      {result.attendancePassed ? "Đạt ngưỡng phiếu điểm danh" : "Chưa đạt ngưỡng phiếu điểm danh"}
-    </Badge>}
-  </>;
-}
-
-function MemberForm({ form, busy, onAction }: { form: ClubFormView; busy: boolean; onAction: FormAct }) {
-  const [showDetail, setShowDetail] = useState(false);
-  if (form.result) return <>
-    <div className="notice form-result-card" role="status">
-      <strong>Đã nộp</strong>
-      <ResultLabel form={form} result={form.result} />
-    </div>
-    {form.result.feedback && <p className="assignment-text">{form.result.feedback}</p>}
-    <div className="form-detail-header">
-      <Button variant="secondary" onClick={() => setShowDetail(true)}>Xem câu đã trả lời</Button>
-    </div>
-    {showDetail && <ReviewAnswer form={form} memberId={form.result.memberId} busy={busy}
-      onClose={() => setShowDetail(false)} />}
-  </>;
-  if (form.closed || form.scheduled) return <Empty title={form.closed ? "Form đã đóng" : "Form chưa mở"} />;
-  return <FormAnswerFields questions={form.questions} busy={busy} onAnswer={async answers => {
-    await onAction("submitForm", { id: form.id, version: form.version ?? 0, answers }, "Đã nộp Form", false, message => { throw new Error(message); });
-  }} />;
 }
 
 function AdminFormResults({ form, busy, onAction, onEdit }: {
@@ -127,7 +99,29 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
   const [review, setReview] = useState<string>();
   const [summary, setSummary] = useState(false);
   const [error, setError] = useState("");
-  const results = new Map(form.results?.map(item => [item.memberId, item]));
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("recent");
+  const names = useMemberIdentity()?.members;
+  const history = form.results ?? [];
+  const submitted = new Set(history.map(row => row.memberId).filter(Boolean));
+  const official = new Map(form.officialResults?.filter(row => row.memberId).map(row => [row.memberId, row]));
+  const rows = [
+    ...history.map((result, index) => ({ key: result.id ?? String(index), memberId: result.memberId, result })),
+    ...(form.settings?.recordName === false ? [] : (form.recipients ?? []).filter(id => !submitted.has(id))
+      .map(id => ({ key: id, memberId: id, result: undefined }))),
+  ].filter(({ memberId, result }) => {
+    const person = names?.get(memberId);
+    if (!((person ? `${person.name} ${person.studentId}` : "Ẩn danh").toLocaleLowerCase("vi").includes(search.trim().toLocaleLowerCase("vi")))) return false;
+    if (filter === "missing") return !result;
+    if (filter === "submitted") return !!result;
+    if (filter === "pending") return !!result?.pending;
+    if (filter === "pass") return result?.pass === "pass" || result?.attendancePassed === true;
+    if (filter === "fail") return result?.pass === "fail" || result?.attendancePassed === false;
+    return true;
+  }).sort((left, right) => sort === "score" ? (right.result?.points ?? -1) - (left.result?.points ?? -1)
+    : sort === "name" ? (names?.get(left.memberId)?.name ?? "").localeCompare(names?.get(right.memberId)?.name ?? "", "vi")
+      : (right.result?.submittedAt ?? 0) - (left.result?.submittedAt ?? 0));
   const toggleClosed = () => {
     setError("");
     void onAction(form.closed ? "reopenForm" : "closeForm", { id: form.id },
@@ -135,9 +129,13 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
   };
   return <>
     <div className="form-admin-toolbar">
-      <strong>{results.size}/{form.recipients?.length ?? 0} thành viên đã nộp</strong>
+      <strong>{history.length} lượt · {form.officialResults?.length ?? submitted.size} người đã nộp</strong>
       <div className="form-question-tools">
-        <Button variant="secondary" disabled={busy} onClick={onEdit}>Sửa Form</Button>
+        <Button variant="secondary" disabled={busy} onClick={onEdit}>{form.draft ? "Mở bản nháp" : "Sửa Form"}</Button>
+        {form.settings?.anyone && !form.draft && <a className="btn secondary" href={`/bieu-mau/${form.id}`} target="_blank" rel="noopener noreferrer">
+          <Link2 size={16} aria-hidden="true" /> Link công khai
+        </a>}
+        {!form.draft && <>
         <Button variant="secondary" disabled={busy} aria-pressed={summary} onClick={() => setSummary(value => !value)}>
           {summary ? "Người nộp" : "Tổng hợp"}
         </Button>
@@ -147,22 +145,42 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
         <a className="btn secondary" href={formResultsUrl(form.id, { format: "xlsx" })} download>
           <Download size={16} aria-hidden="true" /> Xuất Excel
         </a>
+        <a className="btn secondary" href={formResultsUrl(form.id, { format: "csv" })} download>CSV</a>
+        </>}
       </div>
     </div>
     {error && <p className="notice amber" role="alert">{error}</p>}
-    {summary ? <FormSummary form={form} /> : <ul className="club-form-results">
-      {form.recipients?.map(id => {
-        const result = results.get(id);
-        return <li key={id}>
-          <MemberName memberId={id} />
+    {!form.draft && (summary ? <FormSummary form={form} /> : <>
+      <div className="form-results-filters">
+        <Field label="Tìm người nộp"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
+        <Field label="Trạng thái"><select value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="all">Tất cả</option><option value="submitted">Đã nộp</option><option value="missing">Chưa nộp</option>
+          <option value="pending">Chờ chấm</option><option value="pass">Đạt</option><option value="fail">Chưa đạt</option>
+        </select></Field>
+        <Field label="Sắp xếp"><select value={sort} onChange={event => setSort(event.target.value)}>
+          <option value="recent">Nộp gần đây</option><option value="score">Điểm cao trước</option><option value="name">Theo tên</option>
+        </select></Field>
+      </div>
+      <ul className="club-form-results">
+      {rows.map(({ key, memberId, result }) => {
+        const aggregate = official.get(memberId);
+        return <li key={key}>
+          <div>{memberId ? <MemberName memberId={memberId} /> : "Ẩn danh"}
+            {result && <small className="hint">{notificationClock.format(result.submittedAt)}</small>}</div>
           <span className="assignment-result-meta">
-            {result ? <><ResultLabel form={form} result={result} />
-              <Button variant="secondary" onClick={() => setReview(id)}>Xem bài</Button></> : "Chưa nộp"}
+            {result ? <><EntryResult result={result} maximum={form.maxPoints} />
+              {aggregate?.points !== undefined && <small title={aggregate.metrics ?
+                `Lần đầu ${aggregate.metrics.first} · Lần cuối ${aggregate.metrics.last} · Cao nhất ${aggregate.metrics.highest} · Trung bình ${aggregate.metrics.average}` : undefined}>
+                Chính thức {aggregate.points}
+              </small>}
+              <Button variant="secondary" onClick={() => setReview(key)}>Xem bài</Button></> : "Chưa nộp"}
           </span>
         </li>;
       })}
-    </ul>}
-    {review && <ReviewAnswer key={review} form={form} memberId={review} busy={busy} onAction={onAction} onClose={() => setReview(undefined)} />}
+      </ul>
+      {rows.length === 0 && <Empty title="Không có lượt phù hợp" />}
+    </>)}
+    {review && <ReviewAnswer key={review} form={form} attempt={review} busy={busy} onAction={onAction} onClose={() => setReview(undefined)} />}
   </>;
 }
 
@@ -181,13 +199,22 @@ function FormSummary({ form }: { form: ClubFormView }) {
   }, [form.id, count]);
   if (error) return <p className="notice amber" role="alert">{error}</p>;
   if (!result) return <p className="hint" role="status">Đang tải tổng hợp</p>;
-  return <ol className="form-summary">
+  const { stats } = result;
+  return <>
+    <dl className="form-summary-stats">
+      <div><dt>Lượt nộp</dt><dd>{stats.submissions}</dd></div><div><dt>Người tham gia</dt><dd>{stats.participants}</dd></div>
+      <div><dt>Trung bình</dt><dd>{stats.average ?? "—"}</dd></div><div><dt>Cao nhất</dt><dd>{stats.high ?? "—"}</dd></div>
+      <div><dt>Thấp nhất</dt><dd>{stats.low ?? "—"}</dd></div><div><dt>Đạt</dt><dd>{stats.pass}</dd></div>
+      <div><dt>Chưa đạt</dt><dd>{stats.fail}</dd></div>
+    </dl>
+    <ol className="form-summary">
     {form.questions.map((question, index) => {
       const row = result.questions[index];
       if (!row) return null;
       return <li key={index}>
         <strong>{question.prompt}</strong>
         <p className="hint">{row.answered}/{count} người trả lời</p>
+        {row.correctRate !== undefined && <p className="hint">Tỷ lệ đúng {Math.round(row.correctRate * 100)}%</p>}
         {row.counts.map((responses, choice) => {
           const label = questionType(question) === "rating" ? "Mức " + (choice + 1) : question.options[choice];
           return <div className="form-distribution" key={choice}>
@@ -196,14 +223,15 @@ function FormSummary({ form }: { form: ClubFormView }) {
             <strong>{responses}</strong>
           </div>;
         })}
+        {row.statements?.map((choices, i) => <p className="hint" key={i}>{question.statements?.[i]} · {choices.map((total, option) => `${question.options[option]} ${total}`).join(" · ")}</p>)}
       </li>;
     })}
-  </ol>;
+  </ol></>;
 }
 
-function ReviewAnswer({ form, memberId, busy, onAction, onClose }: {
+function ReviewAnswer({ form, attempt, busy, onAction, onClose }: {
   form: ClubFormView;
-  memberId: string;
+  attempt: string;
   busy: boolean;
   onAction?: FormAct;
   onClose: () => void;
@@ -212,13 +240,13 @@ function ReviewAnswer({ form, memberId, busy, onAction, onClose }: {
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    void loadFormResults<AnswerDetail>(formResultsUrl(form.id, { member: memberId }), controller.signal).then(data => {
+    void loadFormResults<AnswerDetail>(formResultsUrl(form.id, { attempt }), controller.signal).then(data => {
       if (!controller.signal.aborted) setDetail(data);
     }).catch(error => {
       if (!controller.signal.aborted) setError(displayMessage(error.message));
     });
     return () => controller.abort();
-  }, [form.id, memberId]);
+  }, [form.id, attempt]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!onAction) return;
@@ -229,34 +257,29 @@ function ReviewAnswer({ form, memberId, busy, onAction, onClose }: {
       if (text !== null && text !== "") marks[index] = Number(text);
     }
     setError("");
-    if (await onAction("gradeForm", { id: form.id, memberId, marks, feedback: fields.get("feedback") },
-      "Đã lưu kết quả", false, setError)) onClose();
+    const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish";
+    if (await onAction(publish ? "publishFormResult" : "gradeForm", { id: form.id, responseId: attempt, expectedEdit: detail?.editedAt,
+      marks, feedback: fields.get("feedback") }, publish ? "Đã công bố kết quả" : "Đã lưu điểm", false, setError)) onClose();
   }
-  return <Dialog portal wide focusDialog title="Câu trả lời" description={<MemberName memberId={memberId} />} busy={busy} onClose={onClose}>
+  return <Dialog portal wide focusDialog title="Câu trả lời" description={detail?.result.memberId ? <MemberName memberId={detail.result.memberId} /> : ""}
+    busy={busy} onClose={onClose}>
     {!error && !detail && <p className="hint" role="status">Đang tải bài nộp</p>}
     {error && <p className="notice amber" role="alert">{error}</p>}
     {detail && <form onSubmit={save} className="club-form-composer">
       <div className="form-status-details">
         <time dateTime={new Date(detail.result.submittedAt).toISOString()}>{notificationClock.format(detail.result.submittedAt)}</time>
-        <ResultLabel form={form} result={detail.result} />
+        <EntryResult result={detail.result} maximum={form.maxPoints} />
       </div>
-      {form.questions.map((question, index) => {
-        const answer = detail.answers[index] ?? null;
-        const correct = correctFormAnswer(question, answer);
-        return <div className="club-form-question" key={index}>
-        <strong>{index + 1}. {question.prompt}</strong>
-        <p className="assignment-text form-question-hint">{formatFormAnswer(question, answer) || "Bỏ qua"}</p>
-        {onAction && questionScore(question) === "auto" && <span className="hint">
-          {correct ? "Đúng" : "Chưa đúng"} · {correct ? questionPoints(question) : 0}/{questionPoints(question)} điểm
-        </span>}
-        {onAction && detail.toGrade?.includes(index) && <Field label={`Điểm câu ${index + 1} · Tối đa ${questionPoints(question)}`}>
-          <input name={"mark-" + index} type="number" min={0} max={questionPoints(question)} defaultValue={detail.marks?.[index]} />
-        </Field>}
-        </div>;
-      })}
+      <AnswerItems formId={form.id} attempt={attempt} questions={detail.questions} answers={detail.answers} />
+      {detail.toGrade?.map(index => <Field key={index} label={`Điểm câu ${index + 1} · ${form.questions[index].prompt}`}>
+        <input name={"mark-" + index} type="number" min={0} max={questionPoints(form.questions[index])} defaultValue={detail.marks?.[index]} />
+      </Field>)}
       {onAction && form.mode === "quiz" && <>
         <Field label="Nhận xét"><textarea name="feedback" rows={3} maxLength={formLimits.description} defaultValue={detail.result.feedback} /></Field>
-        <FormFooter label="Lưu kết quả" busy={busy} onCancel={onClose} />
+        <div className="form-footer">
+          <Button variant="secondary" type="submit" disabled={busy}>Lưu điểm</Button>
+          <Button type="submit" value="publish" disabled={busy}>Công bố kết quả</Button>
+        </div>
       </>}
     </form>}
   </Dialog>;

@@ -103,6 +103,8 @@ export function Button({
   variant = "primary",
   type = "button",
   disabled,
+  value,
+  formNoValidate,
   className = "",
   title,
   "aria-label": ariaLabel,
@@ -113,6 +115,8 @@ export function Button({
   variant?: string;
   type?: "button" | "submit";
   disabled?: boolean;
+  value?: string;
+  formNoValidate?: boolean;
   className?: string;
   title?: string;
   "aria-label"?: string;
@@ -126,6 +130,8 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
+      value={value}
+      formNoValidate={formNoValidate}
       className={`btn ${variant} ${className}`}
     >
       {children}

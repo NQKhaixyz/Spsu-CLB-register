@@ -536,15 +536,22 @@ export default function Workspace() {
     message = "Đã lưu thay đổi",
     close = true,
     onError?: (message: string) => void,
+    uploads?: readonly [string, File][],
   ) {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     try {
+      const command = JSON.stringify({ action, data });
+      const body = uploads?.length ? new FormData() : undefined;
+      if (body) {
+        body.set("command", command);
+        for (const [field, file] of uploads ?? []) body.append(field, file);
+      }
       const r = await fetch("/api/workspace", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, data }),
+        headers: body ? undefined : { "Content-Type": "application/json" },
+        body: body ?? command,
       });
       const result = (await r.json()) as View & { error?: string; notice?: string };
       if (!r.ok) throw new Error(result.error || "Không lưu được dữ liệu");

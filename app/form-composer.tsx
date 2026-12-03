@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, Plus, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
 import {
@@ -9,19 +9,24 @@ import {
   type FormMode, type FormQuestion, type FormQuestionType,
 } from "../lib/form-questions";
 import { canChangeScoreThrough } from "../lib/score-deadlines";
+import { parseAdvancedFormSettings, type AdvancedFormSettings } from "../lib/form-settings";
 import { FormAnswerFields } from "./form-answer-fields";
+import { FormSettingsFields, readFormSettings } from "./form-settings-fields";
 import { DateTimeInput } from "./time-input";
-import { Button, Field, FormFooter, PanelHead } from "./ui";
+import { Button, Field, PanelHead } from "./ui";
+import { workFileBytes, workImageAccept, workUploadBytes } from "../lib/work-files";
 
-export type FormAct = (action: string, data: Record<string, unknown>, message: string, close?: boolean, onError?: (message: string) => void) => Promise<boolean>;
-type Draft = FormQuestion & { id: string; answerLines?: string };
+export type FormAct = (action: string, data: Record<string, unknown>, message: string, close?: boolean,
+  onError?: (message: string) => void, uploads?: readonly [string, File][]) => Promise<boolean>;
+type Draft = FormQuestion & { id: string; answerLines?: string; newImage?: File };
 const typeLabels: Record<FormQuestionType, string> = {
   choice: "Chọn một đáp án", multiple: "Chọn nhiều đáp án", text: "Văn bản",
-  rating: "Đánh giá", date: "Ngày", ranking: "Xếp thứ tự",
+  rating: "Đánh giá", date: "Ngày", ranking: "Xếp thứ tự", upload: "Tải tệp", likert: "Thang Likert",
 };
 const newQuestion = (type: FormQuestionType, mode: FormMode): Draft => ({
   id: uid(), type, prompt: "", options: hasOptions(type) ? ["", ""] : [], scale: type === "rating" ? 5 : undefined,
-  score: mode === "quiz" ? type === "choice" || type === "multiple" ? "auto" : type === "text" ? "manual" : undefined : undefined,
+  score: mode === "quiz" ? type === "choice" || type === "multiple" ? "auto" : type === "text" || type === "upload" ? "manual" : undefined : undefined,
+  ...(type === "likert" ? { statements: [""] } : {}),
   points: 1,
 });
 const vnTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
@@ -49,7 +54,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
     answerLines: q.acceptedAnswers?.join("\n"),
   })) ?? [newQuestion("choice", "quiz")]);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<FormQuestion[]>();
+  const editor = useRef<HTMLFormElement>(null);
+  const [preview, setPreview] = useState<{ questions: FormQuestion[]; settings?: AdvancedFormSettings; images: ReadonlyMap<number, string> }>();
+  useEffect(() => () => { preview?.images.forEach(url => URL.revokeObjectURL(url)); }, [preview]);
   const locked = !!existing?.results?.length;
   const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
     canChangeScoreThrough(addDays(week.id, 6))).sort((a, b) => b.id.localeCompare(a.id));
@@ -64,23 +71,32 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
     });
   }
   const count = mode === "quiz" ? autoQuestionCount(questions) : 0;
-  const validated = () => parseFormQuestions(questions.map(q => ({
-    ...q, acceptedAnswers: q.answerLines?.split("\n").map(value => value.trim()).filter(Boolean),
-  })), mode);
+  const questionPayload = () => questions.map(({ newImage: _file, ...q }) => ({
+    ...q, imageId: q.image?.id, acceptedAnswers: q.answerLines?.split("\n").map(value => value.trim()).filter(Boolean),
+  }));
+  const validated = () => parseFormQuestions(questionPayload(), mode,
+    new Map(questions.flatMap(q => q.image ? [[q.image.id, q.image] as const] : [])));
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
+    const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
     setError("");
     try {
       const details = locked ? {} : {
-        mode, audience, questions: validated(), ...(audience === "members" ? { recipients: picked } : {}),
+        mode, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
+        ...(audience === "members" ? { recipients: picked } : {}),
         ...(audience === "meeting" ? { week: fields.get("week"), threshold: Number(fields.get("threshold")) } : {}),
       };
+      const uploads = locked ? [] : questions.flatMap((question, index): [string, File][] =>
+        question.newImage ? [[`image-${index}`, question.newImage]] : []);
+      if (uploads.some(([, file]) => file.size > workFileBytes) || uploads.reduce((total, [, file]) => total + file.size, 0) > workUploadBytes)
+        throw new Error("Ảnh tối đa 8 MB mỗi tệp, tổng tối đa 24 MB");
       const accepted = await onAction(existing ? "updateForm" : "publishForm", {
         id, title, description, version: existing?.version ?? 0, opensAt: fields.get("opensAt"), endsAt: fields.get("endsAt"),
-        showResults: fields.get("showResults") === "on", ...details,
-      }, existing ? "Đã lưu Form" : "Đã gửi Form", false, setError);
+        showResults: fields.has("showResults"), acceptResponses: fields.has("acceptResponses"), draft,
+        settings: readFormSettings(fields, mode === "quiz", audience === "meeting"), ...details,
+      }, draft ? "Đã lưu bản nháp" : existing && !existing.draft ? "Đã lưu Form" : "Đã đăng Form", false, setError, uploads);
       if (accepted) onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Kiểm tra lại nội dung Form.");
@@ -93,15 +109,22 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
       </Button>
       {!locked && !preview && <Button variant="secondary" disabled={busy} onClick={() => {
         setError("");
-        try { setPreview(validated()); }
+        try {
+          const checked = validated();
+          const settings = editor.current ? parseAdvancedFormSettings(readFormSettings(new FormData(editor.current), mode === "quiz", audience === "meeting"),
+            checked, mode === "quiz") : undefined;
+          const images = new Map(questions.flatMap((question, index) => question.newImage
+            ? [[index, URL.createObjectURL(question.newImage)] as const] : []));
+          setPreview({ questions: checked, settings, images });
+        }
         catch (cause) { setError(cause instanceof Error ? cause.message : "Kiểm tra lại câu hỏi."); }
       }}><Eye size={17} aria-hidden="true" /> Xem trước</Button>}
     </div>
     {preview && <div className="form-preview">
       <PanelHead title={title.trim() || "Xem trước Form"} description={description.trim()} />
-      <FormAnswerFields questions={preview} preview />
+      <FormAnswerFields questions={preview.questions} settings={preview.settings} preview formId={id} attempt={id} imageUrls={preview.images} />
     </div>}
-    <form onSubmit={save} hidden={!!preview}>
+    <form ref={editor} onSubmit={save} hidden={!!preview}>
       <PanelHead title={existing ? "Sửa Form" : "Tạo Form"} />
       <div className="work-editor-layout">
         <div className="work-editor-fields">
@@ -150,9 +173,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
                   {eligibleWeeks.map(week => <option key={week.id} value={week.id}>{dateLabel(week.meetingDate, true)} · {week.time}</option>)}
                 </select>
               </Field>
-              <Field label="Số câu đúng để đạt phiếu điểm danh" hint={`${count} câu trong Form được tự chấm`}>
-                <input name="threshold" type="number" min={1} max={count} defaultValue={existing?.attendance?.threshold ?? 1} required />
-              </Field>
+              {count > 0 && <Field label="Số câu đúng để đạt phiếu điểm danh" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
+                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? 1} required />
+              </Field>}
             </>}
             {audience === "members" && <>
               <Field label="Tìm người nhận"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
@@ -169,13 +192,19 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
           </>}
           <DateTimeInput name="opensAt" label="Mở nhận bài" hint="Để trống để mở ngay" defaultValue={localTime(existing?.opensAt)} />
           <DateTimeInput name="endsAt" label="Dừng nhận bài" hint="Để trống để BĐH tự đóng" defaultValue={localTime(existing?.endsAt)} />
+          <label className="form-answer-option"><input type="checkbox" name="acceptResponses" defaultChecked={existing?.closedAt === undefined} /> Nhận câu trả lời</label>
           {mode === "quiz" && <label className="form-answer-option">
-            <input type="checkbox" name="showResults" defaultChecked={existing?.showResults !== false} /> Cho người nộp xem điểm và nhận xét
+            <input type="checkbox" name="showResults" defaultChecked={existing?.showResults !== false} /> Tự động hiện điểm và đáp án sau khi nộp
           </label>}
+          <FormSettingsFields settings={existing?.settings} quiz={mode === "quiz"} meeting={audience === "meeting"} count={questions.length} />
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}
-      <FormFooter label={existing ? "Lưu Form" : "Gửi Form"} onCancel={onClose} busy={busy} />
+      <div className="form-footer">
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
+        {(!existing || existing.draft) && <Button type="submit" variant="secondary" value="draft" formNoValidate disabled={busy}>Lưu nháp</Button>}
+        <Button type="submit" disabled={busy}>{existing && !existing.draft ? "Lưu Form" : "Đăng Form"}</Button>
+      </div>
     </form>
   </section>;
 }
@@ -204,7 +233,8 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
         const value = event.target.value as FormQuestionType;
         const defaults = newQuestion(value, mode);
         onChange({ type: value, options: hasOptions(value) && q.options.length ? q.options : defaults.options,
-          correct: undefined, correctOptions: undefined, answerLines: undefined, scale: defaults.scale, score: defaults.score, points: defaults.points });
+          correct: undefined, correctOptions: undefined, answerLines: undefined, scale: defaults.scale, statements: defaults.statements,
+          score: defaults.score, points: defaults.points });
       }}>{formQuestionTypes.map(kind => <option value={kind} key={kind}>{typeLabels[kind]}</option>)}</select></Field>
       <div className="form-question-tools">
         <Button variant="secondary" aria-label="Đưa câu lên" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={16} /></Button>
@@ -216,10 +246,16 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
     <Field label="Nội dung câu hỏi">
       <input value={q.prompt} maxLength={formLimits.question} required onChange={event => onChange({ prompt: event.target.value })} />
     </Field>
+    <Field label="Ảnh minh họa"><input type="file" accept={workImageAccept} onChange={event => onChange({ newImage: event.target.files?.[0] })} /></Field>
+    {(q.image || q.newImage) && <div className="form-detail-header"><span>{q.newImage?.name ?? q.image?.name}</span>
+      <Button variant="secondary" onClick={() => onChange({ image: undefined, newImage: undefined })}>Gỡ ảnh</Button></div>}
+    {type === "likert" && <Field label="Các nhận định" hint="Mỗi dòng là một nhận định">
+      <textarea value={q.statements?.join("\n") ?? ""} rows={3} onChange={event => onChange({ statements: event.target.value.split("\n") })} />
+    </Field>}
     {hasOptions(type) && <>
-      {auto && <p className="hint form-question-hint">Đánh dấu phương án đúng</p>}
+      {auto && type !== "ranking" && <p className="hint form-question-hint">Đánh dấu phương án đúng</p>}
       {q.options.map((value, choice) => <div className="form-option-edit" key={choice}>
-        {auto && <input type={type === "multiple" ? "checkbox" : "radio"} name={q.id}
+        {auto && type !== "ranking" && <input type={type === "multiple" ? "checkbox" : "radio"} name={q.id}
           aria-label={`Phương án ${choice + 1} đúng`} checked={type === "multiple" ? q.correctOptions?.includes(choice) ?? false : q.correct === choice}
           onChange={event => onChange(type === "multiple" ? {
             correctOptions: event.target.checked ? [...(q.correctOptions ?? []), choice] : q.correctOptions?.filter(item => item !== choice),
@@ -236,6 +272,8 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
       {q.options.length < formLimits.options && <div><Button variant="secondary" onClick={() => onChange({ options: [...q.options, ""] })}>
         <Plus size={15} aria-hidden="true" /> Thêm phương án
       </Button></div>}
+      <label className="form-answer-option"><input type="checkbox" checked={!!q.shuffleOptions}
+        onChange={event => onChange({ shuffleOptions: event.target.checked })} /> Xáo trộn phương án</label>
     </>}
     {type === "rating" && <Field label="Số mức đánh giá"><select value={q.scale ?? 5} onChange={event => onChange({ scale: Number(event.target.value), correct: undefined })}>
       {[3, 4, 5, 6, 7, 8, 9, 10].map(scale => <option key={scale}>{scale}</option>)}
@@ -252,7 +290,7 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
           score: (event.target.value || undefined) as Draft["score"],
         })}>
           <option value="">Không tính điểm</option>
-          {type !== "ranking" && <option value="auto">Tự chấm</option>}
+          {type !== "upload" && type !== "likert" && <option value="auto">Tự chấm</option>}
           <option value="manual">BĐH chấm</option>
         </select></Field>
         {q.score && <Field label="Điểm tối đa"><input type="number" min={1} max={100} value={q.points || ""} required
@@ -268,6 +306,16 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
         <option value="">Chọn mức đúng</option>
         {Array.from({ length: q.scale ?? 5 }, (_, i) => i + 1).map(value => <option key={value}>{value}</option>)}
       </select></Field>}
+      {auto && type === "ranking" && <Field label="Thứ tự đúng" hint="Ví dụ 3, 1, 2">
+        <input value={q.correctOptions?.map(index => index + 1).join(",") ?? ""} onChange={event => onChange({
+          correctOptions: event.target.value.split(",").map(value => Number(value.trim()) - 1),
+        })} />
+      </Field>}
+      {q.score && <details className="advanced-form-settings"><summary>Lời giải và phản hồi</summary>
+        {([ ["explanation", "Giải thích đáp án"], ["correctFeedback", "Phản hồi khi đúng"], ["incorrectFeedback", "Phản hồi khi sai"] ] as const)
+          .map(([key, label]) => <Field key={key} label={label}><textarea rows={2} maxLength={1000} value={q[key] ?? ""}
+            onChange={event => onChange({ [key]: event.target.value })} /></Field>)}
+      </details>}
     </>}
     <details className="form-answer-key" open={q.section ? true : undefined}>
       <summary>Tiêu đề phần</summary>

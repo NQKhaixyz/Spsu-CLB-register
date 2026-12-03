@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction } from "../lib/actions";
-import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission } from "../lib/club-assignments";
+import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { createClub, type Member } from "../lib/club";
 import { eraseMemberData } from "../lib/member-deletion";
@@ -154,4 +154,31 @@ test("A linked Form automatically records the assignment submission for the sele
   applyAction(club, identity(admin), "returnAssignmentGrade", { id: draft.id, memberId: first.id, version: 0, points: 90 });
   assert.equal(clubAssignmentsFor(club, first, close)[0].submitted?.grade?.points, 90);
   assert.equal(clubFormsFor(club, first, close)[0].result?.points, 1);
+});
+
+test("Assignments separate unpublished work, a saved draft, a grade draft and the next submitted version", () => {
+  const { club, admin, first, second, draft } = fixture();
+  assignClubWork(club, admin, { ...draft, draft: true }, createdAt);
+  assert.deepEqual(clubAssignmentsFor(club, first, createdAt), []);
+  assignClubWork(club, admin, { ...draft, version: 0 }, createdAt, true);
+  const saved = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt + 10 };
+  recordAssignmentSubmission(club, first, draft.id, saved, { draft: true });
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 20)[0].savedDraft?.id, saved.id);
+  assert.equal(clubAssignmentsFor(club, admin, createdAt + 20)[0].submissions?.length, 0);
+  const submitted = { ...saved, id: crypto.randomUUID(), operationId: crypto.randomUUID(), submittedAt: createdAt + 20 };
+  recordAssignmentSubmission(club, first, draft.id, submitted, { previousDraft: saved.id });
+  const grade = { id: draft.id, memberId: first.id, submissionId: submitted.id, version: 0, points: 80 };
+  returnAssignmentGrade(club, admin, grade, createdAt + 30, true);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 30)[0].submitted?.grade, undefined);
+  assert.equal(clubAssignmentsFor(club, admin, createdAt + 30)[0].submissions?.[0].status, "graded");
+  returnAssignmentGrade(club, admin, { ...grade, draftVersion: 1 }, createdAt + 40);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 40)[0].submitted?.grade?.points, 80);
+  assert.equal(clubAssignmentsFor(club, second, createdAt + 40)[0].history, undefined);
+  requestAssignmentRevision(club, admin, { ...grade, note: "Bổ sung tài liệu" }, createdAt + 50);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 50)[0].submitted?.status, "revision");
+  const again = { ...submitted, id: crypto.randomUUID(), operationId: crypto.randomUUID(), submittedAt: createdAt + 60 };
+  recordAssignmentSubmission(club, first, draft.id, again, { previousSubmission: submitted.id });
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 60)[0].submitted?.status, "resubmitted");
+  assert.deepEqual(clubAssignmentsFor(club, first, createdAt + 60)[0].history?.map(row => row.grade?.points), [80, undefined]);
+  assert.throws(() => returnAssignmentGrade(club, admin, grade, createdAt + 60), /vừa nộp lại/);
 });

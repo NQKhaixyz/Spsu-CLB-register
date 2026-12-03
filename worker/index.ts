@@ -8,12 +8,14 @@ import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { synchronize } from "../lib/store";
 import { isHiddenGameRequest } from "../lib/games-availability";
+import { deliverFormEmails } from "../lib/form-email";
 
 let nextPhotoCleanup = 0;
 let eventPhotosCompleteUntil = 0;
 let eventPhotosRetryAfter = 0;
 let eventPhotosRun: Promise<boolean> | undefined;
 let nextQueuedPhotoCheck = 0;
+let nextFormEmailCheck = 0;
 
 function checkEventPhotoRetention(env: Cloudflare.Env, now: number) {
   if (!env.BUCKET || !env.DB) return Promise.resolve(false);
@@ -81,6 +83,11 @@ const worker = {
     const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
     // Catch a missed scheduled run on the next authenticated workspace load.
     const now = Date.now();
+    if (env.RESEND_API_KEY && env.FORM_MAIL_FROM && now >= nextFormEmailCheck && response.ok &&
+      (path === "/api/form-entry" || path === "/api/workspace")) {
+      nextFormEmailCheck = now + 30_000;
+      ctx.waitUntil(deliverFormEmails(env, now).catch(error => console.error("worker:form-email", error)));
+    }
     if (request.method === "GET" && path === "/api/workspace" && response.ok && env.BUCKET && env.DB) {
       ctx.waitUntil(checkEventPhotoRetention(env, now));
       if (now >= nextQueuedPhotoCheck) {

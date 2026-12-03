@@ -4,6 +4,8 @@ import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { clubFormsFor, closeClubForm, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { guestFormMember, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
+import { shuffledIndices } from "../lib/form-settings";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -227,4 +229,43 @@ test("Surveys validate rating, date and ranking and enforce the scheduled window
   assert.equal(clubFormsFor(club, present, at + 660_000)[0].result?.correct, undefined);
   assert.equal(clubFormsFor(club, present, at + 660_000)[0].maxPoints, 0);
   assert.equal(scoreFor(club, present.id, "2026-12").passed, 0);
+});
+
+test("Advanced Forms preserve separate attempts, withhold draft grades and apply question-level passing rules", () => {
+  const { club, admin, present, absent, at, draft } = fixture();
+  publishClubForm(club, admin, { ...draft, audience: "all", showResults: false,
+    settings: { oneResponse: false, method: "highest", recordName: false,
+      passRules: [{ minimum: 2, questions: [0] }, { minimum: 1, questions: [1] }] },
+    questions: [{ type: "choice", prompt: "Chọn", options: ["Đúng", "Sai"], score: "auto", points: 2, correct: 0 },
+      { type: "text", prompt: "Trình bày", score: "manual", points: 1 }],
+  }, at);
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  submitClubForm(club, present, { id: draft.id, responseId: first, answers: [1, "Lần đầu"] }, at + 1);
+  submitClubForm(club, present, { id: draft.id, responseId: second, answers: [0, "Lần sau"] }, at + 2);
+  assert.equal(clubFormsFor(club, admin, at)[0].results?.[0].memberId, "");
+  assert.equal(clubFormsFor(club, absent, at)[0].history, undefined);
+  assert.equal(clubFormsFor(club, admin, at)[0].officialResults?.[0].pass, "pending");
+  gradeClubForm(club, admin, { id: draft.id, responseId: second, marks: { 1: 1 }, feedback: "Đã chấm" });
+  assert.equal(clubFormsFor(club, present, at)[0].history?.[1].points, undefined);
+  gradeClubForm(club, admin, { id: draft.id, responseId: first, marks: { 1: 1 } }, true);
+  gradeClubForm(club, admin, { id: draft.id, responseId: second }, true);
+  assert.equal(clubFormsFor(club, present, at)[0].official?.points, 3);
+  assert.equal(clubFormsFor(club, present, at)[0].official?.pass, "pass");
+});
+
+test("An expired public timed attempt submits its saved snapshot under the same stable question order", async () => {
+  const { club, admin, at, draft } = fixture();
+  publishClubForm(club, admin, { ...draft, audience: "all", settings: { anyone: true, duration: 1, shuffle: "locked", lockFrom: 1, lockTo: 1 } }, at);
+  const form = club.forms![0];
+  const visitor = guestFormMember("guest:local");
+  const id = crypto.randomUUID();
+  const started = startFormAttempt(club, form, visitor, id, at);
+  started.answerHash = "persisted";
+  const database = { prepare: () => ({ bind: () => ({ first: async () => ({ answers: "[0,1]" }) }) }) } as unknown as D1Database;
+  assert.equal(shuffledIndices(5, id, { from: 1, to: 1 })[0], 0);
+  assert.throws(() => submitClubForm(club, visitor, { id: form.id, responseId: id, answers: [1, 1] }, at + 60_000), /hết giờ/);
+  assert.equal(await settleExpiredFormAttempts(database, club, at + 60_000), true);
+  assert.equal(await settleExpiredFormAttempts(database, club, at + 120_000), false);
+  assert.equal(clubFormsFor(club, admin, at)[0].results?.[0].points, 2);
+  assert.equal(clubFormsFor(club, admin, at)[0].results?.[0].memberId, "");
 });

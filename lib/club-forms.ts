@@ -1,26 +1,34 @@
 import { addDays, isMemberOnDate, meetingSlipPolicyApplies, type Club, type Member } from "./club";
-import { assignmentClosingTime, linkedAssignment } from "./club-assignments";
+import { assignmentAllowsAnother, assignmentClosingTime, assignmentIsVisible, linkedAssignment } from "./club-assignments";
 import {
   autoQuestionCount, correctFormAnswer, formLimits, formText, parseFormAnswers, parseFormQuestions, questionPoints,
-  questionScore, requireForm, type FormAnswer, type FormMode, type FormQuestion,
+  questionScore, requireForm, visibleFormQuestion, type FormAnswer, type FormMode, type FormQuestion,
 } from "./form-questions";
+import { parseAdvancedFormSettings, passFormRules, type AdvancedFormSettings } from "./form-settings";
 import { isFormClosed, meetingEligible } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { canChangeScoreThrough, scoreChangeCutoff } from "./score-deadlines";
 import { parseVietnamDateTime } from "./vietnam-date-time";
 import { appendActivityNotices } from "./workspace-notifications";
+import { workFileKey, type WorkFile } from "./work-files";
 
 export type FormAudience = "all" | "meeting" | "members";
 export type FormResult = {
+  id?: string;
   memberId: string;
   submittedAt: number;
   correct?: number;
+  incorrect?: number;
   points?: number;
   pending?: number;
   attendancePassed?: boolean;
   feedback?: string;
+  pass?: "pass" | "fail" | "pending";
+  published?: boolean;
+  metrics?: { first: number; last: number; highest: number; average: number };
 };
-type FormResponse = {
+export type FormResponse = {
+  id?: string;
   memberId: string;
   submittedAt: number;
   correct: number;
@@ -29,8 +37,17 @@ type FormResponse = {
   autoPoints?: number;
   toGrade?: number[];
   marks?: Record<number, number>;
+  draftMarks?: Record<number, number>;
+  draftFeedback?: string;
   feedback?: string;
+  autoMarks?: number[];
+  published?: boolean;
+  publishedAt?: number;
+  files?: WorkFile[];
+  editedAt?: number;
+  emailJob?: { to: string; title: string; createdAt: number };
 };
+export type FormSession = { id: string; memberId: string; startedAt: number; deadline?: number; answerHash?: string; files?: WorkFile[] };
 export type ClubForm = {
   id: string;
   title: string;
@@ -40,35 +57,58 @@ export type ClubForm = {
   recipients: string[];
   questions: FormQuestion[];
   createdAt: number;
+  authorId?: string;
+  draft?: true;
   opensAt?: number;
   endsAt?: number;
   closedAt?: number;
   showResults?: boolean;
   version?: number;
   attendance?: { week: string; threshold: number };
+  settings?: AdvancedFormSettings;
+  sessions?: FormSession[];
   responses: FormResponse[];
 };
-export type FormAnswerWrite = { formId: string; memberId: string; answers: FormAnswer[] };
-export type ClubFormView = Omit<ClubForm, "recipients" | "responses" | "mode"> & {
+export type FormAnswerWrite = { formId: string; memberId: string; answers: FormAnswer[]; responseKey?: string; replace?: boolean };
+export type ClubFormView = Omit<ClubForm, "recipients" | "responses" | "mode" | "sessions" | "authorId"> & {
   mode: FormMode;
   closed: boolean;
   scheduled: boolean;
   maxPoints: number;
   autoCount: number;
   result?: FormResult;
+  history?: FormResult[];
+  official?: FormResult;
+  officialResults?: FormResult[];
   recipients?: string[];
   results?: FormResult[];
 };
 
 export const canReceiveForm = (member: Member) => member.role === "member" && member.active && !!member.userId;
 const formMode = (form: ClubForm): FormMode => form.mode ?? "quiz";
+export const formResponseKey = (response: FormResponse) => response.id ?? response.memberId;
+export const formIsGuest = (memberId: string) => memberId.startsWith("guest:");
+export function formAdminResponseId(form: ClubForm, response: FormResponse) {
+  if (form.settings?.recordName === false && !response.id) return `legacy-${form.responses.indexOf(response) + 1}`;
+  return formResponseKey(response);
+}
+export const canRespondToForm = (form: ClubForm, member: Member) => !form.draft && canReceiveForm(member) &&
+  (form.settings?.anyone === true || form.recipients.includes(member.id));
 
-function linkedFormClosingTime(club: Club, formId: string, memberId: string) {
+export function linkedFormClosingTime(club: Club, formId: string, memberId: string, at = Date.now()) {
   const assignment = linkedAssignment(club, formId);
-  return assignment?.recipients.includes(memberId) ? assignmentClosingTime(assignment) : undefined;
+  return assignment && assignmentIsVisible(assignment, at) && assignment.recipients.includes(memberId) ? assignmentClosingTime(assignment) : undefined;
+}
+
+export function formAllowsAnother(club: Club, form: ClubForm, memberId: string) {
+  const latest = form.responses.findLast(response => response.memberId === memberId);
+  if (!latest) return true;
+  const work = linkedAssignment(club, form.id);
+  return work && assignmentIsVisible(work) && work.recipients.includes(memberId)
+    ? assignmentAllowsAnother(work, memberId, formResponseKey(latest)) : form.settings?.oneResponse === false;
 }
 function formSettings(data: Record<string, unknown>, mode: FormMode, assignmentClose?: number) {
-  const title = formText(data.title, formLimits.title, "Nhập tiêu đề Form hợp lệ.");
+  const title = formText(data.title, formLimits.title, "Nhập tiêu đề Form hợp lệ.", data.draft !== true);
   const description = formText(data.description, formLimits.description, "Mô tả Form quá dài.", false);
   const opensAt = parseVietnamDateTime(data.opensAt);
   const endsAt = parseVietnamDateTime(data.endsAt);
@@ -80,23 +120,29 @@ function formSettings(data: Record<string, unknown>, mode: FormMode, assignmentC
   return { title, description, opensAt, endsAt, showResults: mode === "quiz" && data.showResults !== false };
 }
 
-function formDefinition(club: Club, data: Record<string, unknown>, at: number, assignmentClose?: number):
+function formDefinition(club: Club, data: Record<string, unknown>, at: number, assignmentClose?: number, existing?: ClubForm):
   Omit<ClubForm, "id" | "createdAt" | "responses"> {
   const { audience } = data;
   const mode = data.mode ?? "quiz";
   requireForm(mode === "quiz" || mode === "survey", "Chọn loại Form hợp lệ.");
   requireForm(audience === "all" || audience === "meeting" || audience === "members", "Chọn đối tượng nhận Form.");
-  const questions = parseFormQuestions(data.questions, mode);
+  const knownImages = new Map((existing?.questions ?? []).flatMap(question => question.image ? [[question.image.id, question.image] as const] : []));
+  for (const image of (data.workImages ?? []) as WorkFile[]) knownImages.set(image.id, image);
+  const questions = parseFormQuestions(data.questions, mode, knownImages, data.draft === true);
   const settings = formSettings(data, mode, assignmentClose);
+  const advanced = parseAdvancedFormSettings(data.settings, questions, mode === "quiz");
   let people = club.members.filter(canReceiveForm);
   let attendance: ClubForm["attendance"];
   if (audience === "meeting") {
+    requireForm(!advanced?.anyone && advanced?.recordName !== false && !advanced?.practice,
+      "Phiếu điểm danh dùng tài khoản trong Đội và ghi tên người nộp.");
     const meeting = club.weeks.find(week => week.id === data.week);
     requireForm(meeting && meetingSlipPolicyApplies(meeting.meetingDate) && !meeting.cancelled &&
       canChangeScoreThrough(addDays(meeting.id, 6), new Date(at)), "Chọn buổi họp từ tháng 12/2026 còn hạn ghi điểm.");
     const { threshold } = data;
-    requireForm(mode === "quiz" && typeof threshold === "number" && Number.isInteger(threshold) && threshold > 0 &&
-      threshold <= autoQuestionCount(questions), "Ngưỡng điểm danh phải nằm trong số câu tự chấm.");
+    requireForm(mode === "quiz" && typeof threshold === "number" && Number.isInteger(threshold) &&
+      (advanced?.passRules?.length || (threshold > 0 && threshold <= autoQuestionCount(questions))),
+      "Chọn số câu đúng hoặc điều kiện điểm để đạt phiếu điểm danh.");
     requireForm(settings.opensAt === undefined || settings.opensAt < scoreChangeCutoff(addDays(meeting.id, 6)),
       "Giờ mở Form phải nằm trong hạn ghi điểm danh của buổi họp.");
     const registered = new Set(meeting.entries.filter(entry =>
@@ -106,14 +152,20 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
   }
   if (audience === "members") {
     const { recipients } = data;
-    requireForm(Array.isArray(recipients) && recipients.length > 0 && recipients.every(id => typeof id === "string"),
+    requireForm(Array.isArray(recipients) && (recipients.length > 0 || data.draft === true || advanced?.anyone) && recipients.every(id => typeof id === "string"),
       "Chọn ít nhất một thành viên nhận Form.");
     const selected = new Set<string>(recipients);
     people = people.filter(member => selected.has(member.id));
     requireForm(people.length === selected.size, "Có thành viên đã ngừng hoạt động hoặc chưa có tài khoản.");
   }
-  requireForm(people.length > 0, "Không có thành viên phù hợp để nhận Form.");
-  return { ...settings, mode, audience, questions, attendance, recipients: people.map(person => person.id) };
+  requireForm(people.length > 0 || advanced?.anyone || data.draft === true, "Không có thành viên phù hợp để nhận Form.");
+  return { ...settings, mode, audience, questions, attendance, settings: advanced,
+    draft: data.draft === true ? true : undefined, recipients: people.map(person => person.id) };
+}
+
+function acceptFormResponses(form: ClubForm, data: Record<string, unknown>, at: number) {
+  if (data.acceptResponses === false) form.closedAt ??= at;
+  if (data.acceptResponses === true) delete form.closedAt;
 }
 
 function notifyFormRecipients(club: Club, actor: Member, form: ClubForm, members: string[], at: number) {
@@ -132,9 +184,10 @@ export function publishClubForm(club: Club, actor: Member, data: Record<string, 
   const { id } = data;
   requireForm(isNoticeId(id), "Mã Form không hợp lệ.");
   if (club.forms?.some(form => form.id === id)) return;
-  const form: ClubForm = { id, ...formDefinition(club, data, at), createdAt: at, responses: [] };
+  const form: ClubForm = { id, ...formDefinition(club, data, at), createdAt: at, authorId: actor.id, responses: [] };
+  acceptFormResponses(form, data, at);
   (club.forms ??= []).push(form);
-  notifyFormRecipients(club, actor, form, form.recipients, at);
+  if (!form.draft) notifyFormRecipients(club, actor, form, form.recipients, at);
 }
 export function updateClubForm(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
   requireFormAdmin(actor);
@@ -143,59 +196,100 @@ export function updateClubForm(club: Club, actor: Member, data: Record<string, u
   requireForm((data.version ?? 0) === (form.version ?? 0), "Form vừa được chỉnh sửa. Tải lại trước khi lưu.");
   const assignment = linkedAssignment(club, form.id);
   const assignmentClose = assignment && assignmentClosingTime(assignment);
-  if (form.responses.length) {
+  requireForm(data.draft !== true || form.draft, "Form đã đăng cần tiếp tục hiển thị.");
+  const notified = form.draft ? [] : form.recipients;
+  if (form.responses.length || form.sessions?.length) {
     Object.assign(form, formSettings(data, formMode(form), assignmentClose));
+    const settings = parseAdvancedFormSettings(data.settings ?? form.settings, form.questions, formMode(form) === "quiz");
+    requireForm(!assignment || (!settings?.anyone && settings?.recordName !== false), "Form gắn bài tập cần ghi tên người nộp trong Đội.");
+    requireForm(!form.attendance || (!settings?.anyone && settings?.recordName !== false && !settings?.practice), "Phiếu điểm danh cần ghi tên người nộp trong Đội.");
+    form.settings = settings;
+    acceptFormResponses(form, data, at);
+    for (const memberId of new Set(form.responses.map(response => response.memberId))) refreshAttendance(club, form, memberId);
     return;
   }
-  const previous = new Set(form.recipients);
-  const definition = formDefinition(club, data, at, assignmentClose);
+  const previous = new Set(notified);
+  const definition = formDefinition(club, data, at, assignmentClose, form);
   requireForm(!assignment || assignment.recipients.every(memberId => definition.recipients.includes(memberId)),
     "Giữ người nhận bài tập đã liên kết với Form này.");
+  requireForm(!assignment || (!definition.draft && !definition.settings?.anyone && definition.settings?.recordName !== false),
+    "Form gắn bài tập cần ghi tên người nộp trong Đội.");
   Object.assign(form, definition);
+  acceptFormResponses(form, data, at);
   form.version = (form.version ?? 0) + 1;
   const current = new Set(form.recipients);
   if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
     notice.kind !== "activity" || notice.target.area !== "form" || notice.target.formId !== form.id || current.has(notice.memberId));
-  notifyFormRecipients(club, actor, form, form.recipients.filter(memberId => !previous.has(memberId)), at);
+  if (!form.draft) notifyFormRecipients(club, actor, form, form.recipients.filter(memberId => !previous.has(memberId)), at);
 }
 
 export function submitClubForm(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now(),
-  answerHash?: string): FormAnswerWrite | undefined {
+  answerHash?: string, options: { edit?: boolean; expired?: boolean; captureAt?: number } = {}): FormAnswerWrite | undefined {
   const form = club.forms?.find(record => record.id === data.id);
-  requireForm(canReceiveForm(actor) && form && form.recipients.includes(actor.id), "Bạn không có quyền trả lời Form này.");
+  requireForm(form && canRespondToForm(form, actor), "Bạn không có quyền trả lời Form này.");
   requireForm((data.version ?? 0) === (form.version ?? 0), "Form vừa được chỉnh sửa. Tải lại trước khi nộp.");
-  const answers = parseFormAnswers(form.questions, data.answers);
-  const previous = form.responses.find(response => response.memberId === actor.id);
-  if (previous) {
+  const responseId = data.responseId;
+  requireForm(responseId === undefined || isNoticeId(responseId) || (options.edit && responseId === actor.id), "Mã lượt làm bài không hợp lệ.");
+  const owned = form.responses.filter(response => response.memberId === actor.id);
+  requireForm(responseId === undefined || !form.responses.some(row => formResponseKey(row) === responseId && row.memberId !== actor.id),
+    "Mã lượt làm bài đã được dùng.");
+  const previous = owned.find(response => formResponseKey(response) === responseId) ?? (responseId === undefined ? owned[0] : undefined);
+  const answers = parseFormAnswers(form.questions, data.answers, options.expired);
+  if (previous && !options.edit) {
     const same = previous.answers ? JSON.stringify(previous.answers) === JSON.stringify(answers) : previous.answerHash === answerHash;
     requireForm(same, "Bạn đã nộp Form này.");
     return;
   }
-  requireForm(!isFormClosed(club, form, at), "Form đã đóng.");
+  if (options.edit) {
+    requireForm(previous && form.settings?.editResponses === true, "Form chưa cho sửa câu trả lời.");
+    requireForm(!form.settings?.duration, "Bài có giới hạn thời gian chỉ chỉnh được trong lúc làm.");
+    const linked = linkedAssignment(club, form.id);
+    requireForm(!linked || !assignmentIsVisible(linked, at) || !linked.recipients.includes(actor.id),
+      "Form này tính lượt nộp cho bài tập. Hãy nộp một lượt mới nếu được phép.");
+    requireForm(data.expectedEdit === (previous.editedAt ?? previous.submittedAt), "Câu trả lời vừa thay đổi. Tải lại trước khi sửa.");
+  } else requireForm(formAllowsAnother(club, form, actor.id), "Bạn đã nộp Form này.");
+  const session = form.sessions?.find(item => item.memberId === actor.id && item.id === responseId);
+  if (form.settings?.duration && !options.edit) {
+    requireForm(session?.deadline !== undefined, "Bấm bắt đầu để mở lượt làm bài có giới hạn thời gian.");
+    requireForm(options.expired || at < session.deadline, "Lượt làm bài đã hết giờ.");
+  }
+  const effectiveAt = options.captureAt ?? at;
+  requireForm(!isFormClosed(club, form, effectiveAt), "Form đã đóng.");
   requireForm(form.opensAt === undefined || at >= form.opensAt, "Form chưa mở.");
-  const assignmentClose = linkedFormClosingTime(club, form.id, actor.id);
-  requireForm(assignmentClose === undefined || at < assignmentClose, "Bài tập đã hết hạn nộp.");
+  const assignmentClose = linkedFormClosingTime(club, form.id, actor.id, effectiveAt);
+  requireForm(assignmentClose === undefined || effectiveAt < assignmentClose, "Bài tập đã hết hạn nộp.");
   let correct = 0;
   let autoPoints = 0;
   const toGrade: number[] = [];
+  const autoMarks = form.questions.map(() => 0);
   form.questions.forEach((question, index) => {
     if (correctFormAnswer(question, answers[index])) {
       correct++;
-      autoPoints += questionPoints(question);
+      autoMarks[index] = questionPoints(question);
+      autoPoints += autoMarks[index];
     } else if (questionScore(question) === "manual" && answers[index] !== null) {
       toGrade.push(index);
     }
   });
-  form.responses.push({
-    memberId: actor.id, correct, submittedAt: at, autoPoints, ...(toGrade.length ? { toGrade } : {}),
+  const files = answers.flatMap(answer => answer && !Array.isArray(answer) && typeof answer === "object" ? answer.files : []);
+  const response: FormResponse = {
+    id: previous?.id ?? (typeof responseId === "string" ? responseId : undefined), memberId: actor.id, correct,
+    submittedAt: previous?.submittedAt ?? effectiveAt, ...(options.edit ? { editedAt: at } : {}), autoPoints, autoMarks,
+    ...(files.length ? { files } : {}), ...(toGrade.length ? { toGrade } : {}),
     ...(answerHash ? { answerHash } : { answers }),
-  });
-  if (form.attendance && correct >= form.attendance.threshold) {
-    const meeting = club.weeks.find(week => week.id === form.attendance?.week);
-    const entry = meeting?.entries.find(entry => entry.memberId === actor.id);
-    if (entry && meeting && isMemberOnDate(actor, meeting.meetingDate)) entry.formPassed = true;
+  };
+  if (previous?.emailJob) response.emailJob = previous.emailJob;
+  else if (!options.edit && form.settings?.email) {
+    const author = club.members.find(member => member.id === form.authorId && member.active && member.role === "admin");
+    const email = author?.email?.trim();
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) response.emailJob = { to: email, title: form.title, createdAt: at };
   }
-  return { formId: form.id, memberId: actor.id, answers };
+  if (previous && options.edit) form.responses[form.responses.indexOf(previous)] = response;
+  else form.responses.push(response);
+  if (session) form.sessions = form.sessions?.filter(item => item.id !== session.id);
+  refreshAttendance(club, form, actor.id, at);
+  return { formId: form.id, memberId: actor.id, answers, ...(response.id ? { responseKey: response.id } : {}),
+    ...(options.edit || session?.answerHash ? { replace: true } : {}) };
 }
 
 export function closeClubForm(club: Club, actor: Member, id: unknown, at = Date.now()) {
@@ -211,11 +305,16 @@ export function reopenClubForm(club: Club, actor: Member, id: unknown, at = Date
   requireForm((form.endsAt === undefined || at < form.endsAt) && meetingEligible(club, form, at), "Form đã hết hạn nhận bài.");
   delete form.closedAt;
 }
-export function gradeClubForm(club: Club, actor: Member, data: Record<string, unknown>) {
+export function gradeClubForm(club: Club, actor: Member, data: Record<string, unknown>, publish = false) {
   requireFormAdmin(actor);
   const form = club.forms?.find(record => record.id === data.id);
-  const response = form?.responses.find(record => record.memberId === data.memberId);
+  const response = form?.responses.findLast(record => data.responseId ? formAdminResponseId(form, record) === data.responseId :
+    (form.settings?.recordName !== false && record.memberId === data.memberId));
   requireForm(form && formMode(form) === "quiz" && response, "Không tìm thấy bài làm cần chấm.");
+  if (publish && data.marks === undefined) data = { ...data, marks: response.draftMarks ?? response.marks ?? {},
+    feedback: response.draftFeedback ?? response.feedback ?? "" };
+  if (data.expectedEdit !== undefined) requireForm(data.expectedEdit === (response.editedAt ?? response.submittedAt),
+    "Thành viên vừa sửa bài. Tải lại trước khi chấm.");
   requireForm(data.marks && typeof data.marks === "object" && !Array.isArray(data.marks), "Điểm chấm không hợp lệ.");
   const marks: Record<number, number> = {};
   for (const [index, value] of Object.entries(data.marks)) {
@@ -224,39 +323,129 @@ export function gradeClubForm(club: Club, actor: Member, data: Record<string, un
       Number.isInteger(value) && value >= 0 && value <= questionPoints(form.questions[number]), "Điểm chấm phải nằm trong mức của câu hỏi.");
     marks[number] = value;
   }
+  const feedback = formText(data.feedback, formLimits.description, "Nhận xét quá dài.", false);
+  if (!publish && form.settings) {
+    response.draftMarks = marks;
+    response.draftFeedback = feedback;
+    return;
+  }
   response.marks = marks;
-  response.feedback = formText(data.feedback, formLimits.description, "Nhận xét quá dài.", false);
+  response.feedback = feedback;
+  if (publish) {
+    requireForm(!response.toGrade?.some(index => marks[index] === undefined), "Chấm hết các câu trước khi công bố kết quả.");
+    if (!response.published) appendActivityNotices(club, actor.id, formIsGuest(response.memberId) ? [] : [{
+      kind: "activity", memberId: response.memberId, title: "Đã công bố kết quả · " + form.title,
+      body: "Mở Form để xem điểm và phản hồi", target: { area: "form", formId: form.id },
+    }], Date.now());
+    response.published = true;
+    response.publishedAt = Date.now();
+    delete response.draftMarks;
+    delete response.draftFeedback;
+  }
+  refreshAttendance(club, form, response.memberId);
 }
 
 export function formResult(form: ClubForm, response: FormResponse, admin: boolean): FormResult {
   const person: FormResult = {
-    memberId: response.memberId, submittedAt: response.submittedAt,
-    ...(form.attendance ? { attendancePassed: response.correct >= form.attendance.threshold } : {}),
+    id: formResponseKey(response), memberId: response.memberId, submittedAt: response.submittedAt,
+    ...(response.published ? { published: true } : {}),
   };
-  if (formMode(form) !== "quiz" || (!admin && form.showResults === false)) return person;
+  if (formMode(form) !== "quiz") return person;
+  const score = responseScore(form, response);
+  if (!admin && form.showResults === false && !response.published) return { ...person, pending: score.pending };
   return {
-    ...person, correct: response.correct,
-    points: (response.autoPoints ?? response.correct) + Object.values(response.marks ?? {}).reduce((total, points) => total + points, 0),
-    pending: response.toGrade?.filter(index => response.marks?.[index] === undefined).length ?? 0,
+    ...person, correct: response.correct, incorrect: autoQuestionCount(form.questions) - response.correct,
+    points: score.points, pending: score.pending, ...(score.pass ? { pass: score.pass } : {}),
+    ...(form.attendance && score.pass !== "pending" ? { attendancePassed: score.pass ? score.pass === "pass" : response.correct >= form.attendance.threshold } : {}),
     ...(response.feedback ? { feedback: response.feedback } : {}),
   };
+}
+
+function responseScore(form: ClubForm, response: FormResponse) {
+  const marks = form.questions.map((question, index) => response.marks?.[index] ?? response.autoMarks?.[index] ??
+    (response.answers && correctFormAnswer(question, response.answers[index]) ? questionPoints(question) : 0));
+  const points = (response.autoPoints ?? response.correct) + Object.values(response.marks ?? {}).reduce((total, value) => total + value, 0);
+  const pending = response.toGrade?.filter(index => response.marks?.[index] === undefined).length ?? 0;
+  return { marks, points, pending, pass: passFormRules(form.settings?.passRules, marks, pending) };
+}
+
+export function officialFormResult(form: ClubForm, responses: readonly FormResponse[], admin: boolean): FormResult | undefined {
+  const first = responses[0];
+  const last = responses.at(-1);
+  if (!first || !last) return;
+  const method = form.settings?.method ?? "highest";
+  const ranked = responses.map(response => ({ response, ...responseScore(form, response) }));
+  const chosen = method === "first" ? first : method === "last" || method === "average" ? last
+    : ranked.reduce((best, row) => row.points > best.points ? row : best).response;
+  const result = formResult(form, chosen, admin);
+  if ((!admin && form.showResults === false && (method === "average" || method === "highest") && responses.some(row => !row.published)))
+    return { id: result.id, memberId: result.memberId, submittedAt: result.submittedAt };
+  if (result.points === undefined) return result;
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const scores = ranked.map(row => row.points);
+  if (scores.length > 1 && (admin || form.showResults !== false || responses.every(row => row.published))) result.metrics = {
+    first: scores[0], last: scores.at(-1)!, highest: Math.max(...scores),
+    average: Number(mean(scores).toFixed(2)) };
+  if (method === "average" && ranked.length > 1) {
+    const marks = form.questions.map((_, index) => mean(ranked.map(row => row.marks[index])));
+    const pending = ranked.reduce((count, row) => count + row.pending, 0);
+    result.points = result.metrics!.average;
+    result.correct = Number(mean(ranked.map(row => row.response.correct)).toFixed(2));
+    result.incorrect = Number((autoQuestionCount(form.questions) - result.correct).toFixed(2));
+    result.pending = pending;
+    result.pass = passFormRules(form.settings?.passRules, marks, pending);
+  } else if (method === "highest" && form.settings?.passRules?.length && ranked.some(row => row.pending)) result.pass = "pending";
+  if (form.attendance) result.attendancePassed = result.pass === "pending" ? undefined
+    : result.pass ? result.pass === "pass" : (result.correct ?? 0) >= form.attendance.threshold;
+  return result;
+}
+
+function refreshAttendance(club: Club, form: ClubForm, memberId: string, at = Date.now()) {
+  if (!form.attendance || formIsGuest(memberId)) return;
+  const week = club.weeks.find(item => item.id === form.attendance?.week);
+  const member = club.members.find(item => item.id === memberId);
+  const entry = week?.entries.find(item => item.memberId === memberId);
+  if (!week || !entry || !member || !isMemberOnDate(member, week.meetingDate) || !meetingEligible(club, form, at)) return;
+  entry.formPassed = (club.forms ?? []).some(item => item.attendance?.week === week.id &&
+    officialFormResult(item, item.responses.filter(row => row.memberId === memberId), true)?.attendancePassed) || undefined;
+}
+
+export function formStoredKeys(club: Club) {
+  return new Set((club.forms ?? []).flatMap(form => [
+    ...form.questions.flatMap(question => question.image ? [workFileKey(question.image.id)] : []),
+    ...[...form.responses, ...(form.sessions ?? [])].flatMap(row => (row.files ?? []).map(file => workFileKey(file.id))),
+  ]));
+}
+
+export function formResponsesView(form: ClubForm, rows: FormResponse[], admin: boolean) {
+  const result = (response: FormResponse) => {
+    const value = formResult(form, response, admin);
+    return admin && (form.settings?.recordName === false || formIsGuest(response.memberId)) ?
+      { ...value, id: formAdminResponseId(form, response), memberId: "" } : value;
+  };
+  return rows.map(result);
 }
 
 export function clubFormsFor(club: Club, viewer: Member, at: number): ClubFormView[] {
   if (!viewer.active) return [];
   const admin = viewer.role === "admin";
-  return (club.forms ?? []).filter(form => admin || form.recipients.includes(viewer.id)).map(form => {
-    const { questions, recipients, responses, ...summary } = form;
-    const response = responses.find(item => item.memberId === viewer.id);
+  return (club.forms ?? []).filter(form => admin || (!form.draft && form.recipients.includes(viewer.id))).map(form => {
+    const { questions, recipients, responses, sessions: _sessions, authorId: _author, ...summary } = form;
+    const own = responses.filter(item => item.memberId === viewer.id);
+    const response = own.at(-1);
     const cutoff = admin ? undefined : linkedFormClosingTime(club, form.id, viewer.id);
     const endsAt = cutoff === undefined ? form.endsAt : Math.min(form.endsAt ?? cutoff, cutoff);
     const closed = isFormClosed(club, form, at) || (cutoff !== undefined && at >= cutoff);
+    const officialResults = admin ? [...new Set(responses.map(row => row.memberId))].flatMap(memberId => {
+      const result = officialFormResult(form, responses.filter(row => row.memberId === memberId), true);
+      return result ? [{ ...result, id: undefined, memberId: form.settings?.recordName === false || formIsGuest(memberId) ? "" : memberId }] : [];
+    }) : undefined;
     return {
       ...summary, endsAt, mode: formMode(form), closed, scheduled: !closed && form.opensAt !== undefined && at < form.opensAt,
       maxPoints: questions.reduce((total, q) => total + questionPoints(q), 0), autoCount: autoQuestionCount(questions),
-      questions: admin ? questions : questions.map(({ correct: _correct, correctOptions: _options, acceptedAnswers: _accepted, ...question }) => question),
-      ...(admin ? { recipients, results: responses.map(item => formResult(form, item, true)) } : {}),
-      ...(response ? { result: formResult(form, response, admin) } : {}),
+      questions: questions.map(question => visibleFormQuestion(question, admin || form.settings?.practice === true)),
+      ...(admin ? { recipients, results: formResponsesView(form, responses, true), officialResults } : {}),
+      ...(response ? { result: formResult(form, response, admin), history: formResponsesView(form, own, admin), official: officialFormResult(form, own, admin) } : {}),
     };
   }).sort((left, right) => right.createdAt - left.createdAt);
 }
