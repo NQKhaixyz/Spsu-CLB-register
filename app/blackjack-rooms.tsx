@@ -383,7 +383,6 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
         <li>Phòng đang chơi mở cho người xem. Khi chủ phòng mở ván mới, người xem có thể đặt cược và vào ván.</li>
         <li>Mức cược được giữ cho các ván sau. Sau khi chia bài, thay đổi cược sẽ áp dụng từ ván tiếp theo.</li>
         <li>Có {BLACKJACK_ROOM_TURN_MS / 1000} giây cho mỗi thao tác. Hết giờ hoặc rời bàn giữa ván sẽ tự Dừng các tay còn lại.</li>
-        <li>Khi đổi ví Cupid giữa ván, bàn sẽ dừng để chốt credits.</li>
       </ul>
     </details>
     {leaving && room && <Dialog title="Rời phòng Blackjack" busy={locked} onClose={() => setLeaving(false)}>

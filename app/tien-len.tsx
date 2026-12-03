@@ -10,7 +10,6 @@ import {
   Copy,
   Crown,
   Flame,
-  Heart,
   Lightbulb,
   RotateCcw,
   Send,
@@ -860,11 +859,6 @@ export default function TienLen({
                     <p className="tl-pot-preview">
                       <Coins size={15} aria-hidden="true" /> Quỹ thưởng ({seats} nhà):{" "}
                       <strong>{numberFmt.format(activeStake * seats)} credits</strong> · Về nhất ăn trọn quỹ
-                    </p>
-                  )}
-                  {snapshot?.cupidPartnerId && (
-                    <p className="tl-cupid-note">
-                      <Heart size={14} aria-hidden="true" /> Ví chung Cupid đang bật — hệ thống tự kiểm tra hạn mức ví đôi khi khóa cược.
                     </p>
                   )}
                 </div>

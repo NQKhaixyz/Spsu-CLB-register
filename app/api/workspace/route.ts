@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { getNativeUser, getNativeUserWithClub, updateOwnProfile } from "../../../lib/native-auth";
+import { getNativeUserWithClub, updateOwnProfile } from "../../../lib/native-auth";
 import { applyAction } from "../../../lib/actions";
 import { mutate, ClubNotReadyError } from "../../../lib/store";
 import { workspaceView as view } from "../../../lib/workspace-view";
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   try {
-    const user = await getNativeUser(request);
+    const user = await getNativeUserWithClub(request);
     if (!user) return json({ error: "Vui lòng đăng nhập." }, 401);
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin)
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (action === "submitForm") {
       const answerHash = await tokenHash(JSON.stringify(data.answers ?? null));
       const at = Date.now();
-      const { club, revision } = await mutate(user.userId, club => {
+      const { club, revision } = await mutate(user, club => {
         const member = club.members.find(item => item.userId === user.userId && item.active);
         if (!member) throw new AuthError("Vui lòng đăng nhập lại.", 401);
         return submitClubForm(club, member, data, at, answerHash);
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
       return json(view(club, user, revision));
     }
     const { club, revision, removedObjects } = await mutate(
-      user.userId,
+      user,
       (c) => applyAction(c, user, action, data),
       allowed,
       action === "withdrawActivity" ? eventPhotoKeys : undefined,

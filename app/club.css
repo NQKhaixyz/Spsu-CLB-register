@@ -2258,6 +2258,7 @@ tbody tr:hover {
 .form-answer-key li {
   overflow-wrap: anywhere;
 }
+.member-identity { min-inline-size: 0; overflow-wrap: anywhere; }
 .assignment-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

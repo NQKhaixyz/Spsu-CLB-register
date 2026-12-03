@@ -9,7 +9,6 @@ import {
   Crown,
   Flame,
   Gem,
-  Heart,
   Layers,
   LoaderCircle,
   Lock,
@@ -1118,11 +1117,6 @@ export default function BaccaratGame() {
 
       {error && <p className="games-error" role="alert">{error}</p>}
 
-      {view?.cupidPartnerId && (
-        <p className="bac-cupid-strip">
-          <Heart size={13} aria-hidden="true" /> Đang chia sẻ ví Cupid — hạn mức tối đa mỗi ván được bảo vệ an toàn cho cả hai.
-        </p>
-      )}
 
       {/* Centerpiece Sunlit Storybook Mint-Meadow 3D Felt Table */}
       <section className="bac-table" aria-label="Bàn Baccarat Cánh Cụt và Sóc Nâu Live 20 giây">

@@ -1,5 +1,5 @@
 import { applyGameChatMessage, GameChatError, gameChatView, parseGameChatCommand, type GameChatMessage } from "../../../../lib/game-chat";
-import { getNativeUserWithClub, onlineWorkspaceMembers } from "../../../../lib/native-auth";
+import { getNativeUserWithClub, getNativeUserWithRoster, onlineWorkspaceMembers } from "../../../../lib/native-auth";
 import { AuthError } from "../../../../lib/password";
 import { readBody, verifyOrigin } from "../../../../lib/photo-upload";
 import { mutate } from "../../../../lib/store";
@@ -18,7 +18,7 @@ function failure(error: unknown) {
 
 export async function GET(request: Request) {
   try {
-    const user = await getNativeUserWithClub(request);
+    const user = await getNativeUserWithRoster(request, { includeChat: true });
     if (!user) return json({ error: "Vui lòng đăng nhập để xem Chat tổng" }, 401);
     const now = Date.now();
     const onlineMembers = new URL(request.url).searchParams.get("online") === "1"
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     catch { throw new GameChatError("Tin nhắn không hợp lệ", 400); }
     const command = parseGameChatCommand(decoded);
     let posted: GameChatMessage | undefined;
-    const { club, revision } = await mutate(user.userId, current => {
+    const { club, revision } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Tài khoản đã ngừng hoạt động", 401);
       posted = applyGameChatMessage(current, user.member.id, command, Date.now());

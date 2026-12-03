@@ -6,13 +6,38 @@ import { makeReport } from "../lib/excel";
 import { markMemberNotificationRead, memberNotificationsFor } from "../lib/feedback-notifications";
 import { eraseMemberData } from "../lib/member-deletion";
 import { semesterScores } from "../lib/semester-scores";
-import { applySharingAction, endSharingForMember, sharingViewFor } from "../lib/sharing";
+import { applySharingAction, endSharingForMember, retireSharingRoles, sharingViewFor } from "../lib/sharing";
+import { creditLoanStatus, creditWalletBalance } from "../lib/games";
 import { sharingScoreBook } from "../lib/sharing-scores";
 import { activeSharingPeriod, sharingConsentVersion, type SharingGroup } from "../lib/sharing-types";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
 
 const time = (date: string, clock = "12:00") => Date.parse(`${date}T${clock}:00+07:00`);
 const consent = { consentVersion: sharingConsentVersion, acceptedGuide: true };
+
+test("Retiring Cupid settles shared debt, refunds remainders and leaves historical scores in place", () => {
+  const { club, a, b } = fixture();
+  const now = time("2026-12-03");
+  const period = { id: "legacy-period", asset: "credits" as const, memberIds: [a.id, b.id], startedAt: now - 1000,
+    creditRemainder: 1, loanDebtCents: "501", creditShieldExpiresAt: now + 3000 };
+  club.games = { wallets: {}, rooms: [] };
+  club.sharing = { groups: [{ id: "legacy-couple", kind: "cupid", name: "Cupid", hashtag: "Old", periods: [period] }],
+    locked: [{ periodId: "old-points", kind: "cupid", sourceType: "manual", memberIds: [a.id, b.id],
+      share: 0.125, week: "2026-11-23", month: "2026-11" }], invites: [], notices: [] };
+  const locked = structuredClone(club.sharing.locked);
+  const before = creditWalletBalance(club, a.id);
+  assert.equal(retireSharingRoles(club, now), true);
+  assert.equal(activeSharingPeriod(club.sharing.groups[0]), undefined);
+  assert.equal(club.sharing.groups[0].hashtag, undefined);
+  assert.deepEqual(club.sharing.locked, locked);
+  assert.equal(creditWalletBalance(club, a.id), before + 1);
+  assert.equal(creditWalletBalance(club, b.id), before);
+  assert.equal(creditLoanStatus(club, a.id).debtCents, "251");
+  assert.equal(creditLoanStatus(club, b.id).debtCents, "250");
+  assert.equal(club.games.wallets[a.id].creditShieldExpiresAt, now + 3000);
+  assert.equal(retireSharingRoles(club, now + 1000), false);
+  assert.throws(() => applyAction(club, identity(a), "inviteCupid", { ...consent, memberId: b.id, cupidTag: "Role" }), /đã ngừng hoạt động/);
+});
 const identity = (member: Member): Identity => ({ userId: member.userId!, displayName: member.name, email: "" });
 function fixture() {
   const [admin, a, b, c, observer] = ["owner", "a", "b", "c", "observer"].map((id, index): Member => ({

@@ -276,31 +276,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.roulette-cupid-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 11px 15px;
-  border-radius: 18px;
-  border: 2px solid #f7bdd6;
-  background: linear-gradient(92deg, #fff0f7 0%, #fff7fb 100%);
-  color: #5c2544;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  box-shadow: 0 4px 0 rgba(235, 174, 204, 0.42);
-}
-
-.roulette-cupid-note svg {
-  color: #e0467e;
-  flex: none;
-  margin-top: 2px;
-}
-
-.roulette-cupid-note strong {
-  color: #9e2254;
-}
-
 /* Open Rooms List & Roster */
 .roulette-room-list,
 .roulette-roster ul {
@@ -2106,24 +2081,6 @@
 
 .roulette-receipt-total[data-delta="neutral"] dd {
   color: #6a4a5e;
-}
-
-.roulette-receipt-cupid,
-.roulette-page .dialog.roulette-dialog .roulette-dialog-cupid {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #8f2d5e;
-  font-size: 0.79rem;
-  font-weight: 650;
-  line-height: 1.45;
-}
-
-.roulette-receipt-cupid svg,
-.roulette-page .dialog.roulette-dialog .roulette-dialog-cupid svg {
-  color: #e0467e;
-  flex: none;
 }
 
 /* Bright 3D Kawaii Create / Join / Leave Dialogs */

@@ -208,26 +208,6 @@
   outline-offset: 2px;
 }
 
-.pm-cupid-banner {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 2px solid #f9bdd2;
-  background: #fff0f5;
-  color: #96294e;
-  font-size: 0.84rem;
-  font-weight: 700;
-  line-height: 1.45;
-}
-
-.pm-cupid-banner svg {
-  flex: none;
-  color: #e34b74;
-}
-
 /* ==========================================================================
    Panels, Lobby List & Table Header
    ========================================================================== */
@@ -2168,22 +2148,6 @@ dialog.city-card-overlay .city-card-copy .city-card-kicker { font-size: 0.72rem;
   font-size: 0.77rem;
   line-height: 1.45;
   color: #6b4b3a;
-}
-
-.pm-cupid-inline {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 0.77rem;
-  line-height: 1.42;
-  color: #b82958;
-}
-
-.pm-cupid-inline svg {
-  flex: none;
-  margin-top: 2px;
-  color: #e34b74;
 }
 
 /* ==========================================================================

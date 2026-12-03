@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const side = command.kind === "flip" ? drawCoinSide() : undefined;
     const deck = command.kind === "blackjackRoomStart" ? drawBlackjackDeck(BLACKJACK_ROOM_DECKS) : undefined;
     const at = Date.now();
-    const { club, revision, result } = await mutate(user.userId, current => {
+    const { club, revision, result } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để chơi", 401);
       if (command.kind === "blackjackMove") {

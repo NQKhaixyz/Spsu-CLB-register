@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     else return json({ error: "Thông báo không hợp lệ" }, 400);
     const now = Date.now();
 
-    const { club, revision } = await mutate(user.userId, current => {
+    const { club, revision } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active)) {
         throw new AuthError("Vui lòng đăng nhập để xem thông báo", 401);
       }

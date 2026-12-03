@@ -183,7 +183,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
           <li>Át tính 1 hoặc 11. J, Q và K tính 10. Nhà cái rút đến ít nhất 17 điểm.</li>
           <li>Át và một lá 10 điểm ngay lúc chia trả lãi 3:2. Thắng thường trả lãi 1:1. Hai bên cùng có Blackjack thì hòa.</li>
           <li>Gấp đôi tiền cược khi có hai lá và nhận đúng một lá nữa. Có thể tách một lần nếu hai lá cùng hạng. Mỗi tay tách Át chỉ nhận thêm một lá.</li>
-          <li>Mỗi ván dùng một bộ bài 52 lá do máy chủ xáo. Khi gộp hoặc tách ví Cupid, ván đang chơi sẽ dừng để chốt số dư.</li>
+          <li>Mỗi ván dùng một bộ bài 52 lá do máy chủ xáo.</li>
         </ul>
       </details>
       {recent.length > 0 && <section className="games-card games-history blackjack-history" aria-labelledby="blackjack-history-heading">

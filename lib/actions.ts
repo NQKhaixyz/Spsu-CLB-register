@@ -55,7 +55,7 @@ import {
 import { syncAvailabilityProfiles } from "./availability-profile-import";
 import { sharedLinkUrl } from "./shared-links";
 import { editMemberFeedback, eraseFeedbackMembers, recallMemberFeedback, replyToFeedback, sendMemberFeedback, setFeedbackConsent } from "./feedback";
-import { applySharingAction, endSharingForMember, eraseSharingMembers } from "./sharing";
+import { endSharingForMember, eraseSharingMembers, isRetiredSharingAction } from "./sharing";
 import { semesterMonthLimit, validSemesterScoreRange } from "./semester-scores";
 import { saveMonthlyScoreImport } from "./monthly-score-import";
 import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
@@ -203,11 +203,11 @@ function applyClubAction(
   if (action === "gradeForm") return gradeClubForm(club, me, data);
   if (action === "assignClubWork") return assignClubWork(club, me, data);
   if (action === "returnAssignmentGrade") return returnAssignmentGrade(club, me, data);
+  if (isRetiredSharingAction(action)) throw new Error("Cupid và Bang hội đã ngừng hoạt động.");
   if (action === "sendDirectNotice") {
     sendDirectNotice(club, me, data);
     return;
   }
-  if (applySharingAction(club, me, action, data)) return;
   if (action === "sendFeedback") {
     sendMemberFeedback(club, me, data);
     return;

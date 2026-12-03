@@ -209,20 +209,6 @@
   box-shadow: 0 4px 0 rgba(217, 72, 102, 0.2);
 }
 
-.tl-cupid-note {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 13px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #fff0f6, #ffe0ec);
-  border: 1.5px solid #f7a6c5;
-  color: #962755;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
 /* Tactile 3D Kawaii Buttons scoped to Tiến Lên */
 .tl-btn {
   appearance: none;

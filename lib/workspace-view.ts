@@ -5,7 +5,7 @@ import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
 import { clubFormsFor } from "./club-forms";
 import { clubAssignmentsFor } from "./club-assignments";
-import { sharingViewFor } from "./sharing";
+import { indexActivityScores } from "./activity";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
 
@@ -36,12 +36,12 @@ function currentTerminology<T>(value: T): T {
 }
 
 export function monthlyScoreboard(club: Club, month: string, asOf = today(),
-  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index): ScoreboardRow[] {
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, activityIndex = indexActivityScores(club)): ScoreboardRow[] {
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
-    } = scoreFor(club, member.id, month, undefined, sharingIndex);
+    } = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
@@ -60,6 +60,7 @@ export function workspaceView(
   const adminIds = adminMemberIds(club);
   const now = Date.now();
   const book = sharingScoreBook(club, now);
+  const activityIndex = indexActivityScores(club);
   const currentDay = today();
   const currentAcademicWeek = academicWeekForClub(club, currentDay);
   const assignedByWeek = new Map<string, Set<string>>();
@@ -72,13 +73,15 @@ export function workspaceView(
       assignedByWeek.set(week, ids);
     }
   }
-  const weeklyScores = club.weeks.flatMap(w => club.members
-    .filter(m => m.role !== "admin" && !pausedForScoreWeek(m, w.id) &&
-      (assignedByWeek.get(w.id)?.has(m.id) || m.joined <= addDays(w.id, 6)))
-    .map(m => weeklyScoreFor(club, m.id, w.id, book.index)));
+  const weeklyScores = club.weeks.flatMap(w => {
+    const end = addDays(w.id, 6);
+    const assigned = assignedByWeek.get(w.id);
+    return club.members.filter(m => m.role !== "admin" && !pausedForScoreWeek(m, w.id) && (assigned?.has(m.id) || m.joined <= end))
+      .map(m => weeklyScoreFor(club, m.id, w.id, book.index, activityIndex));
+  });
   const me = club.members.find((m) => m.userId === user.userId) ?? null;
   const currentMonth = currentDay.slice(0, 7);
-  const monthStandings = me?.active ? rankScoreRows(monthlyScoreboard(club, currentMonth, currentDay, book.index)) : undefined;
+  const monthStandings = me?.active ? rankScoreRows(monthlyScoreboard(club, currentMonth, currentDay, book.index, activityIndex)) : undefined;
   const monthlyAvatarRanks = monthStandings && {
     month: currentMonth,
     memberIds: monthStandings.slice(0, 10).map(row => row.memberId),
@@ -92,7 +95,6 @@ export function workspaceView(
   const forms = me?.active ? clubFormsFor(club, me, now) : undefined;
   const assignments = me?.active ? clubAssignmentsFor(club, me, now) : undefined;
   const isAdmin = me?.role === "admin" && me.active;
-  const sharing = me?.active ? sharingViewFor(club, me, book, now) : undefined;
   const sharingReport = isAdmin && club.sharing ? {
     adjustments: book.adjustments,
     lockedManualKeys: club.sharing.locked.flatMap(row => row.sourceType === "manual" && row.sourceKey ? [row.sourceKey] : []),
@@ -102,11 +104,12 @@ export function workspaceView(
         ...club.weeks.map(week => week.meetingDate.slice(0, 7)),
         ...book.adjustments.filter(row => row.memberId === me.id).map(row => row.month),
         ...(club.monthlyScoreAdjustments ?? []).filter(row => row.memberId === me.id).map(row => row.month)])]
-        .map(month => [month, scoreFor(club, me.id, month, undefined, book.index)]))
+        .map(month => [month, scoreFor(club, me.id, month, undefined, book.index, activityIndex)]))
     : undefined;
   const directoryAvailability: View["directoryAvailability"] = !isAdmin && me?.active ? {} : undefined;
   if (!isAdmin) {
-    club = structuredClone(club);
+    // Project the fields being changed here. currentTerminology copies the visible nested data below.
+    club = { ...club };
     club.members = club.members.map(m => {
       if (!directoryAvailability)
         return m.id === me?.id ? m : { id: m.id, name: m.name, studentId: "", role: "member", active: m.active, joined: m.joined, availability: [], extraDuties: false };
@@ -148,7 +151,7 @@ export function workspaceView(
     forms: _forms, clubAssignments: _clubAssignments, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
-    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharing, sharingReport, forms, assignments });
+    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;
   if (view.club.activityRegistrations) {

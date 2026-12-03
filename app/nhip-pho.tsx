@@ -10,7 +10,6 @@ import {
   Dice5,
   Flag,
   Gavel,
-  Heart,
   Landmark,
   Lock,
   MapPin,
@@ -1240,7 +1239,6 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
   const animating = !!stage && stage.phase !== "cash";
   const balanceCents = view?.balanceCents;
   const maxStake = view?.maxStake ?? Math.floor((balanceCents ?? 0) / 100);
-  const cupidPartnerId = view?.cupidPartnerId;
   const parsedStake = /^\d+$/.test(stakeInput.trim()) ? Number(stakeInput.trim()) : 0;
   const stakeValid = /^\d+$/.test(stakeInput.trim()) && Number.isSafeInteger(parsedStake) && parsedStake >= 0 && parsedStake <= maxStake;
 
@@ -1506,15 +1504,6 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
             </div>
           </header>
 
-          {cupidPartnerId && (
-            <p className="pm-cupid-banner" role="status">
-              <Heart size={15} aria-hidden="true" />
-              <span>
-                Ví Credits đang liên kết Cupid cùng <MemberName memberId={cupidPartnerId} /> — số dư được dùng chung cho mọi bàn
-                cược Phố Mèo.
-              </span>
-            </p>
-          )}
 
           {error && (
             <p className="city-error" role="alert">
@@ -1800,15 +1789,6 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
                   </>
                 )}
               </div>
-              {cupidPartnerId && parsedStake > 0 && (
-                <p className="pm-cupid-inline">
-                  <Heart size={13} aria-hidden="true" />
-                  <span>
-                    Đang dùng ví Cupid chung với <MemberName memberId={cupidPartnerId} />. Nếu cả hai cùng ngồi một bàn, ví cần
-                    đủ {money(parsedStake * 2)} credits khi bắt đầu.
-                  </span>
-                </p>
-              )}
             </div>
 
             <p className="hint">Phòng hiện ngay trong sảnh Trò chơi. Bạn có thể mời đồng đội bằng link hoặc mã phòng.</p>

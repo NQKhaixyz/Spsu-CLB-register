@@ -376,14 +376,26 @@ export function creditedActivities(club: Club) {
 }
 export const creditScoreLabel = "Điểm credits";
 
-export function activityScoreFor(club: Club, memberId: string, period: string, weekly = false, weekFilter?: string) {
+export type ActivityScoreIndex = ReadonlyMap<string, readonly ReturnType<typeof creditedActivities>[number][]>;
+export function indexActivityScores(club: Club): ActivityScoreIndex {
+  const members = new Map<string, ReturnType<typeof creditedActivities>>();
+  for (const row of creditedActivities(club)) {
+    const rows = members.get(row.memberId);
+    if (rows) rows.push(row);
+    else members.set(row.memberId, [row]);
+  }
+  return members;
+}
+
+export function activityScoreFor(club: Club, memberId: string, period: string, weekly = false, weekFilter?: string,
+  index?: ActivityScoreIndex) {
   const counts = Object.fromEntries(activityKinds.map((kind) => [kind, 0])) as Record<ActivityKind, number>;
   const points = { ...counts };
   const criterionCounts: Record<string, number> = {};
   const criterionPoints: Record<string, number> = {};
   const retiredCriteria = new Set(club.scoreCriteria?.filter(criterion => criterion.retiredOn !== undefined).map(criterion => criterion.id));
   const admin = club.members.some(member => member.id === memberId && member.role === "admin");
-  const rows = admin ? [] : creditedActivities(club);
+  const rows = admin ? [] : index ? index.get(memberId) ?? [] : creditedActivities(club);
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);

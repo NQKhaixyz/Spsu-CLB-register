@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  AlertTriangle, ArrowRight, Bot, Check, CircleHelp, Coins, Crosshair, Flame, Heart, Link2, Lock, Minus, Plus, Receipt,
+  AlertTriangle, ArrowRight, Bot, Check, CircleHelp, Coins, Crosshair, Flame, Link2, Lock, Minus, Plus, Receipt,
   ShieldCheck, Sparkles, Timer, Trophy, Users, Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -366,11 +366,10 @@ function StakeSummary({ stake, traps, potCents, botCount, locked, cancelled = fa
   </dl>;
 }
 
-function SettlementReceipt({ room, settlement, memberId, cupidPartnerId }: {
+function SettlementReceipt({ room, settlement, memberId }: {
   room: Room;
   settlement: Settlement;
   memberId: string;
-  cupidPartnerId?: string;
 }) {
   const isCancelled = room.status === "cancelled";
   const isWinner = room.status === "finished" && room.winnerId === memberId;
@@ -419,12 +418,6 @@ function SettlementReceipt({ room, settlement, memberId, cupidPartnerId }: {
         <dd>{signedCredits(delta)} credits</dd>
       </div>
     </dl>
-    {cupidPartnerId && !isCancelled && (
-      <p className="roulette-receipt-cupid">
-        <Heart size={13} aria-hidden="true" />
-        <span>Đã tính theo ví Cupid chung với <MemberName memberId={cupidPartnerId} />.</span>
-      </p>
-    )}
   </section>;
 }
 
@@ -633,13 +626,12 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
   </div>;
 }
 
-function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPartnerId, onDraw, onPass }: {
+function RoundBoard({ room, memberId, serverOffset, blocked, settlement, onDraw, onPass }: {
   room: Room;
   memberId: string;
   serverOffset: number;
   blocked: boolean;
   settlement?: Settlement;
-  cupidPartnerId?: string;
   onDraw: () => void;
   onPass: () => void;
 }) {
@@ -875,7 +867,7 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, cupidPa
       </span>
     </p>}
     {settled && settlement && (
-      <SettlementReceipt room={room} settlement={settlement} memberId={memberId} cupidPartnerId={cupidPartnerId} />
+      <SettlementReceipt room={room} settlement={settlement} memberId={memberId} />
     )}
   </section>;
 }
@@ -1098,14 +1090,6 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <div><span>Số dư credits</span><strong>{formatCredits(balance)}</strong></div>
       </div>}
     </header>
-    {view?.cupidPartnerId && (
-      <p className="roulette-cupid-note" role="note">
-        <Heart size={15} aria-hidden="true" />
-        <span>
-          Ví Cupid chung với <MemberName memberId={view.cupidPartnerId} as="strong" /> · Số dư hiển thị cho mỗi người (cả hai cùng vào một phòng sẽ cần đủ 2× mức cược).
-        </span>
-      </p>
-    )}
     {!dialogOpen && operationMessage}
     {!room && <>
       <section className="roulette-hero" aria-labelledby="roulette-intro">
@@ -1230,7 +1214,6 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
           serverOffset={serverOffset}
           blocked={blocked}
           settlement={view?.settlement}
-          cupidPartnerId={view?.cupidPartnerId}
           onDraw={() => roomCommand("draw")}
           onPass={() => roomCommand("pass")}
         />}
@@ -1327,12 +1310,6 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
               : "Người trụ lại cuối gom trọn 100% quỹ"}
           </small>
         </div>
-        {view?.cupidPartnerId && (
-          <p className="roulette-dialog-cupid">
-            <Heart size={14} aria-hidden="true" />
-            <span>Đang dùng ví Cupid với <MemberName memberId={view.cupidPartnerId} />.</span>
-          </p>
-        )}
         <p className="dialog-copy">Mức cược và số viên đạn ảo được chốt khi tạo phòng. Bạn cũng có thể thêm/bớt Máy trong phòng chờ.</p>
         {operationMessage}
         <FormFooter label="Tạo phòng" busy={blocked} disabled={parsedCreateStake === undefined} onCancel={() => setCreate(false)} />

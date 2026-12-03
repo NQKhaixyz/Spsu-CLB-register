@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Bell, CalendarDays, Check, CheckCheck, ClipboardList, Heart, Mail, MessageSquare, MessageSquarePlus, Newspaper, Plus, Shield, Trash2, X } from "lucide-react";
+import { Bell, CalendarDays, Check, CheckCheck, ClipboardList, Mail, MessageSquare, MessageSquarePlus, Newspaper, Plus, Shield, Trash2, X } from "lucide-react";
 import { activityLabels } from "../lib/activity";
 import { dateLabel } from "../lib/club";
 import type { InboxNotification } from "../lib/feedback-notifications";
-import { sharingNoticeTitles } from "../lib/sharing-types";
 import { MemberName } from "./member-identity";
 import { formatScore } from "../lib/score-format";
 import type { WorkspaceNotificationState } from "./use-workspace-notifications";
@@ -28,9 +27,9 @@ const scoreDeltaText = (change: number) => (change < 0 ? "−" : change > 0 ? "+
 
 export function notificationCopy(notice: InboxNotification) {
   if ("sharingId" in notice) return {
-    title: sharingNoticeTitles[notice.kind],
-    body: notice.kind.startsWith("cupid") ? "Cập nhật Cupid trong Góc của tôi" : "Cập nhật Bang hội trong Góc của tôi",
-    icon: notice.kind.startsWith("cupid") ? Heart : Shield,
+    title: "Cập nhật tài khoản",
+    body: "Vai trò đã được cập nhật",
+    icon: Shield,
   };
   if ("feedbackId" in notice) return feedbackCopy[notice.kind];
   switch (notice.kind) {

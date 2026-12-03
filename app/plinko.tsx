@@ -4,7 +4,6 @@ import {
   BookOpen,
   Coins,
   Flame,
-  Heart,
   Pause,
   Play,
   Sparkles,
@@ -943,11 +942,6 @@ export default function Plinko() {
 
       {error && <p className="plinko-error" role="alert">{error}</p>}
 
-      {view?.cupidPartnerId && (
-        <p className="plinko-cupid-note">
-          <Heart size={14} aria-hidden="true" /> Ví chung Cupid đang bật — giới hạn cược tối đa tính chung hạn mức ví đôi.
-        </p>
-      )}
 
       <div className="plinko-arena">
         {/* Left Tactile Control Console */}

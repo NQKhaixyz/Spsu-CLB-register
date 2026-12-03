@@ -17,7 +17,7 @@ const debtEvent: Record<CreditDebtKind, string> = {
   loan: "Vay credits",
   repayment: "Trả nợ",
   automatic: "Tự trả nợ",
-  cupidSplit: "Chia dư nợ khi kết thúc Cupid",
+  cupidSplit: "Tách dư nợ từ ví chung",
 };
 
 function CreditBalanceChart({ entries, balanceCents }: { entries: CreditHistoryEntry[]; balanceCents: number }) {
@@ -130,9 +130,6 @@ export function ProfileCreditHistory({ memberId }: { memberId: string }) {
       <div className="credit-history-balance credit-debt-balance">
         <span>Dư nợ hiện tại</span><strong>{formatCredits(BigInt(page.debt.debtCents))} credits</strong>
       </div>
-      {page.debt.sharedDebtCents !== "0" && <p className="hint credit-debt-breakdown">
-        Nợ riêng {formatCredits(BigInt(page.debt.personalDebtCents))} · Nợ chung Cupid {formatCredits(BigInt(page.debt.sharedDebtCents))}
-      </p>}
       <CreditBalanceChart entries={page.entries} balanceCents={page.balanceCents} />
       <section className="credit-debt-history" aria-label="Biến động nợ">
         <h3>Biến động nợ</h3>

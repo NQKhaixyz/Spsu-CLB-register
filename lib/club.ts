@@ -1,4 +1,4 @@
-import { activityKinds, activityScoreFor, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
+import { activityKinds, activityScoreFor, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
 import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement } from "./notification-types";
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
@@ -22,7 +22,7 @@ import type { MonthlyScoreAdjustment } from "./monthly-score-import";
 import type { RatedActivityKind, ScoreCriterion } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeThrough } from "./score-deadlines";
 import { roundSharingScore, sharingAdjustmentFor, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
-import type { SharingAdjustment, SharingAmounts, SharingState, SharingView } from "./sharing-types";
+import type { SharingAdjustment, SharingAmounts, SharingState } from "./sharing-types";
 import {
   academicWeekFor,
   activeAvailabilityDatasetFor,
@@ -238,7 +238,6 @@ export type View = {
   monthlyAvatarRanks?: { month: string; memberIds: string[] };
   currentMonthScores?: { month: string; rows: ScoreStanding[] };
   feedback?: FeedbackView[];
-  sharing?: SharingView;
   sharingReport?: { adjustments: SharingAdjustment[]; lockedManualKeys: string[] };
   personalMonthlyScores?: Record<string, ReturnType<typeof scoreFor>>;
   directoryAvailability?: Record<string, Pick<AvailabilityDetail, "day" | "period" | "weeks" | "note">[]>;
@@ -261,13 +260,14 @@ export const dutyNames: Record<DutyResult, string> = {
   cancelled: "Ca hủy",
 };
 export const uid = () => crypto.randomUUID();
-export function today(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
+const vietnamDay = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(now);
+});
+export function today(now = new Date()) {
+  return vietnamDay.format(now);
 }
 export function addDays(date: string, amount: number) {
   const d = new Date(date + "T12:00:00Z");
@@ -304,14 +304,11 @@ export function monthDays(month: string) {
     result.push(d);
   return result;
 }
+const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+const fullDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 export function dateLabel(date: string, year = false) {
   if (!date) return "Chưa đặt ngày";
-  return new Intl.DateTimeFormat("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    ...(year ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  }).format(new Date(date + "T12:00:00Z"));
+  return (year ? fullDate : shortDate).format(new Date(date + "T12:00:00Z"));
 }
 export function monthLabel(month: string) {
   return `Tháng ${Number(month.slice(5))}, ${month.slice(0, 4)}`;
@@ -611,7 +608,8 @@ export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" 
   return entry;
 }
 
-export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex) {
+export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex,
+  activityIndex?: ActivityScoreIndex) {
   const rule = rulesFor(club, month);
   const member = club.members.find((m) => m.id === memberId);
   const duties = member?.role === "admin" ? [] : club.schedules
@@ -648,7 +646,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     ({ closed, e }) => closed && e?.status === "attending" && !e.absent,
   ).length;
   const passed = entries.filter(({ e, date }) => meetingPass(e, rule, date)).length;
-  const activities = activityScoreFor(club, memberId, month, false, onlyWeek);
+  const activities = activityScoreFor(club, memberId, month, false, onlyWeek, activityIndex);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
@@ -966,10 +964,11 @@ export type ScoreboardRow = Omit<WeeklyScore, "week" | "activityTotal"> & {
   monthlyAdjustment?: number;
 };
 
-export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index): WeeklyScore {
+export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index,
+  activityIndex?: ActivityScoreIndex): WeeklyScore {
   const months = [...new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])];
-  const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex));
-  const { activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true);
+  const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex, activityIndex));
+  const { activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true, undefined, activityIndex);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
   }

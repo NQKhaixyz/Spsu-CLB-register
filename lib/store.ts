@@ -12,7 +12,7 @@ import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
 import { initializeCreditDebtHistory } from "./credit-debt-history";
 import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemReceipt } from "./credit-item-receipts";
-import { activateCreditSharing } from "./sharing";
+import { retireSharingRoles } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
 import type { FormAnswerWrite } from "./club-forms";
@@ -36,20 +36,21 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const settledEvents = settleEndedEventRegistrations(club, now);
   const publishedQuestEvent = publishDailyQuestEvent(club, now);
   const changedRounds = settleRoundEventNotices(club, now);
-  const changedSharing = activateCreditSharing(club, now);
+  const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
+  const changedSharing = retireSharingRoles(club, now);
   const advancedBlackjack = gameplayEnabled && settleExpiredBlackjackTurns(club, now);
   const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
   const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
   const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
   const advancedBaccarat = gameplayEnabled && settleExpiredBaccaratTable(club, now);
-  const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt;
 }
 
-type Row = { payload: string; revision: number };
+export type ClubStateRow = { payload: string; revision: number };
+type ClubSnapshot = { club: Club; revision: number };
 export class ClubNotReadyError extends Error {
   constructor() {
     super(
@@ -57,11 +58,15 @@ export class ClubNotReadyError extends Error {
     );
   }
 }
-export async function readState(ownerId: string, canInitialize: boolean, { refreshWorkspace = false } = {}) {
+export async function readState(ownerId: string, canInitialize: boolean, { refreshWorkspace = false, startingRow }: {
+  refreshWorkspace?: boolean;
+  startingRow?: ClubStateRow | null;
+} = {}): Promise<ClubSnapshot> {
   const db = env.DB;
   if (!db) throw new Error("Cơ sở dữ liệu chưa được kết nối.");
   for (let attempt = 0; attempt < 5; attempt++) {
-    const row = await db.prepare("SELECT payload,revision FROM club_state WHERE id='main'").first<Row>();
+    const row = attempt === 0 && startingRow !== undefined ? startingRow
+      : await db.prepare("SELECT payload,revision FROM club_state WHERE id='main'").first<ClubStateRow>();
     if (!row) {
       if (!canInitialize) throw new ClubNotReadyError();
       await db.prepare("INSERT OR IGNORE INTO club_state (id,payload,revision) VALUES ('main',?,0)")
@@ -100,14 +105,15 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   return r.meta.changes > 0;
 }
 export async function mutate<T>(
-  ownerId: string,
+  owner: string | (ClubSnapshot & { userId: string }),
   operation: (club: Club) => T,
   canInitialize = false,
   extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
   formAnswerFor?: (result: T) => FormAnswerWrite | undefined,
 ) {
+  const ownerId = typeof owner === "string" ? owner : owner.userId;
   for (let i = 0; i < 5; i++) {
-    const { club, revision } = await readState(ownerId, canInitialize);
+    const { club, revision } = i === 0 && typeof owner !== "string" ? owner : await readState(ownerId, canInitialize);
     const mediaBefore = bulletinMediaIds(club);
     const photosBefore = extraPhotoKeys?.(club);
     syncWeeks(club);
@@ -128,7 +134,7 @@ export async function synchronize() {
   if (!db) return false;
   const row = await db.prepare(
     "SELECT payload,revision FROM club_state WHERE id='main'",
-  ).first<Row>();
+  ).first<ClubStateRow>();
   if (!row) return false;
   const club = JSON.parse(row.payload) as Club;
   const mediaBefore = bulletinMediaIds(club);

@@ -27,6 +27,7 @@ export function useWorkspaceNotifications(memberId?: string) {
   const [state, setState] = useState<{ memberId: string; inbox: MemberNotificationInbox }>();
   const [loadError, setLoadError] = useState(false);
   const owner = useRef(memberId);
+  const refreshing = useRef<{ memberId: string; signal?: AbortSignal } | undefined>(undefined);
   const reading = useRef(new Set<string>());
   const markingAll = useRef(false);
   const dismissing = useRef(new Set<string>());
@@ -49,7 +50,9 @@ export function useWorkspaceNotifications(memberId?: string) {
   }, []);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
-    if (!memberId) return;
+    if (!memberId || (refreshing.current?.memberId === memberId && !refreshing.current.signal?.aborted)) return;
+    const request = { memberId, signal };
+    refreshing.current = request;
     try {
       const response = await fetch(inboxPath, { cache: "no-store", signal });
       if (signal?.aborted || owner.current !== memberId) return;
@@ -63,6 +66,8 @@ export function useWorkspaceNotifications(memberId?: string) {
       if (!signal?.aborted) receive(memberId, incoming);
     } catch {
       if (!signal?.aborted && owner.current === memberId) setLoadError(true);
+    } finally {
+      if (refreshing.current === request) refreshing.current = undefined;
     }
   }, [memberId, receive]);
 

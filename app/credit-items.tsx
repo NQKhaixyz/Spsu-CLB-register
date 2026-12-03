@@ -203,7 +203,7 @@ export default function CreditItems({ memberId }: { memberId: string }) {
       <h1>Vật phẩm</h1>
       {view && <div className="games-wallet">
         <Coins size={21} aria-hidden="true" />
-        <div><span>{view.sharedWallet ? "Số dư ví Cupid" : "Số dư ví credits"}</span>
+        <div><span>Số dư ví credits</span>
           <strong>{formatCredits(BigInt(view.balanceCents))} credits</strong></div>
       </div>}
     </header>

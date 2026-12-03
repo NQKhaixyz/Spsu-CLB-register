@@ -247,7 +247,6 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
         <div><span>Số dư credits</span><strong data-game-balance={visibleBalance}>{formatCredits(visibleBalance)}</strong></div>
       </div>}
     </div>
-    {view?.cupidPartnerId && <p className="games-note games-cupid-note">Ví Cupid với <MemberName memberId={view.cupidPartnerId} /> · Số dư hiển thị cho mỗi người</p>}
     {actionError && <div className="games-message" role="alert">
       <span>{actionError}</span>
       {retry && <Button variant="secondary" disabled={busy} onClick={() => void submit(retry)}>Thử lại thao tác</Button>}

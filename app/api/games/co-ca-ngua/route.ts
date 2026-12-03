@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const room = ludoRoomFor(user.club.games?.ludoRooms, memberId, now);
     if (!ludoNeedsTick(room, now))
       return json({ ...ludoCreditsView(user.club, memberId, now), revision: user.revision });
-    const { club, revision } = await mutate(user.userId, current => {
+    const { club, revision } = await mutate(user, current => {
       if (!current.members.some(member => member.id === memberId && member.userId === user.userId && member.active))
         throw new AuthError("Tài khoản đã ngừng hoạt động", 401);
       tickLudoCreditsRoom(current, memberId, Date.now());
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     try { decoded = JSON.parse(new TextDecoder().decode(bytes)); }
     catch { throw new LudoError("Thao tác không hợp lệ"); }
     const command = parseLudoCommand(decoded);
-    const { club, revision } = await mutate(user.userId, current => {
+    const { club, revision } = await mutate(user, current => {
       const member = current.members.find(item => item.id === user.member.id && item.userId === user.userId && item.active);
       if (!member) throw new AuthError("Tài khoản đã ngừng hoạt động", 401);
       applyLudoCreditsCommand(current, member, command, Date.now());

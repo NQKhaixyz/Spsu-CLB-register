@@ -9,7 +9,6 @@ import {
   Crown,
   Dices,
   Flag,
-  Heart,
   Sparkles,
   Swords,
   Trophy,
@@ -757,11 +756,6 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       </p>
                     );
                   })()}
-                  {snapshot?.cupidPartnerId && (
-                    <p className="ludo-cupid-note">
-                      <Heart size={13} aria-hidden="true" /> Ví chung Cupid đang bật — hệ thống tự kiểm tra tổng hạn mức ví đôi khi khóa cược.
-                    </p>
-                  )}
                 </div>
               )}
 
@@ -1239,7 +1233,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                   <div className="ludo-settlement-receipt">
                     <h3><Coins size={15} aria-hidden="true" /> Quyết toán Credits</h3>
                     {viewerSettlement.winnerIsBot && room.stake > 0 && (
-                      <p className="ludo-cupid-note" style={{ marginBottom: 8 }}>
+                      <p className="ludo-result-note" style={{ marginBottom: 8 }}>
                         <Bot size={14} aria-hidden="true" /> Máy chiến thắng — không hoàn cược
                       </p>
                     )}

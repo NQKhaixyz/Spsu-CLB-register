@@ -53,9 +53,7 @@ import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-
 import type { InboxNotification } from "../lib/feedback-notifications";
 import { AcademicWeekSettings } from "./academic-week-settings";
 import { TeamSidebarSettings } from "./team-sidebar-settings";
-import SharingPanel from "./sharing-panel";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
-import type { PublicSharingGroup } from "../lib/sharing-types";
 import { isBulletinId } from "../lib/bulletin";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
@@ -283,7 +281,6 @@ export default function Workspace() {
   const [returnAssignment, setReturnAssignment] = useState<string>();
   const [composingNotice, setComposingNotice] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
-  const [sharingTarget, setSharingTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
   const [editingWeeklyPoints, setEditingWeeklyPoints] = useState(false);
@@ -320,9 +317,7 @@ export default function Workspace() {
       .map((id, index) => [id, index + 1]));
     const monthScores = view?.currentMonthScores;
     const monthlyScores = new Map((monthScores?.month === currentMonth ? monthScores.rows : []).map(row => [row.memberId, row]));
-    const sharingGroups = new Map<string, PublicSharingGroup>();
-    for (const group of view?.sharing?.groups ?? []) for (const memberId of group.memberIds) sharingGroups.set(memberId, group);
-    return { members, weeklyRanks, monthlyRanks, weeklyScores, monthlyScores, sharingGroups, rankWeek: currentMonday, rankMonth: currentMonth, openProfile };
+    return { members, weeklyRanks, monthlyRanks, weeklyScores, monthlyScores, rankWeek: currentMonday, rankMonth: currentMonth, openProfile };
   }, [view, currentMonday, currentMonth, openProfile]);
   const [avatarEditing, setAvatarEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -620,7 +615,6 @@ export default function Workspace() {
     if (sidebarGroups.assignments.sections.includes(next) ||
       (next === tab && (sidebarGroups.scoreboard.sections.includes(next) || sidebarGroups.activity.sections.includes(next)))) void load();
     setFeedbackTarget(undefined);
-    setSharingTarget(undefined);
     setEventFocus(undefined);
     setDutyFocus(undefined);
     setDutySettings(undefined);
@@ -639,12 +633,6 @@ export default function Workspace() {
     closeProfile();
     go("feedback");
     setFeedbackTarget({ id });
-  }
-  function openSharingFromNotification(id: string) {
-    closeProfile();
-    go("personal");
-    setSharingTarget({ id });
-    if (tab === "personal") void load();
   }
   function openBulletinFromNotification(id: string) {
     closeProfile();
@@ -681,7 +669,7 @@ export default function Workspace() {
     });
   }
   function openWorkspaceNotification(notice: InboxNotification) {
-    if ("sharingId" in notice) return openSharingFromNotification(notice.sharingId);
+    if ("sharingId" in notice) return;
     if ("feedbackId" in notice) return openFeedbackFromNotification(notice.feedbackId);
     if (notice.kind === "bulletin") return openBulletinFromNotification(notice.postId);
     if (notice.kind === "score") return showNoticeDetail(notice, {
@@ -3179,7 +3167,6 @@ export default function Workspace() {
   }
 
   function personal() {
-    const sharing = view?.sharing;
     const heading = (<>
       <section className="panel activity-panel page-header-panel" aria-labelledby="personal-heading">
         <div className="activity-panel-title">
@@ -3214,8 +3201,6 @@ export default function Workspace() {
           </div>
         } />
       </section>
-      {sharing?.mine && me && <SharingPanel key={me.id} me={me} view={sharing} target={sharingTarget} busy={busy}
-        onAction={(action, data, message, onError) => act(action, data, message, false, onError)} />}
     </>);
     if (isAdmin) return heading;
     const mine = view?.personalMonthlyScores?.[month] ?? scoreFor(club, me!.id, month);
@@ -3609,7 +3594,7 @@ export default function Workspace() {
               ) : activeTab === "exchange" ? (
                 <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
               ) : activeTab === "creditLoans" ? (
-                <CreditLoans key={me.id} memberId={me.id} />
+                <CreditLoans key={me.id} />
               ) : activeTab === "creditItems" ? (
                 <CreditItems key={me.id} memberId={me.id} />
               ) : (
@@ -3619,7 +3604,7 @@ export default function Workspace() {
           ) : activeTab === "exchange" || activeTab === "creditLoans" ? (
             activeTab === "exchange"
               ? <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
-              : <CreditLoans key={me.id} memberId={me.id} />
+              : <CreditLoans key={me.id} />
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
           ) : activeTab === "weeklyScores" ? (

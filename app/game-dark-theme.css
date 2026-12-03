@@ -1069,17 +1069,6 @@
   color: #ff7b9c;
 }
 
-.casino-lounge[data-game-theme="dark"] .pm-cupid-banner,
-.casino-lounge[data-game-theme="dark"] .ludo-cupid-note,
-.casino-lounge[data-game-theme="dark"] .tl-cupid-note,
-.casino-lounge[data-game-theme="dark"] .roulette-cupid-note,
-.casino-lounge[data-game-theme="dark"] .bac-cupid-strip,
-.casino-lounge[data-game-theme="dark"] .plinko-cupid-note {
-  background: rgba(244, 63, 142, 0.14);
-  border-color: rgba(244, 114, 182, 0.42);
-  color: #ffb8d6;
-}
-
 /* ==========================================================================
    Plinko Hạt Dẻ 3D (.plinko-*)
    ========================================================================== */

@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     }
     const command = parseCreditLoanCommand(body);
     const at = Date.now();
-    const { club, revision, result: requestedCupidLoan } = await mutate(user.userId, current => {
+    const { club, revision, result: requestedCupidLoan } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để vay hoặc trả nợ", 401);
       return applyCreditLoanCommand(current, user.member.id, command, at);

@@ -116,7 +116,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       : `Đã ghi ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} Điểm trừ · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} credits`}</p>}
     {view && !view.open && <p className="games-note" role="status">{creditExchangeOpeningMessage}</p>}
     {view?.loan.exchangeBlocked && <div className="games-note credit-exchange-debt">
-      <span>{view.cupid ? "Cả hai cần trả hết nợ để đổi credits sang điểm bằng ví Cupid" : "Trả hết nợ credits để đổi sang điểm"}</span>
+      <span>Trả hết nợ credits để đổi sang điểm</span>
       <Button variant="secondary" onClick={onOpenLoans}>Xem khoản vay</Button>
     </div>}
     {view?.open && <div className="credit-exchange-grid">
@@ -143,7 +143,6 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
         <p className="games-caption">{monthLabel(view.month)} · Tổng điểm tháng <strong>{formatScore(view.points)}</strong></p>
-        {view.cupid && <p className="games-caption">Credits sẽ trừ từ ví Cupid</p>}
         {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>
       </form>

@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
 import { applyAction, type Identity } from "./actions";
-import { mutate, readState } from "./store";
+import { ClubNotReadyError, mutate, readState } from "./store";
 import { syncWeeks, today, uid, type Club } from "./club";
 import { personKey } from "./availability";
+import type { GamesState } from "./games";
 import {
   AuthError,
   hashPassword,
@@ -37,6 +38,9 @@ export const isCreditIssuerLogin = (value: unknown) =>
 const dummyPasswordHash =
   "100000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
 type SessionScope = "workspace" | "credit-issuer";
+type SessionAccount = Omit<Account, "password_hash">;
+const accountColumns = "a.id,a.login,a.user_id,a.display_name,a.email";
+const sessionJoin = "FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id";
 const cookieName = (request: Request, scope: SessionScope) => {
   const name = scope === "credit-issuer" ? "nhip_credit_issuer_session" : "nhip_session";
   return new URL(request.url).protocol === "https:" ? "__Host-" + name : name + "_dev";
@@ -63,15 +67,31 @@ async function sessionAccount(request: Request, scope: SessionScope) {
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   return db()
     .prepare(
-      "SELECT a.id,a.login,a.user_id,a.display_name,a.email FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>?",
+      `SELECT ${accountColumns} ${sessionJoin} WHERE s.token_hash=? AND s.expires_at>?`,
     )
     .bind(await tokenHash(token), Date.now())
-    .first<Omit<Account, "password_hash">>();
+    .first<SessionAccount>();
 }
-export async function getNativeUserWithClub(request: Request, { refreshWorkspace = false } = {}) {
-  const account = await sessionAccount(request, "workspace");
-  if (!account || account.user_id === creditIssuer.userId) return null;
-  const { club, revision } = await readState("", false, { refreshWorkspace });
+
+type WorkspaceRoster = Pick<Club, "members" | "testAccountsDisabled"> & { games?: Pick<GamesState, "chat"> };
+async function workspaceAccount(request: Request, scope: "club" | "roster" | "chat") {
+  const token = cookieToken(request);
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const rosterFields = "'members', json_extract(c.payload, '$.members'), 'testAccountsDisabled', json_extract(c.payload, '$.testAccountsDisabled')";
+  const chatFields = ", 'games', json_object('chat', json_extract(c.payload, '$.games.chat'))";
+  const payload = scope === "club" ? "c.payload"
+    : `json_object(${rosterFields}${scope === "chat" ? chatFields : ""})`;
+  const row = await db().prepare(`SELECT ${accountColumns}, ${payload} AS payload, c.revision
+    ${sessionJoin} LEFT JOIN club_state c ON c.id='main'
+    WHERE s.token_hash=? AND s.expires_at>? AND a.user_id<>?`)
+    .bind(await tokenHash(token), Date.now(), creditIssuer.userId)
+    .first<SessionAccount & { payload: string | null; revision: number | null }>();
+  if (!row) return null;
+  if (row.payload === null || row.revision === null) throw new ClubNotReadyError();
+  return { ...row, payload: row.payload, revision: row.revision };
+}
+
+async function activeWorkspaceMember(account: SessionAccount, club: WorkspaceRoster) {
   const member = club.members.find((m) => m.userId === account.user_id);
   if (
     !member?.active ||
@@ -83,19 +103,37 @@ export async function getNativeUserWithClub(request: Request, { refreshWorkspace
       .run();
     return null;
   }
+  return member;
+}
+
+function workspaceIdentity(account: SessionAccount) {
   return {
     userId: account.user_id,
     displayName: account.display_name,
     email: account.email,
     accountId: account.id,
     login: account.login,
-    club,
-    revision,
-    member,
   };
 }
+
+export async function getNativeUserWithClub(request: Request, { refreshWorkspace = false } = {}) {
+  const account = await workspaceAccount(request, "club");
+  if (!account) return null;
+  const state = await readState("", false, { refreshWorkspace, startingRow: account });
+  const member = await activeWorkspaceMember(account, state.club);
+  return member && { ...workspaceIdentity(account), ...state, member };
+}
+
+export async function getNativeUserWithRoster(request: Request, { includeChat = false } = {}) {
+  const account = await workspaceAccount(request, includeChat ? "chat" : "roster");
+  if (!account) return null;
+  const club = JSON.parse(account.payload) as WorkspaceRoster;
+  const member = await activeWorkspaceMember(account, club);
+  return member && { ...workspaceIdentity(account), club, member, revision: account.revision };
+}
+
 export async function getNativeUser(request: Request): Promise<(Identity & { accountId: string; login: string }) | null> {
-  const session = await getNativeUserWithClub(request);
+  const session = await getNativeUserWithRoster(request);
   if (!session) return null;
   const { userId, displayName, email, accountId, login } = session;
   return { userId, displayName, email, accountId, login };
@@ -111,7 +149,7 @@ export async function markWorkspaceSessionSeen(request: Request, now = Date.now(
     .bind(now, await tokenHash(token), now, now - minimumSeenUpdateMs).run();
 }
 
-export async function onlineWorkspaceMembers(club: Club, now = Date.now()) {
+export async function onlineWorkspaceMembers(club: WorkspaceRoster, now = Date.now()) {
   const { results } = await db().prepare(`SELECT DISTINCT a.user_id AS userId
     FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id
     WHERE s.last_seen_at>? AND s.expires_at>?`)

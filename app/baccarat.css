@@ -181,21 +181,6 @@
   color: #4a2606;
 }
 
-.bac-cupid-strip {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 15px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #fff5f8 0%, #ffe8f0 100%);
-  border: 2px solid #f7bdd0;
-  color: #9c244c;
-  font-size: 0.83rem;
-  font-weight: 700;
-  box-shadow: 0 4px 0 rgba(226, 154, 180, 0.34);
-}
-
 /* ==========================================================================
    Centerpiece Sunlit Storybook Mint-Meadow 3D Felt Table + Honey-Wood Rim
    ========================================================================== */

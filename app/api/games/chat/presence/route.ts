@@ -1,4 +1,4 @@
-import { getNativeUserWithClub, markWorkspaceSessionSeen } from "../../../../../lib/native-auth";
+import { getNativeUserWithRoster, markWorkspaceSessionSeen } from "../../../../../lib/native-auth";
 import { AuthError } from "../../../../../lib/password";
 import { verifyOrigin } from "../../../../../lib/photo-upload";
 
@@ -8,7 +8,7 @@ const headers = { "Cache-Control": "private, no-store" };
 export async function POST(request: Request) {
   try {
     verifyOrigin(request);
-    if (!await getNativeUserWithClub(request)) return new Response(null, { status: 401, headers });
+    if (!await getNativeUserWithRoster(request)) return new Response(null, { status: 401, headers });
     await markWorkspaceSessionSeen(request);
     return new Response(null, { status: 204, headers });
   } catch (error) {

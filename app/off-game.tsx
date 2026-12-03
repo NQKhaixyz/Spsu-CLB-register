@@ -246,7 +246,7 @@ export default function OffGame({ memberId, focusRoomId }: { memberId: string; f
               <strong>{credits(award.amountCents)}</strong>
             </li>)}
           </ul>
-          <p>Tiền về ví theo quy tắc Cupid và trả nợ credits hiện hành.</p>
+          <p>Credits được ghi vào ví và áp dụng quy tắc trả nợ tự động.</p>
         </>}
         {actionError && <p role="alert">{actionError}</p>}
         <FormFooter label="Xác nhận" busy={busy} onCancel={() => setConfirmation(undefined)} />

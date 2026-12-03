@@ -212,7 +212,7 @@ export function applyGameChatMessage(
   return message;
 }
 
-export function gameChatView(club: Club, now = Date.now()): GameChatView {
+export function gameChatView(club: Pick<Club, "members"> & { games?: Pick<GamesState, "chat"> }, now = Date.now()): GameChatView {
   const membersById = new Map(club.members.map(member => [member.id, member]));
   const raw = club.games?.chat ?? [];
   const messages: GameChatMessage[] = raw.slice(-GAME_CHAT_HISTORY_LIMIT).map(msg => {

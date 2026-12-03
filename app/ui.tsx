@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
-  Heart,
   LoaderCircle,
   X,
   type LucideIcon,
@@ -68,7 +67,6 @@ export function Avatar({
   if (!memberId || !identity?.members.has(memberId)) return face;
 
   const tier = monthlyScoreTier(identity.monthlyRanks.get(memberId) ?? 0);
-  const cupid = identity.sharingGroups?.get(memberId);
   const frameClass = `avatar-frame ${size}`;
   const framedPortrait = <>
     {face}
@@ -76,14 +74,11 @@ export function Avatar({
       <span className="avatar-frame-sheen" aria-hidden="true" />
       <span className="avatar-frame-gem" aria-hidden="true" />
     </>}
-    {cupid?.kind === "cupid" && <span className="cupid-avatar-heart" aria-hidden="true">
-      <Heart fill="currentColor" />
-    </span>}
   </>;
   if (!profileLink) return <span className={frameClass} data-tier={tier?.id} aria-hidden="true">{framedPortrait}</span>;
   const label = `Xem hồ sơ ${name}`;
   return <button type="button" className={`${frameClass} avatar-profile-trigger`} data-tier={tier?.id} aria-label={label}
-    title={[label, tier?.label, cupid?.kind === "cupid" ? "Cupid" : cupid?.code && `#${cupid.code}`].filter(Boolean).join(" · ")} aria-haspopup="dialog"
+    title={tier ? `${label} · ${tier.label}` : label} aria-haspopup="dialog"
     onClick={event => { event.stopPropagation(); identity.openProfile(memberId); }}>
     {framedPortrait}
   </button>;

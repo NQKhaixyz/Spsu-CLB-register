@@ -6,6 +6,7 @@ import { activeSharingPeriod, canJoinSharing, sharingConsentVersion, sharingTagT
 
 const actions = new Set(["inviteCupid", "createGuild", "inviteGuild", "answerSharingInvite", "recallSharingInvite",
   "editGuild", "transferGuildLeader", "leaveSharingGroup", "removeGuildMember", "proposeCupidTag", "approveCupidTag", "removeCupidTag"]);
+export const isRetiredSharingAction = (action: string) => actions.has(action);
 const sevenDaysMs = 7 * 86_400_000;
 const newId = () => crypto.randomUUID();
 
@@ -42,6 +43,27 @@ function replaceRoster(club: Club, group: SharingGroup, period: SharingPeriod, m
   if (period.asset === "credits") separateCupidCredits(club, period, now);
   settleSharingPeriod(club, group, period, now);
   if (memberIds.length) group.periods.push({ id: newId(), memberIds, startedAt: now });
+}
+
+export function retireSharingRoles(club: Club, now: number) {
+  const state = club.sharing;
+  if (!state) return false;
+  let changed = state.invites.length > 0 || state.notices.length > 0;
+  if (state.invites.length) state.invites = [];
+  if (state.notices.length) state.notices = [];
+  for (const group of state.groups) {
+    const period = activeSharingPeriod(group);
+    if (period) {
+      replaceRoster(club, group, period, [], now);
+      changed = true;
+    }
+    if (group.hashtag !== undefined || group.tags !== undefined) {
+      delete group.hashtag;
+      delete group.tags;
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export function activateCreditSharing(club: Club, now: number) {
