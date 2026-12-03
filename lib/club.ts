@@ -317,6 +317,9 @@ export function monthlyCreditPointCents(club: Club, memberId: string, month: str
   return (club.monthlyCreditAwards ?? []).reduce((points, award) =>
     award.memberId === memberId && award.month === month ? points + award.pointCents : points, 0);
 }
+export const meetingSlipPolicyStartMonth = "2026-12";
+export const meetingSlipPolicyApplies = (date: string) => date >= meetingSlipPolicyStartMonth + "-01";
+
 export function rulesFor(club: Club, month: string) {
   const applicable = club.rules
     .filter((r) => r.month <= month)
@@ -324,7 +327,7 @@ export function rulesFor(club: Club, month: string) {
   const rule: Rule = applicable[0] ?? { month, A: 0, B: 0, C: 0, D: 0 };
   // Rule snapshots created before the attendance bonus may omit it.
   const E = rule.E ?? applicable.find(r => typeof r.E === "number")?.E ?? 0;
-  const F = applicable.find(r => typeof r.F === "number")?.F;
+  const F = applicable.find(r => r.month >= meetingSlipPolicyStartMonth && typeof r.F === "number")?.F;
   const executivePenaltyMultiplier = applicable.find(r => typeof r.executivePenaltyMultiplier === "number")?.executivePenaltyMultiplier
     ?? defaultExecutivePenaltyMultiplier;
   return { ...rule, E, F, executivePenaltyMultiplier };
@@ -487,7 +490,7 @@ export function closeWeek(week: Week, adminIds?: ReadonlySet<string>) {
       e.excused = false;
     }
     if (e.status === "absent") e.absent = true;
-    if (e.absent && !e.excused) e.passed = false;
+    if (e.absent && (!e.excused || !meetingSlipPolicyApplies(week.meetingDate))) e.passed = false;
   }
   week.closed = true;
   week.closingSnapshot = { before, after: structuredClone(week.entries) };
@@ -579,16 +582,31 @@ export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date =
 type AttendancePoints = Record<"completed" | "dutyMissed" | "meetingMissed" | "lateCount" | "passed", number>;
 
 export const meetingAbsence = (closed: boolean, entry?: Entry) => !!(closed && entry?.absent && !entry.excused);
-export function canPassMeetingSlip(entry: Entry | undefined, rule: Pick<Rule, "F">) {
-  return !!entry && (entry.absent ? entry.excused && rule.F !== undefined : entry.status === "attending");
+export function canPassMeetingSlip(entry: Entry, rule: Pick<Rule, "F">, meetingDate: string) {
+  return entry.absent ? entry.excused && meetingSlipPolicyApplies(meetingDate) && rule.F !== undefined
+    : entry.status === "attending";
 }
-export function meetingPass(entry?: Entry, rule?: Pick<Rule, "F">) {
+export function meetingPass(entry: Entry | undefined, rule: Pick<Rule, "F">, meetingDate: string) {
   if (!entry) return false;
-  return (entry.passed && (!entry.absent || (entry.excused && rule?.F !== undefined))) ||
-    (!!entry.formPassed && canPassMeetingSlip(entry, rule ?? {}));
+  if (!meetingSlipPolicyApplies(meetingDate)) return entry.passed && !entry.absent;
+  return (entry.passed && (!entry.absent || (entry.excused && rule.F !== undefined))) ||
+    (!!entry.formPassed && canPassMeetingSlip(entry, rule, meetingDate));
 }
-export const meetingPassPoints = (entry: Entry | undefined, rule: Pick<Rule, "E" | "F">) =>
-  !meetingPass(entry, rule) ? 0 : (entry?.absent ? rule.F : rule.E) ?? 0;
+export const meetingPassPoints = (entry: Entry | undefined, rule: Pick<Rule, "E" | "F">, meetingDate: string) =>
+  !meetingPass(entry, rule, meetingDate) ? 0 : (entry?.absent ? rule.F : rule.E) ?? 0;
+
+export function meetingNeedsSlip(week: Pick<Week, "meetingDate" | "cancelled">, entry: Entry) {
+  return meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
+    entry.status === "attending" && !entry.absent && !entry.passed && !entry.formPassed;
+}
+
+export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry): Entry {
+  // Keep the registration available for Form delivery and late attendance corrections.
+  if (week.closed && meetingNeedsSlip(week, entry)) {
+    return { ...entry, status: "absent", absent: true, excused: false, reason: "Chưa đạt phiếu điểm danh" };
+  }
+  return entry;
+}
 
 export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex) {
   const rule = rulesFor(club, month);
@@ -610,13 +628,10 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
       member.role !== "admin" &&
       isMemberOnDate(member, w.meetingDate),
   );
-  const entries = weeks
-    .map((w) => ({
-      closed: w.closed,
-      date: w.meetingDate,
-      e: w.entries.find((e) => e.memberId === memberId),
-    }))
-    .filter((x) => x.e);
+  const entries = weeks.flatMap(week => {
+    const entry = week.entries.find(item => item.memberId === memberId);
+    return entry ? [{ closed: week.closed, date: week.meetingDate, e: meetingResultEntry(week, entry) }] : [];
+  });
   const completed = duties.filter(({ assignment }) => assignment.result === "completed").length;
   const missedDuties = duties.filter(({ assignment }) => assignment.result === "unexcused");
   const dutyMissed = missedDuties.length;
@@ -629,14 +644,14 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const attended = entries.filter(
     ({ closed, e }) => closed && e?.status === "attending" && !e.absent,
   ).length;
-  const passed = entries.filter(({ e }) => meetingPass(e, rule)).length;
+  const passed = entries.filter(({ e, date }) => meetingPass(e, rule, date)).length;
   const activities = activityScoreFor(club, memberId, month, false, onlyWeek);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
     meetingMissed: missedMeetings.reduce((sum, { date }) => sum - rule.C * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier), 0),
     lateCount: -lateDeduction || 0,
-    passed: entries.reduce((points, { e }) => points + meetingPassPoints(e, rule), 0),
+    passed: entries.reduce((points, { e, date }) => points + meetingPassPoints(e, rule, date), 0),
   };
   const monthlyAdjustment = onlyWeek || member?.role !== "member" ? undefined :
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;

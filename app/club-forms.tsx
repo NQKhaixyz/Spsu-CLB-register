@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Check, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { addDays, dateLabel, uid, type Member, type Week } from "../lib/club";
+import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { canReceiveForm, formLimits, type ClubFormView, type FormAudience } from "../lib/club-forms";
 import { canChangeScoreThrough } from "../lib/score-deadlines";
 import { MemberName } from "./member-identity";
@@ -78,7 +78,7 @@ function FormComposer({ members, weeks, selectedWeek, busy, onClose, onAction }:
   const [audience, setAudience] = useState<FormAudience>("all");
   const [questions, setQuestions] = useState<DraftQuestion[]>(() => [newQuestion()]);
   const [error, setError] = useState("");
-  const eligibleWeeks = weeks.filter(week => week.meetingDate && !week.cancelled && canChangeScoreThrough(addDays(week.id, 6)))
+  const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled && canChangeScoreThrough(addDays(week.id, 6)))
     .sort((a, b) => b.id.localeCompare(a.id));
   const changeQuestion = (id: string, update: Partial<DraftQuestion>) =>
     setQuestions(items => items.map(item => item.id === id ? { ...item, ...update } : item));

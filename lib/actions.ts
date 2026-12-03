@@ -23,6 +23,8 @@ import {
   isShiftPublished,
   isRosterMember,
   isUpcomingShift,
+  meetingNeedsSlip,
+  meetingSlipPolicyStartMonth,
   newEntry,
   monthDays,
   removeInactiveDutyAssignments,
@@ -623,6 +625,10 @@ function applyClubAction(
     check(e, "Không tìm thấy đăng ký.");
     if (w.closed)
       check(str(data.note).length >= 3, "Cần ghi lý do sửa kết quả đã chốt.");
+    if (w.closed && data.excused === true && data.absent === undefined && data.status === undefined && meetingNeedsSlip(w, e)) {
+      e.absent = true;
+      e.status = "absent";
+    }
     if (data.status) {
       check(
         ["attending", "absent"].includes(data.status),
@@ -640,13 +646,15 @@ function applyClubAction(
     const meetingRule = rulesFor(club, (w.meetingDate || w.id).slice(0, 7));
     if (typeof data.passed === "boolean") {
       check(
-        !data.passed || canPassMeetingSlip(e, meetingRule),
+        !data.passed || canPassMeetingSlip(e, meetingRule, w.meetingDate),
         "Phiếu điểm danh chỉ tính cho người có mặt hoặc được ghi nhận vắng có phép theo quy tắc tháng.",
       );
       e.passed = data.passed;
       delete e.formPassed;
     }
-    if (e.absent && !canPassMeetingSlip(e, meetingRule)) e.passed = false;
+    if (e.absent && !canPassMeetingSlip(e, meetingRule, w.meetingDate)) e.passed = false;
+    check(!(w.closed && (data.status === "attending" || data.absent === false) && meetingNeedsSlip(w, e)),
+      "Cần ghi nhận đạt phiếu điểm danh trước khi chuyển sang tham gia.");
     if (
       data.status !== undefined ||
       typeof data.absent === "boolean" ||
@@ -1349,7 +1357,7 @@ function applyClubAction(
       const previousRule = rulesFor(club, r.month);
       const D = r.D ?? previousRule.D ?? 0;
       const E = r.E ?? previousRule.E;
-      const F = r.F ?? previousRule.F;
+      const F = r.month >= meetingSlipPolicyStartMonth ? r.F ?? previousRule.F : undefined;
       for (const value of [r.A, r.B, r.C, D, E, F ?? 0])
         check(
           Number.isFinite(value) && value >= 0 && value <= 100000,

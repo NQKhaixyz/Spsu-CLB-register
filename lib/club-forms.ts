@@ -1,4 +1,4 @@
-import { addDays, isMemberOnDate, type Club, type Member } from "./club";
+import { addDays, isMemberOnDate, meetingSlipPolicyApplies, type Club, type Member } from "./club";
 import { isNoticeId } from "./notification-types";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { appendActivityNotices } from "./workspace-notifications";
@@ -58,7 +58,8 @@ function isFormClosed(club: Club, form: ClubForm, at: number) {
   if (form.closedAt !== undefined) return true;
   if (!form.attendance) return false;
   const meeting = club.weeks.find(week => week.id === form.attendance?.week);
-  return !meeting?.meetingDate || meeting.cancelled || !canChangeScoreThrough(addDays(meeting.id, 6), new Date(at));
+  return !meeting || !meetingSlipPolicyApplies(meeting.meetingDate) || meeting.cancelled ||
+    !canChangeScoreThrough(addDays(meeting.id, 6), new Date(at));
 }
 
 export function publishClubForm(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
@@ -76,8 +77,8 @@ export function publishClubForm(club: Club, actor: Member, data: Record<string, 
   let attendance: ClubForm["attendance"];
   if (audience === "meeting") {
     const meeting = club.weeks.find(week => week.id === data.week);
-    requireForm(meeting?.meetingDate && !meeting.cancelled && canChangeScoreThrough(addDays(meeting.id, 6), new Date(at)),
-      "Chọn buổi họp đã đặt lịch và còn hạn ghi điểm.");
+    requireForm(meeting && meetingSlipPolicyApplies(meeting.meetingDate) && !meeting.cancelled &&
+      canChangeScoreThrough(addDays(meeting.id, 6), new Date(at)), "Chọn buổi họp từ tháng 12/2026 còn hạn ghi điểm.");
     const { threshold } = data;
     requireForm(typeof threshold === "number" && Number.isInteger(threshold) && threshold > 0 && threshold <= graded.length,
       "Số câu đúng để đạt phiếu phải từ 1 đến tổng số câu hỏi.");

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createClub, newEntry, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
+import ExcelJS from "exceljs";
+import { applyAction } from "../lib/actions";
+import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { clubFormsFor, closeClubForm, publishClubForm, submitClubForm } from "../lib/club-forms";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
+import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -75,12 +78,97 @@ test("Whole-team and selected Forms grade privately and do not affect attendance
   const id = crypto.randomUUID();
   publishClubForm(club, admin, { ...draft, id, audience: "members", recipients: [present.id, absent.id] }, at + 1);
   assert.equal(clubFormsFor(club, excused, at + 1).length, 1);
+  const pointsBefore = weeklyScoreFor(club, present.id, week.id).points;
   submitClubForm(club, present, { id, answers: [0, 1] }, at + 2);
-  assert.equal(weeklyScoreFor(club, present.id, week.id).points, 0);
+  assert.equal(weeklyScoreFor(club, present.id, week.id).points, pointsBefore);
   closeClubForm(club, admin, id, at + 3);
   assert.throws(() => submitClubForm(club, absent, { id, answers: [0, 1] }, at + 4), /đã đóng/);
   const meetingForm = { ...draft, id: crypto.randomUUID() };
   publishClubForm(club, admin, meetingForm, at + 4);
   const cutoff = Date.parse("2026-12-21T00:00:00+07:00");
   assert.throws(() => submitClubForm(club, present, { id: meetingForm.id, answers: [0, 1] }, cutoff), /đã đóng/);
+});
+
+test("Closing a December meeting requires a passing slip, including when the week starts in November", async t => {
+  const { club, admin, present, excused, none, week, at, draft } = fixture();
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const adminIdentity = { userId: admin.userId!, displayName: admin.name, email: "" };
+  week.closed = false;
+  const failed = week.entries.find(entry => entry.memberId === none.id)!;
+  Object.assign(failed, { status: "attending", absent: false, excused: false });
+  publishClubForm(club, admin, draft, at - 1_000);
+  submitClubForm(club, none, { id: draft.id, answers: [1, 1] }, at - 1);
+  const registered = week.entries.find(entry => entry.memberId === present.id)!;
+  assert.equal(meetingResultEntry(week, registered).status, "attending");
+  assert.equal(weeklyScoreFor(club, present.id, week.id).points, 0);
+  applyAction(club, adminIdentity, "close", { week: week.id });
+  for (const entry of [registered, failed]) {
+    const outcome = meetingResultEntry(week, entry);
+    assert.equal(outcome.status, "absent");
+    assert.equal(outcome.excused, false);
+    assert.equal(outcome.reason, "Chưa đạt phiếu điểm danh");
+    const score = weeklyScoreFor(club, entry.memberId, week.id);
+    assert.equal(score.attended, 0);
+    assert.equal(score.attendancePoints.meetingMissed, -0.5);
+    assert.equal(scoreFor(club, entry.memberId, "2026-11").meetingMissed, 0);
+  }
+  const notice = workspaceNotificationsFor(club, present.id, at).find(item => item.kind === "activity" && item.target.area === "meeting");
+  assert.ok(notice?.kind === "activity");
+  assert.match(notice.body, /Vắng không phép/);
+  assert.equal(scoreFor(club, excused.id, "2026-12").points, 0);
+
+  const { buffer } = await makeReport(club, "2026-12");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as any);
+  const meeting = workbook.getWorksheet("Chi tiết họp")!;
+  const labels = meeting.getRow(3).values as string[];
+  const failedRow = meeting.getRows(4, meeting.rowCount - 3)!
+    .find(row => row.getCell(labels.indexOf("MSSV")).value === none.studentId)!;
+  assert.equal(failedRow.getCell(labels.indexOf("Đăng ký")).value, "Tham gia");
+  assert.equal(failedRow.getCell(labels.indexOf("Kết quả")).value, "Vắng");
+  assert.equal(failedRow.getCell(labels.indexOf("Điểm trừ vắng họp")).value, 0.5);
+
+  // A valid submission to a still-open Form can clear an automatic absence.
+  submitClubForm(club, present, { id: draft.id, answers: [0, 1] }, at + 1);
+  const corrected = weeklyScoreFor(club, present.id, week.id);
+  assert.equal(corrected.attended, 1);
+  assert.equal(corrected.meetingMissed, 0);
+  assert.equal(corrected.points, 0.5);
+  applyAction(club, adminIdentity, "entry", { week: week.id, memberId: none.id, excused: true, note: "Đã xác minh lý do" });
+  assert.equal(meetingResultEntry(week, failed).excused, true);
+  assert.equal(scoreFor(club, none.id, "2026-12").points, 0);
+});
+
+test("October and November meetings use each month's own historical rates and ignore the new Form attendance flag", t => {
+  const { club, admin, present, excused, absent, none, at, draft } = fixture();
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  club.rules.push(
+    { month: "2026-10", A: 0, B: 0, C: 0.75, D: 0, E: 0.125, F: 4 },
+    { month: "2026-11", A: 0, B: 0, C: 0.4, D: 0, E: 0.25 },
+  );
+  const weeks: Week[] = [
+    { ...club.weeks[0], id: "2026-10-26", meetingDate: "2026-10-28", entries: [] },
+    { ...club.weeks[0], id: "2026-11-23", meetingDate: "2026-11-25", entries: [] },
+  ];
+  for (const week of weeks) {
+    week.entries = [
+      { ...newEntry(present.id), status: "attending", passed: true },
+      { ...newEntry(none.id), status: "attending", formPassed: true },
+      { ...newEntry(excused.id), status: "absent", absent: true, excused: true, passed: true },
+      { ...newEntry(absent.id), status: "absent", absent: true },
+    ];
+    club.weeks.push(week);
+  }
+  for (const [month, slipPoints, penalty] of [["2026-10", 0.125, 0.75], ["2026-11", 0.25, 0.4]] as const) {
+    assert.equal(rulesFor(club, month).F, undefined);
+    assert.equal(scoreFor(club, present.id, month).points, slipPoints);
+    assert.equal(scoreFor(club, none.id, month).attended, 1);
+    assert.equal(scoreFor(club, none.id, month).passed, 0);
+    assert.equal(scoreFor(club, excused.id, month).points, 0);
+    assert.equal(scoreFor(club, absent.id, month).points, -penalty);
+  }
+  assert.throws(() => publishClubForm(club, admin, { ...draft, week: weeks[1].id }, at), /từ tháng 12/);
+  assert.throws(() => applyAction(club, { userId: admin.userId!, displayName: admin.name, email: "" },
+    "settings", { rule: { ...rulesFor(club, "2026-12"), month: "2026-11" } }), /tháng hiện tại/);
+  assert.equal(rulesFor(club, "2026-11").E, 0.25);
 });

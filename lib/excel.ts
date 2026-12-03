@@ -18,6 +18,7 @@ import {
   meetingAbsence,
   meetingPass,
   meetingPassPoints,
+  meetingResultEntry,
   monthDays,
   monthLabel,
   monthlyReportRoster,
@@ -272,7 +273,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Điểm trừ vắng họp",
     ],
     weeks.flatMap((w) =>
-      w.entries.map((e) => {
+      w.entries.map((registration) => {
+        const e = meetingResultEntry(w, registration);
         const person = member(e.memberId);
         const eligible = person && isMemberOnDate(person, w.meetingDate);
         return [
@@ -280,7 +282,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
           w.id,
           person?.studentId ?? "",
           person?.name ?? "",
-          statusNames[e.status],
+          statusNames[registration.status],
           e.absent
             ? "Vắng"
             : e.status === "attending"
@@ -288,10 +290,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
               : "Chưa ghi nhận",
           e.excused ? "Có" : "Không",
           e.reason,
-          meetingPass(e, rule) ? "Có" : "Không",
+          meetingPass(e, rule, w.meetingDate) ? "Có" : "Không",
           w.closed ? "Có" : "Không",
           memberCommitteeNames(person),
-          eligible ? meetingPassPoints(e, rule) : 0,
+          eligible ? meetingPassPoints(e, rule, w.meetingDate) : 0,
           eligible && meetingAbsence(w.closed, e) ? rule.C * scorePenaltyMultiplier(person, w.meetingDate, rule.executivePenaltyMultiplier) : 0,
         ];
       }),

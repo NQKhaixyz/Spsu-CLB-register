@@ -1,6 +1,6 @@
 import { allowsMultipleEventRounds, recordedEventQuantity } from "./activity";
 import {
-  dateLabel, dutyLocationFor, dutyNames, isRosterMember, isShiftPublished, statusNames, today,
+  dateLabel, dutyLocationFor, dutyNames, isRosterMember, isShiftPublished, meetingPass, meetingResultEntry, rulesFor, statusNames, today,
   weekId, type Club, type Member, type Schedule, type Shift,
 } from "./club";
 import { eventNoticeScore } from "./event-notice-score";
@@ -104,19 +104,22 @@ function eventSnapshot(club: Club, eventId: string, onlyMember: unknown, eligibl
 function meetingSnapshot(club: Club, weekId: unknown, onlyMember: unknown, eligible: ReadonlySet<string>, action: string): ActivitySnapshot[] {
   const week = club.weeks.find(item => item.id === weekId);
   if (!week) return [];
-  return week.entries.flatMap(entry => {
-    if (!eligible.has(entry.memberId) || (onlyMember !== undefined && entry.memberId !== onlyMember)) return [];
+  const rule = rulesFor(club, (week.meetingDate || week.id).slice(0, 7));
+  return week.entries.flatMap(registration => {
+    if (!eligible.has(registration.memberId) || (onlyMember !== undefined && registration.memberId !== onlyMember)) return [];
+    const entry = meetingResultEntry(week, registration);
     const status = week.cancelled ? "Tuần này không tổ chức họp" :
       entry.attendanceVerified || week.closed ? (entry.absent ? entry.excused ? "Vắng có phép" : "Vắng không phép" : "Có mặt")
       : statusNames[entry.status];
-    const result = entry.passed ? status + " · Đạt phiếu điểm danh" : status;
+    const passed = meetingPass(entry, rule, week.meetingDate);
+    const result = passed ? status + " · Đạt phiếu điểm danh" : status;
     const summary = action === "meeting" && !week.cancelled
       ? [dateLabel(week.meetingDate, true), week.time, week.location].filter(Boolean).join(" · ")
       : "Tuần " + dateLabel(week.id, true) + " · " + result;
     return [{
       key: entry.memberId,
       fingerprint: JSON.stringify([week.closed, week.cancelled, week.meetingDate, week.time, week.location,
-        entry.status, entry.absent, entry.excused, entry.passed, entry.attendanceVerified]),
+        entry.status, entry.absent, entry.excused, passed, entry.attendanceVerified]),
       notice: { kind: "activity", memberId: entry.memberId, title: action === "meeting" ? "Lịch họp đã cập nhật" : "Kết quả họp đã cập nhật",
         body: summary, target: { area: "meeting", week: week.id } },
     }];
