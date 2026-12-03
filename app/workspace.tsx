@@ -120,6 +120,7 @@ import {
   canAssignDutyMember,
   canEditWeeklyScore,
   canPassMeetingSlip,
+  meetingConfirmation,
   dateLabel,
   dutyLocationFor,
   dutyLocationLabel,
@@ -1047,7 +1048,7 @@ export default function Workspace() {
     });
   }
   function updateEntry(entry: Entry, data: Record<string, unknown>) {
-    if (week.closed) {
+    if (week.closed && !meetingConfirmation(week, entry, data)) {
       setModal({
         title: "Sửa kết quả đã chốt",
         description: <MemberName memberId={entry.memberId} />,
@@ -3635,7 +3636,7 @@ export default function Workspace() {
               onView={assignmentId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "assignment" && notice.target.assignmentId === assignmentId)} />
           ) : activeTab === "forms" ? (
-            <ClubForms key={focusedWork ?? "list"} forms={view.forms ?? []} members={club.members} weeks={club.weeks}
+            <ClubForms key={focusedWork ?? "list"} forms={view.forms ?? []} assignments={view.assignments ?? []} members={club.members} weeks={club.weeks}
               selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onRefresh={load}
               onBackToAssignment={returnAssignment ? () => { go("assignments"); setFocusedWork(returnAssignment); } : undefined}
               onView={formId => readMatchingNotices(notice => notice.kind === "activity" &&

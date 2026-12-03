@@ -24,6 +24,30 @@ function fixture() {
   return { club, admin, first, second, other, draft };
 }
 
+test("Assignment audiences resolve one active roster snapshot across overlapping and legacy committees", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  first.committees = ["tt", "cm"];
+  second.committee = "cm";
+  other.committees = ["sk"];
+  admin.committees = ["cm"];
+  club.members.push({ ...first, id: "paused", active: false }, { ...second, id: "no-login", userId: undefined });
+  const group = { ...draft, audience: "committees", committees: ["tt", "cm", "cm"], recipients: [other.id] };
+  assignClubWork(club, admin, group, createdAt);
+  const work = club.clubAssignments![0];
+  assert.deepEqual(work.recipients, [first.id, second.id]);
+  assert.deepEqual(workspaceNotificationsFor(club, other.id, createdAt), []);
+  first.committees = ["sk"];
+  other.committees = ["cm"];
+  assignClubWork(club, admin, group, createdAt);
+  assignClubWork(club, admin, { ...group, title: "Sửa hướng dẫn", version: 0 }, createdAt, true);
+  assert.deepEqual(work.recipients, [first.id, second.id]);
+  assert.equal(workspaceNotificationsFor(club, first.id, createdAt).length, 1);
+  assert.throws(() => assignClubWork(club, admin, { ...group, id: crypto.randomUUID(), committees: [] }, createdAt), /Chọn ít nhất một ban/);
+  assert.throws(() => assignClubWork(club, admin, { ...group, id: crypto.randomUUID(), committees: ["bad"] }, createdAt), /ban hợp lệ/);
+  assignClubWork(club, admin, { ...draft, id: crypto.randomUUID(), audience: "all", recipients: [] }, createdAt);
+  assert.deepEqual(club.clubAssignments![1].recipients, [first.id, other.id, second.id]);
+});
+
 test("BĐH assigns work to selected members and only they receive the task and notification", t => {
   t.mock.timers.enable({ apis: ["Date"], now: createdAt });
   const { club, admin, first, second, other, draft } = fixture();

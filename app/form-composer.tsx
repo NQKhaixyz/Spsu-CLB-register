@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, Plus, Trash2 } from "lucide-r
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
+import type { CommitteeKind } from "../lib/committees";
 import {
   autoQuestionCount, formLimits, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
   type FormMode, type FormQuestion, type FormQuestionType,
@@ -13,12 +14,14 @@ import { parseAdvancedFormSettings, type AdvancedFormSettings } from "../lib/for
 import { FormAnswerFields } from "./form-answer-fields";
 import { FormSettingsFields, readFormSettings } from "./form-settings-fields";
 import { DateTimeInput } from "./time-input";
+import { WorkRecipientFields } from "./work-recipient-fields";
 import { Button, Field, PanelHead } from "./ui";
 import { workFileBytes, workImageAccept, workUploadBytes } from "../lib/work-files";
 
 export type FormAct = (action: string, data: Record<string, unknown>, message: string, close?: boolean,
   onError?: (message: string) => void, uploads?: readonly [string, File][]) => Promise<boolean>;
 type Draft = FormQuestion & { id: string; answerLines?: string; newImage?: File };
+export type FormTemplate = Pick<ClubFormView, "title" | "questions">;
 const typeLabels: Record<FormQuestionType, string> = {
   choice: "Chọn một đáp án", multiple: "Chọn nhiều đáp án", text: "Văn bản",
   rating: "Đánh giá", date: "Ngày", ranking: "Xếp thứ tự", upload: "Tải tệp", likert: "Thang Likert",
@@ -32,24 +35,27 @@ const newQuestion = (type: FormQuestionType, mode: FormMode): Draft => ({
 const vnTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
 const localTime = (value?: number) => value === undefined ? "" : vnTime.format(value).replace(" ", "T");
 
-export function FormComposer({ members, weeks, selectedWeek, busy, existing, onClose, onAction }: {
+export function FormComposer({ members, weeks, selectedWeek, busy, existing, template, onClose, onAction }: {
   members: Member[];
   weeks: Week[];
   selectedWeek: string;
   busy: boolean;
   existing?: ClubFormView;
+  template?: FormTemplate;
   onClose: () => void;
   onAction: FormAct;
 }) {
   const [id] = useState(() => existing?.id ?? uid());
   const [mode, setMode] = useState<FormMode>(existing?.mode ?? "quiz");
   const [audience, setAudience] = useState<FormAudience>(existing?.audience ?? "all");
-  const [title, setTitle] = useState(existing?.title ?? "");
+  const templateTitle = (week: string) => template ? `${template.title} · Tuần ${dateLabel(week, true)}` : "";
+  const [title, setTitle] = useState(existing?.title ?? templateTitle(selectedWeek));
   const [description, setDescription] = useState(existing?.description ?? "");
   const [picked, setPicked] = useState<string[]>(existing?.audience === "members" ? existing.recipients ?? [] : []);
-  const [search, setSearch] = useState("");
+  const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
+  const [showQuestions, setShowQuestions] = useState(!template);
   const [kind, setKind] = useState<FormQuestionType>("choice");
-  const [questions, setQuestions] = useState<Draft[]>(() => existing?.questions.map(q => ({
+  const [questions, setQuestions] = useState<Draft[]>(() => (existing?.questions ?? template?.questions)?.map(q => ({
     ...q, type: questionType(q), score: questionScore(q), points: q.points ?? 1, id: uid(),
     answerLines: q.acceptedAnswers?.join("\n"),
   })) ?? [newQuestion("choice", "quiz")]);
@@ -60,7 +66,8 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
   const locked = !!existing?.results?.length;
   const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
     canChangeScoreThrough(addDays(week.id, 6))).sort((a, b) => b.id.localeCompare(a.id));
-  const visible = members.filter(member => (member.name + " " + member.studentId).toLocaleLowerCase("vi").includes(search.trim().toLocaleLowerCase("vi")));
+  const [meetingWeek, setMeetingWeek] = useState(() => existing?.attendance?.week ??
+    eligibleWeeks.find(week => week.id === selectedWeek)?.id ?? eligibleWeeks[0]?.id ?? "");
   const change = (id: string, values: Partial<Draft>) =>
     setQuestions(items => items.map(q => q.id === id ? { ...q, ...values } : q));
   function move(index: number, direction: number) {
@@ -86,6 +93,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
       const details = locked ? {} : {
         mode, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
         ...(audience === "members" ? { recipients: picked } : {}),
+        ...(audience === "committees" ? { committees } : {}),
         ...(audience === "meeting" ? { week: fields.get("week"), threshold: Number(fields.get("threshold")) } : {}),
       };
       const uploads = locked ? [] : questions.flatMap((question, index): [string, File][] =>
@@ -125,7 +133,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
       <FormAnswerFields questions={preview.questions} settings={preview.settings} preview formId={id} attempt={id} imageUrls={preview.images} />
     </div>}
     <form ref={editor} onSubmit={save} hidden={!!preview}>
-      <PanelHead title={existing ? "Sửa Form" : "Tạo Form"} />
+      <PanelHead title={existing ? "Sửa Form" : template ? "Gửi mẫu Quy chế" : "Tạo Form"} />
       <div className="work-editor-layout">
         <div className="work-editor-fields">
           {!locked && <Field label="Loại Form">
@@ -140,7 +148,10 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
           </Field>}
           <Field label="Tiêu đề"><input value={title} onChange={event => setTitle(event.target.value)} maxLength={formLimits.title} required /></Field>
           <Field label="Mô tả"><textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={formLimits.description} /></Field>
-          {!locked && <>
+          {template && <button type="button" className="btn secondary" aria-expanded={showQuestions} onClick={() => setShowQuestions(value => !value)}>
+            {showQuestions ? "Thu gọn" : "Xem và sửa"} {questions.length} câu hỏi
+          </button>}
+          {!locked && showQuestions && <>
             {questions.map((q, index) => <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length}
               onChange={values => change(q.id, values)}
               onMove={direction => move(index, direction)}
@@ -158,36 +169,23 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
         </div>
         <div className="work-editor-fields work-editor-settings">
           {!locked && <>
-            <Field label="Gửi đến">
-              <select value={audience} onChange={event => setAudience(event.target.value as FormAudience)}>
-                <option value="all">Tất cả thành viên</option>
-                <option value="members">Thành viên được chọn</option>
-                {mode === "quiz" && <option value="meeting">Người đăng ký họp</option>}
-              </select>
-            </Field>
+            <WorkRecipientFields audience={audience} onAudience={value => {
+              setAudience(value);
+              if (template && value === "meeting" && meetingWeek && title === templateTitle(selectedWeek)) setTitle(templateTitle(meetingWeek));
+            }} members={members} picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} allowMeeting={mode === "quiz"} />
             {audience === "meeting" && <>
               <Field label="Buổi họp" hint="Gửi cho người đăng ký tham gia hoặc vắng có phép">
-                <select name="week" required defaultValue={existing?.attendance?.week ??
-                  eligibleWeeks.find(week => week.id === selectedWeek)?.id ?? eligibleWeeks[0]?.id ?? ""}>
+                <select name="week" required value={meetingWeek} onChange={event => {
+                  if (template && title === templateTitle(meetingWeek)) setTitle(templateTitle(event.target.value));
+                  setMeetingWeek(event.target.value);
+                }}>
                   {eligibleWeeks.length === 0 && <option value="">Chưa có buổi họp còn hạn ghi điểm</option>}
                   {eligibleWeeks.map(week => <option key={week.id} value={week.id}>{dateLabel(week.meetingDate, true)} · {week.time}</option>)}
                 </select>
               </Field>
               {count > 0 && <Field label="Số câu đúng để đạt phiếu điểm danh" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
-                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? 1} required />
+                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? (template ? "" : 1)} required />
               </Field>}
-            </>}
-            {audience === "members" && <>
-              <Field label="Tìm người nhận"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
-              <fieldset className="form-recipient-list">
-                <legend>Người nhận · {picked.length} đã chọn</legend>
-                {visible.map(member => <label key={member.id}><input type="checkbox" checked={picked.includes(member.id)}
-                  onChange={event => {
-                    const checked = event.target.checked;
-                    setPicked(current => checked ? [...current, member.id] : current.filter(id => id !== member.id));
-                  }} /> {member.name}</label>)}
-                {!visible.length && <p className="hint">Không tìm thấy thành viên</p>}
-              </fieldset>
             </>}
           </>}
           <DateTimeInput name="opensAt" label="Mở nhận bài" hint="Để trống để mở ngay" defaultValue={localTime(existing?.opensAt)} />
@@ -203,7 +201,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, onC
       <div className="form-footer">
         <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
         {(!existing || existing.draft) && <Button type="submit" variant="secondary" value="draft" formNoValidate disabled={busy}>Lưu nháp</Button>}
-        <Button type="submit" disabled={busy}>{existing && !existing.draft ? "Lưu Form" : "Đăng Form"}</Button>
+        <Button type="submit" disabled={busy}>{existing && !existing.draft ? "Lưu Form" : template || existing?.draft ? "Gửi Form" : "Đăng Form"}</Button>
       </div>
     </form>
   </section>;

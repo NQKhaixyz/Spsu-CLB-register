@@ -2,7 +2,7 @@ import { validIsoDate } from "./vietnam-date-time";
 import type { WorkFile } from "./work-files";
 
 export const formLimits = {
-  title: 100, description: 1000, questions: 30, question: 300, options: 10, option: 120, text: 2000, section: 100,
+  title: 100, description: 1000, questions: 30, question: 1000, options: 10, option: 500, text: 2000, section: 100,
 };
 export const formQuestionTypes = ["choice", "multiple", "text", "rating", "date", "ranking", "upload", "likert"] as const;
 export type FormQuestionType = typeof formQuestionTypes[number];

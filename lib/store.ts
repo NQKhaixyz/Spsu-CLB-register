@@ -86,8 +86,9 @@ export async function readState(ownerId: string, canInitialize: boolean, { refre
   }
   throw new Error("Dữ liệu Đội vừa thay đổi, vui lòng thử lại.");
 }
+type FormAnswerChange = FormAnswerWrite | { deleteForm: string };
 export async function writeState(club: Club, revision: number, removedObjects: string[] = [],
-  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerWrite) {
+  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerChange) {
   const db = env.DB!;
   if (itemReceipt) await ensureCreditItemReceipts(db);
   const payload = JSON.stringify(club);
@@ -98,7 +99,11 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   const statements = [update];
   statements.push(...await creditHistoryWrites(db, club.games, revision + 1, payload));
   if (itemReceipt) statements.push(writeCreditItemReceipt(db, itemReceipt, revision + 1, payload));
-  if (formAnswer) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
+  if (formAnswer && "deleteForm" in formAnswer) {
+    statements.push(db.prepare(`DELETE FROM club_form_answers WHERE form_id=?
+      AND EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
+      .bind(formAnswer.deleteForm, revision + 1, payload));
+  } else if (formAnswer) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
     SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)` +
     (formAnswer.replace ? " ON CONFLICT(form_id, member_id) DO UPDATE SET answers=excluded.answers" : ""))
     .bind(formAnswer.formId, formAnswer.responseKey ?? formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
@@ -112,7 +117,7 @@ export async function mutate<T>(
   operation: (club: Club) => T,
   canInitialize = false,
   extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
-  formAnswerFor?: (result: T) => FormAnswerWrite | undefined,
+  formAnswerFor?: (result: T) => FormAnswerChange | undefined,
 ) {
   const ownerId = typeof owner === "string" ? owner : owner.userId;
   for (let i = 0; i < 5; i++) {

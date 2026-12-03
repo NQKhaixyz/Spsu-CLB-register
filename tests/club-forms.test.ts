@@ -3,7 +3,9 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { clubFormsFor, closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { assignClubWork } from "../lib/club-assignments";
+import { regulationFormTemplate } from "../lib/regulation-form";
 import { guestFormMember, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
 import { shuffledIndices } from "../lib/form-settings";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
@@ -39,6 +41,122 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("The regulation template can be sent to overlapping committees again with independent answers and notices", () => {
+  const { club, admin, present, excused, absent, at } = fixture();
+  present.committees = ["tt", "cm"];
+  excused.committee = "cm";
+  absent.committees = ["sk"];
+  const form = { ...regulationFormTemplate, id: crypto.randomUUID(), audience: "committees", committees: ["cm", "tt"] };
+  const answers = Array.from("AAAAAABBBBBBCCCCCCDDDDD", letter => "ABCD".indexOf(letter));
+  assert.equal(form.questions.length, 23);
+  assert.deepEqual(form.questions.map(q => q.correct), answers);
+  assert.ok(form.questions.every(q => q.options.length === 4 && q.explanation));
+  publishClubForm(club, admin, { ...form, draft: true }, at);
+  assert.deepEqual(clubFormsFor(club, present, at), []);
+  assert.deepEqual(workspaceNotificationsFor(club, present.id, at), []);
+  updateClubForm(club, admin, form, at + 1);
+  publishClubForm(club, admin, form, at + 2);
+  assert.deepEqual(club.forms![0].recipients, [present.id, excused.id]);
+  assert.equal(workspaceNotificationsFor(club, present.id, at + 2).length, 1);
+  assert.deepEqual(clubFormsFor(club, absent, at + 2), []);
+  assert.ok(clubFormsFor(club, present, at + 2)[0].questions.every(q => q.correct === undefined && !q.explanation));
+  submitClubForm(club, present, { id: form.id, answers, version: club.forms![0].version }, at + 3);
+  const nextWeek = at + 7 * 86_400_000;
+  publishClubForm(club, admin, { ...form, id: crypto.randomUUID() }, nextWeek);
+  const copies = clubFormsFor(club, present, nextWeek);
+  assert.equal(copies.length, 2);
+  assert.equal(copies[0].result, undefined);
+  assert.equal(copies[1].result?.points, 23);
+  assert.equal(copies[1].maxPoints, 23);
+});
+
+test("Weekly regulation slips use each meeting's roster, threshold and independent responses", () => {
+  const { club, admin, present, excused, week, at } = fixture();
+  const next = { ...structuredClone(week), id: "2026-12-07", meetingDate: "2026-12-09" };
+  next.entries = next.entries.filter(entry => entry.memberId === excused.id);
+  club.weeks.push(next);
+  const first = { ...regulationFormTemplate, id: crypto.randomUUID(), audience: "meeting", week: week.id, threshold: 22 };
+  const second = { ...first, id: crypto.randomUUID(), week: next.id, threshold: 23 };
+  publishClubForm(club, admin, first, at);
+  const answers = regulationFormTemplate.questions.map(q => q.correct);
+  answers[0] = 1;
+  submitClubForm(club, excused, { id: first.id, answers }, at);
+  const nextDate = at + 7 * 86_400_000;
+  publishClubForm(club, admin, second, nextDate);
+  submitClubForm(club, excused, { id: second.id, answers }, nextDate);
+  assert.equal(clubFormsFor(club, present, nextDate).some(form => form.id === second.id), false);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+  assert.equal(weeklyScoreFor(club, excused.id, next.id).points, 0);
+});
+
+test("Confirming excused absences and eligible slips after closure does not require another reason", t => {
+  const { club, admin, present, excused, absent, week, at } = fixture();
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const actor = { userId: admin.userId!, displayName: admin.name, email: "" };
+  const entry = week.entries.find(row => row.memberId === excused.id)!;
+  entry.reason = "Lịch học trùng";
+  const tick = { memberId: excused.id, week: week.id, passed: true };
+  applyAction(club, actor, "entry", tick);
+  assert.equal(entry.reason, "Lịch học trùng");
+  assert.ok(entry.excused && entry.absent && entry.passed);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+  assert.match(club.logs[0].text, /phiếu điểm danh.*vắng có phép/);
+  assert.throws(() => applyAction(club, actor, "entry", { ...tick, passed: false }), /lý do/);
+  assert.throws(() => applyAction(club, actor, "entry", { ...tick, memberId: absent.id, excused: true }), /lý do/);
+  assert.throws(() => applyAction(club, actor, "entry", { ...tick, memberId: absent.id }), /Phiếu điểm danh/);
+  applyAction(club, actor, "entry", { memberId: absent.id, week: week.id, excused: true });
+  assert.match(club.logs[0].text, /vắng có phép/);
+  applyAction(club, actor, "entry", { ...tick, memberId: absent.id });
+  applyAction(club, actor, "entry", { ...tick, memberId: present.id });
+  assert.equal(weeklyScoreFor(club, present.id, week.id).points, 0.5);
+  t.mock.timers.setTime(Date.parse("2026-12-21T00:00:00+07:00"));
+  assert.throws(() => applyAction(club, actor, "entry", tick), /hết hạn/);
+});
+
+test("Deleting a meeting Form recomputes only its open period and retains manual and other passing slips", () => {
+  const { club, admin, present, excused, none, at, week, draft } = fixture();
+  const other = { ...draft, id: crypto.randomUUID() };
+  publishClubForm(club, admin, draft, at);
+  publishClubForm(club, admin, other, at);
+  for (const member of [present, excused, none]) submitClubForm(club, member, { id: draft.id, answers: [0, 1] }, at);
+  submitClubForm(club, excused, { id: other.id, answers: [0, 1] }, at);
+  week.entries.find(row => row.memberId === none.id)!.passed = true;
+  const request = { id: draft.id, confirm: draft.id };
+  assert.throws(() => deleteClubForm(club, present, request, at), /Chỉ BĐH/);
+  assert.throws(() => deleteClubForm(club, admin, { id: draft.id }, at), /Xác nhận/);
+  deleteClubForm(club, admin, request, at);
+  assert.deepEqual(club.forms!.map(item => item.id), [other.id]);
+  assert.equal(weeklyScoreFor(club, present.id, week.id).points, -0.5);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+  assert.equal(weeklyScoreFor(club, none.id, week.id).points, 0.25);
+  assert.ok(workspaceNotificationsFor(club, excused.id, at).every(item =>
+    item.kind !== "activity" || item.target.area !== "form" || item.target.formId !== draft.id));
+  deleteClubForm(club, admin, { id: other.id, confirm: other.id }, Date.parse("2026-12-21T00:00:00+07:00"));
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+});
+
+test("Form removal detaches unused homework and requires explicit consent for homework with submissions", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const createPair = () => {
+    const form = { ...draft, audience: "all", id: crypto.randomUUID() };
+    publishClubForm(club, admin, form, at);
+    const id = crypto.randomUUID();
+    assignClubWork(club, admin, { id, title: "Nộp qua Form", recipients: [present.id], formId: form.id }, at);
+    return { id, request: { id: form.id, confirm: form.id, confirmAssignment: id } };
+  };
+  const empty = createPair();
+  assert.throws(() => deleteClubForm(club, admin, { ...empty.request, confirmAssignment: undefined }, at), /Liên kết/);
+  deleteClubForm(club, admin, empty.request, at);
+  assert.equal(club.clubAssignments![0].formId, undefined);
+  assert.equal(club.clubAssignments![0].id, empty.id);
+  const submitted = createPair();
+  submitClubForm(club, present, { id: submitted.request.id, answers: [0, 1] }, at);
+  assert.throws(() => deleteClubForm(club, admin, submitted.request, at), /đã có bài nộp/);
+  assert.ok(club.forms?.some(form => form.id === submitted.request.id));
+  deleteClubForm(club, admin, { ...submitted.request, deleteLinkedAssignment: true }, at);
+  assert.deepEqual(club.clubAssignments?.map(work => work.id), [empty.id]);
+});
 
 test("Meeting Forms grade the threshold and apply the configured present and excused rates once", () => {
   const { club, admin, present, excused, absent, none, week, at, draft } = fixture();

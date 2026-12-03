@@ -349,7 +349,7 @@ test("The attendance bonus uses the meeting date and inherits through older rule
   assert.equal(weeklyScoreFor(c, member.id, week).points, 0);
   assert.equal(weeklyScoreFor(c, member.id, week).passed, 1);
 });
-test("Absent members cannot pass regulations; closed edits require a reason", () => {
+test("An unexcused absence cannot pass the slip; revoking an excuse after closure requires a reason", () => {
   const c = fixture();
   const w = c.weeks.at(-1)!;
   assert.throws(
@@ -362,12 +362,14 @@ test("Absent members cannot pass regulations; closed edits require a reason", ()
     /có mặt/,
   );
   closeWeek(w);
+  applyAction(c, adminIdentity, "entry", { week: w.id, memberId: c.members[1].id, excused: true });
+  assert.equal(w.entries.find(entry => entry.memberId === c.members[1].id)?.excused, true);
   assert.throws(
     () =>
       applyAction(c, adminIdentity, "entry", {
         week: w.id,
         memberId: c.members[1].id,
-        excused: true,
+        excused: false,
       }),
     /lý do/,
   );

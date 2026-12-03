@@ -7,6 +7,7 @@ import {
   canAssignDutyMember,
   canEditWeeklyScore,
   canPassMeetingSlip,
+  meetingConfirmation,
   closeWeek,
   reopenWeek,
   shiftCapacity,
@@ -72,7 +73,7 @@ import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-ev
 import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
-import { closeClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
+import { closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
 import { assignClubWork, deleteClubAssignment, requestAssignmentRevision, returnAssignmentGrade } from "./club-assignments";
 import type { AvailabilitySettings } from "./club";
 
@@ -197,6 +198,7 @@ function applyClubAction(
   check(me?.active, "Tài khoản chưa có hồ sơ hoặc đã ngừng hoạt động.");
   if (action === "publishForm") return publishClubForm(club, me, data);
   if (action === "updateForm") return updateClubForm(club, me, data);
+  if (action === "deleteForm") return deleteClubForm(club, me, data);
   if (action === "submitForm") return submitClubForm(club, me, data);
   if (action === "closeForm") return closeClubForm(club, me, data.id);
   if (action === "reopenForm") return reopenClubForm(club, me, data.id);
@@ -634,7 +636,8 @@ function applyClubAction(
     check(!w.cancelled, "Tuần không tổ chức họp.");
     const e = w.entries.find((e) => e.memberId === data.memberId);
     check(e, "Không tìm thấy đăng ký.");
-    if (w.closed)
+    const confirmation = meetingConfirmation(w, e, data);
+    if (w.closed && !confirmation)
       check(str(data.note).length >= 3, "Cần ghi lý do sửa kết quả đã chốt.");
     if (w.closed && data.excused === true && data.absent === undefined && data.status === undefined && meetingNeedsSlip(w, e)) {
       e.absent = true;
@@ -673,9 +676,10 @@ function applyClubAction(
       typeof data.passed === "boolean"
     )
       e.attendanceVerified = true;
-    note(
-      `Cập nhật điểm danh ${member.name}${data.note ? `: ${str(data.note)}` : ""}`,
-    );
+    const attendanceNote = confirmation === "passed"
+      ? `Ghi nhận đạt phiếu điểm danh cho ${member.name}${e.absent && e.excused ? " vắng có phép" : ""}`
+      : confirmation === "excused" ? `Xác nhận vắng có phép cho ${member.name}` : `Cập nhật điểm danh ${member.name}`;
+    note(attendanceNote + (data.note ? `: ${str(data.note)}` : ""));
   } else if (action === "schedule") {
     if (data.month === undefined) {
       const week = str(data.week, 10);

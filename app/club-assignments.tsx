@@ -110,7 +110,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
       </Button>
       {isAdmin ? <div className="assignment-status">
         <Button variant="secondary" onClick={onEdit} disabled={busy}>{work.draft ? "Mở bản nháp" : "Sửa"}</Button>
-        <Button variant="danger" onClick={() => setDeleteOpen(true)} disabled={busy}>Xóa</Button>
+        <Button variant="danger" onClick={() => setDeleteOpen(true)} disabled={busy}>Xóa bài tập</Button>
       </div> : <div className="assignment-status" role="status">
         <Badge status={submittedAt === undefined ? "neutral" : late ? "absent" : "attending"}>
           {statusLabels[work.submitted?.status ?? missingStatus(work)]}

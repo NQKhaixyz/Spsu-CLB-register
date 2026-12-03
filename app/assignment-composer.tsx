@@ -5,6 +5,8 @@ import { useState, type FormEvent } from "react";
 import { assignmentDeadline, assignmentLimits, defaultAssignmentPoints, type ClubAssignmentView } from "../lib/club-assignments";
 import { uid, type Member } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
+import type { CommitteeKind } from "../lib/committees";
+import { workGroupMembers, type WorkAudience } from "../lib/work-audience";
 import { parseScoreInput } from "../lib/score-format";
 import { vietnamInputTime } from "../lib/vietnam-date-time";
 import type { FormAct } from "./form-composer";
@@ -12,6 +14,7 @@ import { ScoreInput } from "./score-input";
 import { DateTimeInput } from "./time-input";
 import { Button, Field, PanelHead } from "./ui";
 import { selectedWorkFiles, WorkFileField } from "./work-file-fields";
+import { WorkRecipientFields } from "./work-recipient-fields";
 
 export function AssignmentComposer({ members, availableForms, existing, busy, onClose, onAction }: {
   members: Member[];
@@ -22,12 +25,16 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
   onAction: FormAct;
 }) {
   const [id] = useState(() => existing?.id ?? uid());
-  const [recipients, setRecipients] = useState<string[]>(existing?.recipients ?? []);
-  const [search, setSearch] = useState("");
+  const [audience, setAudience] = useState<WorkAudience>(existing?.audience ?? "members");
+  const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
+  const [picked, setPicked] = useState<string[]>(existing?.recipients ?? []);
   const [formId, setFormId] = useState(existing?.formId ?? "");
   const [error, setError] = useState("");
-  const query = search.trim().toLocaleLowerCase("vi");
-  const visible = members.filter(member => (member.name + " " + member.studentId).toLocaleLowerCase("vi").includes(query));
+  const sameGroup = existing && !existing.draft && existing.audience === audience &&
+    (audience === "all" || (audience === "committees" && existing.committees?.length === committees.length &&
+      committees.every(kind => existing.committees?.includes(kind))));
+  const recipients = audience === "members" ? picked : sameGroup ? existing.recipients ?? []
+    : workGroupMembers(members, audience === "committees" ? committees : undefined).map(member => member.id);
   const form = availableForms.find(item => item.id === formId);
   const formRecipients = new Set(form?.recipients);
   const initialDue = existing ? vietnamInputTime(assignmentDeadline(existing)) : "";
@@ -55,7 +62,7 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
         id, version: existing?.version ?? 0, title: fields.get("title"), instructions: fields.get("instructions"),
         dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), closesAt: fields.get("closesAt"),
         allowLate: fields.has("allowLate"), allowResubmit: fields.has("allowResubmit"),
-        maxPoints, formId, recipients, draft, keepMaterials,
+        maxPoints, formId, audience, committees, recipients, draft, keepMaterials,
       }, draft ? "Đã lưu nháp" : existing && !existing.draft ? "Đã lưu bài tập" : "Đã đăng bài tập", false, setError,
       files.map(file => ["file", file]))) onClose();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Chưa lưu được bài tập"); }
@@ -88,21 +95,9 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
           <DateTimeInput label="Đóng bài" name="closesAt" hint="Giờ cuối cùng được nộp bài" defaultValue={vietnamInputTime(existing?.closesAt)} />
           <label><input type="checkbox" name="allowLate" defaultChecked={existing?.allowLate ?? (existing?.closesAt !== undefined)} /> Cho phép nộp muộn</label>
           <label><input type="checkbox" name="allowResubmit" defaultChecked={existing?.allowResubmit} /> Cho phép nộp lại</label>
-          <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
-          <fieldset className="form-recipient-list">
-            <legend>Giao cho · {recipients.length} người đã chọn</legend>
-            {visible.length === 0 && <p className="hint">Không tìm thấy thành viên</p>}
-            {visible.map(member => {
-              const checked = recipients.includes(member.id);
-              const ineligible = !!form && !formRecipients.has(member.id);
-              return <label key={member.id}>
-                <input type="checkbox" checked={checked} disabled={ineligible && !checked} onChange={event => {
-                  const selected = event.target.checked;
-                  setRecipients(current => selected ? [...current, member.id] : current.filter(person => person !== member.id));
-                }} /> {member.name}{ineligible && <small className="hint">Chưa nhận Form</small>}
-              </label>;
-            })}
-          </fieldset>
+          <WorkRecipientFields label="Giao cho" audience={audience} onAudience={value => { if (value !== "meeting") setAudience(value); }}
+            members={members} picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees}
+            eligibleIds={form ? formRecipients : undefined} groupCount={recipients.length} />
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}

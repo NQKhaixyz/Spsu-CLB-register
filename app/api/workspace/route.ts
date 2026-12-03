@@ -13,6 +13,10 @@ import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 import { eventPhotoKeys } from "../../../lib/event-photo-storage";
 import { assignmentStoredKeys } from "../../../lib/club-assignments";
 import { loadWorkspaceAction } from "../../../lib/work-action-upload";
+import { isNoticeId } from "../../../lib/notification-types";
+import type { Club } from "../../../lib/club";
+
+const allWorkFileKeys = (club: Club) => new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
 
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
@@ -83,11 +87,12 @@ export async function POST(request: Request) {
       (c) => applyAction(c, user, action, data),
       allowed,
       action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
-        : action === "updateForm" ? formStoredKeys : undefined,
+        : action === "deleteForm" ? allWorkFileKeys : action === "updateForm" ? formStoredKeys : undefined,
+      action === "deleteForm" && isNoticeId(data.id) ? () => ({ deleteForm: data.id as string }) : undefined,
     );
     committed = true;
     if (pendingUploads.size && env.BUCKET) {
-      const referenced = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+      const referenced = allWorkFileKeys(club);
       const abandoned = [...pendingUploads].filter(key => !referenced.has(key));
       if (abandoned.length) await env.BUCKET.delete(abandoned).catch(error => console.error("workspace:upload-cleanup", error));
     }
@@ -98,7 +103,7 @@ export async function POST(request: Request) {
     if (!committed && pendingUploads.size && env.BUCKET) {
       const current = await readState("", false).catch(() => undefined);
       if (current) {
-        const referenced = new Set([...assignmentStoredKeys(current.club), ...formStoredKeys(current.club)]);
+        const referenced = allWorkFileKeys(current.club);
         const abandoned = [...pendingUploads].filter(key => !referenced.has(key));
         if (abandoned.length) await env.BUCKET.delete(abandoned).catch(error => console.error("workspace:upload-cleanup", error));
       }

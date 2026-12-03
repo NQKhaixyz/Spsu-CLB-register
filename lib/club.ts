@@ -582,6 +582,11 @@ export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date =
 type AttendancePoints = Record<"completed" | "dutyMissed" | "meetingMissed" | "lateCount" | "passed", number>;
 
 export const meetingAbsence = (closed: boolean, entry?: Entry) => !!(closed && entry?.absent && !entry.excused);
+export function meetingConfirmation(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry, change: Record<string, unknown>) {
+  if (change.status !== undefined || change.absent !== undefined) return;
+  if (change.passed === true && change.excused === undefined) return "passed";
+  if (change.excused === true && change.passed === undefined && meetingResultEntry(week, entry).absent) return "excused";
+}
 export function canPassMeetingSlip(entry: Entry, rule: Pick<Rule, "F">, meetingDate: string) {
   return entry.absent ? entry.excused && meetingSlipPolicyApplies(meetingDate) && rule.F !== undefined
     : entry.status === "attending";

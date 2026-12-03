@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ClipboardList, Download, Link2, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, ClipboardList, Download, Link2, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
 import { canReceiveForm, type ClubFormView, type FormResult } from "../lib/club-forms";
@@ -8,7 +8,8 @@ import { formLimits, questionPoints, questionType, type FormAnswer, type FormQue
 import { displayMessage } from "../lib/display-message";
 import { notificationClock } from "./feedback-notifications";
 import FormRunner, { AnswerItems, EntryResult } from "./form-runner";
-import { FormComposer, type FormAct } from "./form-composer";
+import { FormComposer, type FormAct, type FormTemplate } from "./form-composer";
+import type { ClubAssignmentView } from "../lib/club-assignments";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, PanelHead } from "./ui";
 
@@ -26,8 +27,9 @@ export async function loadFormResults<T>(url: string, signal?: AbortSignal): Pro
   return data;
 }
 
-export default function ClubForms({ forms, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh, onBackToAssignment }: {
+export default function ClubForms({ forms, assignments, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh, onBackToAssignment }: {
   forms: ClubFormView[];
+  assignments: ClubAssignmentView[];
   members: Member[];
   weeks: Week[];
   selectedWeek: string;
@@ -40,7 +42,10 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
   onBackToAssignment?: () => void;
 }) {
   const [selected, setSelected] = useState(focusId);
-  const [editor, setEditor] = useState<"new" | "edit">();
+  const [editor, setEditor] = useState<"new" | "edit" | "template">();
+  const [template, setTemplate] = useState<FormTemplate>();
+  const [loadingTemplate, setLoadingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState("");
   const form = forms.find(item => item.id === selected);
   const meeting = form?.attendance && weeks.find(week => week.id === form.attendance?.week);
   const nextChange = !form || form.closed ? undefined : form.scheduled ? form.opensAt : form.endsAt;
@@ -51,8 +56,19 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
     const timer = window.setTimeout(() => { void onRefresh(); }, Math.max(200, duration + 120));
     return () => window.clearTimeout(timer);
   }, [nextChange, onRefresh]);
+  async function openTemplate() {
+    setTemplateError("");
+    if (template) { setEditor("template"); return; }
+    setLoadingTemplate(true);
+    try {
+      setTemplate(await loadFormResults<FormTemplate>("/api/form-template"));
+      setEditor("template");
+    } catch (failure) { setTemplateError(failure instanceof Error ? failure.message : "Chưa tải được mẫu Quy chế"); }
+    finally { setLoadingTemplate(false); }
+  }
   if (editor) return <FormComposer members={members.filter(canReceiveForm)} weeks={weeks} selectedWeek={selectedWeek}
-    busy={busy} existing={editor === "edit" ? form : undefined} onClose={() => setEditor(undefined)} onAction={onAction} />;
+    busy={busy} existing={editor === "edit" ? form : undefined} template={editor === "template" ? template : undefined}
+    onClose={() => setEditor(undefined)} onAction={onAction} />;
   if (form) return <section className="panel club-forms-panel" key={form.id}>
     <div className="form-detail-header">
       <Button variant="secondary" onClick={onBackToAssignment ?? (() => setSelected(undefined))}>
@@ -71,12 +87,19 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
     </div>
     {isAdmin
-      ? <AdminFormResults form={form} busy={busy} onAction={onAction} onEdit={() => setEditor("edit")} />
+      ? <AdminFormResults form={form} linkedWork={assignments.find(work => work.formId === form.id)} busy={busy}
+          onAction={onAction} onEdit={() => setEditor("edit")} onDelete={() => setSelected(undefined)} />
       : <FormRunner key={form.id} id={form.id} onSubmitted={onRefresh} />}
   </section>;
 
   return <section className="panel club-forms-panel">
-    <PanelHead title="Form" action={isAdmin && <Button onClick={() => setEditor("new")}><Plus size={16} aria-hidden="true" /> Tạo Form</Button>} />
+    <PanelHead title="Form" action={isAdmin && <div className="form-question-tools">
+      <Button variant="secondary" onClick={() => void openTemplate()} disabled={loadingTemplate || busy}>
+        <BookOpen size={16} aria-hidden="true" /> {loadingTemplate ? "Đang mở mẫu" : "Dùng mẫu Quy chế"}
+      </Button>
+      <Button onClick={() => setEditor("new")} disabled={loadingTemplate || busy}><Plus size={16} aria-hidden="true" /> Tạo Form</Button>
+    </div>} />
+    {templateError && <p className="notice amber" role="alert">{templateError}</p>}
     {forms.length ? <ul className="club-form-list">
       {forms.map(item => <li key={item.id}>
         <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
@@ -90,11 +113,13 @@ export default function ClubForms({ forms, members, weeks, selectedWeek, focusId
   </section>;
 }
 
-function AdminFormResults({ form, busy, onAction, onEdit }: {
+function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }: {
   form: ClubFormView;
+  linkedWork?: ClubAssignmentView;
   busy: boolean;
   onAction: FormAct;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const [review, setReview] = useState<string>();
   const [summary, setSummary] = useState(false);
@@ -102,6 +127,8 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("recent");
+  const [deleteTarget, setDeleteTarget] = useState<{ workId?: string; workTitle?: string; deleteWork: boolean }>();
+  const [deleteError, setDeleteError] = useState("");
   const names = useMemberIdentity()?.members;
   const history = form.results ?? [];
   const submitted = new Set(history.map(row => row.memberId).filter(Boolean));
@@ -147,6 +174,10 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
         </a>
         <a className="btn secondary" href={formResultsUrl(form.id, { format: "csv" })} download>CSV</a>
         </>}
+        <Button variant="danger" disabled={busy} onClick={() => {
+          setDeleteError("");
+          setDeleteTarget({ workId: linkedWork?.id, workTitle: linkedWork?.title, deleteWork: !!linkedWork?.history?.length });
+        }}>Xóa Form</Button>
       </div>
     </div>
     {error && <p className="notice amber" role="alert">{error}</p>}
@@ -181,6 +212,21 @@ function AdminFormResults({ form, busy, onAction, onEdit }: {
       {rows.length === 0 && <Empty title="Không có lượt phù hợp" />}
     </>)}
     {review && <ReviewAnswer key={review} form={form} attempt={review} busy={busy} onAction={onAction} onClose={() => setReview(undefined)} />}
+    {deleteTarget && <Dialog portal focusDialog title="Xóa Form" description={form.title} busy={busy} onClose={() => setDeleteTarget(undefined)}>
+      <p>Toàn bộ câu trả lời và tệp của Form này sẽ bị xóa</p>
+      {form.attendance && <p>Kết quả phiếu điểm danh của tuần còn hạn chỉnh sửa sẽ được tính lại</p>}
+      {deleteTarget.workId && (deleteTarget.deleteWork
+        ? <p>Bài tập liên kết <strong>{deleteTarget.workTitle}</strong> cùng các bài nộp và điểm chấm cũng sẽ bị xóa</p>
+        : <p>Bài tập <strong>{deleteTarget.workTitle}</strong> sẽ tiếp tục nhận bài bằng nội dung, liên kết hoặc tệp</p>)}
+      {deleteError && <p role="alert" className="notice amber">{deleteError}</p>}
+      <div className="form-footer">
+        <Button variant="secondary" disabled={busy} onClick={() => setDeleteTarget(undefined)}>Hủy</Button>
+        <Button variant="danger" disabled={busy} onClick={async () => {
+          if (await onAction("deleteForm", { id: form.id, confirm: form.id, confirmAssignment: deleteTarget.workId, deleteLinkedAssignment: deleteTarget.deleteWork },
+            "Đã xóa Form", false, setDeleteError)) onDelete();
+        }}>{deleteTarget.deleteWork ? "Xóa cả Form và bài tập" : "Xác nhận xóa"}</Button>
+      </div>
+    </Dialog>}
   </>;
 }
 
