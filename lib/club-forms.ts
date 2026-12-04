@@ -1,7 +1,7 @@
 import { addDays, isMemberOnDate, meetingSlipPolicyApplies, type Club, type Member } from "./club";
 import { assignmentAllowsAnother, assignmentClosingTime, assignmentIsVisible, deleteClubAssignment, linkedAssignment } from "./club-assignments";
 import type { CommitteeKind } from "./committees";
-import { canReceiveWork, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
+import { canReceiveWork, meetingAbsenceRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
 import {
   autoQuestionCount, correctFormAnswer, formLimits, formText, parseFormAnswers, parseFormQuestions, questionPoints,
   questionScore, requireForm, visibleFormQuestion, type FormAnswer, type FormMode, type FormQuestion,
@@ -55,6 +55,7 @@ export type ClubForm = {
   title: string;
   description: string;
   audience: FormAudience;
+  recipientWeek?: string;
   committees?: CommitteeKind[];
   mode?: FormMode;
   recipients: string[];
@@ -128,16 +129,22 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
   const { audience } = data;
   const mode = data.mode ?? "quiz";
   requireForm(mode === "quiz" || mode === "survey", "Chọn loại Form hợp lệ.");
-  requireForm(audience === "all" || audience === "meeting" || audience === "members" || audience === "committees", "Chọn đối tượng nhận Form.");
+  requireForm(audience === "all" || audience === "meeting" || audience === "members" || audience === "committees" || audience === "meetingAbsent", "Chọn đối tượng nhận Form.");
   const knownImages = new Map((existing?.questions ?? []).flatMap(question => question.image ? [[question.image.id, question.image] as const] : []));
   for (const image of (data.workImages ?? []) as WorkFile[]) knownImages.set(image.id, image);
   const questions = parseFormQuestions(data.questions, mode, knownImages, data.draft === true);
   const settings = formSettings(data, mode, assignmentClose);
   const advanced = parseAdvancedFormSettings(data.settings, questions, mode === "quiz");
   const committees = audience === "committees" ? selectedWorkCommittees(data.committees) : undefined;
-  let people = workGroupMembers(club.members, committees);
+  let people = audience === "meetingAbsent" ? [] : workGroupMembers(club.members, committees);
+  const recipientWeek = audience === "meetingAbsent" && typeof data.week === "string" ? data.week : undefined;
+  const absentees = audience === "meetingAbsent" ? meetingAbsenceRecipients(club.members, club.weeks, recipientWeek, existing) : undefined;
+  if (audience === "meetingAbsent") {
+    requireForm(absentees, "Chọn buổi họp đã đặt lịch và chưa hủy");
+    requireForm(!advanced?.anyone, "Form này chỉ gửi cho thành viên xin vắng");
+  }
   let attendance: ClubForm["attendance"];
-  if (audience === "meeting") {
+  if (audience === "meeting" || (audience === "meetingAbsent" && data.useAttendance === true)) {
     requireForm(!advanced?.anyone && advanced?.recordName !== false && !advanced?.practice,
       "Phiếu điểm danh dùng tài khoản trong Đội và ghi tên người nộp.");
     const meeting = club.weeks.find(week => week.id === data.week);
@@ -149,9 +156,11 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
       "Chọn số câu đúng hoặc điều kiện điểm để đạt phiếu điểm danh.");
     requireForm(settings.opensAt === undefined || settings.opensAt < scoreChangeCutoff(addDays(meeting.id, 6)),
       "Giờ mở Form phải nằm trong hạn ghi điểm danh của buổi họp.");
-    const registered = new Set(meeting.entries.filter(entry =>
-      entry.status === "attending" || (entry.status === "absent" && entry.excused)).map(entry => entry.memberId));
-    people = people.filter(member => registered.has(member.id) && isMemberOnDate(member, meeting.meetingDate));
+    if (audience === "meeting") {
+      const registered = new Set(meeting.entries.filter(entry =>
+        entry.status === "attending" || (entry.status === "absent" && entry.excused)).map(entry => entry.memberId));
+      people = people.filter(member => registered.has(member.id) && isMemberOnDate(member, meeting.meetingDate));
+    }
     attendance = { week: meeting.id, threshold };
   }
   if (audience === "members") {
@@ -162,9 +171,11 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
     people = people.filter(member => selected.has(member.id));
     requireForm(people.length === selected.size, "Có thành viên đã ngừng hoạt động hoặc chưa có tài khoản.");
   }
-  requireForm(people.length > 0 || advanced?.anyone || data.draft === true, "Không có thành viên phù hợp để nhận Form.");
-  return { ...settings, mode, audience, committees, questions, attendance, settings: advanced,
-    draft: data.draft === true ? true : undefined, recipients: people.map(person => person.id) };
+  const recipients = absentees ?? people.map(person => person.id);
+  requireForm(recipients.length > 0 || advanced?.anyone || data.draft === true, audience === "meetingAbsent"
+    ? "Buổi họp này chưa có thành viên xin vắng để gửi Form" : "Không có thành viên phù hợp để nhận Form.");
+  return { ...settings, mode, audience, committees, recipientWeek, questions, attendance, settings: advanced,
+    draft: data.draft === true ? true : undefined, recipients };
 }
 
 function acceptFormResponses(form: ClubForm, data: Record<string, unknown>, at: number) {
@@ -205,6 +216,7 @@ export function updateClubForm(club: Club, actor: Member, data: Record<string, u
   if (form.responses.length || form.sessions?.length) {
     Object.assign(form, formSettings(data, formMode(form), assignmentClose));
     const settings = parseAdvancedFormSettings(data.settings ?? form.settings, form.questions, formMode(form) === "quiz");
+    requireForm(form.audience !== "meetingAbsent" || !settings?.anyone, "Form này chỉ gửi cho thành viên xin vắng");
     requireForm(!assignment || (!settings?.anyone && settings?.recordName !== false), "Form gắn bài tập cần ghi tên người nộp trong Đội.");
     requireForm(!form.attendance || (!settings?.anyone && settings?.recordName !== false && !settings?.practice), "Phiếu điểm danh cần ghi tên người nộp trong Đội.");
     form.settings = settings;

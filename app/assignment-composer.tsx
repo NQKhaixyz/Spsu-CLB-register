@@ -3,10 +3,10 @@
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { assignmentDeadline, assignmentLimits, defaultAssignmentPoints, type ClubAssignmentView } from "../lib/club-assignments";
-import { uid, type Member } from "../lib/club";
+import { uid, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
 import type { CommitteeKind } from "../lib/committees";
-import { workGroupMembers, type WorkAudience } from "../lib/work-audience";
+import { meetingAbsenceRecipients, workGroupMembers, type WorkAudience } from "../lib/work-audience";
 import { parseScoreInput } from "../lib/score-format";
 import { vietnamInputTime } from "../lib/vietnam-date-time";
 import type { FormAct } from "./form-composer";
@@ -14,10 +14,12 @@ import { ScoreInput } from "./score-input";
 import { DateTimeInput } from "./time-input";
 import { Button, Field, PanelHead } from "./ui";
 import { selectedWorkFiles, WorkFileField } from "./work-file-fields";
-import { WorkRecipientFields } from "./work-recipient-fields";
+import { AbsenceRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
 
-export function AssignmentComposer({ members, availableForms, existing, busy, onClose, onAction }: {
+export function AssignmentComposer({ members, weeks, selectedWeek, availableForms, existing, busy, onClose, onAction }: {
   members: Member[];
+  weeks: Week[];
+  selectedWeek: string;
   availableForms: ClubFormView[];
   existing?: ClubAssignmentView;
   busy: boolean;
@@ -28,12 +30,14 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
   const [audience, setAudience] = useState<WorkAudience>(existing?.audience ?? "members");
   const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
   const [picked, setPicked] = useState<string[]>(existing?.recipients ?? []);
+  const [recipientWeek, setRecipientWeek] = useState(existing?.recipientWeek ?? selectedWeek);
   const [formId, setFormId] = useState(existing?.formId ?? "");
   const [error, setError] = useState("");
   const sameGroup = existing && !existing.draft && existing.audience === audience &&
     (audience === "all" || (audience === "committees" && existing.committees?.length === committees.length &&
       committees.every(kind => existing.committees?.includes(kind))));
-  const recipients = audience === "members" ? picked : sameGroup ? existing.recipients ?? []
+  const absentees = audience === "meetingAbsent" ? meetingAbsenceRecipients(members, weeks, recipientWeek, existing) : undefined;
+  const recipients = audience === "meetingAbsent" ? absentees ?? [] : audience === "members" ? picked : sameGroup ? existing.recipients ?? []
     : workGroupMembers(members, audience === "committees" ? committees : undefined).map(member => member.id);
   const form = availableForms.find(item => item.id === formId);
   const formRecipients = new Set(form?.recipients);
@@ -44,7 +48,10 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const fields = new FormData(event.currentTarget);
     setError("");
-    if (!recipients.length) return setError("Chọn ít nhất một thành viên để giao bài");
+    const draft = submitter?.value === "draft";
+    if (audience === "meetingAbsent" && !absentees) return setError("Chọn buổi họp đã đặt lịch và chưa hủy");
+    if (!recipients.length && !(draft && audience === "meetingAbsent")) return setError(audience === "meetingAbsent"
+      ? "Buổi họp này chưa có thành viên xin vắng để giao bài" : "Chọn ít nhất một thành viên để giao bài");
     if (form && recipients.some(memberId => !formRecipients.has(memberId))) {
       return setError("Gửi Form cho tất cả người nhận bài tập trước khi liên kết");
     }
@@ -52,7 +59,6 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
     if (!Number.isFinite(maxPoints) || maxPoints <= 0 || maxPoints > assignmentLimits.maxPoints) {
       return setError("Kiểm tra lại mức điểm tối đa");
     }
-    const draft = submitter?.value === "draft";
     const keepMaterials = fields.getAll("keepMaterials");
     const dueAt = fields.get("dueAt");
     const dueOn = dueAt === initialDue ? existing?.dueOn : undefined;
@@ -62,7 +68,7 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
         id, version: existing?.version ?? 0, title: fields.get("title"), instructions: fields.get("instructions"),
         dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), closesAt: fields.get("closesAt"),
         allowLate: fields.has("allowLate"), allowResubmit: fields.has("allowResubmit"),
-        maxPoints, formId, audience, committees, recipients, draft, keepMaterials,
+        maxPoints, formId, audience, committees, recipients, week: audience === "meetingAbsent" ? recipientWeek : undefined, draft, keepMaterials,
       }, draft ? "Đã lưu nháp" : existing && !existing.draft ? "Đã lưu bài tập" : "Đã đăng bài tập", false, setError,
       files.map(file => ["file", file]))) onClose();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Chưa lưu được bài tập"); }
@@ -98,6 +104,8 @@ export function AssignmentComposer({ members, availableForms, existing, busy, on
           <WorkRecipientFields label="Giao cho" audience={audience} onAudience={value => { if (value !== "meeting") setAudience(value); }}
             members={members} picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees}
             eligibleIds={form ? formRecipients : undefined} groupCount={recipients.length} />
+          {audience === "meetingAbsent" && <AbsenceRecipientFields weeks={weeks} weekId={recipientWeek} onWeek={setRecipientWeek}
+            members={members} recipientIds={absentees} />}
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}

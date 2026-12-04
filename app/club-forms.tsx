@@ -3,7 +3,7 @@
 import { ArrowLeft, BookOpen, ClipboardList, Download, Link2, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
-import { canReceiveForm, type ClubFormView, type FormResult } from "../lib/club-forms";
+import type { ClubFormView, FormResult } from "../lib/club-forms";
 import { formLimits, questionPoints, questionType, type FormAnswer, type FormQuestion } from "../lib/form-questions";
 import { displayMessage } from "../lib/display-message";
 import { notificationClock } from "./feedback-notifications";
@@ -66,7 +66,7 @@ export default function ClubForms({ forms, assignments, members, weeks, selected
     } catch (failure) { setTemplateError(failure instanceof Error ? failure.message : "Chưa tải được mẫu Quy chế"); }
     finally { setLoadingTemplate(false); }
   }
-  if (editor) return <FormComposer members={members.filter(canReceiveForm)} weeks={weeks} selectedWeek={selectedWeek}
+  if (editor) return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
     busy={busy} existing={editor === "edit" ? form : undefined} template={editor === "template" ? template : undefined}
     onClose={() => setEditor(undefined)} onAction={onAction} />;
   if (form) return <section className="panel club-forms-panel" key={form.id}>

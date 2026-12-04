@@ -1,6 +1,6 @@
 import { addDays, dateLabel, type Club, type Member } from "./club";
 import type { CommitteeKind } from "./committees";
-import { canReceiveWork, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
+import { canReceiveWork, meetingAbsenceRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
 import { isFormClosed } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
@@ -45,6 +45,7 @@ export type ClubAssignment = {
   createdAt: number;
   assignedBy?: string;
   audience?: WorkAudience;
+  recipientWeek?: string;
   committees?: CommitteeKind[];
   recipients: string[];
   submissions: AssignmentSubmission[];
@@ -130,18 +131,26 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const existing = club.clubAssignments?.find(item => item.id === id);
   requireAssignment(!editing || existing, "Không tìm thấy bài tập.", 404);
   const audience = data.audience ?? "members";
-  requireAssignment(audience === "members" || audience === "all" || audience === "committees", "Chọn đối tượng nhận bài tập.");
+  requireAssignment(audience === "members" || audience === "all" || audience === "committees" || audience === "meetingAbsent", "Chọn đối tượng nhận bài tập.");
   const committees = audience === "committees" ? selectedWorkCommittees(data.committees) : undefined;
-  // A retried group send keeps its original roster even if somebody has since changed committees.
-  const sameGroup = existing && !existing.draft && existing.audience === audience && existing.committees?.join() === committees?.join();
-  const requested = audience === "members" ? data.recipients : existing && (!editing || sameGroup) ? existing.recipients
-    : workGroupMembers(club.members, committees).map(member => member.id);
-  requireAssignment(Array.isArray(requested) && requested.length > 0 &&
-    requested.every(item => typeof item === "string"), "Chọn ít nhất một thành viên để giao bài.");
+  const recipientWeek = audience === "meetingAbsent" && typeof data.week === "string" ? data.week : undefined;
+  const sameGroup = existing && !existing.draft && existing.audience === audience && existing.committees?.join() === committees?.join() &&
+    existing.recipientWeek === recipientWeek;
+  let requested: unknown = data.recipients;
+  if (audience !== "members") {
+    if (existing && (!editing || sameGroup)) requested = existing.recipients;
+    else if (audience === "meetingAbsent") {
+      requested = meetingAbsenceRecipients(club.members, club.weeks, recipientWeek);
+      requireAssignment(requested, "Chọn buổi họp đã đặt lịch và chưa hủy");
+    } else requested = workGroupMembers(club.members, committees).map(member => member.id);
+  }
+  requireAssignment(Array.isArray(requested) && requested.every(item => typeof item === "string"), "Chọn người nhận hợp lệ");
+  requireAssignment(requested.length > 0 || (draft && audience === "meetingAbsent"), audience === "meetingAbsent"
+    ? "Buổi họp này chưa có thành viên xin vắng để giao bài" : "Chọn ít nhất một thành viên để giao bài.");
   const recipients = [...new Set<string>(requested)].sort();
   if (existing && !editing) {
     requireAssignment(existing.assignedBy === actor.id && existing.title === title && existing.instructions === instructions &&
-      (existing.audience ?? "members") === audience && existing.committees?.join() === committees?.join() &&
+      (existing.audience ?? "members") === audience && existing.committees?.join() === committees?.join() && existing.recipientWeek === recipientWeek &&
       existing.dueOn === dueOn && existing.dueAt === dueAt && existing.closesAt === closesAt && existing.formId === formId &&
       existing.opensAt === opensAt && existing.allowLate === allowLate && existing.allowResubmit === allowResubmit && existing.draft === draft &&
       (existing.maxPoints ?? defaultAssignmentPoints) === maxPoints && recipients.length === existing.recipients.length &&
@@ -188,7 +197,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const previousRecipients = new Set(existing?.draft ? [] : existing?.recipients ?? []);
   const visibleFrom = Math.max(opensAt ?? at, at);
   const fields = { title, instructions, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowLate, allowResubmit,
-    materials, audience, committees, recipients, draft } satisfies Partial<ClubAssignment>;
+    materials, audience, committees, recipientWeek, recipients, draft } satisfies Partial<ClubAssignment>;
   if (existing) {
     if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
       notice.kind !== "activity" || notice.target.area !== "assignment" || notice.target.assignmentId !== id ||

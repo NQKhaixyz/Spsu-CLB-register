@@ -71,6 +71,43 @@ test("The regulation template can be sent to overlapping committees again with i
   assert.equal(copies[1].maxPoints, 23);
 });
 
+test("Absence Forms reach only the selected meeting's excused members and score attendance only when requested", () => {
+  const { club, admin, present, absent, excused, none, week, at, draft } = fixture();
+  const data = { ...draft, audience: "meetingAbsent", recipients: [present.id] };
+  const newForm = (extra: Record<string, unknown>) => ({ ...data, id: crypto.randomUUID(), ...extra });
+  assert.throws(() => publishClubForm(club, admin, newForm({ settings: { anyone: true } }), at), /chỉ gửi/);
+  const pending = week.entries.find(entry => entry.memberId === none.id)!;
+  pending.status = "pending";
+  publishClubForm(club, admin, { ...data, draft: true }, at);
+  assert.deepEqual(clubFormsFor(club, excused, at), []);
+  updateClubForm(club, admin, data, at);
+  const form = club.forms![0];
+  assert.deepEqual(form.recipients, [excused.id]);
+  assert.equal(form.recipientWeek, week.id);
+  assert.equal(form.attendance, undefined);
+  for (const member of [present, absent, none]) {
+    assert.deepEqual(clubFormsFor(club, member, at), []);
+    assert.deepEqual(workspaceNotificationsFor(club, member.id, at), []);
+    assert.throws(() => submitClubForm(club, member, { id: form.id, answers: [0, 1] }, at), /quyền/);
+  }
+  pending.status = "absent";
+  updateClubForm(club, admin, { ...data, version: form.version, title: "Đổi tiêu đề Form" }, at);
+  assert.deepEqual(form.recipients, [excused.id]);
+  submitClubForm(club, excused, { id: form.id, answers: [0, 1], version: form.version }, at);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0);
+  assert.throws(() => updateClubForm(club, admin, { ...data, version: form.version, settings: { anyone: true } }, at), /chỉ gửi/);
+  const slip = newForm({ useAttendance: true });
+  publishClubForm(club, admin, slip, at);
+  submitClubForm(club, excused, { id: slip.id, answers: [0, 1] }, at);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+  assert.equal(workspaceNotificationsFor(club, excused.id, at).length, 2);
+  const afterCutoff = at + 25 * 86_400_000;
+  assert.throws(() => publishClubForm(club, admin, newForm({ useAttendance: true }), afterCutoff), /hạn ghi điểm/);
+  publishClubForm(club, admin, newForm({}), afterCutoff);
+  week.cancelled = true;
+  assert.throws(() => publishClubForm(club, admin, newForm({}), at), /Chọn buổi họp/);
+});
+
 test("Weekly regulation slips use each meeting's roster, threshold and independent responses", () => {
   const { club, admin, present, excused, week, at } = fixture();
   const next = { ...structuredClone(week), id: "2026-12-07", meetingDate: "2026-12-09" };

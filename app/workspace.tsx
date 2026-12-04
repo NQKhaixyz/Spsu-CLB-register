@@ -3626,7 +3626,7 @@ export default function Workspace() {
             duties()
           ) : activeTab === "assignments" ? (
             <ClubAssignments key={focusedWork ?? "list"} assignments={view.assignments ?? []} forms={view.forms ?? []} members={club.members}
-              focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onSubmitted={load}
+              weeks={club.weeks} selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onSubmitted={load}
               onOpenForm={(formId, assignmentId) => {
                 go("forms");
                 setFocusedWork(formId);

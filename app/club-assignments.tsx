@@ -3,7 +3,7 @@
 import { ArrowLeft, CalendarDays, ClipboardList, Clock, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { assignmentClosingTime, assignmentDeadline, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
-import { dateLabel, type Member } from "../lib/club";
+import { dateLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
 import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
@@ -23,10 +23,12 @@ const statusLabels: Record<AssignmentStatus, string> = {
 };
 const missingStatus = (work: ClubAssignmentView) => work.pastDue || work.closed ? "missing" : "notSubmitted";
 
-export default function ClubAssignments({ assignments, forms, members, isAdmin, busy, focusId, onAction, onView, onOpenForm, onSubmitted }: {
+export default function ClubAssignments({ assignments, forms, members, weeks, selectedWeek, isAdmin, busy, focusId, onAction, onView, onOpenForm, onSubmitted }: {
   assignments: ClubAssignmentView[];
   forms: ClubFormView[];
   members: Member[];
+  weeks: Week[];
+  selectedWeek: string;
   isAdmin: boolean;
   busy: boolean;
   focusId?: string;
@@ -40,7 +42,7 @@ export default function ClubAssignments({ assignments, forms, members, isAdmin, 
   const work = assignments.find(item => item.id === selected);
   if (compose) {
     const attached = new Set(assignments.filter(item => compose !== "edit" || item.id !== selected).map(item => item.formId));
-    return <AssignmentComposer members={members.filter(member => canReceiveAssignment(member) ||
+    return <AssignmentComposer weeks={weeks} selectedWeek={selectedWeek} members={members.filter(member => canReceiveAssignment(member) ||
       (compose === "edit" && work?.recipients?.includes(member.id)))} busy={busy} existing={compose === "edit" ? work : undefined}
       availableForms={forms.filter(form => !attached.has(form.id) && !form.draft && !form.settings?.anyone)}
       onClose={() => setCompose(undefined)} onAction={onAction} />;

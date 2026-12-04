@@ -3,7 +3,7 @@ import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
-import { createClub, type Member } from "../lib/club";
+import { closeWeek, createClub, newEntry, type Member, type Week } from "../lib/club";
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
@@ -46,6 +46,44 @@ test("Assignment audiences resolve one active roster snapshot across overlapping
   assert.throws(() => assignClubWork(club, admin, { ...group, id: crypto.randomUUID(), committees: ["bad"] }, createdAt), /ban hợp lệ/);
   assignClubWork(club, admin, { ...draft, id: crypto.randomUUID(), audience: "all", recipients: [] }, createdAt);
   assert.deepEqual(club.clubAssignments![1].recipients, [first.id, other.id, second.id]);
+});
+
+test("Absence homework uses the selected meeting at publication and keeps that roster on retries and edits", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  const week: Week = { id: "2026-11-30", meetingDate: "2026-12-02", time: "18:00", location: "C1", cancelled: false, closed: false,
+    entries: [newEntry(first.id), newEntry(second.id), { ...newEntry(other.id), status: "attending" }] };
+  const next = { ...week, id: "2026-12-07", meetingDate: "2026-12-09", entries: [] };
+  club.weeks = [week, next];
+  const data = { ...draft, audience: "meetingAbsent", week: week.id, recipients: [other.id] };
+  assert.throws(() => assignClubWork(club, admin, data, createdAt), /chưa có thành viên xin vắng/);
+  assert.throws(() => assignClubWork(club, admin, { ...data, week: "missing" }, createdAt), /Chọn buổi họp/);
+  assignClubWork(club, admin, { ...data, draft: true }, createdAt);
+  const work = club.clubAssignments![0];
+  assert.deepEqual(work.recipients, []);
+  assert.deepEqual(clubAssignmentsFor(club, other, createdAt), []);
+  Object.assign(week.entries[0], { status: "absent", excused: true, reason: "Trùng lịch" });
+  for (const member of [admin, { ...first, id: "paused", active: false }, { ...first, id: "late-join", joined: "2026-12-03" },
+    { ...first, id: "no-login", userId: undefined }]) {
+    if (member !== admin) club.members.push(member);
+    week.entries.push({ ...newEntry(member.id), status: "absent", excused: true });
+  }
+  closeWeek(week);
+  assert.equal(week.entries[1].status, "absent");
+  assignClubWork(club, admin, { ...data, version: 0 }, createdAt, true);
+  assert.deepEqual(work.recipients, [first.id]);
+  assert.equal(work.recipientWeek, week.id);
+  assert.equal(workspaceNotificationsFor(club, first.id, createdAt).length, 1);
+  assert.deepEqual(workspaceNotificationsFor(club, second.id, createdAt), []);
+  assert.deepEqual(clubAssignmentsFor(club, other, createdAt), []);
+  Object.assign(week.entries[0], { status: "attending", excused: false });
+  Object.assign(week.entries[1], { status: "absent", excused: true });
+  week.cancelled = true;
+  assignClubWork(club, admin, data, createdAt);
+  assignClubWork(club, admin, { ...data, version: 1, title: "Đổi tiêu đề" }, createdAt, true);
+  assert.deepEqual(work.recipients, [first.id]);
+  assert.equal(workspaceNotificationsFor(club, first.id, createdAt).length, 1);
+  assert.throws(() => assignClubWork(club, admin, { ...data, id: crypto.randomUUID() }, createdAt), /Chọn buổi họp/);
+  assert.throws(() => assignClubWork(club, admin, { ...data, week: next.id, version: 2 }, createdAt, true), /chưa có thành viên xin vắng/);
 });
 
 test("BĐH assigns work to selected members and only they receive the task and notification", t => {

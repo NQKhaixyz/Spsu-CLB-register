@@ -43,10 +43,11 @@ export function readFormSettings(fields: FormData, quiz: boolean, meeting: boole
   return advanced;
 }
 
-export function FormSettingsFields({ settings, quiz, meeting, count }: {
+export function FormSettingsFields({ settings, quiz, meeting, assignedOnly, count }: {
   settings?: AdvancedFormSettings;
   quiz: boolean;
   meeting: boolean;
+  assignedOnly?: boolean;
   count: number;
 }) {
   const [shuffle, setShuffle] = useState<string>(settings?.shuffle ?? "");
@@ -56,7 +57,7 @@ export function FormSettingsFields({ settings, quiz, meeting, count }: {
   return <>
     <details className="advanced-form-settings">
       <summary>Quyền trả lời và hiển thị</summary>
-      {!meeting && <Field label="Ai có thể trả lời"><select name="access" defaultValue={settings?.anyone ? "anyone" : "team"}>
+      {!meeting && !assignedOnly && <Field label="Ai có thể trả lời"><select name="access" defaultValue={settings?.anyone ? "anyone" : "team"}>
         <option value="team">Thành viên được giao</option><option value="anyone">Bất kỳ ai có liên kết</option>
       </select></Field>}
       {switches.map(([key, label, initial]) => !(meeting && key === "recordName") && <label key={key} className="form-answer-option">
