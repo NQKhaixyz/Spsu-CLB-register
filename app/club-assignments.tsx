@@ -17,6 +17,7 @@ import { MemberName } from "./member-identity";
 import { Badge, Button, Dialog, Empty, PanelHead } from "./ui";
 import { WorkFileLinks } from "./work-file-fields";
 import { WorkTypeDialog, type NewWork } from "./work-type-dialog";
+import { WorkText } from "./work-text";
 
 const dueLabel = (work: ClubAssignmentView) => work.dueAt !== undefined ? notificationClock.format(work.dueAt)
   : work.dueOn ? dateLabel(work.dueOn, true) : undefined;
@@ -184,7 +185,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         </section>}
         {work.instructions && <section>
           <h3>Hướng dẫn</h3>
-          <p className="assignment-text">{work.instructions}</p>
+          <p className="assignment-text"><WorkText text={work.instructions} emphasis={work.instructionsEmphasis} /></p>
         </section>}
         {!!work.materials?.length && <section className="assignment-answer">
           <h3>Tài liệu</h3><WorkFileLinks files={work.materials} href={id => workFileUrl(id, { assignment: work.id })} />

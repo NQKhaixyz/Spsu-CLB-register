@@ -13,6 +13,7 @@ import { formResultsUrl, loadFormResults, type AnswerDetail } from "./club-forms
 import type { FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
 import { ScoreInput } from "./score-input";
+import { WorkText } from "./work-text";
 import { Button, Dialog, Field } from "./ui";
 import { selectedWorkFiles, WorkFileField, WorkFileLinks } from "./work-file-fields";
 
@@ -112,7 +113,7 @@ export function AssignmentSubmissionContent({ workId, form, memberId, submission
       </p>}
       <ol className="assignment-form-answers">
         {form.questions.map((question, index) => <li key={index}>
-          <strong>{question.prompt}</strong>
+          <span className="work-question-title"><WorkText text={question.prompt} emphasis={question.promptEmphasis} /></span>
           <p className="assignment-text">{formatFormAnswer(question, detail.answers[index] ?? null) || "Bỏ trống"}</p>
         </li>)}
       </ol>

@@ -9,6 +9,7 @@ import { workFileUrl } from "../lib/work-files";
 import { FormAnswerFields, type FormInput } from "./form-answer-fields";
 import { Badge, Button, Empty, PanelHead } from "./ui";
 import { WorkFileLinks } from "./work-file-fields";
+import { WorkText } from "./work-text";
 
 type EntryDetail = { answers: FormAnswer[]; questions: FormQuestion[]; result: FormResult; editedAt: number };
 const resultLabels = { pass: "Đạt", fail: "Chưa đạt", pending: "Chờ chấm" };
@@ -34,7 +35,7 @@ export function AnswerItems({ formId, attempt, questions, answers }: { formId: s
       const files = answer && typeof answer === "object" && !Array.isArray(answer) ? answer.files : undefined;
       const feedback = expected !== null && (correctFormAnswer(question, answer) ? question.correctFeedback : question.incorrectFeedback);
       return <li key={index}>
-        <strong>{question.prompt}</strong>
+        <span className="work-question-title"><WorkText text={question.prompt} emphasis={question.promptEmphasis} /></span>
         {files?.length ? <WorkFileLinks files={files} href={id => workFileUrl(id, { form: formId, attempt })} />
           : <p className="assignment-text">{formatFormAnswer(question, answer) || "Bỏ trống"}</p>}
         {expected !== null && questionScore(question) === "auto" && <p className="hint">Đáp án · {formatFormAnswer(question, expected)}</p>}
@@ -171,7 +172,8 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="form-runner">
-    {publicPage && <><PanelHead title={view.title} />{view.description && <p className="assignment-text">{view.description}</p>}</>}
+    {publicPage && <><PanelHead title={view.title} />{view.description && <p className="assignment-text">
+      <WorkText text={view.description} emphasis={view.descriptionEmphasis} /></p>}</>}
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>

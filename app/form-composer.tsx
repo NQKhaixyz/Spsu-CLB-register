@@ -14,6 +14,8 @@ import {
 import { canChangeScoreThrough } from "../lib/score-deadlines";
 import { parseAdvancedFormSettings, type AdvancedFormSettings } from "../lib/form-settings";
 import { FormAnswerFields } from "./form-answer-fields";
+import type { WorkTextValue } from "../lib/work-emphasis";
+import { WorkText, WorkTextField } from "./work-text";
 import { FormSettingsFields, readFormSettings } from "./form-settings-fields";
 import { DateTimeInput } from "./time-input";
 import { AbsenceRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
@@ -50,7 +52,8 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   const [mode, setMode] = useState<FormMode>(existing?.mode ?? template?.mode ?? "quiz");
   const [audience, setAudience] = useState<FormAudience>(existing?.audience ?? (template ? "members" : "all"));
   const [title, setTitle] = useState(existing?.title ?? template?.title ?? "");
-  const [description, setDescription] = useState(existing?.description ?? template?.description ?? "");
+  const [description, setDescription] = useState<WorkTextValue>(() => ({ text: existing?.description ?? template?.description ?? "",
+    emphasis: existing?.descriptionEmphasis ?? template?.descriptionEmphasis }));
   const [templateSave, setTemplateSave] = useState(() => ({ id: uid(), operationId: uid(), version: 0 }));
   const [picked, setPicked] = useState<string[]>(existing?.audience === "members" ? existing.recipients ?? [] : []);
   const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
@@ -109,7 +112,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         const previousThreshold = existing?.attendance?.threshold ?? template?.threshold;
         const accepted = await onAction("saveFormTemplate", {
           ...templateSave, sourceFormId: existing?.id, sourceTemplateId: template?.id,
-          title, description, mode, questions: questionPayload(), settings, showResults,
+          title, description: description.text, descriptionEmphasis: description.emphasis, mode, questions: questionPayload(), settings, showResults,
           threshold: mode !== "quiz" ? undefined : threshold !== null && threshold !== "" ? Number(threshold)
             : previousThreshold !== undefined && previousThreshold <= count ? previousThreshold : undefined,
         }, "Đã lưu mẫu vào thư viện Form", false, setError, uploads);
@@ -128,7 +131,8 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         ...(useAttendance ? { week: fields.get("week"), threshold: Number(fields.get("threshold")) } : {}),
       };
       const accepted = await onAction(existing ? "updateForm" : "publishForm", {
-        id, title, description, version: existing?.version ?? 0, opensAt: fields.get("opensAt"), endsAt: fields.get("endsAt"),
+        id, title, description: description.text, descriptionEmphasis: description.emphasis, version: existing?.version ?? 0,
+        opensAt: fields.get("opensAt"), endsAt: fields.get("endsAt"),
         showResults, acceptResponses: fields.has("acceptResponses"), draft, sourceTemplateId: template?.id, settings, ...details,
       }, draft ? "Đã lưu bản nháp" : existing && !existing.draft ? "Đã lưu Form" : "Đã đăng Form", false, setError, uploads);
       if (accepted) onClose();
@@ -158,7 +162,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
       }}><Eye size={17} aria-hidden="true" /> Xem trước</Button>}
     </div>
     {preview && <div className="form-preview">
-      <PanelHead title={title.trim() || "Xem trước Form"} description={description.trim()} />
+      <PanelHead title={title.trim() || "Xem trước Form"} description={description.text.trim() && <WorkText {...description} />} />
       <FormAnswerFields questions={preview.questions} settings={preview.settings} preview formId={id} attempt={id} imageUrls={preview.images} />
     </div>}
     <form ref={editor} onSubmit={save} hidden={!!preview}>
@@ -176,9 +180,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
             </select>
           </Field>}
           <Field label="Tiêu đề"><input value={title} onChange={event => setTitle(event.target.value)} maxLength={formLimits.title} required /></Field>
-          <Field label="Mô tả"><textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={formLimits.description} /></Field>
+          <WorkTextField label="Mô tả" value={description} onChange={setDescription} limit={formLimits.description} busy={busy} />
           {!locked && <>
-            {questions.map((q, index) => <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length}
+            {questions.map((q, index) => <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length} busy={busy}
               onChange={values => change(q.id, values)}
               onMove={direction => move(index, direction)}
               onCopy={() => setQuestions(items => [...items.slice(0, index + 1), { ...q, id: uid() }, ...items.slice(index + 1)])}
@@ -239,11 +243,12 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   </section>;
 }
 
-function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onMove }: {
+function QuestionEditor({ q, index, mode, total, busy, onChange, onRemove, onCopy, onMove }: {
   q: Draft;
   index: number;
   mode: FormMode;
   total: number;
+  busy: boolean;
   onChange: (values: Partial<Draft>) => void;
   onRemove: () => void;
   onCopy: () => void;
@@ -273,9 +278,9 @@ function QuestionEditor({ q, index, mode, total, onChange, onRemove, onCopy, onM
         <Button variant="secondary" aria-label="Xóa câu" disabled={total === 1} onClick={onRemove}><Trash2 size={16} /></Button>
       </div>
     </div>
-    <Field label="Nội dung câu hỏi">
-      <input value={q.prompt} maxLength={formLimits.question} required onChange={event => onChange({ prompt: event.target.value })} />
-    </Field>
+    <WorkTextField label="Nội dung câu hỏi" value={{ text: q.prompt, emphasis: q.promptEmphasis }}
+      onChange={({ text, emphasis }) => onChange({ prompt: text, promptEmphasis: emphasis })}
+      limit={formLimits.question} required compact busy={busy} />
     <Field label="Ảnh minh họa"><input type="file" accept={workImageAccept} onChange={event => onChange({ newImage: event.target.files?.[0] })} /></Field>
     {(q.image || q.newImage) && <div className="form-detail-header"><span>{q.newImage?.name ?? q.image?.name}</span>
       <Button variant="secondary" onClick={() => onChange({ image: undefined, newImage: undefined })}>Gỡ ảnh</Button></div>}

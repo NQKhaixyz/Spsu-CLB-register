@@ -8,6 +8,7 @@ import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
 import { guestFormMember, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
 import { shuffledIndices } from "../lib/form-settings";
+import { formEntryView } from "../lib/form-entry";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -43,6 +44,36 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("Form emphasis survives trimming, template reuse, member and public entry, and can be cleared", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const body = { ...draft, threshold: 1, mode: "quiz", audience: "members", recipients: [present.id],
+    description: " Ban cán sự đọc kỹ ", descriptionEmphasis: [[0, 11, "bold"], [12, 19, "italic"]],
+    questions: [{ ...draft.questions[0], prompt: "  Đọc 📖\nkỹ  ", promptEmphasis: [[2, 5, "bold"], [6, 8, "italic"], [9, 11, "both"]] }] };
+  const saved = formTemplateContent(club, admin, body);
+  const bands = [[0, 3, "bold"], [4, 6, "italic"], [7, 9, "both"]];
+  assert.equal(saved.questions[0].prompt, "Đọc 📖\nkỹ");
+  assert.deepEqual(saved.questions[0].promptEmphasis, bands);
+  publishClubForm(club, admin, { ...body, ...saved }, at);
+  const memberView = workspaceView(club, { userId: present.userId!, displayName: present.name, email: "" }, 1).forms?.[0];
+  assert.ok(memberView);
+  const form = club.forms![0];
+  for (const view of [memberView, formEntryView(club, form, present, at)]) {
+    assert.equal(view.description, saved.description);
+    assert.deepEqual(view.descriptionEmphasis, saved.descriptionEmphasis);
+    assert.deepEqual(view.questions[0].promptEmphasis, bands);
+    assert.equal(view.questions[0].correct, undefined);
+  }
+  assert.throws(() => formTemplateContent(club, admin, { ...body, descriptionEmphasis: [[0, 3, "bold"], [2, 5, "italic"]] }), /Định dạng/);
+  const plain = { ...body, description: "**Nguyên văn**", descriptionEmphasis: [],
+    questions: [{ ...draft.questions[0], prompt: "<b>Nguyên văn</b>" }] };
+  updateClubForm(club, admin, plain, at + 1);
+  const cleared = formEntryView(club, form, present, at + 2);
+  assert.equal(cleared.description, plain.description);
+  assert.equal(cleared.descriptionEmphasis, undefined);
+  assert.equal(cleared.questions[0].prompt, plain.questions[0].prompt);
+  assert.equal(cleared.questions[0].promptEmphasis, undefined);
+});
 
 test("Saving a reusable Form preserves its definition without publishing or copying delivery or responses", () => {
   const { club, admin, present, at, draft } = fixture();

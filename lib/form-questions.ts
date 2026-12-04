@@ -1,5 +1,6 @@
 import { validIsoDate } from "./vietnam-date-time";
 import type { WorkFile } from "./work-files";
+import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
 
 export const formLimits = {
   title: 100, description: 1000, questions: 30, question: 1000, options: 10, option: 500, text: 2000, section: 100,
@@ -11,6 +12,7 @@ export type FormAnswer = number | string | number[] | { files: WorkFile[] } | nu
 export type FormQuestion = {
   type?: FormQuestionType;
   prompt: string;
+  promptEmphasis?: WorkEmphasis;
   options: string[];
   required?: boolean;
   section?: string;
@@ -62,6 +64,8 @@ export function parseFormQuestions(input: unknown, mode: FormMode, images: Reado
     };
     const image = images.get(String(raw.imageId ?? ""));
     if (image) question.image = image;
+    const emphasis = parseWorkEmphasis(raw.prompt, raw.promptEmphasis);
+    if (emphasis) question.promptEmphasis = emphasis;
     const section = formText(raw.section, formLimits.section, label + " có tiêu đề phần quá dài.", false);
     if (section) question.section = section;
     if (hasOptions(type)) {

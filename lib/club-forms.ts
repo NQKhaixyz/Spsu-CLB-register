@@ -14,6 +14,7 @@ import { canChangeScoreThrough, scoreChangeCutoff } from "./score-deadlines";
 import { parseVietnamDateTime } from "./vietnam-date-time";
 import { appendActivityNotices } from "./workspace-notifications";
 import { workFileKey, type WorkFile } from "./work-files";
+import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
 
 export type FormAudience = WorkAudience | "meeting";
 export type FormResult = {
@@ -55,6 +56,7 @@ export type ClubForm = {
   id: string;
   title: string;
   description: string;
+  descriptionEmphasis?: WorkEmphasis;
   audience: FormAudience;
   recipientWeek?: string;
   committees?: CommitteeKind[];
@@ -122,7 +124,8 @@ function formSettings(data: Record<string, unknown>, mode: FormMode, assignmentC
   requireForm(opensAt === undefined || endsAt === undefined || opensAt < endsAt, "Giờ đóng phải sau giờ mở Form.");
   requireForm(assignmentClose === undefined || opensAt === undefined || opensAt < assignmentClose,
     "Giờ mở Form phải trước giờ đóng bài tập đã liên kết.");
-  return { title, description, opensAt, endsAt, showResults: mode === "quiz" && data.showResults !== false };
+  const descriptionEmphasis = parseWorkEmphasis(data.description, data.descriptionEmphasis);
+  return { title, description, descriptionEmphasis, opensAt, endsAt, showResults: mode === "quiz" && data.showResults !== false };
 }
 
 function formDefinition(club: Club, data: Record<string, unknown>, at: number, assignmentClose?: number, existing?: ClubForm):

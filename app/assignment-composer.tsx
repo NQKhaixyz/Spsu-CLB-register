@@ -11,6 +11,8 @@ import { parseScoreInput } from "../lib/score-format";
 import { vietnamInputTime } from "../lib/vietnam-date-time";
 import type { FormAct } from "./form-composer";
 import { ScoreInput } from "./score-input";
+import type { WorkTextValue } from "../lib/work-emphasis";
+import { WorkTextField } from "./work-text";
 import { DateTimeInput } from "./time-input";
 import { Button, Field, PanelHead } from "./ui";
 import { selectedWorkFiles, WorkFileField } from "./work-file-fields";
@@ -31,6 +33,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
   const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
   const [picked, setPicked] = useState<string[]>(existing?.recipients ?? []);
   const [title, setTitle] = useState(existing?.title ?? "");
+  const [instructions, setInstructions] = useState<WorkTextValue>(() => ({ text: existing?.instructions ?? "", emphasis: existing?.instructionsEmphasis }));
   const [recipientWeek, setRecipientWeek] = useState(existing?.recipientWeek ?? selectedWeek);
   const [formId, setFormId] = useState(existing?.formId ?? "");
   const [error, setError] = useState("");
@@ -67,7 +70,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
     try {
       const files = selectedWorkFiles(fields, "file", keepMaterials.length);
       if (await onAction(existing ? "editClubAssignment" : "assignClubWork", {
-        id, version: existing?.version ?? 0, title: fields.get("title"), instructions: fields.get("instructions"),
+        id, version: existing?.version ?? 0, title: fields.get("title"), instructions: instructions.text, instructionsEmphasis: instructions.emphasis,
         dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), closesAt: fields.get("closesAt"),
         allowLate: fields.has("allowLate"), allowResubmit: fields.has("allowResubmit"),
         maxPoints, formId, audience, committees, recipients, week: audience === "meetingAbsent" ? recipientWeek : undefined, draft, keepMaterials,
@@ -85,7 +88,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
       <div className="work-editor-layout">
         <div className="work-editor-fields">
           <Field label="Tiêu đề"><input name="title" value={title} onChange={event => setTitle(event.target.value)} maxLength={assignmentLimits.title} required /></Field>
-          <Field label="Hướng dẫn"><textarea name="instructions" rows={5} defaultValue={existing?.instructions} maxLength={assignmentLimits.instructions} /></Field>
+          <WorkTextField label="Hướng dẫn" value={instructions} onChange={setInstructions} limit={assignmentLimits.instructions} busy={busy} />
           <WorkFileField label="Tài liệu đính kèm" files={existing?.materials} keepName="keepMaterials" />
           {availableForms.length > 0 && <Field label="Cách nộp" hint={form ? "Giao cho những người đã nhận Form này" : undefined}>
             <select value={formId} onChange={event => {

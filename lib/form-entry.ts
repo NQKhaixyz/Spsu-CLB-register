@@ -5,11 +5,13 @@ import { formEntryDeadline } from "./form-attempts";
 import { isFormClosed } from "./form-schedule";
 import { autoQuestionCount, questionPoints, visibleFormQuestion, type FormAnswer, type FormQuestion } from "./form-questions";
 import type { AdvancedFormSettings } from "./form-settings";
+import type { WorkEmphasis } from "./work-emphasis";
 
 export type FormEntryView = {
   id: string;
   title: string;
   description: string;
+  descriptionEmphasis?: WorkEmphasis;
   version: number;
   mode: "survey" | "quiz";
   questions: FormQuestion[];
@@ -39,7 +41,8 @@ export function formEntryView(club: Club, form: ClubForm, viewer: Member, now: n
   const assignment = linkedAssignment(club, form.id);
   if (assignment && assignmentIsVisible(assignment, now) && assignment.recipients.includes(viewer.id)) settings.editResponses = false;
   return {
-    id: form.id, title: form.title, description: form.description, mode: form.mode ?? "quiz", version: form.version ?? 0,
+    id: form.id, title: form.title, description: form.description, descriptionEmphasis: form.descriptionEmphasis,
+    mode: form.mode ?? "quiz", version: form.version ?? 0,
     questions: form.questions.map(question => visibleFormQuestion(question, settings.practice === true)),
     settings, closed, scheduled, canStart: !closed && !scheduled && formAllowsAnother(club, form, viewer.id),
     opensAt: form.opensAt, endsAt: Number.isFinite(endsAt) ? endsAt : undefined, now,

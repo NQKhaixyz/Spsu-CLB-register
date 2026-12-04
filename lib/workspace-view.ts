@@ -28,8 +28,9 @@ function currentTerminology<T>(value: T): T {
   if (Array.isArray(value)) return value.map(currentTerminology) as T;
   if (!value || typeof value !== "object") return value;
   const dutyShift = "period" in value && "assignments" in value;
+  const form = "questions" in value && "audience" in value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
-    typeof item === "string" && displayTextFields.has(key) && !(dutyShift && key === "location")
+    typeof item === "string" && displayTextFields.has(key) && !(dutyShift && key === "location") && !(form && key === "description")
       ? displayText(item)
       : currentTerminology(item),
   ])) as T;

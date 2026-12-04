@@ -9,6 +9,7 @@ import { displayMessage } from "../lib/display-message";
 import { notificationClock } from "./feedback-notifications";
 import FormRunner, { AnswerItems, EntryResult } from "./form-runner";
 import { FormComposer, type FormAct } from "./form-composer";
+import { WorkText } from "./work-text";
 import type { ClubAssignmentView } from "../lib/club-assignments";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, PanelHead } from "./ui";
@@ -63,7 +64,7 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
       </Badge>
     </div>
     <PanelHead title={form.title || "Form chưa có tên"} />
-    {form.description && <p className="assignment-text">{form.description}</p>}
+    {form.description && <p className="assignment-text"><WorkText text={form.description} emphasis={form.descriptionEmphasis} /></p>}
     <div className="form-status-details">
       {form.attendance && <span>Phiếu điểm danh {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
         ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>}
@@ -222,7 +223,7 @@ function FormSummary({ form }: { form: ClubFormView }) {
       const row = result.questions[index];
       if (!row) return null;
       return <li key={index}>
-        <strong>{question.prompt}</strong>
+        <span className="work-question-title"><WorkText text={question.prompt} emphasis={question.promptEmphasis} /></span>
         <p className="hint">{row.answered}/{count} người trả lời</p>
         {row.correctRate !== undefined && <p className="hint">Tỷ lệ đúng {Math.round(row.correctRate * 100)}%</p>}
         {row.counts.map((responses, choice) => {
@@ -281,7 +282,8 @@ function ReviewAnswer({ form, attempt, busy, onAction, onClose }: {
         <EntryResult result={detail.result} maximum={form.maxPoints} />
       </div>
       <AnswerItems formId={form.id} attempt={attempt} questions={detail.questions} answers={detail.answers} />
-      {detail.toGrade?.map(index => <Field key={index} label={`Điểm câu ${index + 1} · ${form.questions[index].prompt}`}>
+      {detail.toGrade?.map(index => <Field key={index} label={<>Điểm câu {index + 1} · <WorkText
+        text={form.questions[index].prompt} emphasis={form.questions[index].promptEmphasis} /></>}>
         <input name={"mark-" + index} type="number" min={0} max={questionPoints(form.questions[index])} defaultValue={detail.marks?.[index]} />
       </Field>)}
       {onAction && form.mode === "quiz" && <>

@@ -5,6 +5,7 @@ import { correctQuestionAnswer, formLimits, formatFormAnswer, parseFormAnswers, 
 import { shuffledIndices, type AdvancedFormSettings } from "../lib/form-settings";
 import { workFileUrl } from "../lib/work-files";
 import { Button } from "./ui";
+import { WorkText } from "./work-text";
 import { workFileAccept } from "./work-file-fields";
 
 export type FormInput = { answers: FormAnswer[]; uploads: [string, File][]; keepFiles: string[] };
@@ -88,7 +89,7 @@ export function FormAnswerFields({ questions, busy = false, onAnswer, onDraft, o
       return <div key={index} className="form-answer-group">
       {question.section && <h3 className="form-section-title">{question.section}</h3>}
       <fieldset className="club-form-question">
-        <legend>{!settings?.hideNumbers && `${displayIndex + 1}. `}{question.prompt || "Câu hỏi"}{question.required !== false &&
+        <legend>{!settings?.hideNumbers && `${displayIndex + 1}. `}<WorkText text={question.prompt || "Câu hỏi"} emphasis={question.promptEmphasis} />{question.required !== false &&
           <span className="form-required" aria-label="Bắt buộc"> *</span>}</legend>
         {image && <img src={image} alt="Ảnh minh họa câu hỏi" className="form-question-image" loading="lazy" />}
         {questionPoints(question) > 0 && <p className="hint form-question-hint">{questionPoints(question)} điểm</p>}

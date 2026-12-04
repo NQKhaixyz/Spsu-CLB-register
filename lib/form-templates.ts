@@ -4,10 +4,12 @@ import { parseAdvancedFormSettings, type AdvancedFormSettings } from "./form-set
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
 import type { WorkFile } from "./work-files";
+import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
 
 export type FormTemplateContent = {
   title: string;
   description: string;
+  descriptionEmphasis?: WorkEmphasis;
   mode: FormMode;
   questions: FormQuestion[];
   showResults: boolean;
@@ -63,7 +65,8 @@ export function formTemplateContent(club: Club, member: Member | undefined, data
   const threshold = data.threshold;
   requireForm(threshold === undefined || (mode === "quiz" && typeof threshold === "number" && Number.isInteger(threshold) &&
     threshold >= 0 && threshold <= autoQuestionCount(questions)), "Kiểm tra lại số câu đúng để đạt phiếu điểm danh");
-  return { title, description, mode, questions, settings, showResults: mode === "quiz" && data.showResults !== false, threshold };
+  const descriptionEmphasis = parseWorkEmphasis(data.description, data.descriptionEmphasis);
+  return { title, description, descriptionEmphasis, mode, questions, settings, showResults: mode === "quiz" && data.showResults !== false, threshold };
 }
 
 // The body is written to a fresh immutable object before the metadata changes in the club transaction.

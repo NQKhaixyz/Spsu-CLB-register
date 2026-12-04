@@ -78,6 +78,47 @@
 .form-summary-stats > div { min-width: 90px; padding: 8px; background: var(--surface-warm); border: 1px solid var(--line); border-radius: 8px; }
 .form-summary-stats dd { margin: 0; font-weight: 700; }
 .club-form-results li small { display: block; }
+
+.work-emphasis-field { display: grid; gap: 6px; min-width: 0; margin-block-end: 16px; }
+.work-emphasis-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.work-emphasis-label [role="group"] { display: flex; gap: 2px; }
+.work-emphasis-label button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--green) 13%, var(--surface-warm));
+  border-color: var(--green);
+}
+.work-editable {
+  min-height: 6rem;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-warm);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.work-emphasis-field.compact .work-editable { min-height: 2.75rem; }
+.work-editable:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+.work-editable p { margin: 0; }
+.work-styled-text, .form-preview .panel-head p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-question-title { font-weight: 700; }
+.work-question-title .work-styled-text, .club-form-question legend .work-styled-text { font-weight: 500; }
+.work-styled-text strong, .work-editable strong { font-weight: 750; }
+.work-styled-text em, .work-editable em { font-style: italic; }
+@media (max-width: 640px) {
+  .work-editable { font-size: 16px; }
+  .work-emphasis-label .bulletin-rich-tool { width: 44px; min-height: 44px; }
+}
 @media (max-width: 820px) {
   .assignment-detail-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "points" "content"; }
 }

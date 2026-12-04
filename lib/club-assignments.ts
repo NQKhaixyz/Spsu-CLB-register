@@ -5,6 +5,7 @@ import { isFormClosed } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
 import { formatScore } from "./score-format";
+import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
 import { parseVietnamDateTime, validIsoDate } from "./vietnam-date-time";
 import { appendActivityNotices } from "./workspace-notifications";
 import { workFileKey, workFileLimit, type WorkFile } from "./work-files";
@@ -31,6 +32,7 @@ export type ClubAssignment = {
   id: string;
   title: string;
   instructions: string;
+  instructionsEmphasis?: WorkEmphasis;
   opensAt?: number;
   publishedAt?: number;
   draft?: true;
@@ -113,6 +115,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(isNoticeId(id), "Mã bài tập không hợp lệ.");
   const title = boundedText(data.title, assignmentLimits.title, "Tiêu đề");
   const instructions = boundedText(data.instructions, assignmentLimits.instructions, "Hướng dẫn");
+  const instructionsEmphasis = parseWorkEmphasis(data.instructions, data.instructionsEmphasis);
   const dueOn = boundedText(data.dueOn, 10, "Hạn nộp") || undefined;
   const dueAt = parseVietnamDateTime(data.dueAt);
   const closesAt = parseVietnamDateTime(data.closesAt);
@@ -150,6 +153,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const recipients = [...new Set<string>(requested)].sort();
   if (existing && !editing) {
     requireAssignment(existing.assignedBy === actor.id && existing.title === title && existing.instructions === instructions &&
+      JSON.stringify(existing.instructionsEmphasis) === JSON.stringify(instructionsEmphasis) &&
       (existing.audience ?? "members") === audience && existing.committees?.join() === committees?.join() && existing.recipientWeek === recipientWeek &&
       existing.dueOn === dueOn && existing.dueAt === dueAt && existing.closesAt === closesAt && existing.formId === formId &&
       existing.opensAt === opensAt && existing.allowLate === allowLate && existing.allowResubmit === allowResubmit && existing.draft === draft &&
@@ -196,7 +200,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(materials.length <= workFileLimit, `Đính kèm tối đa ${workFileLimit} tài liệu.`);
   const previousRecipients = new Set(existing?.draft ? [] : existing?.recipients ?? []);
   const visibleFrom = Math.max(opensAt ?? at, at);
-  const fields = { title, instructions, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowLate, allowResubmit,
+  const fields = { title, instructions, instructionsEmphasis, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowLate, allowResubmit,
     materials, audience, committees, recipientWeek, recipients, draft } satisfies Partial<ClubAssignment>;
   if (existing) {
     if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>

@@ -25,6 +25,20 @@ function fixture() {
   return { club, admin, first, second, other, draft };
 }
 
+test("Assignment formatting is preserved for recipients, survives a retry and can be removed on edit", () => {
+  const { club, admin, first, draft } = fixture();
+  const formatted = { ...draft, instructions: "  Đọc kỹ  ", instructionsEmphasis: [[0, 5, "both"], [6, 10, "italic"]] };
+  assignClubWork(club, admin, formatted, createdAt);
+  assignClubWork(club, admin, formatted, createdAt);
+  const view = clubAssignmentsFor(club, first, createdAt);
+  assert.equal(view.length, 1);
+  assert.equal(view[0].instructions, "Đọc kỹ");
+  assert.deepEqual(view[0].instructionsEmphasis, [[0, 3, "both"], [4, 6, "italic"]]);
+  assert.throws(() => assignClubWork(club, admin, { ...formatted, instructionsEmphasis: [] }, createdAt), /Mã bài tập/);
+  assignClubWork(club, admin, { ...formatted, instructionsEmphasis: [], version: view[0].version ?? 0 }, createdAt + 1, true);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 1)[0].instructionsEmphasis, undefined);
+});
+
 test("The shared homework list includes standalone Forms and merges linked work for its own recipients", () => {
   const { club, admin, first, second, other, draft } = fixture();
   const form = { id: crypto.randomUUID(), title: "Phiếu", audience: "members", recipients: [first.id, second.id],
