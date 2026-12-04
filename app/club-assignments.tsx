@@ -1,19 +1,22 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, ClipboardList, Clock, Plus } from "lucide-react";
+import { ArrowLeft, CalendarDays, ClipboardList, Clock, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { assignmentClosingTime, assignmentDeadline, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
 import { dateLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
 import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
+import { assignedWorkList, type WorkFocus, type WorkListEntry } from "../lib/work-list";
 import { AssignmentComposer } from "./assignment-composer";
 import { AssignmentGradeDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
 import { notificationClock } from "./feedback-notifications";
-import type { FormAct } from "./form-composer";
+import FormDetail from "./club-forms";
+import { FormComposer, type FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
 import { Badge, Button, Dialog, Empty, PanelHead } from "./ui";
 import { WorkFileLinks } from "./work-file-fields";
+import { WorkTypeDialog, type NewWork } from "./work-type-dialog";
 
 const dueLabel = (work: ClubAssignmentView) => work.dueAt !== undefined ? notificationClock.format(work.dueAt)
   : work.dueOn ? dateLabel(work.dueOn, true) : undefined;
@@ -23,7 +26,7 @@ const statusLabels: Record<AssignmentStatus, string> = {
 };
 const missingStatus = (work: ClubAssignmentView) => work.pastDue || work.closed ? "missing" : "notSubmitted";
 
-export default function ClubAssignments({ assignments, forms, members, weeks, selectedWeek, isAdmin, busy, focusId, onAction, onView, onOpenForm, onSubmitted }: {
+export default function ClubAssignments({ assignments, forms, members, weeks, selectedWeek, isAdmin, busy, focus, onAction, onNavigate, onSubmitted }: {
   assignments: ClubAssignmentView[];
   forms: ClubFormView[];
   members: Member[];
@@ -31,46 +34,77 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
   selectedWeek: string;
   isAdmin: boolean;
   busy: boolean;
-  focusId?: string;
+  focus?: WorkFocus;
   onAction: FormAct;
-  onView: (id: string) => void;
-  onOpenForm: (formId: string, assignmentId: string) => void;
+  onNavigate: (target?: WorkFocus) => void;
   onSubmitted: () => Promise<void>;
 }) {
-  const [selected, setSelected] = useState(focusId);
-  const [compose, setCompose] = useState<"new" | "edit">();
-  const work = assignments.find(item => item.id === selected);
-  if (compose) {
-    const attached = new Set(assignments.filter(item => compose !== "edit" || item.id !== selected).map(item => item.formId));
-    return <AssignmentComposer weeks={weeks} selectedWeek={selectedWeek} members={members.filter(member => canReceiveAssignment(member) ||
-      (compose === "edit" && work?.recipients?.includes(member.id)))} busy={busy} existing={compose === "edit" ? work : undefined}
-      availableForms={forms.filter(form => !attached.has(form.id) && !form.draft && !form.settings?.anyone)}
-      onClose={() => setCompose(undefined)} onAction={onAction} />;
+  const [compose, setCompose] = useState<NewWork | { mode: "choose" | "edit" }>();
+  const work = focus?.area === "assignment" ? assignments.find(item => item.id === focus.id) : undefined;
+  const form = focus?.area === "form" ? forms.find(item => item.id === focus.id) : undefined;
+  let availableForms: ClubFormView[] = [];
+  if (isAdmin && compose) {
+    const close = () => setCompose(undefined);
+    if (compose.mode === "form") return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
+      template={compose.template} busy={busy} onClose={close} onAction={onAction} />;
+    const attached = new Set(assignments.filter(item => compose.mode !== "edit" || item.id !== work?.id).map(item => item.formId));
+    availableForms = forms.filter(item => !attached.has(item.id) && !item.draft && !item.settings?.anyone && item.settings?.recordName !== false);
+    if (compose.mode === "assignment" || (compose.mode === "edit" && work)) {
+      const existing = compose.mode === "edit" ? work : undefined;
+      const initialForm = compose.mode === "assignment" ? availableForms.find(item => item.id === compose.formId) : undefined;
+      return <AssignmentComposer weeks={weeks} selectedWeek={selectedWeek} members={members.filter(member =>
+        canReceiveAssignment(member) || existing?.recipients?.includes(member.id))} busy={busy} existing={existing}
+        initialForm={initialForm} availableForms={existing || initialForm ? availableForms : []}
+        onClose={close} onAction={onAction} />;
+    }
   }
   if (work) return <AssignmentDetail key={work.id} work={work} form={forms.find(item => item.id === work.formId)}
-    isAdmin={isAdmin} busy={busy} onBack={() => setSelected(undefined)}
-    onEdit={() => setCompose("edit")}
-    onOpenForm={formId => onOpenForm(formId, work.id)} onRefresh={onSubmitted} onAction={onAction} />;
-
+    isAdmin={isAdmin} busy={busy} onBack={() => onNavigate()} onEdit={() => setCompose({ mode: "edit" })}
+    onOpenForm={id => onNavigate({ area: "form", id, returnTo: work.id })} onRefresh={onSubmitted} onAction={onAction} />;
+  if (form) {
+    const linkedWork = assignments.find(item => item.formId === form.id);
+    const parent = linkedWork && linkedWork.id === focus?.returnTo ? linkedWork : undefined;
+    return <FormDetail key={form.id} form={form} linkedWork={linkedWork} members={members} weeks={weeks}
+      selectedWeek={selectedWeek} busy={busy} isAdmin={isAdmin} onAction={onAction} onRefresh={onSubmitted}
+      backToWork={!!parent} onBack={() => onNavigate(parent ? { area: "assignment", id: parent.id } : undefined)}
+      onDeleted={() => onNavigate()} />;
+  }
+  const entries = assignedWorkList(assignments, forms);
   return <section className="panel club-forms-panel">
     <PanelHead title={isAdmin ? "Bài đã giao" : "Bài được giao"} action={isAdmin &&
-      <Button onClick={() => setCompose("new")}><Plus size={16} aria-hidden="true" /> Giao bài</Button>} />
-    {assignments.length ? <ul className="club-form-list">
-      {assignments.map(item => {
-        const due = dueLabel(item);
-        return <li key={item.id}>
-          <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
-            <ClipboardList size={20} aria-hidden="true" />
-            <span><strong>{item.title}</strong>{due && <small>Hạn nộp {due}</small>}</span>
-            <span className="form-list-status">{isAdmin ? item.draft ? "Bản nháp" : (item.opensAt ?? 0) > Date.now()
-              ? "Đã hẹn giờ" : `${item.submissions?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
-              : item.submitted?.grade && item.submitted.status === "returned" ? `${formatScore(item.submitted.grade.points)}/${formatScore(item.maxPoints)} điểm`
-                : item.savedDraft && !item.submitted && !item.closed ? "Đã lưu nháp" : statusLabels[item.submitted?.status ?? missingStatus(item)]}</span>
-          </button>
-        </li>;
-      })}
+      <Button onClick={() => setCompose({ mode: "choose" })} disabled={busy}><Plus size={16} aria-hidden="true" /> Giao bài</Button>} />
+    {entries.length ? <ul className="club-form-list">
+      {entries.map(entry => <WorkRow key={entry.area + "/" + entry.item.id} entry={entry} isAdmin={isAdmin} onNavigate={onNavigate} />)}
     </ul> : <Empty title={isAdmin ? "Chưa giao bài tập" : "Bạn chưa được giao bài tập"} />}
+    {isAdmin && compose?.mode === "choose" && <WorkTypeDialog forms={availableForms}
+      onChoose={setCompose} onClose={() => setCompose(undefined)} />}
   </section>;
+}
+
+function WorkRow({ entry, isAdmin, onNavigate }: { entry: WorkListEntry; isAdmin: boolean; onNavigate: (target: WorkFocus) => void }) {
+  let description: string;
+  let status: string;
+  if (entry.area === "form") {
+    const item = entry.item;
+    const type = item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra";
+    description = `Form · ${type} · ${item.questions.length} câu`;
+    status = isAdmin ? item.draft ? "Bản nháp" : `${item.results?.length ?? 0} lượt nộp`
+      : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp";
+  } else {
+    const item = entry.item;
+    const due = dueLabel(item);
+    description = [item.formId ? "Nộp qua Form" : "Bài tập thường", due && "Hạn nộp " + due].filter(Boolean).join(" · ");
+    status = isAdmin ? item.draft ? "Bản nháp" : (item.opensAt ?? 0) > Date.now() ? "Đã hẹn giờ"
+      : `${item.submissions?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
+      : item.submitted?.grade && item.submitted.status === "returned" ? `${formatScore(item.submitted.grade.points)}/${formatScore(item.maxPoints)} điểm`
+        : item.savedDraft && !item.submitted && !item.closed ? "Đã lưu nháp" : statusLabels[item.submitted?.status ?? missingStatus(item)];
+  }
+  const Icon = entry.area === "form" ? ListChecks : ClipboardList;
+  return <li><button type="button" className="club-form-link" onClick={() => onNavigate({ area: entry.area, id: entry.item.id })}>
+    <Icon size={20} aria-hidden="true" />
+    <span><strong>{entry.item.title || "Form chưa có tên"}</strong><small>{description}</small></span>
+    <span className="form-list-status">{status}</span>
+  </button></li>;
 }
 
 function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenForm, onRefresh, onAction }: {

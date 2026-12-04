@@ -16,11 +16,12 @@ import { Button, Field, PanelHead } from "./ui";
 import { selectedWorkFiles, WorkFileField } from "./work-file-fields";
 import { AbsenceRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
 
-export function AssignmentComposer({ members, weeks, selectedWeek, availableForms, existing, busy, onClose, onAction }: {
+export function AssignmentComposer({ members, weeks, selectedWeek, availableForms, initialForm, existing, busy, onClose, onAction }: {
   members: Member[];
   weeks: Week[];
   selectedWeek: string;
   availableForms: ClubFormView[];
+  initialForm?: ClubFormView;
   existing?: ClubAssignmentView;
   busy: boolean;
   onClose: () => void;
@@ -29,9 +30,13 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
   const [id] = useState(() => existing?.id ?? uid());
   const [audience, setAudience] = useState<WorkAudience>(existing?.audience ?? "members");
   const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
-  const [picked, setPicked] = useState<string[]>(existing?.recipients ?? []);
+  const [picked, setPicked] = useState<string[]>(() => {
+    if (existing?.recipients) return existing.recipients;
+    const ids = new Set(initialForm?.recipients);
+    return members.filter(member => ids.has(member.id)).map(member => member.id);
+  });
   const [recipientWeek, setRecipientWeek] = useState(existing?.recipientWeek ?? selectedWeek);
-  const [formId, setFormId] = useState(existing?.formId ?? "");
+  const [formId, setFormId] = useState(existing?.formId ?? initialForm?.id ?? "");
   const [error, setError] = useState("");
   const sameGroup = existing && !existing.draft && existing.audience === audience &&
     (audience === "all" || (audience === "committees" && existing.committees?.length === committees.length &&
@@ -52,6 +57,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
     if (audience === "meetingAbsent" && !absentees) return setError("Chọn buổi họp đã đặt lịch và chưa hủy");
     if (!recipients.length && !(draft && audience === "meetingAbsent")) return setError(audience === "meetingAbsent"
       ? "Buổi họp này chưa có thành viên xin vắng để giao bài" : "Chọn ít nhất một thành viên để giao bài");
+    if (formId && !form) return setError("Form đã thay đổi, hãy chọn lại cách nộp");
     if (form && recipients.some(memberId => !formRecipients.has(memberId))) {
       return setError("Gửi Form cho tất cả người nhận bài tập trước khi liên kết");
     }
@@ -76,13 +82,13 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
 
   return <section className="panel club-forms-panel work-editor">
     <div className="form-detail-header">
-      <Button variant="secondary" onClick={onClose} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Bài đã giao</Button>
+      <Button variant="secondary" onClick={onClose} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> {existing ? "Về bài tập" : "Danh sách bài tập"}</Button>
     </div>
     <PanelHead title={existing ? "Sửa bài tập" : "Giao bài"} />
     <form onSubmit={assign}>
       <div className="work-editor-layout">
         <div className="work-editor-fields">
-          <Field label="Tiêu đề"><input name="title" defaultValue={existing?.title} maxLength={assignmentLimits.title} required /></Field>
+          <Field label="Tiêu đề"><input name="title" defaultValue={existing?.title ?? initialForm?.title.slice(0, assignmentLimits.title)} maxLength={assignmentLimits.title} required /></Field>
           <Field label="Hướng dẫn"><textarea name="instructions" rows={5} defaultValue={existing?.instructions} maxLength={assignmentLimits.instructions} /></Field>
           <WorkFileField label="Tài liệu đính kèm" files={existing?.materials} keepName="keepMaterials" />
           {availableForms.length > 0 && <Field label="Cách nộp" hint={form ? "Giao cho những người đã nhận Form này" : undefined}>

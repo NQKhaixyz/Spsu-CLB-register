@@ -7,6 +7,7 @@ import { closeWeek, createClub, newEntry, type Member, type Week } from "../lib/
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
+import { assignedWorkList } from "../lib/work-list";
 
 const createdAt = Date.parse("2026-12-03T15:00:00+07:00");
 const deadline = Date.parse("2026-12-05T00:00:00+07:00");
@@ -23,6 +24,29 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("The shared homework list includes standalone Forms and merges linked work for its own recipients", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  const form = { id: crypto.randomUUID(), title: "Phiếu", audience: "members", recipients: [first.id, second.id],
+    questions: [{ prompt: "Chọn A", options: ["A", "B"], correct: 0 }] };
+  const standalone = { ...form, id: crypto.randomUUID(), title: "Form độc lập" };
+  const linked = { ...draft, id: crypto.randomUUID(), formId: form.id, recipients: [first.id] };
+  const now = createdAt + 10;
+  const rows = (viewer: Member) => assignedWorkList(clubAssignmentsFor(club, viewer, now), clubFormsFor(club, viewer, now))
+    .map(entry => [entry.area, entry.item.id]);
+  publishClubForm(club, admin, form, createdAt);
+  assignClubWork(club, admin, draft, createdAt + 1);
+  assignClubWork(club, admin, { ...linked, draft: true }, createdAt + 2);
+  publishClubForm(club, admin, standalone, createdAt + 3);
+  const ordinaryRow = ["assignment", draft.id], linkedRow = ["assignment", linked.id];
+  const formRow = ["form", form.id], standaloneRow = ["form", standalone.id];
+  assert.deepEqual(rows(admin), [standaloneRow, linkedRow, ordinaryRow]);
+  assert.deepEqual(rows(first), [standaloneRow, ordinaryRow, formRow]);
+  assignClubWork(club, admin, { ...linked, version: 0 }, createdAt + 4, true);
+  assert.deepEqual(rows(first), [standaloneRow, linkedRow, ordinaryRow]);
+  assert.deepEqual(rows(second), [standaloneRow, ordinaryRow, formRow]);
+  assert.deepEqual(rows(other), []);
+});
 
 test("Assignment audiences resolve one active roster snapshot across overlapping and legacy committees", () => {
   const { club, admin, first, second, other, draft } = fixture();

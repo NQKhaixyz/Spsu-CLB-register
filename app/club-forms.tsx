@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, ClipboardList, Download, Link2, Plus } from "lucide-react";
+import { ArrowLeft, Download, Link2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView, FormResult } from "../lib/club-forms";
@@ -8,7 +8,7 @@ import { formLimits, questionPoints, questionType, type FormAnswer, type FormQue
 import { displayMessage } from "../lib/display-message";
 import { notificationClock } from "./feedback-notifications";
 import FormRunner, { AnswerItems, EntryResult } from "./form-runner";
-import { FormComposer, type FormAct, type FormTemplate } from "./form-composer";
+import { FormComposer, type FormAct } from "./form-composer";
 import type { ClubAssignmentView } from "../lib/club-assignments";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, PanelHead } from "./ui";
@@ -27,28 +27,23 @@ export async function loadFormResults<T>(url: string, signal?: AbortSignal): Pro
   return data;
 }
 
-export default function ClubForms({ forms, assignments, members, weeks, selectedWeek, focusId, isAdmin, busy, onAction, onView, onRefresh, onBackToAssignment }: {
-  forms: ClubFormView[];
-  assignments: ClubAssignmentView[];
+export default function FormDetail({ form, linkedWork, members, weeks, selectedWeek, isAdmin, busy, onAction, onBack, backToWork, onDeleted, onRefresh }: {
+  form: ClubFormView;
+  linkedWork?: ClubAssignmentView;
   members: Member[];
   weeks: Week[];
   selectedWeek: string;
-  focusId?: string;
   isAdmin: boolean;
   busy: boolean;
   onAction: FormAct;
-  onView: (id: string) => void;
   onRefresh: () => Promise<void>;
-  onBackToAssignment?: () => void;
+  onBack: () => void;
+  backToWork: boolean;
+  onDeleted: () => void;
 }) {
-  const [selected, setSelected] = useState(focusId);
-  const [editor, setEditor] = useState<"new" | "edit" | "template">();
-  const [template, setTemplate] = useState<FormTemplate>();
-  const [loadingTemplate, setLoadingTemplate] = useState(false);
-  const [templateError, setTemplateError] = useState("");
-  const form = forms.find(item => item.id === selected);
-  const meeting = form?.attendance && weeks.find(week => week.id === form.attendance?.week);
-  const nextChange = !form || form.closed ? undefined : form.scheduled ? form.opensAt : form.endsAt;
+  const [editing, setEditing] = useState(false);
+  const meeting = form.attendance && weeks.find(week => week.id === form.attendance?.week);
+  const nextChange = form.closed ? undefined : form.scheduled ? form.opensAt : form.endsAt;
   useEffect(() => {
     if (nextChange === undefined) return;
     const duration = nextChange - Date.now();
@@ -56,23 +51,12 @@ export default function ClubForms({ forms, assignments, members, weeks, selected
     const timer = window.setTimeout(() => { void onRefresh(); }, Math.max(200, duration + 120));
     return () => window.clearTimeout(timer);
   }, [nextChange, onRefresh]);
-  async function openTemplate() {
-    setTemplateError("");
-    if (template) { setEditor("template"); return; }
-    setLoadingTemplate(true);
-    try {
-      setTemplate(await loadFormResults<FormTemplate>("/api/form-template"));
-      setEditor("template");
-    } catch (failure) { setTemplateError(failure instanceof Error ? failure.message : "Chưa tải được mẫu Quy chế"); }
-    finally { setLoadingTemplate(false); }
-  }
-  if (editor) return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
-    busy={busy} existing={editor === "edit" ? form : undefined} template={editor === "template" ? template : undefined}
-    onClose={() => setEditor(undefined)} onAction={onAction} />;
-  if (form) return <section className="panel club-forms-panel" key={form.id}>
+  if (editing) return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
+    busy={busy} existing={form} onClose={() => setEditing(false)} onAction={onAction} />;
+  return <section className="panel club-forms-panel">
     <div className="form-detail-header">
-      <Button variant="secondary" onClick={onBackToAssignment ?? (() => setSelected(undefined))}>
-        <ArrowLeft size={16} aria-hidden="true" /> {onBackToAssignment ? "Về bài tập" : "Danh sách Form"}
+      <Button variant="secondary" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" /> {backToWork ? "Về bài tập" : "Danh sách bài tập"}
       </Button>
       <Badge status={form.closed || form.scheduled ? "neutral" : "attending"}>
         {form.draft ? "Bản nháp" : form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
@@ -87,29 +71,9 @@ export default function ClubForms({ forms, assignments, members, weeks, selected
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
     </div>
     {isAdmin
-      ? <AdminFormResults form={form} linkedWork={assignments.find(work => work.formId === form.id)} busy={busy}
-          onAction={onAction} onEdit={() => setEditor("edit")} onDelete={() => setSelected(undefined)} />
+      ? <AdminFormResults form={form} linkedWork={linkedWork} busy={busy}
+          onAction={onAction} onEdit={() => setEditing(true)} onDelete={onDeleted} />
       : <FormRunner key={form.id} id={form.id} onSubmitted={onRefresh} />}
-  </section>;
-
-  return <section className="panel club-forms-panel">
-    <PanelHead title="Form" action={isAdmin && <div className="form-question-tools">
-      <Button variant="secondary" onClick={() => void openTemplate()} disabled={loadingTemplate || busy}>
-        <BookOpen size={16} aria-hidden="true" /> {loadingTemplate ? "Đang mở mẫu" : "Dùng mẫu Quy chế"}
-      </Button>
-      <Button onClick={() => setEditor("new")} disabled={loadingTemplate || busy}><Plus size={16} aria-hidden="true" /> Tạo Form</Button>
-    </div>} />
-    {templateError && <p className="notice amber" role="alert">{templateError}</p>}
-    {forms.length ? <ul className="club-form-list">
-      {forms.map(item => <li key={item.id}>
-        <button type="button" className="club-form-link" onClick={() => { setSelected(item.id); onView(item.id); }}>
-          <ClipboardList size={20} aria-hidden="true" />
-          <span><strong>{item.title || "Form chưa có tên"}</strong><small>{item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questions.length} câu</small></span>
-          <span className="form-list-status">{isAdmin ? item.draft ? "Bản nháp" : `${item.results?.length ?? 0} lượt nộp`
-            : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp"}</span>
-        </button>
-      </li>)}
-    </ul> : <Empty title={isAdmin ? "Chưa tạo Form nào" : "Bạn chưa có Form cần trả lời"} />}
   </section>;
 }
 

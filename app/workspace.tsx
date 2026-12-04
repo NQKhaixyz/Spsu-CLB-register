@@ -36,7 +36,7 @@ import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap"
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
 import ClubAssignments from "./club-assignments";
-import ClubForms from "./club-forms";
+import type { WorkFocus } from "../lib/work-list";
 import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type RecallFeedback, type SubmitFeedback } from "./feedback";
 import WorkspaceNotifications, { NotificationDetail, notificationClock, notificationCopy } from "./feedback-notifications";
 import { DirectNoticeComposer } from "./direct-notice-composer";
@@ -176,7 +176,6 @@ type Tab =
   | "meetings"
   | "requests"
   | "assignments"
-  | "forms"
   | "duties"
   | "bulletin"
   | "bulletinArchive"
@@ -213,7 +212,7 @@ type Modal = {
 const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [Tab, ...Tab[]] }> = {
   scoreboard: { icon: ClipboardCheck, sections: ["weeklyScores", "reports", "semesterScores"] },
   activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
-  assignments: { icon: ClipboardList, sections: ["assignments", "forms"] },
+  assignments: { icon: ClipboardList, sections: ["assignments"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
@@ -278,8 +277,7 @@ export default function Workspace() {
   const [eventFocus, setEventFocus] = useState<{ id: string }>();
   const [dutyFocus, setDutyFocus] = useState<{ id: string }>();
   const [meetingFocusWeek, setMeetingFocusWeek] = useState<string>();
-  const [focusedWork, setFocusedWork] = useState<string>();
-  const [returnAssignment, setReturnAssignment] = useState<string>();
+  const [focusedWork, setFocusedWork] = useState<WorkFocus>();
   const [composingNotice, setComposingNotice] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
@@ -628,7 +626,6 @@ export default function Workspace() {
     setDutySettings(undefined);
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
-    setReturnAssignment(undefined);
     setTab(next);
     setEditingWeeklyPoints(false);
     setFilter("all");
@@ -693,8 +690,8 @@ export default function Workspace() {
       const { target } = notice;
       if (target.area === "form" || target.area === "assignment") {
         closeProfile();
-        go(target.area === "form" ? "forms" : "assignments");
-        setFocusedWork(target.area === "form" ? target.formId : target.assignmentId);
+        go("assignments");
+        setFocusedWork({ area: target.area, id: target.area === "form" ? target.formId : target.assignmentId });
         return;
       }
       if (target.area === "duty") return openDutyFromNotification(target.week, target.shiftId);
@@ -826,7 +823,6 @@ export default function Workspace() {
   }));
   const activityPending = pendingEventKeys.size;
   const pendingTotal = pending.length + activityPending;
-  const unreadForms = notifications.filter(notice => !notice.read && notice.kind === "activity" && notice.target.area === "form").length;
   const sectionOptions: { id: Tab; label: string; pending?: number; unread?: number }[] = activeSidebarTab === "bulletin" ? [
     { id: "bulletin", label: "Bài đăng" },
     { id: "links", label: "Link" },
@@ -839,9 +835,6 @@ export default function Workspace() {
     { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
-  ] : activeSidebarTab === "assignments" ? [
-    { id: "assignments", label: isAdmin ? "Bài đã giao" : "Bài được giao", unread: noticeCounts.assignments - unreadForms },
-    { id: "forms", label: "Form", unread: unreadForms },
   ] : activeSidebarTab === "personal" ? [
     { id: "personal", label: "Cá nhân" },
     { id: "feedback", label: "Feedback", unread: noticeCounts.feedback },
@@ -3625,22 +3618,16 @@ export default function Workspace() {
           ) : activeTab === "duties" ? (
             duties()
           ) : activeTab === "assignments" ? (
-            <ClubAssignments key={focusedWork ?? "list"} assignments={view.assignments ?? []} forms={view.forms ?? []} members={club.members}
-              weeks={club.weeks} selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onSubmitted={load}
-              onOpenForm={(formId, assignmentId) => {
-                go("forms");
-                setFocusedWork(formId);
-                setReturnAssignment(assignmentId);
-                readMatchingNotices(notice => notice.kind === "activity" && notice.target.area === "form" && notice.target.formId === formId);
-              }}
-              onView={assignmentId => readMatchingNotices(notice => notice.kind === "activity" &&
-                notice.target.area === "assignment" && notice.target.assignmentId === assignmentId)} />
-          ) : activeTab === "forms" ? (
-            <ClubForms key={focusedWork ?? "list"} forms={view.forms ?? []} assignments={view.assignments ?? []} members={club.members} weeks={club.weeks}
-              selectedWeek={week.id} focusId={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onRefresh={load}
-              onBackToAssignment={returnAssignment ? () => { go("assignments"); setFocusedWork(returnAssignment); } : undefined}
-              onView={formId => readMatchingNotices(notice => notice.kind === "activity" &&
-                notice.target.area === "form" && notice.target.formId === formId)} />
+            <ClubAssignments key={focusedWork ? focusedWork.area + "/" + focusedWork.id : "list"}
+              assignments={view.assignments ?? []} forms={view.forms ?? []} members={club.members} weeks={club.weeks}
+              selectedWeek={week.id} focus={focusedWork} isAdmin={isAdmin} busy={busy} onAction={act} onSubmitted={load}
+              onNavigate={target => {
+                setFocusedWork(target);
+                if (target) readMatchingNotices(notice => notice.kind === "activity" && (
+                  (target.area === "assignment" && notice.target.area === "assignment" && notice.target.assignmentId === target.id) ||
+                  (target.area === "form" && notice.target.area === "form" && notice.target.formId === target.id)));
+                window.scrollTo(0, 0);
+              }} />
           ) : activeTab === "bulletin" || activeTab === "bulletinArchive" ? (
             <BulletinBoard key={activeTab === "bulletinArchive" ? "archive" : linkedBulletin ?? "feed"}
               posts={(activeTab === "bulletinArchive" ? view.bulletin?.archive : view.bulletin?.posts) ?? []}

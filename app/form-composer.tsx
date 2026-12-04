@@ -125,7 +125,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   return <section className="panel club-forms-panel work-editor">
     <div className="form-detail-header">
       <Button variant="secondary" disabled={busy} onClick={() => preview ? setPreview(undefined) : onClose()}>
-        <ArrowLeft size={16} aria-hidden="true" /> {preview ? "Quay lại soạn Form" : "Quay lại Form"}
+        <ArrowLeft size={16} aria-hidden="true" /> {preview ? "Quay lại soạn Form" : existing ? "Về Form" : "Danh sách bài tập"}
       </Button>
       {!locked && !preview && <Button variant="secondary" disabled={busy} onClick={() => {
         setError("");
