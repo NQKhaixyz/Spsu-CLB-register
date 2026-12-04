@@ -148,7 +148,7 @@ export function workspaceView(
     activityNotices: _activityNotices, directNotices: _directNotices, eventAnnouncements: _eventAnnouncements,
     games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
     dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset,
-    forms: _forms, clubAssignments: _clubAssignments, ...visibleClub } = club;
+    forms: _forms, formTemplates: _formTemplates, clubAssignments: _clubAssignments, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
     personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments });

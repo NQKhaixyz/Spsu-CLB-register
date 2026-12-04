@@ -4,6 +4,7 @@ import { canRespondToForm, formResponseKey } from "../../../lib/club-forms";
 import { formEntryIdentity } from "../../../lib/form-entry-auth";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { isNoticeId } from "../../../lib/notification-types";
+import { requireTemplateAdmin } from "../../../lib/form-templates";
 import { AuthError } from "../../../lib/password";
 import { privatePhotoHeaders } from "../../../lib/photo-upload";
 import { workFileResponse } from "../../../lib/work-file-storage";
@@ -34,6 +35,13 @@ export async function GET(request: Request) {
       return await workFileResponse(env.BUCKET, file, params.get("download") === "1");
     }
     if (!user) throw new AuthError("Vui lòng đăng nhập.", 401);
+    const templateId = params.get("template");
+    if (templateId) {
+      requireTemplateAdmin(user.member);
+      const file = user.club.formTemplates?.find(template => template.id === templateId)?.images.find(image => image.id === id);
+      if (!file || !env.BUCKET) throw denied();
+      return await workFileResponse(env.BUCKET, file);
+    }
     const work = user.club.clubAssignments?.find(item => item.id === params.get("assignment"));
     const admin = user.member.role === "admin";
     if (!work || (!admin && (!assignmentIsVisible(work) || !work.recipients.includes(user.member.id)))) throw denied();

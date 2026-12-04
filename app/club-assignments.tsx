@@ -42,19 +42,17 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
   const [compose, setCompose] = useState<NewWork | { mode: "choose" | "edit" }>();
   const work = focus?.area === "assignment" ? assignments.find(item => item.id === focus.id) : undefined;
   const form = focus?.area === "form" ? forms.find(item => item.id === focus.id) : undefined;
-  let availableForms: ClubFormView[] = [];
   if (isAdmin && compose) {
     const close = () => setCompose(undefined);
     if (compose.mode === "form") return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
       template={compose.template} busy={busy} onClose={close} onAction={onAction} />;
-    const attached = new Set(assignments.filter(item => compose.mode !== "edit" || item.id !== work?.id).map(item => item.formId));
-    availableForms = forms.filter(item => !attached.has(item.id) && !item.draft && !item.settings?.anyone && item.settings?.recordName !== false);
     if (compose.mode === "assignment" || (compose.mode === "edit" && work)) {
       const existing = compose.mode === "edit" ? work : undefined;
-      const initialForm = compose.mode === "assignment" ? availableForms.find(item => item.id === compose.formId) : undefined;
+      const attached = new Set(assignments.filter(item => item.id !== existing?.id).map(item => item.formId));
+      const availableForms = forms.filter(item => !attached.has(item.id) && !item.draft && !item.settings?.anyone && item.settings?.recordName !== false);
       return <AssignmentComposer weeks={weeks} selectedWeek={selectedWeek} members={members.filter(member =>
         canReceiveAssignment(member) || existing?.recipients?.includes(member.id))} busy={busy} existing={existing}
-        initialForm={initialForm} availableForms={existing || initialForm ? availableForms : []}
+        availableForms={availableForms}
         onClose={close} onAction={onAction} />;
     }
   }
@@ -76,7 +74,7 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
     {entries.length ? <ul className="club-form-list">
       {entries.map(entry => <WorkRow key={entry.area + "/" + entry.item.id} entry={entry} isAdmin={isAdmin} onNavigate={onNavigate} />)}
     </ul> : <Empty title={isAdmin ? "Chưa giao bài tập" : "Bạn chưa được giao bài tập"} />}
-    {isAdmin && compose?.mode === "choose" && <WorkTypeDialog forms={availableForms}
+    {isAdmin && compose?.mode === "choose" && <WorkTypeDialog
       onChoose={setCompose} onClose={() => setCompose(undefined)} />}
   </section>;
 }

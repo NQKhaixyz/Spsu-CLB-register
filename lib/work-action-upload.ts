@@ -19,7 +19,7 @@ export async function loadWorkspaceAction(request: Request, actor: Member, bucke
     if (!actor.active || actor.role !== "admin") throw new AuthError("Chỉ BĐH được đính kèm tài liệu ở đây.", 403);
     if (!bucket) throw new AuthError("Kho tệp chưa được kết nối.", 503);
     if (assignmentUploads.has(action)) data.workFiles = await saveWorkFiles(bucket, fields.getAll("file"), pending);
-    else if ((action === "publishForm" || action === "updateForm") && Array.isArray(data.questions)) {
+    else if ((action === "publishForm" || action === "updateForm" || action === "saveFormTemplate") && Array.isArray(data.questions)) {
       const images = [];
       for (const [index, question] of data.questions.entries()) {
         const files = fields.getAll(`image-${index}`);

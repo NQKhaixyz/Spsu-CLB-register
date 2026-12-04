@@ -1,54 +1,57 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import type { ClubFormView } from "../lib/club-forms";
+import { ClipboardList, FileText, Library } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { FormTemplateSummary, SavedFormTemplate } from "../lib/form-templates";
 import { loadFormResults } from "./club-forms";
-import type { FormTemplate } from "./form-composer";
-import { Button, Dialog, Field } from "./ui";
+import { Button, Dialog } from "./ui";
 
-export type NewWork = { mode: "assignment"; formId?: string } | { mode: "form"; template?: FormTemplate };
+export type NewWork = { mode: "assignment" } | { mode: "form"; template?: SavedFormTemplate };
 
-export function WorkTypeDialog({ forms, onChoose, onClose }: {
-  forms: ClubFormView[]; onChoose: (choice: NewWork) => void; onClose: () => void;
-}) {
-  const [kind, setKind] = useState("assignment");
-  const [source, setSource] = useState("new");
-  const [loading, setLoading] = useState(false);
+export function WorkTypeDialog({ onChoose, onClose }: { onChoose: (choice: NewWork) => void; onClose: () => void }) {
+  const [library, setLibrary] = useState(false);
+  const [templates, setTemplates] = useState<FormTemplateSummary[]>();
+  const [opening, setOpening] = useState<string>();
   const [error, setError] = useState("");
-  async function proceed(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (kind === "assignment") return onChoose({ mode: "assignment" });
-    if (source === "new") return onChoose({ mode: "form" });
-    if (source !== "template") {
-      if (forms.some(form => form.id === source)) return onChoose({ mode: "assignment", formId: source });
-      return setError("Chọn lại Form để giao bài");
-    }
-    setLoading(true);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!library) return;
+    const controller = new AbortController();
+    loadFormResults<FormTemplateSummary[]>("/api/form-templates", controller.signal)
+      .then(items => { if (!controller.signal.aborted) setTemplates(items); })
+      .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Chưa tải được thư viện Form"); });
+    return () => controller.abort();
+  }, [library, retry]);
+
+  async function useTemplate(id: string) {
     setError("");
+    setOpening(id);
     try {
-      const template = await loadFormResults<FormTemplate>("/api/form-template");
+      const template = await loadFormResults<SavedFormTemplate>("/api/form-templates?" + new URLSearchParams({ id }));
       onChoose({ mode: "form", template });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Chưa tải được mẫu Quy chế");
-      setLoading(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Chưa mở được mẫu Form");
+      setOpening(undefined);
     }
   }
-  return <Dialog portal focusDialog title="Giao bài" busy={loading} onClose={onClose}>
-    <form onSubmit={proceed}>
-      <Field label="Loại bài tập"><select aria-label="Loại bài tập" value={kind} disabled={loading} onChange={event => { setKind(event.target.value); setError(""); }}>
-        <option value="assignment">Bài tập thường</option>
-        <option value="form">Form</option>
-      </select></Field>
-      {kind === "form" && <Field label="Nguồn Form"><select aria-label="Nguồn Form" value={source} disabled={loading} onChange={event => { setSource(event.target.value); setError(""); }}>
-        <option value="new">Soạn Form mới</option>
-        <option value="template">Mẫu Quy chế</option>
-        {forms.length > 0 && <optgroup label="Form đã có">{forms.map(form => <option key={form.id} value={form.id}>{form.title}</option>)}</optgroup>}
-      </select></Field>}
+  return <Dialog portal focusDialog title={library ? "Thư viện Form" : "Giao bài"} busy={!!opening} onClose={onClose}>
+    {library ? <>
       {error && <p className="notice amber" role="alert">{error}</p>}
-      <div className="form-footer">
-        <Button variant="secondary" disabled={loading} onClick={onClose}>Hủy</Button>
-        <Button type="submit" disabled={loading}>{loading ? "Đang mở mẫu" : "Tiếp tục"}</Button>
-      </div>
-    </form>
+      {!templates && !error && <p role="status">Đang tải mẫu Form</p>}
+      {!templates && error && <Button variant="secondary" onClick={() => { setError(""); setRetry(n => n + 1); }}>Thử lại</Button>}
+      {templates?.length === 0 && <div><strong>Chưa có mẫu đã lưu</strong><p>Khi soạn Form, bấm <strong>Lưu mẫu</strong> để thêm vào thư viện</p></div>}
+      {!!templates?.length && <ul className="club-form-list">{templates.map(item => <li key={item.id}>
+        <button className="club-form-link" type="button" disabled={!!opening} aria-label={"Dùng mẫu " + item.title} onClick={() => void useTemplate(item.id)}>
+          <ClipboardList size={18} aria-hidden="true" /><span><strong>{item.title}</strong>
+            <small>{item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questionCount} câu</small></span>
+          <span className="form-list-status">{opening === item.id ? "Đang mở" : "Dùng mẫu"}</span>
+        </button>
+      </li>)}</ul>}
+      <div className="form-footer"><Button variant="secondary" disabled={!!opening} onClick={() => { setError(""); setLibrary(false); }}>Quay lại</Button></div>
+    </> : <div className="work-type-options" role="group" aria-label="Loại bài tập">
+      <Button variant="secondary" onClick={() => onChoose({ mode: "assignment" })}><FileText size={18} aria-hidden="true" /> Bài tập thường</Button>
+      <Button variant="secondary" onClick={() => onChoose({ mode: "form" })}><ClipboardList size={18} aria-hidden="true" /> Form</Button>
+      <Button variant="secondary" onClick={() => { setTemplates(undefined); setLibrary(true); }}><Library size={18} aria-hidden="true" /> Thư viện Form</Button>
+    </div>}
   </Dialog>;
 }

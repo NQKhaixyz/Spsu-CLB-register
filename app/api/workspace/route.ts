@@ -8,6 +8,7 @@ import { deleteEvent } from "../../../lib/delete-event";
 import { deleteMember } from "../../../lib/delete-member";
 import { AuthError, tokenHash } from "../../../lib/password";
 import { formStoredKeys, submitClubForm } from "../../../lib/club-forms";
+import { formTemplateContent, formTemplateKey, recordFormTemplate } from "../../../lib/form-templates";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 import { eventPhotoKeys } from "../../../lib/event-photo-storage";
@@ -82,12 +83,23 @@ export async function POST(request: Request) {
       committed = true;
       return json(view(club, user, revision));
     }
+    let templateDefinitionId: string | undefined;
+    if (action === "saveFormTemplate") {
+      const definition = formTemplateContent(user.club, user.member, data);
+      if (!env.BUCKET) throw new AuthError("Kho mẫu Form chưa sẵn sàng", 503);
+      templateDefinitionId = crypto.randomUUID();
+      const key = formTemplateKey(templateDefinitionId);
+      pendingUploads.add(key);
+      await env.BUCKET.put(key, JSON.stringify(definition), { httpMetadata: { contentType: "application/json" } });
+    }
     const { club, revision, removedObjects } = await mutate(
       user,
-      (c) => applyAction(c, user, action, data),
+      (c) => templateDefinitionId
+        ? recordFormTemplate(c, c.members.find(member => member.userId === user.userId), data, templateDefinitionId)
+        : applyAction(c, user, action, data),
       allowed,
       action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
-        : action === "deleteForm" ? allWorkFileKeys : action === "updateForm" ? formStoredKeys : undefined,
+        : action === "deleteForm" ? allWorkFileKeys : action === "updateForm" || action === "saveFormTemplate" ? formStoredKeys : undefined,
       action === "deleteForm" && isNoticeId(data.id) ? () => ({ deleteForm: data.id as string }) : undefined,
     );
     committed = true;

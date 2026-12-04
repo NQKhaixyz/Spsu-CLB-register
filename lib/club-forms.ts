@@ -7,6 +7,7 @@ import {
   questionScore, requireForm, visibleFormQuestion, type FormAnswer, type FormMode, type FormQuestion,
 } from "./form-questions";
 import { parseAdvancedFormSettings, passFormRules, type AdvancedFormSettings } from "./form-settings";
+import { availableQuestionImages, formTemplateKey } from "./form-templates";
 import { isFormClosed, meetingEligible } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { canChangeScoreThrough, scoreChangeCutoff } from "./score-deadlines";
@@ -130,8 +131,7 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
   const mode = data.mode ?? "quiz";
   requireForm(mode === "quiz" || mode === "survey", "Chọn loại Form hợp lệ.");
   requireForm(audience === "all" || audience === "meeting" || audience === "members" || audience === "committees" || audience === "meetingAbsent", "Chọn đối tượng nhận Form.");
-  const knownImages = new Map((existing?.questions ?? []).flatMap(question => question.image ? [[question.image.id, question.image] as const] : []));
-  for (const image of (data.workImages ?? []) as WorkFile[]) knownImages.set(image.id, image);
+  const knownImages = availableQuestionImages(club, data, existing?.questions);
   const questions = parseFormQuestions(data.questions, mode, knownImages, data.draft === true);
   const settings = formSettings(data, mode, assignmentClose);
   const advanced = parseAdvancedFormSettings(data.settings, questions, mode === "quiz");
@@ -455,10 +455,15 @@ function refreshAttendance(club: Club, form: ClubForm, memberId: string, at = Da
 }
 
 export function formStoredKeys(club: Club) {
-  return new Set((club.forms ?? []).flatMap(form => [
+  const keys = new Set((club.forms ?? []).flatMap(form => [
     ...form.questions.flatMap(question => question.image ? [workFileKey(question.image.id)] : []),
     ...[...form.responses, ...(form.sessions ?? [])].flatMap(row => (row.files ?? []).map(file => workFileKey(file.id))),
   ]));
+  for (const item of club.formTemplates ?? []) {
+    keys.add(formTemplateKey(item.definitionId));
+    for (const image of item.images) keys.add(workFileKey(image.id));
+  }
+  return keys;
 }
 
 export function formResponsesView(form: ClubForm, rows: FormResponse[], admin: boolean) {

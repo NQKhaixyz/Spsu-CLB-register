@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Copy, Eye, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
+import type { SavedFormTemplate } from "../lib/form-templates";
 import type { CommitteeKind } from "../lib/committees";
 import { canReceiveWork, meetingAbsenceRecipients } from "../lib/work-audience";
 import {
@@ -17,12 +18,11 @@ import { FormSettingsFields, readFormSettings } from "./form-settings-fields";
 import { DateTimeInput } from "./time-input";
 import { AbsenceRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
 import { Button, Field, PanelHead } from "./ui";
-import { workFileBytes, workImageAccept, workUploadBytes } from "../lib/work-files";
+import { workFileBytes, workFileUrl, workImageAccept, workUploadBytes } from "../lib/work-files";
 
 export type FormAct = (action: string, data: Record<string, unknown>, message: string, close?: boolean,
   onError?: (message: string) => void, uploads?: readonly [string, File][]) => Promise<boolean>;
 type Draft = FormQuestion & { id: string; answerLines?: string; newImage?: File };
-export type FormTemplate = Pick<ClubFormView, "title" | "questions">;
 const typeLabels: Record<FormQuestionType, string> = {
   choice: "Chọn một đáp án", multiple: "Chọn nhiều đáp án", text: "Văn bản",
   rating: "Đánh giá", date: "Ngày", ranking: "Xếp thứ tự", upload: "Tải tệp", likert: "Thang Likert",
@@ -42,19 +42,18 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   selectedWeek: string;
   busy: boolean;
   existing?: ClubFormView;
-  template?: FormTemplate;
+  template?: SavedFormTemplate;
   onClose: () => void;
   onAction: FormAct;
 }) {
   const [id] = useState(() => existing?.id ?? uid());
-  const [mode, setMode] = useState<FormMode>(existing?.mode ?? "quiz");
-  const [audience, setAudience] = useState<FormAudience>(existing?.audience ?? "all");
-  const templateTitle = (week: string) => template ? `${template.title} · Tuần ${dateLabel(week, true)}` : "";
-  const [title, setTitle] = useState(existing?.title ?? templateTitle(selectedWeek));
-  const [description, setDescription] = useState(existing?.description ?? "");
+  const [mode, setMode] = useState<FormMode>(existing?.mode ?? template?.mode ?? "quiz");
+  const [audience, setAudience] = useState<FormAudience>(existing?.audience ?? (template ? "members" : "all"));
+  const [title, setTitle] = useState(existing?.title ?? template?.title ?? "");
+  const [description, setDescription] = useState(existing?.description ?? template?.description ?? "");
+  const [templateSave, setTemplateSave] = useState(() => ({ id: uid(), operationId: uid(), version: 0 }));
   const [picked, setPicked] = useState<string[]>(existing?.audience === "members" ? existing.recipients ?? [] : []);
   const [committees, setCommittees] = useState<CommitteeKind[]>(existing?.committees ?? []);
-  const [showQuestions, setShowQuestions] = useState(!template);
   const [kind, setKind] = useState<FormQuestionType>("choice");
   const [questions, setQuestions] = useState<Draft[]>(() => (existing?.questions ?? template?.questions)?.map(q => ({
     ...q, type: questionType(q), score: questionScore(q), points: q.points ?? 1, id: uid(),
@@ -63,7 +62,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   const [error, setError] = useState("");
   const editor = useRef<HTMLFormElement>(null);
   const [preview, setPreview] = useState<{ questions: FormQuestion[]; settings?: AdvancedFormSettings; images: ReadonlyMap<number, string> }>();
-  useEffect(() => () => { preview?.images.forEach(url => URL.revokeObjectURL(url)); }, [preview]);
+  useEffect(() => () => { preview?.images.forEach(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); }); }, [preview]);
   const locked = !!existing?.results?.length;
   const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
     canChangeScoreThrough(addDays(week.id, 6))).sort((a, b) => b.id.localeCompare(a.id));
@@ -94,9 +93,29 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
+    const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const draft = intent === "draft";
     setError("");
     try {
+      const uploads = questions.flatMap((question, index): [string, File][] =>
+        question.newImage ? [[`image-${index}`, question.newImage]] : []);
+      if (uploads.some(([, file]) => file.size > workFileBytes) || uploads.reduce((total, [, file]) => total + file.size, 0) > workUploadBytes)
+        throw new Error("Ảnh tối đa 8 MB mỗi tệp, tổng tối đa 24 MB");
+      const settings = readFormSettings(fields, mode === "quiz", useAttendance);
+      const showResults = fields.has("showResults");
+      if (intent === "template") {
+        if (!title.trim()) throw new Error("Nhập tiêu đề để lưu mẫu Form");
+        const threshold = fields.get("threshold");
+        const previousThreshold = existing?.attendance?.threshold ?? template?.threshold;
+        const accepted = await onAction("saveFormTemplate", {
+          ...templateSave, sourceFormId: existing?.id, sourceTemplateId: template?.id,
+          title, description, mode, questions: questionPayload(), settings, showResults,
+          threshold: mode !== "quiz" ? undefined : threshold !== null && threshold !== "" ? Number(threshold)
+            : previousThreshold !== undefined && previousThreshold <= count ? previousThreshold : undefined,
+        }, "Đã lưu mẫu vào thư viện Form", false, setError, uploads);
+        if (accepted) setTemplateSave(saved => ({ ...saved, operationId: uid(), version: saved.version + 1 }));
+        return;
+      }
       if (!locked && audience === "meetingAbsent") {
         if (!absentees) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
         if (!absentees.length && !draft) throw new Error("Buổi họp này chưa có thành viên xin vắng để gửi Form");
@@ -108,14 +127,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         ...(audience === "meetingAbsent" ? { week: recipientWeek, useAttendance } : {}),
         ...(useAttendance ? { week: fields.get("week"), threshold: Number(fields.get("threshold")) } : {}),
       };
-      const uploads = locked ? [] : questions.flatMap((question, index): [string, File][] =>
-        question.newImage ? [[`image-${index}`, question.newImage]] : []);
-      if (uploads.some(([, file]) => file.size > workFileBytes) || uploads.reduce((total, [, file]) => total + file.size, 0) > workUploadBytes)
-        throw new Error("Ảnh tối đa 8 MB mỗi tệp, tổng tối đa 24 MB");
       const accepted = await onAction(existing ? "updateForm" : "publishForm", {
         id, title, description, version: existing?.version ?? 0, opensAt: fields.get("opensAt"), endsAt: fields.get("endsAt"),
-        showResults: fields.has("showResults"), acceptResponses: fields.has("acceptResponses"), draft,
-        settings: readFormSettings(fields, mode === "quiz", useAttendance), ...details,
+        showResults, acceptResponses: fields.has("acceptResponses"), draft, sourceTemplateId: template?.id, settings, ...details,
       }, draft ? "Đã lưu bản nháp" : existing && !existing.draft ? "Đã lưu Form" : "Đã đăng Form", false, setError, uploads);
       if (accepted) onClose();
     } catch (cause) {
@@ -133,8 +147,11 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
           const checked = validated();
           const settings = editor.current ? parseAdvancedFormSettings(readFormSettings(new FormData(editor.current), mode === "quiz", useAttendance),
             checked, mode === "quiz") : undefined;
-          const images = new Map(questions.flatMap((question, index) => question.newImage
-            ? [[index, URL.createObjectURL(question.newImage)] as const] : []));
+          const images = new Map<number, string>();
+          questions.forEach((question, index) => {
+            if (question.newImage) images.set(index, URL.createObjectURL(question.newImage));
+            else if (template && question.image) images.set(index, workFileUrl(question.image.id, { template: template.id }));
+          });
           setPreview({ questions: checked, settings, images });
         }
         catch (cause) { setError(cause instanceof Error ? cause.message : "Kiểm tra lại câu hỏi."); }
@@ -145,11 +162,11 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
       <FormAnswerFields questions={preview.questions} settings={preview.settings} preview formId={id} attempt={id} imageUrls={preview.images} />
     </div>}
     <form ref={editor} onSubmit={save} hidden={!!preview}>
-      <PanelHead title={existing ? "Sửa Form" : template ? "Gửi mẫu Quy chế" : "Tạo Form"} />
+      <PanelHead title={existing ? "Sửa Form" : "Tạo Form"} />
       <div className="work-editor-layout">
         <div className="work-editor-fields">
           {!locked && <Field label="Loại Form">
-            <select value={mode} onChange={event => {
+            <select aria-label="Loại Form" value={mode} onChange={event => {
               const value = event.target.value as FormMode;
               setMode(value);
               if (value === "survey" && audience === "meeting") setAudience("all");
@@ -160,10 +177,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
           </Field>}
           <Field label="Tiêu đề"><input value={title} onChange={event => setTitle(event.target.value)} maxLength={formLimits.title} required /></Field>
           <Field label="Mô tả"><textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={formLimits.description} /></Field>
-          {template && <button type="button" className="btn secondary" aria-expanded={showQuestions} onClick={() => setShowQuestions(value => !value)}>
-            {showQuestions ? "Thu gọn" : "Xem và sửa"} {questions.length} câu hỏi
-          </button>}
-          {!locked && showQuestions && <>
+          {!locked && <>
             {questions.map((q, index) => <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length}
               onChange={values => change(q.id, values)}
               onMove={direction => move(index, direction)}
@@ -181,14 +195,11 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         </div>
         <div className="work-editor-fields work-editor-settings">
           {!locked && <>
-            <WorkRecipientFields audience={audience} onAudience={value => {
-              setAudience(value);
-              if (template && value === "meeting" && meetingWeek && title === templateTitle(selectedWeek)) setTitle(templateTitle(meetingWeek));
-            }} members={members.filter(canReceiveWork)} picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} allowMeeting={mode === "quiz"} />
+            <WorkRecipientFields audience={audience} onAudience={setAudience} members={members.filter(canReceiveWork)}
+              picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} allowMeeting={mode === "quiz"} />
             {audience === "meetingAbsent" && <>
               <AbsenceRecipientFields weeks={weeks} weekId={recipientWeek} members={members} recipientIds={absentees}
                 onWeek={id => {
-                  if (template && title === templateTitle(recipientWeek)) setTitle(templateTitle(id));
                   if (!eligibleWeeks.some(week => week.id === id)) setAbsenceSlip(false);
                   setRecipientWeek(id);
                 }} />
@@ -198,33 +209,31 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
             </>}
             {audience === "meeting" &&
               <Field label="Buổi họp" hint="Gửi cho người đăng ký tham gia hoặc vắng có phép">
-                <select name="week" required value={meetingWeek} onChange={event => {
-                  if (template && title === templateTitle(meetingWeek)) setTitle(templateTitle(event.target.value));
-                  setMeetingWeek(event.target.value);
-                }}>
+                <select name="week" required value={meetingWeek} onChange={event => setMeetingWeek(event.target.value)}>
                   {eligibleWeeks.length === 0 && <option value="">Chưa có buổi họp còn hạn ghi điểm</option>}
                   {eligibleWeeks.map(week => <option key={week.id} value={week.id}>{dateLabel(week.meetingDate, true)} · {week.time}</option>)}
                 </select>
               </Field>}
             {useAttendance && count > 0 && <Field label="Số câu đúng để đạt phiếu điểm danh" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
-                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? (template ? "" : 1)} required />
+                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? template?.threshold ?? 1} required />
               </Field>}
           </>}
           <DateTimeInput name="opensAt" label="Mở nhận bài" hint="Để trống để mở ngay" defaultValue={localTime(existing?.opensAt)} />
           <DateTimeInput name="endsAt" label="Dừng nhận bài" hint="Để trống để BĐH tự đóng" defaultValue={localTime(existing?.endsAt)} />
           <label className="form-answer-option"><input type="checkbox" name="acceptResponses" defaultChecked={existing?.closedAt === undefined} /> Nhận câu trả lời</label>
           {mode === "quiz" && <label className="form-answer-option">
-            <input type="checkbox" name="showResults" defaultChecked={existing?.showResults !== false} /> Tự động hiện điểm và đáp án sau khi nộp
+            <input type="checkbox" name="showResults" defaultChecked={existing?.showResults ?? template?.showResults ?? true} /> Tự động hiện điểm và đáp án sau khi nộp
           </label>}
-          <FormSettingsFields settings={existing?.settings} quiz={mode === "quiz"} meeting={useAttendance}
+          <FormSettingsFields settings={existing?.settings ?? template?.settings} quiz={mode === "quiz"} meeting={useAttendance}
             assignedOnly={audience === "meetingAbsent"} count={questions.length} />
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}
-      <div className="form-footer">
+      <div className="form-footer form-compose-actions">
         <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
+        <Button type="submit" variant="secondary" value="template" formNoValidate disabled={busy}><BookmarkPlus size={16} aria-hidden="true" /> Lưu mẫu</Button>
         {(!existing || existing.draft) && <Button type="submit" variant="secondary" value="draft" formNoValidate disabled={busy}>Lưu nháp</Button>}
-        <Button type="submit" disabled={busy}>{existing && !existing.draft ? "Lưu Form" : template || existing?.draft ? "Gửi Form" : "Đăng Form"}</Button>
+        <Button type="submit" disabled={busy}>{existing && !existing.draft ? "Lưu Form" : existing?.draft ? "Gửi Form" : "Đăng Form"}</Button>
       </div>
     </form>
   </section>;

@@ -5,6 +5,7 @@ import type { CityState } from "./nhip-pho";
 import type { MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
 import type { DecemberCreditReset } from "./december-credit-reset";
 import type { ClubForm, ClubFormView } from "./club-forms";
+import type { FormTemplateRecord } from "./form-templates";
 import type { ClubAssignment, ClubAssignmentView } from "./club-assignments";
 import type { SharedLink } from "./shared-links";
 import type { BulletinPost, BulletinView } from "./bulletin";
@@ -193,6 +194,7 @@ export type Club = {
   monthlyCreditAwards?: MonthlyCreditAward[];
   decemberCreditReset?: DecemberCreditReset;
   forms?: ClubForm[];
+  formTemplates?: FormTemplateRecord[];
   clubAssignments?: ClubAssignment[];
   games?: GamesState;
   feedbackResetReceipt?: FeedbackResetReceipt;

@@ -2189,6 +2189,13 @@ tbody tr:hover {
   margin: 0;
   padding: 0;
 }
+.work-type-options {
+  display: grid;
+  gap: 8px;
+}
+.work-type-options .btn {
+  justify-content: flex-start;
+}
 .club-form-link {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
@@ -2378,6 +2385,8 @@ tbody tr:hover {
   .form-answer-group :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { font-size: 16px; }
   .work-editor-settings { padding: 10px; }
   .work-editor .form-footer .btn { flex: 1; }
+  .work-editor .form-compose-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-compose-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .club-forms-panel .form-admin-toolbar > .form-question-tools { width: 100%; }
 }
 .form-footer {

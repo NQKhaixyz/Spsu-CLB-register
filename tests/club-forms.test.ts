@@ -3,15 +3,17 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { assignClubWork } from "../lib/club-assignments";
-import { regulationFormTemplate } from "../lib/regulation-form";
+import { regulationFormTemplate } from "./fixtures/regulation-form";
 import { guestFormMember, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
 import { shuffledIndices } from "../lib/form-settings";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
+import { formTemplateContent, formTemplateKey, recordFormTemplate, templateSummaries } from "../lib/form-templates";
+import { workFileKey } from "../lib/work-files";
 
 function fixture() {
   const [admin, present, excused, absent, none] = ["admin", "present", "excused", "absent", "none"].map((id, index): Member => ({
@@ -41,6 +43,66 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("Saving a reusable Form preserves its definition without publishing or copying delivery or responses", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const body = { ...draft, mode: "quiz", description: "Hướng dẫn", operationId: crypto.randomUUID(), version: 0,
+    settings: { anyone: true, duration: 15, passRules: [{ minimum: 1 }] }, showResults: false, threshold: 1,
+    responses: [{ memberId: present.id }], endsAt: at, recipients: [present.id] };
+  const first = crypto.randomUUID(), changed = crypto.randomUUID();
+  assert.throws(() => recordFormTemplate(club, present, body, first, at), /Chỉ BĐH/);
+  assert.throws(() => recordFormTemplate(club, { ...admin, active: false }, body, first, at), /Chỉ BĐH/);
+  const template = formTemplateContent(club, admin, body);
+  assert.equal(template.questions[0].correct, 0);
+  assert.equal(template.settings?.duration, 15);
+  assert.deepEqual(template.settings?.passRules, [{ minimum: 1 }]);
+  assert.equal(template.showResults, false);
+  assert.equal(template.threshold, 1);
+  assert.equal(template.settings?.anyone, undefined);
+  for (const key of ["responses", "endsAt", "recipients", "week", "audience"]) assert.ok(!(key in template));
+  assert.deepEqual(templateSummaries(club), []);
+  recordFormTemplate(club, admin, body, first, at);
+  recordFormTemplate(club, admin, body, changed, at + 1);
+  assert.deepEqual(templateSummaries(club), [{ id: body.id, mode: "quiz", title: body.title, questionCount: 2, savedAt: at }]);
+  assert.ok(formStoredKeys(club).has(formTemplateKey(first)));
+  assert.ok(!formStoredKeys(club).has(formTemplateKey(changed)));
+  const rename = { ...body, operationId: crypto.randomUUID(), title: "Mẫu mới" };
+  assert.throws(() => recordFormTemplate(club, admin, rename, changed, at), /vừa được cập nhật/);
+  recordFormTemplate(club, admin, { ...rename, version: 1 }, changed, at + 2);
+  assert.equal(templateSummaries(club)[0].title, rename.title);
+  assert.equal(club.formTemplates?.length, 1);
+  assert.ok(!formStoredKeys(club).has(formTemplateKey(first)));
+  assert.deepEqual(clubFormsFor(club, present, at), []);
+  assert.deepEqual(workspaceNotificationsFor(club, present.id, at), []);
+  assert.equal("formTemplates" in workspaceView(club, { userId: present.userId!, displayName: present.name, email: "" }, 1).club, false);
+});
+
+test("Question images survive source deletion and stay available when a saved template is reused independently", () => {
+  const { club, admin, present, excused, at } = fixture();
+  const image = { id: crypto.randomUUID(), name: "anh.png", type: "image/png", bytes: 10 };
+  const question = { prompt: "Chọn A", options: ["A", "B"], correct: 0, imageId: image.id };
+  const original = { id: crypto.randomUUID(), title: "Phiếu gốc", mode: "quiz", audience: "members", recipients: [present.id],
+    questions: [question], workImages: [image] };
+  publishClubForm(club, admin, original, at);
+  const saved = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), sourceFormId: original.id,
+    version: 0, title: "Trong thư viện", mode: "quiz", questions: [question] };
+  recordFormTemplate(club, admin, saved, crypto.randomUUID(), at);
+  deleteClubForm(club, admin, { id: original.id, confirm: original.id }, at);
+  assert.ok(formStoredKeys(club).has(workFileKey(image.id)));
+  const copy = { id: crypto.randomUUID(), title: "Bài từ mẫu", mode: "quiz", questions: [question], sourceTemplateId: saved.id,
+    audience: "members", recipients: [excused.id] };
+  assert.throws(() => publishClubForm(club, admin, { ...copy, questions: [{ ...question, imageId: crypto.randomUUID() }] }, at), /Ảnh minh họa/);
+  publishClubForm(club, admin, copy, at);
+  assert.deepEqual(club.forms![0].questions[0].image, image);
+  submitClubForm(club, excused, { id: copy.id, answers: [0] }, at);
+  assert.equal(clubFormsFor(club, excused, at)[0].result?.points, 1);
+  assert.deepEqual(clubFormsFor(club, present, at), []);
+  recordFormTemplate(club, admin, { ...saved, sourceFormId: undefined, mode: "survey", version: 1,
+    operationId: crypto.randomUUID(), questions: [{ type: "text", prompt: "Ý kiến", options: [] }] }, crypto.randomUUID(), at + 2);
+  assert.ok(formStoredKeys(club).has(workFileKey(image.id)));
+  assert.equal(club.forms![0].questions[0].correct, 0);
+  assert.equal(templateSummaries(club)[0].mode, "survey");
+});
 
 test("The regulation template can be sent to overlapping committees again with independent answers and notices", () => {
   const { club, admin, present, excused, absent, at } = fixture();

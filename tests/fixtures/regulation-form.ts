@@ -1,6 +1,6 @@
-import type { FormQuestion } from "./form-questions";
+import type { FormQuestion } from "../../lib/form-questions";
 
-// The answer key is served only to the authenticated form editor.
+// Legacy regulation quiz used to verify existing attendance and scoring behavior.
 export const regulationFormTemplate = {
   title: "Quy chế ĐHBK Hà Nội",
   questions: [
