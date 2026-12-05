@@ -40,13 +40,14 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
   onNavigate: (target?: WorkFocus) => void;
   onSubmitted: () => Promise<void>;
 }) {
-  const [compose, setCompose] = useState<NewWork | { mode: "choose" | "edit" }>();
+  const [compose, setCompose] = useState<NewWork | { mode: "choose" | "library" | "edit" }>();
   const work = focus?.area === "assignment" ? assignments.find(item => item.id === focus.id) : undefined;
   const form = focus?.area === "form" ? forms.find(item => item.id === focus.id) : undefined;
   if (isAdmin && compose) {
     const close = () => setCompose(undefined);
     if (compose.mode === "form") return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
-      template={compose.template} busy={busy} onClose={close} onAction={onAction} />;
+      template={compose.template} editTemplate={compose.editTemplate} busy={busy}
+      onClose={compose.editTemplate ? () => setCompose({ mode: "library" }) : close} onAction={onAction} />;
     if (compose.mode === "assignment" || (compose.mode === "edit" && work)) {
       const existing = compose.mode === "edit" ? work : undefined;
       const attached = new Set(assignments.filter(item => item.id !== existing?.id).map(item => item.formId));
@@ -75,8 +76,8 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
     {entries.length ? <ul className="club-form-list">
       {entries.map(entry => <WorkRow key={entry.area + "/" + entry.item.id} entry={entry} isAdmin={isAdmin} onNavigate={onNavigate} />)}
     </ul> : <Empty title={isAdmin ? "Chưa giao bài tập" : "Bạn chưa được giao bài tập"} />}
-    {isAdmin && compose?.mode === "choose" && <WorkTypeDialog
-      onChoose={setCompose} onClose={() => setCompose(undefined)} />}
+    {isAdmin && (compose?.mode === "choose" || compose?.mode === "library") && <WorkTypeDialog
+      startInLibrary={compose.mode === "library"} onAction={onAction} onChoose={setCompose} onClose={() => setCompose(undefined)} />}
   </section>;
 }
 

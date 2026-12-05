@@ -3,17 +3,17 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
-import { guestFormMember, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
+import { checkFormProgress, guestFormMember, saveFormProgress, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
 import { shuffledIndices } from "../lib/form-settings";
 import { formEntryView } from "../lib/form-entry";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
-import { formTemplateContent, formTemplateKey, recordFormTemplate, templateSummaries } from "../lib/form-templates";
+import { deleteFormTemplates, formTemplateContent, formTemplateKey, recordFormTemplate, templateSummaries } from "../lib/form-templates";
 import { workFileKey } from "../lib/work-files";
 
 function fixture() {
@@ -94,7 +94,7 @@ test("Saving a reusable Form preserves its definition without publishing or copy
   assert.deepEqual(templateSummaries(club), []);
   recordFormTemplate(club, admin, body, first, at);
   recordFormTemplate(club, admin, body, changed, at + 1);
-  assert.deepEqual(templateSummaries(club), [{ id: body.id, mode: "quiz", title: body.title, questionCount: 2, savedAt: at }]);
+  assert.deepEqual(templateSummaries(club), [{ id: body.id, mode: "quiz", title: body.title, questionCount: 2, savedAt: at, version: 1 }]);
   assert.ok(formStoredKeys(club).has(formTemplateKey(first)));
   assert.ok(!formStoredKeys(club).has(formTemplateKey(changed)));
   const rename = { ...body, operationId: crypto.randomUUID(), title: "Mẫu mới" };
@@ -106,6 +106,78 @@ test("Saving a reusable Form preserves its definition without publishing or copy
   assert.deepEqual(clubFormsFor(club, present, at), []);
   assert.deepEqual(workspaceNotificationsFor(club, present.id, at), []);
   assert.equal("formTemplates" in workspaceView(club, { userId: present.userId!, displayName: present.name, email: "" }, 1).club, false);
+});
+
+test("BĐH can edit and remove template records without changing a live Form or its images", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const image = { id: crypto.randomUUID(), name: "anh.png", type: "image/png", bytes: 10 };
+  const definition = { ...draft, threshold: 1, mode: "quiz", audience: "all", operationId: crypto.randomUUID(), version: 0,
+    questions: [{ ...draft.questions[0], imageId: image.id, explanation: "Nội dung cũ" }], workImages: [image] };
+  const before = crypto.randomUUID();
+  recordFormTemplate(club, admin, definition, before, at);
+  const live = { ...definition, id: crypto.randomUUID(), sourceTemplateId: draft.id, workImages: [] };
+  publishClubForm(club, admin, live, at + 1);
+  submitClubForm(club, present, { id: live.id, answers: [0] }, at + 2);
+  const edit = { ...definition, version: 1, operationId: crypto.randomUUID(), title: "Mẫu đã sửa",
+    sourceTemplateId: draft.id, workImages: [] };
+  const after = crypto.randomUUID();
+  recordFormTemplate(club, { ...admin, id: "another-admin" }, edit, after, at + 3);
+  const templates = [{ id: draft.id, version: 2 }];
+  assert.equal(templateSummaries(club).length, 1);
+  assert.equal(templateSummaries(club)[0].title, edit.title);
+  assert.equal(club.forms![0].title, draft.title);
+  assert.throws(() => deleteFormTemplates(club, present, { templates }), /Chỉ BĐH/);
+  assert.throws(() => deleteFormTemplates(club, admin, { templates: [{ ...templates[0], version: 1 }] }), /đã thay đổi/);
+  deleteFormTemplates(club, admin, { templates, all: true });
+  assert.deepEqual(templateSummaries(club), []);
+  assert.deepEqual([...formStoredKeys(club)], [workFileKey(image.id)]);
+  assert.equal(club.forms![0].responses[0].correct, 1);
+  assert.equal(clubFormsFor(club, admin, at + 3)[0].questions[0].explanation, undefined);
+});
+
+test("An explicit attendance Form deadline controls submission while late answers leave attendance locked", () => {
+  const { club, admin, present, draft, at, week } = fixture();
+  const before = Date.parse("2026-12-22T09:59:00+07:00");
+  const end = Date.parse("2026-12-22T12:00:00+07:00");
+  publishClubForm(club, admin, { ...draft, endsAt: "2026-12-22T12:00" }, at);
+  const form = club.forms![0];
+  const view = formEntryView(club, form, present, before);
+  assert.equal(view.endsAt, end);
+  assert.equal(view.closed, false);
+  assert.equal(view.canStart, true);
+  closeClubForm(club, admin, form.id, before - 1);
+  assert.equal(formEntryView(club, form, present, before).closure, "manual");
+  reopenClubForm(club, admin, form.id, before);
+  submitClubForm(club, present, { id: form.id, answers: [0, 1] }, before);
+  assert.equal(form.responses[0].correct, 2);
+  assert.equal(week.entries.find(row => row.memberId === present.id)?.formPassed, undefined);
+  assert.equal(formEntryView(club, form, present, end).closure, "deadline");
+});
+
+test("Active attempt retains progress when BĐH edits Form wording, with stale saves rejected", () => {
+  const { club, admin, present, at, draft } = fixture();
+  publishClubForm(club, admin, { ...draft, audience: "all" }, at);
+  const form = club.forms![0];
+  const session = startFormAttempt(club, form, present, crypto.randomUUID(), at);
+  const progress = crypto.randomUUID();
+  checkFormProgress(session, null);
+  const saved = saveFormProgress(club, form, present, session, [0, null], "hash", at + 2, progress);
+  assert.deepEqual(saved.answers, [0, null]);
+  assert.throws(() => checkFormProgress(session, null), /Tiến độ đã thay đổi/);
+  assert.equal(clubFormsFor(club, admin, at + 3)[0].questionsLocked, true);
+  const data = { id: form.id, version: 0, title: "Đề đã sửa", description: "Mô tả",
+    questionWording: [{ prompt: "Câu một", options: ["Một", "Hai"] }, { prompt: "Câu hai", options: ["Một", "Hai"] }] };
+  assert.throws(() => updateClubForm(club, admin, { ...data, questions: [] }, at + 3), /Đã có người bắt đầu/);
+  updateClubForm(club, admin, data, at + 4);
+  assert.equal(form.version, 1);
+  assert.equal(form.questions[0].prompt, "Câu một");
+  assert.equal(form.questions[0].correct, 0);
+  assert.throws(() => updateClubForm(club, admin, data, at + 5), /vừa được chỉnh sửa/);
+  const view = formEntryView(club, form, present, at + 5, saved.answers);
+  assert.deepEqual(view.session?.answers, [0, null]);
+  assert.equal(view.session?.progressId, progress);
+  submitClubForm(club, present, { id: form.id, version: 1, responseId: session.id, answers: [0, 1] }, at + 6);
+  assert.equal(form.responses[0].correct, 2);
 });
 
 test("Question images survive source deletion and stay available when a saved template is reused independently", () => {

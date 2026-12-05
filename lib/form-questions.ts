@@ -91,7 +91,7 @@ export function parseFormQuestions(input: unknown, mode: FormMode, images: Reado
     requireForm(typeof points === "number" && Number.isInteger(points) && points >= 1 && points <= 100, label + " cần mức điểm từ 1 đến 100.");
     question.score = score;
     question.points = points;
-    for (const key of ["explanation", "correctFeedback", "incorrectFeedback"] as const) {
+    for (const key of ["correctFeedback", "incorrectFeedback"] as const) {
       const content = formText(raw[key], 1000, label + " có lời giải hoặc phản hồi quá dài.", false);
       if (content) question[key] = content;
     }
@@ -184,8 +184,9 @@ export function correctQuestionAnswer(question: FormQuestion): FormAnswer {
 }
 
 export function visibleFormQuestion(question: FormQuestion, showKey: boolean) {
-  if (showKey) return question;
-  const { correct: _correct, correctOptions: _options, acceptedAnswers: _accepted, explanation: _explanation,
-    correctFeedback: _correctFeedback, incorrectFeedback: _incorrectFeedback, ...view } = question;
+  const { explanation: _explanation, ...reviewable } = question;
+  if (showKey) return reviewable;
+  const { correct: _correct, correctOptions: _options, acceptedAnswers: _accepted,
+    correctFeedback: _correctFeedback, incorrectFeedback: _incorrectFeedback, ...view } = reviewable;
   return view;
 }

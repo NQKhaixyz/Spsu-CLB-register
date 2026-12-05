@@ -1,7 +1,7 @@
 import { addDays, dateLabel, type Club, type Member } from "./club";
 import type { CommitteeKind } from "./committees";
 import { canReceiveWork, meetingAbsenceRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
-import { isFormClosed } from "./form-schedule";
+import { formClosure } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
 import { formatScore } from "./score-format";
@@ -190,7 +190,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
     requireAssignment(!linked || linked.id === id, "Form này đã được gắn với một bài tập.", 409);
     const completed = new Set(form.responses.map(response => response.memberId));
     if (!draft && (!existing || existing.draft || existing.formId !== formId) && recipients.some(recipient => !completed.has(recipient))) {
-      requireAssignment(!isFormClosed(club, form, at), "Mở Form để người chưa nộp có thể làm bài.");
+      requireAssignment(!form.draft && !formClosure(form, at), "Mở Form để người chưa nộp có thể làm bài.");
       requireAssignment(closing === undefined || form.opensAt === undefined || form.opensAt < closing,
         "Giờ mở Form phải trước giờ đóng bài tập.");
     }
@@ -369,7 +369,7 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
     const due = assignmentDeadline(work);
     const cutoff = assignmentClosingTime(work);
     const form = item.formId ? club.forms?.find(record => record.id === item.formId) : undefined;
-    const closed = (cutoff !== undefined && at >= cutoff) || (form !== undefined && isFormClosed(club, form, at));
+    const closed = (cutoff !== undefined && at >= cutoff) || !!(form && (form.draft || formClosure(form, at)));
     const byMember = new Map<string, AssignmentReceipt[]>();
     const draft = admin ? undefined : drafts?.find(row => row.memberId === viewer.id);
     for (const { id, memberId, submittedAt } of submissionReceipts(club, item)) {

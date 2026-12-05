@@ -78,6 +78,14 @@
 .form-summary-stats > div { min-width: 90px; padding: 8px; background: var(--surface-warm); border: 1px solid var(--line); border-radius: 8px; }
 .form-summary-stats dd { margin: 0; font-weight: 700; }
 .club-form-results li small { display: block; }
+.form-template-list li { display: flex; align-items: center; gap: 4px; }
+.form-template-list .club-form-link { flex: 1; min-width: 0; }
+.form-template-list .club-form-link strong { overflow-wrap: anywhere; }
+.form-template-actions { display: flex; gap: 3px; flex: none; }
+.form-template-actions .btn { width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+@media (max-width: 460px) {
+  .form-template-list .form-list-status { display: none; }
+}
 
 .work-emphasis-field { display: grid; gap: 6px; min-width: 0; margin-block-end: 16px; }
 .work-emphasis-label {

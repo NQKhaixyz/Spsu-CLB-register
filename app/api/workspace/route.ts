@@ -8,7 +8,7 @@ import { deleteEvent } from "../../../lib/delete-event";
 import { deleteMember } from "../../../lib/delete-member";
 import { AuthError, tokenHash } from "../../../lib/password";
 import { formStoredKeys, submitClubForm } from "../../../lib/club-forms";
-import { formTemplateContent, formTemplateKey, recordFormTemplate } from "../../../lib/form-templates";
+import { deleteFormTemplates, formTemplateContent, formTemplateKey, recordFormTemplate } from "../../../lib/form-templates";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
 import { eventPhotoKeys } from "../../../lib/event-photo-storage";
@@ -94,12 +94,15 @@ export async function POST(request: Request) {
     }
     const { club, revision, removedObjects } = await mutate(
       user,
-      (c) => templateDefinitionId
-        ? recordFormTemplate(c, c.members.find(member => member.userId === user.userId), data, templateDefinitionId)
-        : applyAction(c, user, action, data),
+      (c) => {
+        if (!templateDefinitionId && action !== "deleteFormTemplates") return applyAction(c, user, action, data);
+        const member = c.members.find(person => person.userId === user.userId);
+        return templateDefinitionId ? recordFormTemplate(c, member, data, templateDefinitionId) : deleteFormTemplates(c, member, data);
+      },
       allowed,
       action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
-        : action === "deleteForm" ? allWorkFileKeys : action === "updateForm" || action === "saveFormTemplate" ? formStoredKeys : undefined,
+        : action === "deleteForm" ? allWorkFileKeys
+          : action === "updateForm" || action === "saveFormTemplate" || action === "deleteFormTemplates" ? formStoredKeys : undefined,
       action === "deleteForm" && isNoticeId(data.id) ? () => ({ deleteForm: data.id as string }) : undefined,
     );
     committed = true;

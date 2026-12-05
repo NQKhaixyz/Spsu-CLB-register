@@ -16,10 +16,10 @@ export type FormTemplateContent = {
   settings?: AdvancedFormSettings;
   threshold?: number;
 };
-export type SavedFormTemplate = FormTemplateContent & { id: string };
-export type FormTemplateSummary = { id: string; title: string; mode: FormMode; questionCount: number; savedAt: number };
+export type SavedFormTemplate = FormTemplateContent & { id: string; version: number };
+export type FormTemplateSummary = { id: string; title: string; mode: FormMode; questionCount: number; savedAt: number; version: number };
 export type FormTemplateRecord = FormTemplateSummary & {
-  definitionId: string; images: WorkFile[]; authorId: string; version: number; operationId: string;
+  definitionId: string; images: WorkFile[]; authorId: string; operationId: string;
 };
 
 export const formTemplateKey = (definitionId: string) => `club-form-templates/${definitionId}.json`;
@@ -29,7 +29,8 @@ export function requireTemplateAdmin(member?: Member): asserts member is Member 
 }
 
 export function templateSummaries(club: Club): FormTemplateSummary[] {
-  return (club.formTemplates ?? []).map(({ id, title, mode, questionCount, savedAt }) => ({ id, title, mode, questionCount, savedAt }))
+  return (club.formTemplates ?? []).map(({ id, title, mode, questionCount, savedAt, version }) =>
+    ({ id, title, mode, questionCount, savedAt, version: version ?? 0 }))
     .sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title, "vi"));
 }
 
@@ -75,13 +76,27 @@ export function recordFormTemplate(club: Club, member: Member | undefined, data:
   const { id, operationId, version } = data;
   requireForm(isNoticeId(id) && isNoticeId(operationId), "Mã lưu mẫu Form không hợp lệ");
   const current = club.formTemplates?.find(item => item.id === id);
-  if (current && current.authorId !== member.id) throw new AuthError("Chỉ người tạo được cập nhật mẫu này", 403);
   if (current?.operationId === operationId) return;
   if (version !== (current?.version ?? 0)) throw new AuthError("Mẫu vừa được cập nhật, hãy mở lại thư viện", 409);
   const content = formTemplateContent(club, member, data);
-  const record: FormTemplateRecord = { id, operationId, version: (current?.version ?? 0) + 1, authorId: member.id,
+  const record: FormTemplateRecord = { id, operationId, version: (current?.version ?? 0) + 1, authorId: current?.authorId ?? member.id,
     title: content.title, mode: content.mode, questionCount: content.questions.length, savedAt: at, definitionId,
     images: [...questionImages(content.questions).values()] };
   if (current) Object.assign(current, record);
   else (club.formTemplates ??= []).push(record);
+}
+
+// Match the library shown in the confirmation, even if another BĐH account saves a template concurrently.
+export function deleteFormTemplates(club: Club, member: Member | undefined, data: Record<string, unknown>) {
+  requireTemplateAdmin(member);
+  const library = club.formTemplates ?? [];
+  const requested = data.templates;
+  requireForm(Array.isArray(requested) && requested.length > 0 && requested.every(item =>
+    item && isNoticeId(item.id) && Number.isInteger(item.version)), "Chọn mẫu cần xóa");
+  const versions = new Map<string, number>(requested.map(item => [item.id, item.version]));
+  const stale = new AuthError("Thư viện đã thay đổi, hãy mở lại để xác nhận xóa", 409);
+  if (versions.size !== requested.length || (data.all === true && library.length !== versions.size)) throw stale;
+  const current = library.filter(item => versions.has(item.id));
+  if (current.length !== versions.size || current.some(item => (item.version ?? 0) !== versions.get(item.id))) throw stale;
+  club.formTemplates = library.filter(item => !versions.has(item.id));
 }

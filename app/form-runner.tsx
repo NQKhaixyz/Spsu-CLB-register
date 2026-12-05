@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormResult } from "../lib/club-forms";
 import type { FormEntryView } from "../lib/form-entry";
+import { formClosureLabel } from "../lib/form-schedule";
 import { correctFormAnswer, correctQuestionAnswer, formatFormAnswer, questionScore, type FormAnswer, type FormQuestion } from "../lib/form-questions";
 import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { FormAnswerFields, type FormInput } from "./form-answer-fields";
+import { cacheFormProgress, clearFormProgress, recoverFormProgress, textFormProgress, type PendingFormProgress } from "./form-progress";
 import { Badge, Button, Empty, PanelHead } from "./ui";
 import { WorkFileLinks } from "./work-file-fields";
 import { WorkText } from "./work-text";
@@ -39,7 +41,6 @@ export function AnswerItems({ formId, attempt, questions, answers }: { formId: s
         {files?.length ? <WorkFileLinks files={files} href={id => workFileUrl(id, { form: formId, attempt })} />
           : <p className="assignment-text">{formatFormAnswer(question, answer) || "Bỏ trống"}</p>}
         {expected !== null && questionScore(question) === "auto" && <p className="hint">Đáp án · {formatFormAnswer(question, expected)}</p>}
-        {question.explanation && <p className="assignment-text">{question.explanation}</p>}
         {feedback && <p className="hint">{feedback}</p>}
       </li>;
     })}
@@ -54,31 +55,68 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
   const [freshResult, setFreshResult] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [pendingFiles, setPendingFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [clock, setClock] = useState(0);
   const offset = useRef(0);
   const pending = useRef<Promise<void> | undefined>(undefined);
   const delayedSave = useRef<number | undefined>(undefined);
-  const latest = useRef<FormInput | undefined>(undefined);
+  const latest = useRef<PendingFormProgress | undefined>(undefined);
+  const sent = useRef<string | undefined>(undefined);
+  const liveView = useRef<FormEntryView | undefined>(undefined);
+  const flush = useRef<() => void>(() => {});
+
+  const display = useCallback((next: FormEntryView) => {
+    offset.current = next.now - Date.now();
+    liveView.current = next;
+    setClock(next.now);
+    setView(next);
+  }, []);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(endpoint, { cache: "no-store", signal });
     const data = await response.json() as FormEntryView & { error?: string };
     if (!response.ok) throw new Error(data.error || "Chưa mở được Form");
     if (signal?.aborted) return;
-    offset.current = data.now - Date.now();
-    setClock(data.now);
-    setView(data);
+    const previous = liveView.current?.session;
+    if (previous && !data.session) {
+      clearFormProgress(previous.id);
+      latest.current = undefined;
+      setPendingFiles(false);
+      setStatus("");
+    }
+    const session = data.session;
+    if (session && !previous) {
+      const cached = recoverFormProgress(session.id, session.progressId);
+      if (cached) {
+        latest.current = cached;
+        session.answers = cached.input.answers;
+        delayedSave.current = window.setTimeout(() => flush.current(), 0);
+      } else if (session.answers) setStatus("Đã khôi phục bài làm dở");
+    }
+    display(data);
     setError("");
-  }, [endpoint]);
+  }, [display, endpoint]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal).catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    const leave = () => { if (document.visibilityState === "hidden") flush.current(); };
+    const save = () => flush.current();
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", save);
+    window.addEventListener("online", save);
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void refresh(controller.signal).catch(cause => {
+        if (!controller.signal.aborted) setError(cause.message);
+      });
+    });
     return () => {
       controller.abort();
-      window.clearTimeout(delayedSave.current);
+      document.removeEventListener("visibilitychange", leave);
+      window.removeEventListener("pagehide", save);
+      window.removeEventListener("online", save);
+      save();
     };
   }, [refresh]);
 
@@ -100,47 +138,89 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     return () => window.clearInterval(timer);
   }, [nextChange, refresh, view?.session?.deadline, onSubmitted]);
 
-  async function send(action: "start" | "save" | "submit" | "edit", input?: FormInput, silent = false) {
-    if (!view) return;
-    if (action !== "save") window.clearTimeout(delayedSave.current);
-    if (pending.current) await pending.current.catch(() => {});
+  async function send(action: "start" | "save" | "submit" | "edit", input?: FormInput, draft?: PendingFormProgress) {
+    window.clearTimeout(delayedSave.current);
+    const silent = !!draft;
     if (!silent) { setBusy(true); setStatus(""); }
-    const run = async () => {
-      const responseId = action === "edit" ? detail?.result.id : view.session?.id ?? crypto.randomUUID();
-      const command = JSON.stringify({ action, responseId, version: view.version, answers: input?.answers,
-        keepFiles: input?.keepFiles, expectedEdit: detail?.editedAt });
+    const waiting = pending.current;
+    const task = (waiting?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+      const current = liveView.current;
+      if (!current) return;
+      const session = current.session;
+      const responseId = action === "edit" ? detail?.result.id : session?.id ?? crypto.randomUUID();
+      const cachedId = latest.current?.id;
+      const progressId = action === "save" ? draft?.id ?? crypto.randomUUID() : undefined;
+      if (action === "save" && session && progressId && latest.current) {
+        sent.current = progressId;
+        cacheFormProgress(session.id, session.progressId, latest.current, progressId);
+        if (silent) setStatus("Đang tự lưu…");
+      }
+      const command = JSON.stringify({ action, responseId, progressId, expectedProgress: session ? session.progressId ?? null : undefined,
+        version: current.version, answers: input?.answers, keepFiles: input?.keepFiles, expectedEdit: detail?.editedAt });
       const body = input?.uploads.length ? new FormData() : undefined;
       if (body) {
         body.set("command", command);
         for (const [field, file] of input?.uploads ?? []) body.append(field, file);
       }
-      const response = await fetch(endpoint, { method: "POST", headers: body ? undefined : { "Content-Type": "application/json" }, body: body ?? command });
+      const response = await fetch(endpoint, { method: "POST", headers: body ? undefined : { "Content-Type": "application/json" },
+        body: body ?? command, keepalive: silent && new Blob([command]).size < 60_000 });
       const next = await response.json() as FormEntryView & { error?: string };
       if (!response.ok) throw new Error(next.error || "Chưa lưu được Form");
-      offset.current = next.now - Date.now();
-      setView(next);
+      display(next);
       setError("");
-      if (action === "save" && !silent) {
-        setStatus("Đã lưu tiến độ");
-        latest.current = undefined;
-        setRevision(value => value + 1);
+      if (action === "save") {
+        if (!draft || latest.current?.id === draft.id) latest.current = undefined;
+        if (session && cachedId && !latest.current) clearFormProgress(session.id, cachedId);
+        if (next.session && latest.current) cacheFormProgress(next.session.id, next.session.progressId, latest.current);
+        setStatus(silent ? "Đã tự lưu bài làm dở" : "Đã lưu tiến độ");
+        if (!silent) {
+          setPendingFiles(false);
+          setRevision(value => value + 1);
+        }
       }
       if (action === "submit" || action === "edit") {
+        if (session) clearFormProgress(session.id);
         setFreshResult(true);
         setDetail(undefined);
         setEditing(false);
         latest.current = undefined;
+        setPendingFiles(false);
         await onSubmitted?.();
       }
-    };
-    const task = run();
+    });
     pending.current = task;
+    let failed = false;
     try { await task; } catch (cause) {
-      if (!silent) setError(cause instanceof Error ? cause.message : "Chưa lưu được Form");
+      failed = true;
+      if (silent) setStatus("Chưa tự lưu lên máy chủ");
+      setError(cause instanceof Error ? cause.message : "Chưa lưu được Form");
     } finally {
-      if (pending.current === task) pending.current = undefined;
+      if (pending.current === task) {
+        pending.current = undefined;
+        sent.current = undefined;
+        if (!failed && latest.current) delayedSave.current = window.setTimeout(() => flush.current(), 0);
+      }
       if (!silent) setBusy(false);
     }
+  }
+
+  useEffect(() => {
+    flush.current = () => {
+      window.clearTimeout(delayedSave.current);
+      const draft = latest.current;
+      if (draft && liveView.current?.session && !pending.current) void send("save", draft.input, draft);
+    };
+  });
+
+  function changed(input: FormInput) {
+    const session = liveView.current?.session;
+    if (!session) return;
+    latest.current = { id: crypto.randomUUID(), input: textFormProgress(input) };
+    cacheFormProgress(session.id, session.progressId, latest.current, sent.current);
+    setStatus("Có thay đổi chưa lưu…");
+    setPendingFiles(input.uploads.length > 0);
+    window.clearTimeout(delayedSave.current);
+    delayedSave.current = window.setTimeout(() => flush.current(), 600);
   }
 
   async function selectAttempt(attempt: string, edit = false) {
@@ -177,17 +257,13 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>
+      {pendingFiles && <p className="hint">Bấm Lưu tiến độ để lưu tệp vừa chọn.</p>}
       {remaining !== undefined && <p className="notice form-countdown" aria-label="Thời gian còn lại">
         Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
       </p>}
       <FormAnswerFields key={`${session.id}/${revision}`} formId={id} attempt={session.id} questions={view.questions} settings={settings}
         initial={session.answers} busy={busy || remaining === 0 || view.closed} onAnswer={input => send("submit", input)} onDraft={input => send("save", input)}
-        onChange={remaining === undefined ? undefined : (input => {
-          latest.current = input;
-          window.clearTimeout(delayedSave.current);
-          if (input.uploads.length) return;
-          delayedSave.current = window.setTimeout(() => { if (latest.current) void send("save", latest.current, true); }, 700);
-        })} />
+        onChange={changed} />
     </>}
     {!session && !editing && <>
       {response && <div className="notice form-result-card" role="status">
@@ -207,7 +283,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
       {view.canStart && (!freshResult || !settings.hideAnother) && <Button disabled={busy} onClick={() => void send("start")}>
         {response ? "Gửi lượt khác" : settings.duration ? `Bắt đầu · ${settings.duration} phút` : "Bắt đầu trả lời"}
       </Button>}
-      {!response && !view.canStart && <Empty title={view.scheduled ? "Form chưa mở" : "Form đã đóng"} />}
+      {!response && !view.canStart && <Empty title={view.scheduled ? "Form chưa mở" : formClosureLabel(view.closure)} />}
     </>}
     {detail && <section className="club-form-question">
       <div className="form-detail-header"><h3>{editing ? "Sửa lượt đã nộp" : "Câu trả lời đã nộp"}</h3>

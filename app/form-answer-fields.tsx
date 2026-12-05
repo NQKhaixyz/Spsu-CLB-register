@@ -96,7 +96,6 @@ export function FormAnswerFields({ questions, busy = false, onAnswer, onDraft, o
         <QuestionInput question={question} index={index} value={initial?.[index]} options={options} />
         {settings?.practice && correctQuestionAnswer(question) !== null && <details className="form-answer-key">
           <summary>Xem đáp án</summary><p>{formatFormAnswer(question, correctQuestionAnswer(question))}</p>
-          {question.explanation && <p>{question.explanation}</p>}
         </details>}
       </fieldset>
     </div>;

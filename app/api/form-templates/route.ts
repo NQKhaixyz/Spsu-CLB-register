@@ -18,7 +18,9 @@ export async function GET(request: Request) {
     if (!record) return json({ error: "Không tìm thấy mẫu Form" }, 404);
     const body = await env.BUCKET?.get(formTemplateKey(record.definitionId));
     if (!body) return json({ error: "Chưa tải được mẫu, hãy mở lại thư viện Form" }, 503);
-    return json({ id: record.id, ...await body.json<FormTemplateContent>() });
+    const definition = await body.json<FormTemplateContent>();
+    return json({ ...definition, id: record.id, version: record.version ?? 0,
+      questions: definition.questions.map(({ explanation: _explanation, ...question }) => question) });
   } catch (error) {
     if (error instanceof AuthError) return json({ error: error.message }, error.status);
     console.error("form-templates:get", error);

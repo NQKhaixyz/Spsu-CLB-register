@@ -10,6 +10,7 @@ import { notificationClock } from "./feedback-notifications";
 import FormRunner, { AnswerItems, EntryResult } from "./form-runner";
 import { FormComposer, type FormAct } from "./form-composer";
 import { WorkText } from "./work-text";
+import { formClosureLabel } from "../lib/form-schedule";
 import type { ClubAssignmentView } from "../lib/club-assignments";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { Badge, Button, Dialog, Empty, Field, PanelHead } from "./ui";
@@ -43,6 +44,7 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
   onDeleted: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [openingEditor, setOpeningEditor] = useState(false);
   const meeting = form.attendance && weeks.find(week => week.id === form.attendance?.week);
   const nextChange = form.closed ? undefined : form.scheduled ? form.opensAt : form.endsAt;
   useEffect(() => {
@@ -52,6 +54,13 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
     const timer = window.setTimeout(() => { void onRefresh(); }, Math.max(200, duration + 120));
     return () => window.clearTimeout(timer);
   }, [nextChange, onRefresh]);
+  async function openEditor() {
+    setOpeningEditor(true);
+    try {
+      if (!form.draft) await onRefresh();
+      setEditing(true);
+    } finally { setOpeningEditor(false); }
+  }
   if (editing) return <FormComposer members={members} weeks={weeks} selectedWeek={selectedWeek}
     busy={busy} existing={form} onClose={() => setEditing(false)} onAction={onAction} />;
   return <section className="panel club-forms-panel">
@@ -60,7 +69,7 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
         <ArrowLeft size={16} aria-hidden="true" /> {backToWork ? "Về bài tập" : "Danh sách bài tập"}
       </Button>
       <Badge status={form.closed || form.scheduled ? "neutral" : "attending"}>
-        {form.draft ? "Bản nháp" : form.closed ? "Đã đóng" : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
+        {form.draft ? "Bản nháp" : form.closed ? formClosureLabel(form.closure) : form.scheduled ? "Chưa mở" : "Đang nhận bài"}
       </Badge>
     </div>
     <PanelHead title={form.title || "Form chưa có tên"} />
@@ -70,10 +79,11 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
         ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>}
       {form.scheduled && form.opensAt !== undefined && <span>Mở lúc {notificationClock.format(form.opensAt)}</span>}
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
+      {form.closure === "manual" && form.closedAt !== undefined && <span>Đóng nhận bài lúc {notificationClock.format(form.closedAt)}</span>}
     </div>
     {isAdmin
-      ? <AdminFormResults form={form} linkedWork={linkedWork} busy={busy}
-          onAction={onAction} onEdit={() => setEditing(true)} onDelete={onDeleted} />
+      ? <AdminFormResults form={form} linkedWork={linkedWork} busy={busy || openingEditor}
+          onAction={onAction} onEdit={() => void openEditor()} onDelete={onDeleted} />
       : <FormRunner key={form.id} id={form.id} onSubmitted={onRefresh} />}
   </section>;
 }
@@ -116,8 +126,9 @@ function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }
       : (right.result?.submittedAt ?? 0) - (left.result?.submittedAt ?? 0));
   const toggleClosed = () => {
     setError("");
-    void onAction(form.closed ? "reopenForm" : "closeForm", { id: form.id },
-      form.closed ? "Đã mở lại Form" : "Đã đóng Form", false, setError);
+    const reopen = form.closure === "manual";
+    void onAction(reopen ? "reopenForm" : "closeForm", { id: form.id },
+      reopen ? "Đã mở lại Form" : "Đã đóng Form", false, setError);
   };
   return <>
     <div className="form-admin-toolbar">
@@ -131,8 +142,8 @@ function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }
         <Button variant="secondary" disabled={busy} aria-pressed={summary} onClick={() => setSummary(value => !value)}>
           {summary ? "Người nộp" : "Tổng hợp"}
         </Button>
-        {(!form.closed || form.closedAt !== undefined) && <Button variant="secondary" disabled={busy} onClick={toggleClosed}>
-          {form.closed ? "Mở lại Form" : "Đóng Form"}
+        {(!form.closed || form.closure === "manual") && <Button variant="secondary" disabled={busy} onClick={toggleClosed}>
+          {form.closure === "manual" ? "Mở lại Form" : "Đóng nhận bài"}
         </Button>}
         <a className="btn secondary" href={formResultsUrl(form.id, { format: "xlsx" })} download>
           <Download size={16} aria-hidden="true" /> Xuất Excel

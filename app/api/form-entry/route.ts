@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { formResponseKey, formResult, formStoredKeys, submitClubForm, type FormAnswerWrite } from "../../../lib/club-forms";
-import { formAnswerFiles, formForEntry, readFormAnswers, saveFormProgress, startFormAttempt } from "../../../lib/form-attempts";
+import { checkFormProgress, formAnswerFiles, formForEntry, readFormAnswers, saveFormProgress, startFormAttempt } from "../../../lib/form-attempts";
 import { formEntryView } from "../../../lib/form-entry";
 import { formEntryIdentity } from "../../../lib/form-entry-auth";
 import { questionType, visibleFormQuestion, type FormAnswer } from "../../../lib/form-questions";
@@ -65,6 +65,9 @@ export async function POST(request: Request) {
     const currentSession = form.sessions?.find(row => row.id === responseId && row.memberId === user.member.id);
     const finished = form.responses.find(row => row.memberId === user.member.id && formResponseKey(row) === responseId);
     if (finished && action === "submit") return json(formEntryView(user.club, form, user.member, Date.now()));
+    if (action === "save" && currentSession?.progressId && currentSession.progressId === data.progressId)
+      return json(formEntryView(user.club, form, user.member, Date.now(), await readFormAnswers(db, form.id, responseId)));
+    if (currentSession && action !== "start") checkFormProgress(currentSession, data.expectedProgress);
     let answers: FormAnswer[] | undefined;
     let hash: string | undefined;
     if (action !== "start") {
@@ -94,18 +97,25 @@ export async function POST(request: Request) {
       const viewer = user.member.id.startsWith("guest:") ? user.member : current.members.find(row => row.id === user.member.id && row.userId === user.userId);
       if (!viewer?.active) throw new AuthError("Tài khoản đã ngừng hoạt động.", 401);
       const record = formForEntry(current, viewer, form.id);
-      if (data.version !== (record.version ?? 0)) throw new AuthError("Form vừa thay đổi. Tải lại trước khi tiếp tục.", 409);
       const session = record.sessions?.find(row => row.id === responseId && row.memberId === viewer.id);
-      if (session && currentSession && session.answerHash !== currentSession.answerHash)
-        throw new AuthError("Tiến độ vừa thay đổi ở thiết bị khác. Tải lại để tiếp tục.", 409);
+      // An active attempt keeps the same answer layout when BĐH edits wording or the schedule.
+      if (data.version !== (record.version ?? 0) && !(session && currentSession))
+        throw new AuthError("Form vừa thay đổi. Tải lại trước khi tiếp tục.", 409);
+      if (session && currentSession && action !== "start") {
+        checkFormProgress(session, data.expectedProgress);
+        checkFormProgress(session, currentSession.progressId ?? null);
+        if (session.answerHash !== currentSession.answerHash)
+          throw new AuthError("Tiến độ đã thay đổi ở tab hoặc thiết bị khác. Mở lại Form để lấy bài đã lưu.", 409);
+      }
       const now = Date.now();
       let write: FormAnswerWrite | undefined;
       if (action === "start") startFormAttempt(current, record, viewer, responseId, now);
       else if (action === "save") {
         if (!session) throw new AuthError("Lượt làm bài đã đóng.", 409);
-        write = saveFormProgress(current, record, viewer, session, answers, hash!, now);
+        write = saveFormProgress(current, record, viewer, session, answers, hash!, now, data.progressId);
       } else {
-        write = submitClubForm(current, viewer, { ...data, id: record.id, answers }, now, hash, { edit: action === "edit" });
+        write = submitClubForm(current, viewer, { ...data, id: record.id, version: record.version ?? 0, answers },
+          now, hash, { edit: action === "edit" });
       }
       return { record, viewer, write, now };
     }, false, formStoredKeys, value => value.write);
@@ -113,7 +123,8 @@ export async function POST(request: Request) {
     const { record, viewer, write, now } = result.result;
     if (pending.size && env.BUCKET && !write) await env.BUCKET.delete([...pending]);
     if (result.removedObjects.length && env.BUCKET) await deleteQueuedPhotos(env.BUCKET, db).catch(error => console.error("form-entry:delete", error));
-    const selected = action === "save" ? answers : undefined;
+    const active = action === "start" ? record.sessions?.find(item => item.memberId === viewer.id) : undefined;
+    const selected = action === "save" ? answers : active?.answerHash ? await readFormAnswers(db, record.id, active.id) : undefined;
     return json(formEntryView(result.club, record, viewer, now, selected));
   } catch (error) {
     if (!committed && pending.size && env.BUCKET) {
