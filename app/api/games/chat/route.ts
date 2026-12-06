@@ -13,13 +13,13 @@ function failure(error: unknown) {
   if (error instanceof AuthError || error instanceof GameChatError)
     return json({ error: error.message }, error.status);
   console.error("game-chat", error);
-  return json({ error: "Chưa cập nhật được Chat tổng. Vui lòng thử lại" }, 503);
+  return json({ error: "Chưa cập nhật được Chat. Vui lòng thử lại" }, 503);
 }
 
 export async function GET(request: Request) {
   try {
     const user = await getNativeUserWithRoster(request, { includeChat: true });
-    if (!user) return json({ error: "Vui lòng đăng nhập để xem Chat tổng" }, 401);
+    if (!user) return json({ error: "Vui lòng đăng nhập để xem Chat" }, 401);
     const now = Date.now();
     const onlineMembers = new URL(request.url).searchParams.get("online") === "1"
       ? await onlineWorkspaceMembers(user.club, now).catch(error => {

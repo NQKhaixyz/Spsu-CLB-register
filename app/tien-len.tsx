@@ -984,7 +984,6 @@ export default function TienLen({
   }
 
   // =========================================================================
-  // ACTIVE ROOM WRAPPER (.game-active-stage hides Mèo Bông automatically!)
   // =========================================================================
   const isHost = room.host === memberId;
   const hasBots = room.players.some(player => player.bot);

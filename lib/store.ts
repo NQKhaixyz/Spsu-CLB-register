@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { withClubAccountAccess } from "./access";
 import { createClub, removeInactiveDutyAssignments, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
@@ -79,7 +80,7 @@ export async function readState(ownerId: string, canInitialize: boolean, { refre
         .bind(JSON.stringify(createClub(ownerId))).run();
       continue;
     }
-    const club = JSON.parse(row.payload) as Club;
+    const club = withClubAccountAccess(JSON.parse(row.payload) as Club);
     const timedChanges = await updateTimedRules(db, club, row.revision);
     const mediaBefore = refreshWorkspace ? bulletinMediaIds(club) : undefined;
     const bulletinChanges = refreshWorkspace && pruneBulletinState(club);
@@ -148,7 +149,7 @@ export async function synchronize() {
     "SELECT payload,revision FROM club_state WHERE id='main'",
   ).first<ClubStateRow>();
   if (!row) return false;
-  const club = JSON.parse(row.payload) as Club;
+  const club = withClubAccountAccess(JSON.parse(row.payload) as Club);
   const mediaBefore = bulletinMediaIds(club);
   const expired = pruneBulletinState(club);
   const settled = await updateTimedRules(db, club, row.revision);

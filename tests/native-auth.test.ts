@@ -1,10 +1,12 @@
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   getNativeUser,
+  getNativeUserWithClub,
+  getNativeUserWithRoster,
   login,
-  register,
   revokeAccountsByUserIds,
   sessionCookie,
   setAccountPassword,
@@ -14,7 +16,8 @@ import { applyAction } from "../lib/actions";
 import { mutate, readState } from "../lib/store";
 import { purgeTestData } from "../lib/maintenance";
 import { weekId, type Member } from "../lib/club";
-import { tokenHash } from "../lib/password";
+import { hashPassword, tokenHash } from "../lib/password";
+import { POST as authPost } from "../app/api/auth/route";
 import { createClub, newEntry, makeSchedule, syncWeeks, type Shift } from "../lib/club";
 import { planAuthorizedWeekCleanup, CLEANUP_ID, OCTOBER_WEEK_CLEANUP } from "../lib/authorized-week-cleanup";
 import { runAuthorizedWeekCleanup } from "../lib/run-week-cleanup";
@@ -22,6 +25,9 @@ import { withdrawRequestedDutyWeek } from "../lib/withdraw-duty-week";
 import { DUTY_RESET_ID, DUTY_RESET_WEEK, inspectDutyWeekReset, runDutyWeekReset } from "../lib/duty-week-reset";
 import { workspaceView } from "../lib/workspace-view";
 import { removeDutyMember } from "../lib/remove-duty-member";
+
+const testSchema = readdirSync("drizzle").filter(file => file.endsWith(".sql")).sort()
+  .map(file => readFileSync("drizzle/" + file, "utf8")).join("\n");
 
 let sqlite: DatabaseSync;
 let beforeBatch: ((queries: string[]) => void) | undefined;
@@ -32,12 +38,7 @@ type Bound = {
 };
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE club_state(id TEXT PRIMARY KEY,payload TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE auth_accounts(id TEXT PRIMARY KEY,login TEXT NOT NULL UNIQUE,user_id TEXT NOT NULL UNIQUE,display_name TEXT NOT NULL,email TEXT NOT NULL DEFAULT '',password_hash TEXT NOT NULL);
-    CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
-    CREATE TABLE auth_attempts(key TEXT PRIMARY KEY,count INTEGER NOT NULL,reset_at INTEGER NOT NULL);
-    CREATE TABLE club_week_trash(id TEXT PRIMARY KEY,week_start TEXT NOT NULL,week_end TEXT NOT NULL,created_at TEXT NOT NULL,source_revision INTEGER NOT NULL,removed_weeks INTEGER NOT NULL,removed_entries INTEGER NOT NULL,removed_shifts INTEGER NOT NULL,removed_assignments INTEGER NOT NULL,payload TEXT NOT NULL);`);
+  sqlite.exec("PRAGMA foreign_keys=ON;\n" + testSchema);
   const DB = {
     prepare(query: string) {
       return {
@@ -78,7 +79,6 @@ beforeEach(() => {
     __nativeAuthTestEnv: {
       DB,
       INITIAL_ADMIN_PASSWORD: "LocalAdmin!2026",
-      INITIAL_MEMBER_PASSWORD: "LocalMember!2026",
     },
   });
   beforeBatch = undefined;
@@ -86,9 +86,8 @@ beforeEach(() => {
 });
 afterEach(() => sqlite.close());
 
-test("Removing one cancelled assignment queues only its photo and rolls back if the evidence write fails", async () => {
-  sqlite.exec(`CREATE TABLE duty_evidence(shift_id TEXT, member_id TEXT, id TEXT PRIMARY KEY, expires_at INTEGER);
-    CREATE TABLE pending_photo_deletion(key TEXT PRIMARY KEY);`);
+test("Removing one cancelled assignment queues only its photo and rolls back if the evidence write fails", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-16T13:00:00+07:00") });
   const owner = { userId: "owner", email: "", displayName: "Điều hành" };
   const member = { userId: "target", email: "", displayName: "Thành viên" };
   const club = createClub(owner.userId);
@@ -106,27 +105,28 @@ test("Removing one cancelled assignment queues only its photo and rolls back if 
   club.schedules = [{ month: "2026-11", published: true, shifts: [shift, other] }];
   sqlite.prepare("INSERT INTO club_state(id,payload,revision) VALUES ('main',?,7)").run(JSON.stringify(club));
   const expires = Date.parse("2026-11-23T00:00:00+07:00");
-  const insert = sqlite.prepare("INSERT INTO duty_evidence VALUES(?,?,?,?)");
-  insert.run(shift.id, member.userId, "removed-photo", expires);
-  insert.run(shift.id, owner.userId, "kept-photo", expires);
-  insert.run(other.id, member.userId, "other-shift-photo", expires);
+  const insert = sqlite.prepare("INSERT INTO duty_evidence(shift_id, member_id, id, expires_at, status, submitted_at) VALUES(?,?,?,?,'pending',?)");
+  insert.run(shift.id, member.userId, "removed-photo", expires, expires - 86_400_000);
+  insert.run(shift.id, owner.userId, "kept-photo", expires, expires - 86_400_000);
+  insert.run(other.id, member.userId, "other-shift-photo", expires, expires - 86_400_000);
+  const before = (await readState("", false)).club;
   const args = { month: "2026-11", shiftId: shift.id, memberId: member.userId, confirm: member.userId };
   await assert.rejects(removeDutyMember(member, args), /Chỉ BĐH/);
   failQuery = /^DELETE FROM duty_evidence/;
   await assert.rejects(removeDutyMember(owner, args), /Simulated/);
-  assert.deepEqual((await readState("", false)).club, club);
+  assert.equal(JSON.stringify((await readState("", false)).club), JSON.stringify(before));
   assert.equal(sqlite.prepare("SELECT count(*) AS count FROM duty_evidence").get()?.count, 3);
   assert.equal(sqlite.prepare("SELECT count(*) AS count FROM pending_photo_deletion").get()?.count, 0);
   failQuery = undefined;
 
   const result = await removeDutyMember(owner, args);
-  assert.deepEqual(result.club.schedules[0].shifts[1], other);
-  const snapshot = result.club.schedules[0].shifts[0].cancellationSnapshot;
-  assert.deepEqual(snapshot, [completed[1]]);
+  assert.deepEqual(result.club.schedules[0].shifts[1], before.schedules[0].shifts[1]);
+  const remainingSnapshot = before.schedules[0].shifts[0].cancellationSnapshot!.filter(row => row.memberId === owner.userId);
+  assert.deepEqual(result.club.schedules[0].shifts[0].cancellationSnapshot, remainingSnapshot);
   assert.deepEqual(sqlite.prepare("SELECT id FROM duty_evidence ORDER BY id").all().map(row => row.id), ["kept-photo", "other-shift-photo"]);
   assert.equal(sqlite.prepare("SELECT key FROM pending_photo_deletion").get()?.key, "duty-evidence/2026-11-16/removed-photo.jpg");
   applyAction(result.club, owner, "restoreShift", { month: "2026-11", shiftId: shift.id });
-  assert.deepEqual(result.club.schedules[0].shifts[0].assignments, [completed[1]]);
+  assert.deepEqual(result.club.schedules[0].shifts[0].assignments, remainingSnapshot);
 });
 
 test("Reset clears exactly the duty week, archives it atomically and enables a new draft without restoring cancelled slots", async (t) => {
@@ -153,6 +153,8 @@ test("Reset clears exactly the duty week, archives it atomically and enables a n
   club.schedules = [{ month: "2026-11", published: true, shifts }];
   sqlite.prepare("INSERT INTO club_state(id,payload,revision) VALUES ('main',?,7)").run(JSON.stringify(club));
   const plan = await inspectDutyWeekReset();
+  const before = (await readState("", false)).club;
+  const originalShifts = before.schedules[0].shifts;
   assert.equal(plan.shifts, 3);
   assert.equal(plan.cancelled, 1);
   assert.equal(plan.upcomingSlots, 6);
@@ -161,7 +163,7 @@ test("Reset clears exactly the duty week, archives it atomically and enables a n
   failQuery = /^UPDATE club_state SET payload=/;
   await assert.rejects(runDutyWeekReset(plan.revision), /Simulated/);
   failQuery = undefined;
-  assert.deepEqual((await readState("", false)).club, club);
+  assert.deepEqual((await readState("", false)).club, before);
   assert.equal((await inspectDutyWeekReset()).receipt, null);
 
   const result = await runDutyWeekReset(plan.revision);
@@ -170,10 +172,10 @@ test("Reset clears exactly the duty week, archives it atomically and enables a n
   assert.equal(result.shifts, 0);
   assert.equal(result.ready, true);
   const saved = sqlite.prepare("SELECT payload FROM club_week_trash WHERE id=?").get(DUTY_RESET_ID);
-  assert.deepEqual(JSON.parse(String(saved!.payload)).shifts, shifts.slice(1, 4));
+  assert.deepEqual(JSON.parse(String(saved!.payload)).shifts, originalShifts.slice(1, 4));
   const reset = (await readState("", false)).club;
-  assert.deepEqual(reset.weeks, club.weeks);
-  assert.deepEqual(reset.schedules[0].shifts, [shifts[0], shifts[4]]);
+  assert.deepEqual(reset.weeks, before.weeks);
+  assert.deepEqual(reset.schedules[0].shifts, [originalShifts[0], originalShifts[4]]);
   assert.equal(workspaceView(reset, viewer, result.revision).club.schedules[0].pendingDutyWeek, undefined);
   assert.throws(() => applyAction(reset, owner, "publish", { month: "2026-11", week: DUTY_RESET_WEEK }), /không có ca nháp/);
 
@@ -209,11 +211,13 @@ test("Withdrawing one week keeps past results and other weeks, hides drafts from
   }));
   club.schedules = [{ month: "2026-11", published: true, shifts }];
   sqlite.prepare("INSERT INTO club_state(id,payload,revision) VALUES ('main',?,7)").run(JSON.stringify(club));
+  const originalShifts = (await readState("", false)).club.schedules[0].shifts;
+  const unchanged = [originalShifts[0], originalShifts[2], originalShifts[3]];
   assert.equal((await withdrawRequestedDutyWeek(now)).count, 1);
   const live = (await readState("", false)).club;
   const month = live.schedules[0];
   assert.equal(month.published, true);
-  assert.deepEqual(month.shifts.filter((s) => !s.draft), [shifts[0], shifts[2], shifts[3]]);
+  assert.deepEqual(month.shifts.filter((s) => !s.draft), unchanged);
   assert.deepEqual(workspaceView(live, viewer, 8).club.schedules[0].shifts.map((s) => s.date),
     ["2026-11-10", "2026-11-12", "2026-11-16"]);
   assert.throws(() => applyAction(live, owner, "shift", { month: month.month, shiftId: shifts[1].id, position: 0, result: "completed" }), /Công bố ca/);
@@ -222,7 +226,7 @@ test("Withdrawing one week keeps past results and other weeks, hides drafts from
   assert.equal(month.shifts[1].assignments.length, 2);
   assert.ok(month.shifts[1].assignments.every(assignment => assignment.memberId !== owner.userId));
   assert.equal(month.shifts[1].capacity, 3);
-  assert.deepEqual(month.shifts.filter((s) => !s.draft), [shifts[0], shifts[2], shifts[3]]);
+  assert.deepEqual(month.shifts.filter((s) => !s.draft), unchanged);
   applyAction(live, owner, "publish", { month: month.month, week: "2026-11-09" });
   assert.equal(workspaceView(live, viewer, 9).club.schedules[0].shifts.length, 4);
   sqlite.prepare("UPDATE club_state SET payload=?,revision=9 WHERE id='main'").run(JSON.stringify(live));
@@ -230,25 +234,25 @@ test("Withdrawing one week keeps past results and other weeks, hides drafts from
   assert.equal((await readState("", false)).club.schedules[0].shifts.some((s) => s.draft), false);
 });
 
-function cleanupFixture() {
+async function cleanupFixture() {
   const club = createClub("cleanup-owner");
   club.members = [{ id: "m1", name: "Member", studentId: "SV01", active: true, role: "member", joined: "2020-01-01", availability: ["1-am"], extraDuties: false }];
   club.weeks = ["2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"].map(id => ({ id, meetingDate: id === "2026-10-26" ? "2026-11-01" : id, time: "18:30", location: "C1", closed: true, cancelled: false, entries: [newEntry("m1")], closingSnapshot: { before: [newEntry("m1")], after: [newEntry("m1")] } }));
   club.schedules = [{ month: "2026-11", published: true, peoplePerShift: 3, shifts: ["2026-10-31", "2026-11-01", "2026-11-02", "2026-11-08", "2026-11-09"].map(date => ({ id: `${date}-am`, date, period: "am", capacity: 3, assignments: [{ memberId: "m1", result: "completed", late: true, note: "Keep in backup" }] })) }];
   club.demoArchive = { archivedAt: "2026-11-01", members: [], weeks: structuredClone(club.weeks), schedules: structuredClone(club.schedules) };
   sqlite.prepare("INSERT INTO club_state(id,payload,revision) VALUES ('main',?,7)").run(JSON.stringify(club));
-  return club;
+  return readState("", false);
 }
 
 test("Week cleanup deletes only 1–8 Nov, keeps recoverable exact records and excludes deleted dates from regenerated schedules", async () => {
-  const original = cleanupFixture();
+  const { club: original, revision: startingRevision } = await cleanupFixture();
   const result = await runAuthorizedWeekCleanup();
   assert.equal(result.removed_weeks, 2);
   assert.equal(result.removed_entries, 2);
   assert.equal(result.removed_shifts, 3);
   assert.equal(result.removed_assignments, 3);
   const { club, revision } = await readState("", false);
-  assert.equal(revision, 8);
+  assert.equal(revision, startingRevision + 1);
   assert.deepEqual(club.members, original.members);
   assert.deepEqual(club.rules, original.rules);
   assert.deepEqual(club.weeks, [original.weeks[0], original.weeks[3]]);
@@ -263,7 +267,7 @@ test("Week cleanup deletes only 1–8 Nov, keeps recoverable exact records and e
   const unchanged = JSON.stringify(club);
   assert.equal((await runAuthorizedWeekCleanup()).alreadyDone, true);
   assert.equal(JSON.stringify((await readState("", false)).club), unchanged);
-  assert.equal((await readState("", false)).revision, 8);
+  assert.equal((await readState("", false)).revision, startingRevision + 1);
   club.weeks = [club.weeks[0]];
   syncWeeks(club, "2026-11-09");
   assert.deepEqual(club.weeks.map(w => w.id), ["2026-10-19", "2026-11-09"]);
@@ -273,15 +277,15 @@ test("Week cleanup deletes only 1–8 Nov, keeps recoverable exact records and e
 });
 
 test("Cleanup transaction failure rolls back both deletion and recovery copy", async () => {
-  const original = cleanupFixture();
+  const { club: original } = await cleanupFixture();
   failQuery = /UPDATE club_state/;
   await assert.rejects(() => runAuthorizedWeekCleanup(), /Simulated/);
-  assert.deepEqual((await readState("", false)).club, original);
+  assert.equal(JSON.stringify((await readState("", false)).club), JSON.stringify(original));
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM club_week_trash").get()!.n, 0);
 });
 
 test("26 Oct–1 Nov cleanup archives all records assigned to the week and preserves later activities", async () => {
-  const original = cleanupFixture();
+  const { club: original, revision: startingRevision } = await cleanupFixture();
   const { start, end, week, id } = OCTOBER_WEEK_CLEANUP;
   const nextWeek = "2026-11-02";
   const recordedAt = "2026-10-26T08:00:00Z";
@@ -301,7 +305,7 @@ test("26 Oct–1 Nov cleanup archives all records assigned to the week and prese
 
   await runAuthorizedWeekCleanup(OCTOBER_WEEK_CLEANUP);
   const { club, revision } = await readState("", false);
-  assert.equal(revision, 8);
+  assert.equal(revision, startingRevision + 1);
   assert.deepEqual(club.weeks, [original.weeks[0], ...original.weeks.slice(2)]);
   assert.deepEqual(club.schedules[0].shifts, original.schedules[0].shifts.slice(2));
   assert.equal(club.schedules[0].pendingDutyWeek, undefined);
@@ -327,7 +331,7 @@ test("26 Oct–1 Nov cleanup archives all records assigned to the week and prese
 });
 
 test("Cleanup retries stale revisions without losing concurrent unrelated edits", async () => {
-  cleanupFixture();
+  const { revision: startingRevision } = await cleanupFixture();
   beforeBatch = () => {
     beforeBatch = undefined;
     const row = sqlite.prepare("SELECT payload FROM club_state WHERE id='main'").get()!;
@@ -338,12 +342,12 @@ test("Cleanup retries stale revisions without losing concurrent unrelated edits"
   const result = await runAuthorizedWeekCleanup();
   assert.equal(result.alreadyDone, false);
   assert.equal((await readState("", false)).club.name, "Concurrent club name");
-  assert.equal((await readState("", false)).revision, 9);
-  assert.equal(sqlite.prepare("SELECT source_revision FROM club_week_trash WHERE id=?").get(CLEANUP_ID)!.source_revision, 8);
+  assert.equal((await readState("", false)).revision, startingRevision + 2);
+  assert.equal(sqlite.prepare("SELECT source_revision FROM club_week_trash WHERE id=?").get(CLEANUP_ID)!.source_revision, startingRevision + 1);
 });
 
-test("Cleanup planning never deletes adjacent weeks or their snapshots", () => {
-  const club = cleanupFixture();
+test("Cleanup planning never deletes adjacent weeks or their snapshots", async () => {
+  const { club } = await cleanupFixture();
   const result = planAuthorizedWeekCleanup(club);
   assert.equal(result.counts.removedWeeks, 2);
   assert.equal(club.weeks[0].closingSnapshot?.before.length, 1);
@@ -432,6 +436,21 @@ async function adminContext() {
   assert.ok(admin);
   return { req, admin };
 }
+async function legacyAccountContext() {
+  const context = await adminContext();
+  const userId = "native:test-member";
+  await mutate(context.admin.userId, (club) => {
+    club.members.push({
+      id: "legacy-test-member", userId, studentId: "TEST001", name: "Thành viên thử nghiệm",
+      role: "member", joined: "2026-10-01", active: true, availability: [], extraDuties: false,
+    });
+  });
+  const hash = await hashPassword("LocalMember!2026");
+  sqlite.prepare("INSERT INTO auth_accounts(id,login,user_id,display_name,password_hash) VALUES (?,?,?,?,?)")
+    .run("legacy-test-account", "member", userId, "Thành viên thử nghiệm", hash);
+  return context;
+}
+
 async function addMember(studentId = "REAL001", name = "Nguyễn Mai Lan") {
   const context = await adminContext();
   await mutate(context.admin.userId, (club) =>
@@ -492,23 +511,48 @@ test("Provisioning retries a stale revision and preserves concurrent BĐH change
   assert.equal(club.logs.filter((l) => l.text === `Cấp tài khoản cho ${target.name}`).length, 1);
 });
 
-test("Public signup cannot create a duplicate of a pending imported profile", async () => {
+test("Public signup is disabled and bootstrap creates only the designated administrator", async () => {
   const { admin } = await adminContext();
+  assert.equal(admin.displayName, "Quản trị viên");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_accounts").get()?.n, 1);
   await mutate(admin.userId, (club) => {
     club.members.push({ id: "source-linked", name: "Nguyễn Mai Lan", studentId: "", role: "member", active: true, joined: "2026-01-01", availability: [], extraDuties: false, needsStudentId: true });
     club.availabilityDataset = { filename: "real.xlsx", importedAt: "2026-10-31", importedBy: "BĐH", rows: [], memberLinks: { "nguyễn mai lan": "source-linked" } };
   });
   const before = await readState("", false);
-  await assert.rejects(
-    () => register(request(), { name: "  NGUYỄN   MAI LAN ", studentId: "REAL001", password: "Signup!2026", role: "admin" }),
-    (e: { status: number; message: string }) => e.status === 409 && e.message.includes("BĐH"),
-  );
+  const signup = await authPost(new Request("http://127.0.0.1/api/auth", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "register", data: { name: "Nguyễn Mai Lan", studentId: "REAL001", password: "Signup!2026" } }),
+  }));
+  assert.equal(signup.status, 403);
+  assert.equal(signup.headers.get("set-cookie"), null);
   assert.deepEqual(await readState("", false), before);
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_accounts WHERE login='real001'").get()?.n, 0);
 });
 
-test("Disabled test account is revoked and never bootstrapped again, including when only admin password exists", async () => {
-  const { admin } = await adminContext();
+test("A legacy admin role on another account grants only regular member access", async () => {
+  const { req, admin, target } = await addMember();
+  await setAccountPassword(req, { memberId: target.id, password: "Provision!2026" });
+  const memberRequest = request(await login(request(), { login: target.studentId, password: "Provision!2026" }));
+  await mutate(admin.userId, club => {
+    club.members.find(member => member.id === target.id)!.role = "admin";
+  });
+  const session = await getNativeUserWithClub(memberRequest);
+  const rosterSession = await getNativeUserWithRoster(memberRequest);
+  assert.equal(session?.member.role, "member");
+  assert.equal(rosterSession?.member.role, "member");
+  assert.equal(workspaceView(session!.club, session!, session!.revision).isAdmin, false);
+  assert.throws(() => applyAction(session!.club, session!, "settings", { name: "Đổi tên Đội" }), /Chỉ BĐH/);
+  assert.throws(() => applyAction(session!.club, admin, "member", { memberId: target.id, role: "admin" }), /Quản trị viên/);
+  await assert.rejects(
+    () => setAccountPassword(memberRequest, { memberId: target.id, password: "Unexpected!2026" }),
+    (error: { status: number }) => error.status === 403,
+  );
+  assert.equal((await getNativeUserWithClub(req))?.member.name, "Quản trị viên");
+});
+
+test("Disabled legacy test account is revoked and never bootstrapped again", async () => {
+  const { admin } = await legacyAccountContext();
   const token = await login(request(), { login: "member", password: "LocalMember!2026" });
   assert.ok(await getNativeUser(request(token)));
   await mutate(admin.userId, (club) => { club.testAccountsDisabled = true; });
@@ -521,8 +565,6 @@ test("Disabled test account is revoked and never bootstrapped again, including w
   await mutate(admin.userId, (club) => {
     club.members = club.members.filter((m) => m.userId !== "native:test-member");
   });
-  const environment = (globalThis as typeof globalThis & { __nativeAuthTestEnv: { INITIAL_MEMBER_PASSWORD?: string } }).__nativeAuthTestEnv;
-  delete environment.INITIAL_MEMBER_PASSWORD;
   assert.ok(await login(request(), { login: "admin", password: "LocalAdmin!2026" }));
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_accounts WHERE login='member' OR user_id='native:test-member'").get()?.n, 0);
   const { club } = await readState("", false);
@@ -531,7 +573,7 @@ test("Disabled test account is revoked and never bootstrapped again, including w
 });
 
 test("Admin password reset invalidates all member sessions and members cannot provision accounts", async () => {
-  const { req } = await adminContext();
+  const { req } = await legacyAccountContext();
   const a = await login(request(), { login: "member", password: "LocalMember!2026" });
   const b = await login(request(), { login: "member", password: "LocalMember!2026" });
   const member = (await getNativeUser(request(a)))!;
@@ -548,7 +590,7 @@ test("Admin password reset invalidates all member sessions and members cannot pr
 });
 
 async function cleanupContext() {
-  const { req, admin } = await adminContext();
+  const { req, admin } = await legacyAccountContext();
   const memberToken = await login(request(), { login: "member", password: "LocalMember!2026" });
   const imported = (id: string, name: string, studentId: string): Member => ({
     id, name, studentId, role: "member", active: true,
@@ -696,6 +738,7 @@ test("Cleanup rejects non-owner, source/owner deletion and changed source counts
 });
 
 test("Forty successful logins on one school Wi-Fi consume no failed-login budget", async () => {
+  await legacyAccountContext();
   for (let i = 0; i < 40; i++) {
     const token = await login(request(), i % 2
       ? { login: "admin", password: "LocalAdmin!2026" }
@@ -706,7 +749,7 @@ test("Forty successful logins on one school Wi-Fi consume no failed-login budget
 });
 
 test("Twelve wrong passwords exhaust a login budget; successful other users do not reset IP failures", async () => {
-  const { req } = await adminContext();
+  const { req } = await legacyAccountContext();
   const globalKey = await tokenHash("login:native-unit-test");
   const loginKey = await tokenHash("login:admin:native-unit-test");
   for (let i = 0; i < 11; i++)
@@ -730,7 +773,7 @@ test("Twelve wrong passwords exhaust a login budget; successful other users do n
 });
 
 test("Thirty distributed wrong logins block the shared IP until the failure window expires", async () => {
-  await adminContext();
+  await legacyAccountContext();
   for (let i = 0; i < 30; i++) {
     await assert.rejects(
       () => login(request(), { login: `unknown-${Math.floor(i / 10)}`, password: "WrongPassword!2026" }),

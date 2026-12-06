@@ -4,7 +4,6 @@ import "./club.css";
 import "./assignment-layout.css";
 import "./theme.css";
 import "./bulletin-board.css";
-import "./screen-cat.css";
 import "./music.css";
 import "./duty-evidence-and-links.css";
 import "./activity-layout.css";
@@ -25,7 +24,6 @@ import "./off-game.css";
 import "./game-dark-theme.css";
 import "./game-typography.css";
 import "./interface-theme.css";
-import { ScreenCat } from "../components/screen-cat";
 import { SiteUpdateNotice } from "./site-update";
 
 // This runs before hydration so a missing startup script cannot prevent recovery.
@@ -70,7 +68,6 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <div className="club-interface">{children}</div>
-        <ScreenCat />
         <SiteUpdateNotice />
       </body>
     </html>

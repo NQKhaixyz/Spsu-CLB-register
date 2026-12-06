@@ -1,5 +1,6 @@
 import { addDays, adminMemberIds, dutyLocationFor, rosterAssignments, today, weekId, weeklyScoreFor, isDutyReportShift, isShiftPublished, pausedForScoreWeek, reportMembers, scoreFor, type Assignment, type Club, type ScoreboardRow, type View } from "./club";
 import { committeeLabels, memberCommitteeNames } from "./committees";
+import { isDesignatedAdministrator, withClubAccountAccess } from "./access";
 import { bulletinView } from "./bulletin";
 import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
@@ -60,6 +61,7 @@ export function workspaceView(
   user: { userId: string; displayName: string; email: string },
   revision: number,
 ) {
+  club = withClubAccountAccess(club);
   const adminIds = adminMemberIds(club);
   const now = Date.now();
   const book = sharingScoreBook(club, now);
@@ -98,7 +100,7 @@ export function workspaceView(
   const forms = me?.active ? clubFormsFor(club, me, now) : undefined;
   const assignments = me?.active ? clubAssignmentsFor(club, me, now) : undefined;
   const eventRoster = me?.active ? eventRosterForTeam(club, adminIds) : undefined;
-  const isAdmin = me?.role === "admin" && me.active;
+  const isAdmin = !!me?.active && isDesignatedAdministrator(club, me);
   const sharingReport = isAdmin && club.sharing ? {
     adjustments: book.adjustments,
     lockedManualKeys: club.sharing.locked.flatMap(row => row.sourceType === "manual" && row.sourceKey ? [row.sourceKey] : []),
@@ -156,7 +158,7 @@ export function workspaceView(
     dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset,
     forms: _forms, formTemplates: _formTemplates, clubAssignments: _clubAssignments, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
-    identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
+    identity: { name: isAdmin ? me!.name : user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
     personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments, eventRoster });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;

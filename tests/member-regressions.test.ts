@@ -25,10 +25,11 @@ const student = {
 function fixture() {
   const club = createClub(admin.userId);
   applyAction(club, admin, "profile", { name: "BĐH QA", studentId: "BCS_QA" });
-  applyAction(club, student, "profile", {
+  applyAction(club, admin, "member", {
     name: "Thành viên QA",
     studentId: "SV_QA",
   });
+  club.members.find(member => member.studentId === "SV_QA")!.userId = student.userId;
   club.rules = [{ month: "2000-01", A: 10, B: 15, C: 5, D: 5 }];
   const week = club.weeks.find((w) => w.id === weekId())!;
   week.meetingDate = today();

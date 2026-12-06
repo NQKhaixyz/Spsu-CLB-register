@@ -1,5 +1,7 @@
 import { applyActivityAction, type ActivityRates } from "./activity";
 import { activeRatedActivities } from "./score-criteria";
+import { clubAdministratorLabel, isDesignatedAdministrator } from "./access";
+import { AuthError } from "./password";
 import { dropMemberFromGames } from "./games";
 import {
   addDays,
@@ -128,6 +130,8 @@ export function applyAction(
   data: Record<string, any>,
 ) {
   const member = club.members.find(entry => entry.userId === identity.userId);
+  if (member?.role === "admin" && !isDesignatedAdministrator(club, member))
+    throw new AuthError("Tài khoản không có quyền Quản trị viên.", 403);
   const updateNotices = captureWorkspaceNotifications(club, member, action, data);
   applyClubAction(club, identity, action, data, member);
   updateNotices?.();
@@ -141,7 +145,7 @@ function applyClubAction(
   initialMember: Member | undefined,
 ) {
   let me = initialMember;
-  const admin = me?.role === "admin" && me.active;
+  const admin = !!me?.active && isDesignatedAdministrator(club, me);
   const note = (text: string) => {
     club.logs.unshift({
       at: new Date().toISOString(),
@@ -172,18 +176,20 @@ function applyClubAction(
         "MSSV đã có trong danh sách. Nhờ BĐH cấp tài khoản cho hồ sơ này.",
       );
     } else if (me) {
-      me.name = name;
+      me.name = admin ? clubAdministratorLabel : name;
       me.studentId = studentId;
       me.email = email;
       me.needsStudentId = false;
     } else {
+      if (!club.ownerId || identity.userId !== club.ownerId)
+        throw new AuthError("Nhờ Quản trị viên tạo hồ sơ thành viên.", 403);
       me = {
         id: uid(),
-        name,
+        name: clubAdministratorLabel,
         studentId,
         email,
         userId: identity.userId,
-        role: identity.userId === club.ownerId ? "admin" : "member",
+        role: "admin",
         active: true,
         joined: today(),
         availability: [],
@@ -1034,9 +1040,12 @@ function applyClubAction(
     }
   } else if (action === "member") {
     let m = data.memberId ? getMember() : null;
+    const administrator = isDesignatedAdministrator(club, m);
+    if (data.role !== undefined && data.role !== (administrator ? "admin" : "member"))
+      throw new AuthError("Quyền Quản trị viên thuộc tài khoản đã được chỉ định.", 403);
     const { position } = data;
     check(position === undefined || position === "" || isMemberPosition(position), "Chức vụ không hợp lệ.");
-    check(!isMemberPosition(position) || (data.role ?? m?.role) !== "admin", "Chức vụ này chỉ dành cho tài khoản thành viên.");
+    check(!isMemberPosition(position) || !administrator, "Chức vụ này chỉ dành cho tài khoản thành viên.");
     let selection: unknown = data.committees;
     if (selection === undefined && data.committee !== undefined) {
       // A single-select client cannot safely edit a profile with multiple committees.
@@ -1093,7 +1102,7 @@ function applyClubAction(
         m.studentId = studentId;
         m.needsStudentId = false;
       }
-      if (data.name) m.name = str(data.name, 100);
+      if (data.name && !administrator) m.name = str(data.name, 100);
       if (data.email !== undefined) m.email = str(data.email, 200);
       if (data.active !== undefined && !!data.active !== m.active) {
         check(
@@ -1107,17 +1116,8 @@ function applyClubAction(
         setMemberActive(m, !!data.active);
         if (!m.active) removeInactiveDutyAssignments(club);
       }
-      if (data.role) {
-        check(["admin", "member"].includes(data.role), "Vai trò không hợp lệ.");
-        check(
-          m.userId !== club.ownerId || data.role === "admin",
-          "Không thể hạ quyền chủ quản trị.",
-        );
-        if (data.role === "admin" && m.role !== "admin") endSharingForMember(club, m.id);
-        m.role = data.role;
-      }
     }
-    if (m.role === "admin" || position === "") delete m.position;
+    if (administrator || position === "") delete m.position;
     else if (isMemberPosition(position)) m.position = position;
     if (selection !== undefined) {
       const selected = committeeKinds.filter(kind => selection.includes(kind));

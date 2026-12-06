@@ -235,12 +235,12 @@ const GAME_QUEST_TEMPLATES: readonly {
 ];
 
 const CHAT_VARIANTS: readonly Variant[] = [
-  { title: "Rủ hội cùng vui", description: "Gửi 2 tin nhắn rủ bạn bè trong Chat Tổng Muôn Màu", target: 2 },
-  { title: "Tiếng nói Muôn Màu", description: "Gửi 3 tin nhắn giao lưu ở Chat Tổng Muôn Màu", target: 3 },
+  { title: "Rủ hội cùng vui", description: "Gửi 2 tin nhắn rủ bạn bè trong Chat", target: 2 },
+  { title: "Tiếng nói Muôn Màu", description: "Gửi 3 tin nhắn giao lưu ở Chat", target: 3 },
 ];
 
 /**
- * Generates today's 12 diverse daily quests (all 9 games + Chat Tổng + 2 multi-game milestones),
+ * Generates today's 12 diverse daily quests (all 9 games + Chat + 2 multi-game milestones),
  * guaranteed to sum to exactly DAILY_QUEST_MAX_CREDITS (2,000 credits).
  */
 export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
@@ -271,7 +271,7 @@ export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
     description: chatPick.description,
     target: chatPick.target,
     rewardCredits: 60,
-    badge: "Chat tổng",
+    badge: "Chat",
     accent: "peach",
   });
 

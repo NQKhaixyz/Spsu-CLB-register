@@ -188,7 +188,7 @@ export function applyGameChatMessage(
 ): GameChatMessage {
   const member = club.members.find(item => item.id === memberId && item.active);
   if (!member) {
-    throw new GameChatError("Tài khoản chưa thể nhắn tin trong Chat tổng", 403);
+    throw new GameChatError("Tài khoản chưa thể nhắn tin trong Chat", 403);
   }
   const text = normalizeChatText(command.text);
   if (text.length < 1) {

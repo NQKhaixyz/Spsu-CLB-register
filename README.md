@@ -44,7 +44,7 @@ Yêu cầu dọn tuần 26/10–01/11/2026 có bản khôi phục riêng `owner-
 
 `POST /api/maintenance` không nhận đầu vào. Nó chỉ đồng bộ lịch theo giờ Việt Nam, đóng các tuần đã hết hạn và mở tuần hiện tại. JSON trả về `ok`, `changed`, `currentWeek`, `timezone`. Có thể gọi lại an toàn.
 
-Website mở công khai; người dùng đăng nhập bằng tài khoản Đội để xem và sửa dữ liệu cá nhân. Mật khẩu được lưu dưới dạng PBKDF2-SHA256 với salt riêng; phiên đăng nhập dùng cookie HttpOnly, Secure trên HTTPS, và chỉ lưu hash token trong cơ sở dữ liệu. Có giới hạn số lần thử đăng nhập. Các biến bí mật `INITIAL_ADMIN_PASSWORD`, `INITIAL_MEMBER_PASSWORD` chỉ dùng để khởi tạo tài khoản ban đầu; không đặt lại mật khẩu đã được đổi. Mọi người có thể tự đổi mật khẩu trong menu; BĐH có thể cấp lại mật khẩu cho thành viên. Để thử hai vai trò song song, mở admin ở cửa sổ thường và member ở cửa sổ ẩn danh. Tác vụ đám mây liên kết gọi endpoint lúc 00:00 thứ Hai, lấy quyền truy cập dịch vụ từ công cụ Sites tại mỗi lần chạy; không ghi token vào mã nguồn hoặc lịch. Mỗi lần đọc/ghi của người dùng cũng đồng bộ lịch để khôi phục khi tác vụ chưa chạy. Nếu không truy cập nhiều tuần, hệ thống bù các tuần bị bỏ qua; BĐH phải bổ sung ngày họp hoặc đánh dấu nghỉ trước khi báo cáo.
+Website mở công khai; người dùng đăng nhập bằng tài khoản Đội để xem và sửa dữ liệu cá nhân. Mật khẩu được lưu dưới dạng PBKDF2-SHA256 với salt riêng; phiên đăng nhập dùng cookie HttpOnly, Secure trên HTTPS, và chỉ lưu hash token trong cơ sở dữ liệu. Có giới hạn số lần thử đăng nhập. Biến bí mật `INITIAL_ADMIN_PASSWORD` dùng để khởi tạo tài khoản `admin` lần đầu. Chỉ tài khoản Quản trị viên được chỉ định mới có quyền tạo tài khoản thành viên hoặc cấp lại mật khẩu. Thành viên có thể tự đổi mật khẩu trong menu. Để thử hai vai trò song song, đăng nhập `admin` ở cửa sổ thường và dùng tài khoản thành viên do Quản trị viên cấp ở cửa sổ ẩn danh. Tác vụ đám mây liên kết gọi endpoint lúc 00:00 thứ Hai, lấy quyền truy cập dịch vụ từ công cụ Sites tại mỗi lần chạy; không ghi token vào mã nguồn hoặc lịch. Mỗi lần đọc/ghi của người dùng cũng đồng bộ lịch để khôi phục khi tác vụ chưa chạy. Nếu không truy cập nhiều tuần, hệ thống bù các tuần bị bỏ qua; BĐH phải bổ sung ngày họp hoặc đánh dấu nghỉ trước khi báo cáo.
 
 ## Phát triển
 
@@ -72,7 +72,7 @@ Get-ChildItem drizzle/*.sql | Sort-Object Name | ForEach-Object {
 npm start
 ```
 
-Với cơ sở dữ liệu đã có, chỉ chạy các migration còn thiếu theo thứ tự số. Trước khi khởi động Wrangler, đặt `INITIAL_ADMIN_PASSWORD` và `INITIAL_MEMBER_PASSWORD` riêng cho bản thử trong tệp `.dev.vars` cạnh cấu hình `dist/server/wrangler.json`. Mở địa chỉ local do Wrangler in ra. D1 lưu hồ sơ và điểm, R2 lưu ảnh minh chứng của ca trực và sự kiện.
+Với cơ sở dữ liệu đã có, chỉ chạy các migration còn thiếu theo thứ tự số. Trước khi khởi động Wrangler, đặt `INITIAL_ADMIN_PASSWORD` riêng cho bản thử trong tệp `.dev.vars` cạnh cấu hình `dist/server/wrangler.json`. Mở địa chỉ local do Wrangler in ra. D1 lưu hồ sơ và điểm, R2 lưu ảnh minh chứng của ca trực và sự kiện.
 
 ```text
 node scripts/test-club.mjs

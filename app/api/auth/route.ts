@@ -5,7 +5,6 @@ import {
   login,
   loginCreditIssuer,
   logout,
-  register,
   sessionCookie,
   setAccountPassword,
 } from "../../../lib/native-auth";
@@ -33,6 +32,7 @@ export async function POST(request: Request) {
         },
       );
     }
+    if (action === "register") throw new AuthError("Chỉ Quản trị viên được tạo tài khoản thành viên.", 403);
     if (action === "account")
       return Response.json(
         { ok: true, ...(await setAccountPassword(request, data)) },
@@ -50,11 +50,9 @@ export async function POST(request: Request) {
     const token =
       action === "login"
         ? await login(request, data)
-        : action === "register"
-          ? await register(request, data)
-          : action === "password"
-            ? await changeOwnPassword(request, data)
-            : null;
+        : action === "password"
+          ? await changeOwnPassword(request, data)
+          : null;
     if (!token) throw new AuthError("Thao tác không hợp lệ.");
     return Response.json(
       { ok: true },

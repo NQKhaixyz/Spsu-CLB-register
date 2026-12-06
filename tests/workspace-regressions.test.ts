@@ -140,7 +140,7 @@ test("One BĐH sidebar order applies to both roles, and member positions cannot 
     assert.equal(view.club.members.find(profile => profile.id === pending.id)?.position, position);
     assert.throws(() => applyAction(c, member, "member", { memberId: pending.id, role: "admin" }), /Chỉ BĐH/);
   }
-  assert.throws(() => applyAction(c, owner, "member", { memberId: pending.id, role: "admin", position: "captain" }), /tài khoản thành viên/);
+  assert.throws(() => applyAction(c, owner, "member", { memberId: pending.id, role: "admin", position: "captain" }), /Quản trị viên/);
   applyAction(c, owner, "member", { memberId: pending.id, position: "" });
   assert.equal(memberRoleLabel(pending), "Thành viên");
 });
@@ -484,7 +484,8 @@ test("Member response removes both staged and active source datasets without mod
 test("Signed-in members see peer profiles and applied availability with overrides, without administrative or private scoring data", () => {
   const { c, pending } = fixture();
   const observer = { userId: "directory-reader", displayName: "Người xem lịch", email: "" };
-  applyAction(c, observer, "profile", { name: observer.displayName, studentId: "VIEW001" });
+  applyAction(c, owner, "member", { name: observer.displayName, studentId: "VIEW001" });
+  c.members.find(member => member.studentId === "VIEW001")!.userId = observer.userId;
   Object.assign(pending, {
     email: "mai@example.test", loginName: "mai-lan", committees: ["cm", "sk"], extraDuties: true,
     availability: ["2-am"], availabilityOverrides: { "1-am": false, "3-pm": true }, userId: "native:private-peer", fontPreference: "nunito",
@@ -550,8 +551,8 @@ test("Legacy organization and role wording updates for display while identifiers
   const view=workspaceView(c,{...owner,displayName:"Ban cán sự"},5);
   assert.equal(view.club.name,"Nhịp Đội");
   assert.equal(view.club.weeks[0].location,"Phòng sinh hoạt Đội");
-  assert.equal(view.me?.name,"Ban điều hành");
-  assert.equal(view.identity.name,"Ban điều hành");
+  assert.equal(view.me?.name,"Quản trị viên");
+  assert.equal(view.identity.name,"Quản trị viên");
   assert.equal(view.me?.loginName,"BCS");
   assert.equal(view.me?.studentId,"BCS001");
   assert.equal(view.club.logs[0].text,"BĐH chấp thuận");

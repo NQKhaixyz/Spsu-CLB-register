@@ -11,11 +11,13 @@ export const memberPositionLabels = {
 } as const;
 
 export type MemberPosition = keyof typeof memberPositionLabels;
+import { clubAdministratorLabel } from "./access";
+
 export const memberPositions = Object.keys(memberPositionLabels) as MemberPosition[];
 export const isMemberPosition = (value: unknown): value is MemberPosition =>
   memberPositions.some(position => position === value);
 
 export function memberRoleLabel(member: { role: "admin" | "member"; position?: MemberPosition }) {
-  if (member.role === "admin") return "Ban điều hành";
+  if (member.role === "admin") return clubAdministratorLabel;
   return member.position ? memberPositionLabels[member.position] ?? "Thành viên" : "Thành viên";
 }

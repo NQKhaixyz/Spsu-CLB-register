@@ -282,7 +282,7 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [editingWeeklyPoints, setEditingWeeklyPoints] = useState(false);
+  const [weeklyPointsMode, setWeeklyPointsMode] = useState<"add" | "deduct" | "detail">();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
@@ -521,7 +521,7 @@ export default function Workspace() {
       description: "Cập nhật thông tin cá nhân, tên đăng nhập được cấp vẫn sử dụng được sau khi bổ sung MSSV",
       content: (
         <form onSubmit={(e) => act("profile", getForm(e), "Đã cập nhật hồ sơ")}>
-          <Field label="Họ và tên"><input name="name" defaultValue={view?.me?.name} required minLength={2} maxLength={100} /></Field>
+          <Field label="Họ và tên"><input name="name" defaultValue={view?.me?.name} readOnly={view?.isAdmin} required minLength={2} maxLength={100} /></Field>
           <Field label="Mã số sinh viên"><input name="studentId" defaultValue={view?.me?.studentId} required minLength={3} maxLength={30} /></Field>
           <Field label="Email liên hệ (không bắt buộc)"><input name="email" type="email" defaultValue={view?.me?.email} maxLength={200} /></Field>
           <FormFooter onCancel={closeModal} busy={busy} />
@@ -627,7 +627,7 @@ export default function Workspace() {
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
     setTab(next);
-    setEditingWeeklyPoints(false);
+    setWeeklyPointsMode(undefined);
     setFilter("all");
     setSearch("");
     setPage(0);
@@ -1124,6 +1124,7 @@ export default function Workspace() {
     });
   }
   function editMember(member?: Member) {
+    const administrator = member?.role === "admin";
     const selectedCommittees = member ? memberCommittees(member) : [];
     const detailedAvailability = member ? profileAvailabilityRows(club, member) : [];
     const selectedAvailability = member ? profileAvailability(club, member, detailedAvailability) : [];
@@ -1144,8 +1145,7 @@ export default function Workspace() {
                 ...f,
                 memberId: member?.id,
                 committees: form.getAll("committees"),
-                role: f.role === "admin" ? "admin" : "member",
-                position: isMemberPosition(f.role) ? f.role : "",
+                position: isMemberPosition(f.position) ? f.position : "",
                 ...(member ? { active: f.active === "true" } : {}),
                 extraDuties: f.extraDuties === "on",
                 ...(member ? { availability: form.getAll("availability") } : {}),
@@ -1161,6 +1161,7 @@ export default function Workspace() {
                 required
                 minLength={2}
                 defaultValue={member?.name}
+                readOnly={administrator}
               />
             </Field>
             <Field label="MSSV">
@@ -1194,11 +1195,12 @@ export default function Workspace() {
             </div>
           </fieldset>
           <Field label="Vai trò">
-            <select name="role" defaultValue={member?.role === "admin" ? "admin" : member?.position ?? "member"}>
-              <option value="member">Thành viên</option>
-              {memberPositions.map(position => <option key={position} value={position}>{memberPositionLabels[position]}</option>)}
-              {member && <option value="admin">Ban điều hành</option>}
-            </select>
+            {administrator && member ? <input value={memberRoleLabel(member)} readOnly /> : (
+              <select name="position" defaultValue={member?.position ?? ""}>
+                <option value="">Thành viên</option>
+                {memberPositions.map(position => <option key={position} value={position}>{memberPositionLabels[position]}</option>)}
+              </select>
+            )}
           </Field>
           {member ? (
             <Field label="Trạng thái hoạt động">
@@ -2489,14 +2491,22 @@ export default function Workspace() {
 
   function weeklyScorePage() {
     const canEditPoints = canEditWeeklyScore(week.id);
-    const pointsPageLabel = canEditPoints ? "Nhập điểm / trừ điểm" : "Xem chi tiết điểm";
+    const mode = canEditPoints && weeklyPointsMode !== "detail" ? weeklyPointsMode : undefined;
     return (
       <>
         <ScorePageHeader title="Điểm tuần" actions={<>
           {weekSelect}
-          {isAdmin && <Button variant="secondary" onClick={() => setEditingWeeklyPoints(value => !value)}>
-            {editingWeeklyPoints ? "Xem bảng điểm tuần" : pointsPageLabel}
-          </Button>}
+          {isAdmin && canEditPoints && <>
+            <Button variant={mode === "add" ? "primary" : "secondary"} aria-pressed={mode === "add"}
+              onClick={() => setWeeklyPointsMode("add")}>Cộng điểm</Button>
+            <Button variant={mode === "deduct" ? "danger" : "secondary"} aria-pressed={mode === "deduct"}
+              onClick={() => setWeeklyPointsMode("deduct")}>Trừ điểm</Button>
+          </>}
+          {isAdmin && (weeklyPointsMode || !canEditPoints) && (
+            <Button variant="secondary" onClick={() => setWeeklyPointsMode(weeklyPointsMode ? undefined : "detail")}>
+              {weeklyPointsMode ? "Xem bảng điểm tuần" : "Xem chi tiết điểm"}
+            </Button>
+          )}
         </>}>
           {isAdmin && <p className="activity-action-hint">
             {canEditPoints ? `BĐH có thể chỉnh điểm đến hết ${dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam`
@@ -2504,9 +2514,9 @@ export default function Workspace() {
                 : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
           </p>}
         </ScorePageHeader>
-        {isAdmin && editingWeeklyPoints ? <>
+        {isAdmin && weeklyPointsMode ? <>
           <div className="member-section-tools">{committeeSelect()}</div>
-          <WeeklyActivityPoints key={week.id} club={club} me={me!} isAdmin week={week.id}
+          <WeeklyActivityPoints key={week.id + weeklyPointsMode} club={club} me={me!} isAdmin week={week.id} mode={mode}
             weeklyScores={weeklyScores} committeeFilter={committeeFilter} busy={busy} onAction={act}
             lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
         </> : <>
@@ -2620,7 +2630,7 @@ export default function Workspace() {
                     <td>
                       {m.role === "admin" ? (
                         <span className="role-tag">
-                          <ShieldCheck size={13} /> BĐH
+                          <ShieldCheck size={13} /> {memberRoleLabel(m)}
                         </span>
                       ) : (
                         memberRoleLabel(m)

@@ -35,6 +35,6 @@
 }
 
 .casino-lounge :is(.btn, .tl-btn, .ludo-roll-cta, .pm-roll-cta, .plinko-drop-btn),
-.gc-root[data-in-game] :is(.gc-launcher, .gc-mention-btn, .gc-send-btn, .gc-sender) {
+.gc-root[data-in-game] :is(.gc-launcher, .gc-send-btn, .gc-sender) {
   font-weight: var(--game-action-weight);
 }

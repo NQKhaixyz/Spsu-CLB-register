@@ -829,7 +829,6 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
     );
   }
 
-  // Active room wrapper (hides Mèo Bông automatically via .game-active-stage)
   const isHost = room.host === memberId;
   const activeSeatColors = ludoSeatsForCount(room.seats);
   const playerBySeat = new Map<LudoSeat, LudoPlayer>();

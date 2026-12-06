@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { applyAction, type Identity } from "./actions";
 import { ClubNotReadyError, mutate, readState } from "./store";
 import { syncWeeks, today, uid, type Club } from "./club";
-import { personKey } from "./availability";
+import { clubAdministratorLabel, isDesignatedAdministrator, withClubAccountAccess } from "./access";
 import type { GamesState } from "./games";
 import {
   AuthError,
@@ -73,11 +73,11 @@ async function sessionAccount(request: Request, scope: SessionScope) {
     .first<SessionAccount>();
 }
 
-type WorkspaceRoster = Pick<Club, "members" | "testAccountsDisabled"> & { games?: Pick<GamesState, "chat"> };
+type WorkspaceRoster = Pick<Club, "ownerId" | "members" | "testAccountsDisabled"> & { games?: Pick<GamesState, "chat"> };
 async function workspaceAccount(request: Request, scope: "club" | "roster" | "chat") {
   const token = cookieToken(request);
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
-  const rosterFields = "'members', json_extract(c.payload, '$.members'), 'testAccountsDisabled', json_extract(c.payload, '$.testAccountsDisabled')";
+  const rosterFields = "'ownerId', json_extract(c.payload, '$.ownerId'), 'members', json_extract(c.payload, '$.members'), 'testAccountsDisabled', json_extract(c.payload, '$.testAccountsDisabled')";
   const chatFields = ", 'games', json_object('chat', json_extract(c.payload, '$.games.chat'))";
   const payload = scope === "club" ? "c.payload"
     : `json_object(${rosterFields}${scope === "chat" ? chatFields : ""})`;
@@ -106,10 +106,10 @@ async function activeWorkspaceMember(account: SessionAccount, club: WorkspaceRos
   return member;
 }
 
-function workspaceIdentity(account: SessionAccount) {
+function workspaceIdentity(account: SessionAccount, club: WorkspaceRoster, member: Club["members"][number]) {
   return {
     userId: account.user_id,
-    displayName: account.display_name,
+    displayName: isDesignatedAdministrator(club, member) ? clubAdministratorLabel : account.display_name,
     email: account.email,
     accountId: account.id,
     login: account.login,
@@ -121,15 +121,15 @@ export async function getNativeUserWithClub(request: Request, { refreshWorkspace
   if (!account) return null;
   const state = await readState("", false, { refreshWorkspace, startingRow: account });
   const member = await activeWorkspaceMember(account, state.club);
-  return member && { ...workspaceIdentity(account), ...state, member };
+  return member && { ...workspaceIdentity(account, state.club, member), ...state, member };
 }
 
 export async function getNativeUserWithRoster(request: Request, { includeChat = false } = {}) {
   const account = await workspaceAccount(request, includeChat ? "chat" : "roster");
   if (!account) return null;
-  const club = JSON.parse(account.payload) as WorkspaceRoster;
+  const club = withClubAccountAccess(JSON.parse(account.payload) as WorkspaceRoster);
   const member = await activeWorkspaceMember(account, club);
-  return member && { ...workspaceIdentity(account), club, member, revision: account.revision };
+  return member && { ...workspaceIdentity(account, club, member), club, member, revision: account.revision };
 }
 
 export async function getNativeUser(request: Request): Promise<(Identity & { accountId: string; login: string }) | null> {
@@ -261,84 +261,33 @@ async function attempt(
       429,
     );
 }
-async function bootstrapAccounts() {
-  const { club: current } = await readState("native-club-owner", true);
-  const existing = await db()
-    .prepare(
-      "SELECT login FROM auth_accounts WHERE login IN ('admin','member')",
-    )
-    .all<{ login: string }>();
-  const candidates: ("admin" | "member")[] = current.testAccountsDisabled
-    ? ["admin"]
-    : ["admin", "member"];
-  const needed = candidates.filter(
-    (login) => !existing.results.some((a) => a.login === login),
-  );
-  if (!needed.length) return;
-  if (
-    (needed.includes("admin") && !env.INITIAL_ADMIN_PASSWORD) ||
-    (needed.includes("member") && !env.INITIAL_MEMBER_PASSWORD)
-  )
-    throw new AuthError(
-      "Tài khoản ban đầu chưa được cấu hình. Liên hệ BĐH.",
-      503,
-    );
-  const { club } = await mutate(
-    "native-club-owner",
-    (c) => {
-      for (const role of needed) {
-        if (role === "member" && c.testAccountsDisabled) continue;
-        const userId = role === "admin" ? c.ownerId : "native:test-member";
-        if (!c.members.some((m) => m.userId === userId)) {
-          const prefix = role === "admin" ? "ADMIN" : "TEST";
-          let n = 1;
-          while (
-            c.members.some(
-              (m) =>
-                m.studentId.toUpperCase() ===
-                prefix + String(n).padStart(3, "0"),
-            )
-          )
-            n++;
-          c.members.push({
-            id: uid(),
-            userId,
-            name: role === "admin" ? "Ban điều hành" : "Thành viên thử nghiệm",
-            studentId: prefix + String(n).padStart(3, "0"),
-            role,
-            active: true,
-            joined: today(),
-            availability: [],
-            extraDuties: false,
-          });
-        }
-      }
-      syncWeeks(c);
-    },
-    true,
-  );
-  for (const login of needed) {
-    if (login === "member" && club.testAccountsDisabled) continue;
-    const userId = login === "admin" ? club.ownerId : "native:test-member";
-    const m = club.members.find((m) => m.userId === userId)!;
-    const hash = await hashPassword(
-      validatePassword(
-        login === "admin"
-          ? env.INITIAL_ADMIN_PASSWORD
-          : env.INITIAL_MEMBER_PASSWORD,
-      ),
-    );
-    await db()
-      .prepare(
-        "INSERT OR IGNORE INTO auth_accounts(id,login,user_id,display_name,email,password_hash) SELECT ?,?,?,?,?,? WHERE ?='admin' OR EXISTS(SELECT 1 FROM club_state WHERE id='main' AND COALESCE(json_extract(payload,'$.testAccountsDisabled'),0)=0)",
-      )
-      .bind(uid(), login, userId, m.name, m.email ?? "", hash, login)
-      .run();
-  }
+async function bootstrapAdministrator() {
+  await readState("native-club-owner", true);
+  const existing = await db().prepare("SELECT id FROM auth_accounts WHERE login='admin'").first<{ id: string }>();
+  if (existing) return;
+  if (!env.INITIAL_ADMIN_PASSWORD)
+    throw new AuthError("Tài khoản Quản trị viên chưa được thiết lập.", 503);
+  const hash = await hashPassword(validatePassword(env.INITIAL_ADMIN_PASSWORD));
+  const { club } = await mutate("native-club-owner", (club) => {
+    if (club.members.some(member => member.userId === club.ownerId)) return;
+    let number = 1;
+    while (club.members.some(member => member.studentId.toUpperCase() === "ADMIN" + String(number).padStart(3, "0")))
+      number++;
+    club.members.push({
+      id: uid(), userId: club.ownerId, name: clubAdministratorLabel,
+      studentId: "ADMIN" + String(number).padStart(3, "0"), role: "admin",
+      active: true, joined: today(), availability: [], extraDuties: false,
+    });
+  }, true);
+  const member = club.members.find(person => isDesignatedAdministrator(club, person));
+  if (!member) throw new AuthError("Chưa tìm thấy hồ sơ Quản trị viên của Đội.", 503);
+  await db().prepare(
+    "INSERT OR IGNORE INTO auth_accounts(id,login,user_id,display_name,email,password_hash) VALUES (?,'admin',?,?,?,?)",
+  ).bind(uid(), club.ownerId, clubAdministratorLabel, member.email ?? "", hash).run();
 }
 export async function login(request: Request, data: Record<string, unknown>) {
   await attempt(request, "login", 30, 900, "check");
-  await bootstrapAccounts();
+  await bootstrapAdministrator();
   const name = normalizeLogin(data.login);
   const password = validatePassword(data.password);
   await attempt(request, `login:${name}`, 12, 900, "check");
@@ -374,62 +323,6 @@ export async function login(request: Request, data: Record<string, unknown>) {
     throw new AuthError("Tài khoản đã tạm dừng. Liên hệ BĐH để mở lại.", 403);
   return issueSession(account.id);
 }
-export async function register(
-  request: Request,
-  data: Record<string, unknown>,
-) {
-  await attempt(request, "register", 10, 3600);
-  await bootstrapAccounts();
-  const name = String(data.name ?? "")
-      .trim()
-      .slice(0, 100),
-    studentId = normalizeLogin(data.studentId),
-    password = validatePassword(data.password);
-  if (name.length < 2 || reservedLogins.includes(studentId))
-    throw new AuthError("Nhập họ tên và MSSV hợp lệ.");
-  const accountId = uid(),
-    userId = `native:${uid()}`,
-    hash = await hashPassword(password);
-  for (let tries = 0; tries < 5; tries++) {
-    const { club, revision } = await readState("", false);
-    if (club.members.some((m) => m.studentId.toLowerCase() === studentId))
-      throw new AuthError(
-        "MSSV đã có trong danh sách. Nhờ BĐH cấp mật khẩu hoặc dùng tài khoản đã có.",
-        409,
-      );
-    if (
-      club.members.some(
-        (m) => m.needsStudentId && personKey(m.name) === personKey(name),
-      )
-    )
-      throw new AuthError(
-        "Tên đã có trong danh sách nhập từ file và đang chờ MSSV. Nhờ BĐH bổ sung MSSV và cấp mật khẩu để giữ đúng lịch trực, lịch sử của bạn.",
-        409,
-      );
-    applyAction(club, { userId, displayName: name, email: "" }, "profile", {
-      name,
-      studentId,
-    });
-    try {
-      const result = await db().batch([
-        db()
-          .prepare(
-            "INSERT INTO auth_accounts(id,login,user_id,display_name,email,password_hash) SELECT ?,?,?,?,'',? WHERE EXISTS(SELECT 1 FROM club_state WHERE id='main' AND revision=?)",
-          )
-          .bind(accountId, studentId, userId, name, hash, revision),
-        db()
-          .prepare(
-            "UPDATE club_state SET payload=?,revision=revision+1 WHERE id='main' AND revision=? AND EXISTS(SELECT 1 FROM auth_accounts WHERE id=?)",
-          )
-          .bind(JSON.stringify(club), revision, accountId),
-      ]);
-      if (result[1].meta.changes) return issueSession(accountId);
-    } catch {
-      throw new AuthError("MSSV hoặc tài khoản đã được sử dụng.", 409);
-    }
-  }
-  throw new AuthError("Có người đang cập nhật. Vui lòng thử lại.", 409);
-}
 export async function logout(request: Request) {
   const token = cookieToken(request);
   if (token)
@@ -448,8 +341,8 @@ export async function setAccountPassword(
   for (let tries = 0; tries < 5; tries++) {
     const { club, revision } = await readState("", false);
     const me = club.members.find((m) => m.userId === user.userId);
-    if (!me?.active || me.role !== "admin")
-      throw new AuthError("Chỉ BĐH được cấp mật khẩu.", 403);
+    if (!me?.active || !isDesignatedAdministrator(club, me))
+      throw new AuthError("Chỉ Quản trị viên được cấp tài khoản hoặc mật khẩu.", 403);
     const target = club.members.find((m) => m.id === data.memberId);
     if (!target || target.userId === creditIssuer.userId) throw new AuthError("Không tìm thấy thành viên.", 404);
     if (club.testAccountsDisabled && target.userId === "native:test-member")

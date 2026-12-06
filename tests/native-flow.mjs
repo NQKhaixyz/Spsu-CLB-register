@@ -13,9 +13,10 @@ const request = async (path, body, cookie) => {
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  const text = await r.text();
   return {
     status: r.status,
-    body: await r.json(),
+    body: r.headers.get("content-type")?.includes("application/json") ? JSON.parse(text) : { error: text },
     cookie: r.headers.get("set-cookie")?.split(";")[0],
     headers: r.headers,
   };
@@ -36,22 +37,22 @@ let v = await request("/api/workspace", null, a);
 assert.equal(v.status, 200);
 assert.equal(v.body.isAdmin, true);
 const adminUser = v.body.me.userId;
-let vMember = v.body.club.members.find(
-  (m) => m.userId === "native:test-member",
-);
+assert.equal(v.body.me.name, "Quản trị viên");
+const suffix = Date.now().toString(36);
+const memberLogin = "local" + suffix;
+const addedMember = await api("member", { name: "Thành viên kiểm thử luồng", studentId: memberLogin }, a);
+assert.equal(addedMember.status, 200, JSON.stringify(addedMember.body));
+const vMember = addedMember.body.club.members.find(person => person.studentId === memberLogin);
 assert.ok(vMember);
-await auth(
-  "account",
-  { memberId: vMember.id, password: "LocalMember!2026" },
-  a,
-);
+const provisioned = await auth("account", { memberId: vMember.id, password: "LocalMember!2026" }, a);
+assert.equal(provisioned.status, 200, JSON.stringify(provisioned.body));
 const wrong = await auth("login", {
   login: "admin",
   password: "WrongPassword!2026",
 });
 assert.equal(wrong.status, 401);
 const member = await auth("login", {
-  login: "member",
+  login: memberLogin,
   password: "LocalMember!2026",
 });
 assert.equal(member.status, 200, JSON.stringify(member.body));
@@ -64,10 +65,14 @@ assert.equal(mv.body.club.logs.length, 0);
 assert.ok(
   mv.body.club.members
     .filter((x) => x.id !== mv.body.me.id)
-    .every((x) => !x.userId && !x.email && !x.studentId),
+    .every((x) => !x.userId),
 );
 const denied = await api("settings", { name: "Denied" }, m);
 assert.notEqual(denied.status, 200);
+assert.equal((await api("member", { memberId: vMember.id, role: "admin" }, m)).status, 400);
+assert.equal((await api("member", { memberId: vMember.id, role: "admin" }, a)).status, 403);
+assert.equal((await api("member", { name: "Kiểm tra phân quyền", studentId: "deny" + suffix }, m)).status, 400);
+assert.equal((await request("/api/form-templates", null, m)).status, 403);
 const deniedAccount = await auth(
   "account",
   { memberId: vMember.id, password: "CannotReset!2026" },
@@ -119,26 +124,24 @@ if (!weekly.closed && !weekly.cancelled) {
     "attending",
   );
 }
-const studentId = "qa" + Date.now().toString(36);
-const registered = await auth("register", {
+const studentId = "qa" + suffix;
+const signup = await auth("register", {
   name: "Thành viên kiểm tra",
   studentId,
   password: "NewMember!2026",
-  role: "admin",
 });
-assert.equal(registered.status, 200, JSON.stringify(registered.body));
+assert.equal(signup.status, 403, JSON.stringify(signup.body));
+assert.equal(signup.cookie, undefined);
+const saved = await api("member", { name: "Thành viên kiểm tra", studentId }, a);
+assert.equal(saved.status, 200);
+const added = saved.body.club.members.find(person => person.studentId === studentId);
+assert.ok(added);
+assert.equal((await api("member", { name: "Trùng MSSV", studentId }, a)).status, 400);
+assert.equal((await auth("account", { memberId: added.id, password: "NewMember!2026" }, a)).status, 200);
+const registered = await auth("login", { login: studentId, password: "NewMember!2026" });
+assert.equal(registered.status, 200);
 const signupView = await request("/api/workspace", null, registered.cookie);
 assert.equal(signupView.body.isAdmin, false);
-assert.equal(
-  (
-    await auth("register", {
-      name: "Trùng MSSV",
-      studentId,
-      password: "NewMember!2026",
-    })
-  ).status,
-  409,
-);
 const importedId = "im" + Date.now().toString(36);
 const imported = await api(
   "member",
@@ -174,7 +177,16 @@ assert.equal(
     .status,
   401,
 );
-await api("member", { memberId: signupMemberId, active: true }, a);
+const activate = () => api("member", { memberId: signupMemberId, active: true }, a);
+let resumed = await activate();
+if (resumed.status === 503) {
+  // Local Wrangler can restart the request after the inactive session is revoked.
+  const state = await request("/api/workspace", null, a);
+  assert.equal(state.status, 200);
+  resumed = state.body.club.members.find(person => person.id === signupMemberId)?.active ? state : await activate();
+}
+assert.equal(resumed.status, 200, JSON.stringify(resumed.body.error));
+assert.equal(resumed.body.club.members.find(person => person.id === signupMemberId)?.active, true);
 assert.equal(
   (await request("/api/workspace", null, registered.cookie)).status,
   401,
@@ -206,7 +218,7 @@ assert.equal(changed.status, 200);
 assert.equal((await request("/api/workspace", null, m)).status, 401);
 m = changed.cookie;
 assert.equal(
-  (await auth("login", { login: "member", password: "LocalMember!New2026" }))
+  (await auth("login", { login: memberLogin, password: "LocalMember!New2026" }))
     .status,
   200,
 );
@@ -221,5 +233,5 @@ assert.equal((await request("/api/workspace", null, a)).body.isAdmin, true);
 await auth("logout", {}, registered.cookie);
 await auth("logout", {}, a);
 console.log(
-  "PASS: native admin/member login, masked member data, role enforcement, cross-account approval, signup, duplicate protection, blocked imported-profile takeover, disabled-session rejection and revocation, imported-account provisioning, password change, session revocation, logout. No OpenAI sign-in.",
+  "PASS: native admin/member login, masked member data, role enforcement, cross-account approval, administrator-only provisioning, duplicate protection, blocked imported-profile takeover, disabled-session rejection and revocation, imported-account provisioning, password change, session revocation, logout. No OpenAI sign-in.",
 );

@@ -35,7 +35,7 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
       actorId: message.memberId,
       read: message.mentionReadBy?.includes(viewerId) ? true : undefined,
       kind: "chat",
-      title: message.mentions?.some(mention => !mention.memberId) ? "@ALL trong Chat tổng" : "Bạn được nhắc trong Chat tổng",
+      title: message.mentions?.some(mention => !mention.memberId) ? "@ALL trong Chat" : "Bạn được nhắc trong Chat",
       body: message.text,
     });
   }

@@ -91,10 +91,11 @@ function fixture(): Club {
     name: "Chủ nhiệm",
     studentId: "BCS001",
   });
-  applyAction(c, memberIdentity, "profile", {
+  applyAction(c, adminIdentity, "member", {
     name: "Thành viên",
     studentId: "SV0001",
   });
+  c.members.find(member => member.studentId === "SV0001")!.userId = memberIdentity.userId;
   return c;
 }
 test("Vietnam midnight and Monday–Sunday boundaries", () => {
@@ -103,10 +104,13 @@ test("Vietnam midnight and Monday–Sunday boundaries", () => {
   assert.equal(weekId("2026-11-01"), "2026-10-26");
   assert.equal(weekId("2026-11-02"), "2026-11-02");
 });
-test("First owner becomes BĐH; normal profile cannot choose admin", () => {
+test("Only the designated owner becomes administrator and members require provisioning", () => {
   const c = fixture();
   assert.equal(c.members[0].role, "admin");
   assert.equal(c.members[1].role, "member");
+  assert.throws(() => applyAction(c, { ...memberIdentity, userId: "new-account" }, "profile", {
+    name: "Thành viên mới", studentId: "NEW001",
+  }), /Quản trị viên/);
   assert.deepEqual(c.weeks.at(-1)!.entries.map(entry => entry.memberId), [c.members[1].id]);
   assert.throws(
     () => applyAction(c, memberIdentity, "settings", { name: "Hacked" }),
@@ -600,7 +604,7 @@ test("Detailed import is BĐH-only and does not invent MSSVs or overwrite effect
   assert.equal(JSON.stringify(c.schedules), beforeSchedules);
   assert.equal(c.availabilityVersion, beforeVersion);
   assert.deepEqual(c.availabilityDataset?.rows, data.rows);
-  assert.equal(c.availabilityDataset?.importedBy, "Chủ nhiệm");
+  assert.equal(c.availabilityDataset?.importedBy, "Quản trị viên");
   c.demo = true;
   applyAction(c, adminIdentity, "resetDemo", { confirm: "BAT DAU" });
   assert.deepEqual(c.availabilityDataset?.rows, data.rows);
@@ -800,10 +804,11 @@ test("Official roster promotion archives sample data and preserves real members,
   // The published demo month must not collide with the fixed real draft month.
   for (const schedule of c.schedules) schedule.month = "2026-10";
   c.name = "CLB chính thức";
-  applyAction(c, memberIdentity, "profile", {
+  applyAction(c, adminIdentity, "member", {
     name: "Thành viên thật",
     studentId: "REAL001",
   });
+  c.members.find(member => member.studentId === "REAL001")!.userId = memberIdentity.userId;
   applyAction(c, adminIdentity, "member", {
     name: "Người nhập thủ công",
     studentId: "REAL002",

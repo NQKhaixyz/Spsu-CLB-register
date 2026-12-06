@@ -193,7 +193,7 @@ export default function DailyQuestsPanel({
               </span>
             </div>
             <p className="dq-subtitle">
-              Vui chơi qua đủ <strong>9 trò thú cưng</strong> và nhắn Chat tổng để gom tối đa{" "}
+              Vui chơi qua đủ <strong>9 trò thú cưng</strong> và nhắn Chat để gom tối đa{" "}
               <strong>{numberFormat.format(maxCredits)} Hạt Dẻ Credits</strong> mỗi ngày!
             </p>
           </div>
@@ -367,7 +367,7 @@ export default function DailyQuestsPanel({
                           className="dq-go-btn"
                           onClick={() => handleQuestAction(quest)}
                         >
-                          <MessageCircle size={14} aria-hidden="true" /> Nhắn Chat tổng
+                          <MessageCircle size={14} aria-hidden="true" /> Nhắn Chat
                         </Button>
                       ) : quest.game === "all" ? (
                         <Button

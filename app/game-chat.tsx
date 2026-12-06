@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowDown, ChevronDown, LoaderCircle, MessageCircle, PawPrint, Send, X } from "lucide-react";
+import { ArrowDown, ChevronDown, LoaderCircle, MessageCircle, Send, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { callBong } from "../components/screen-cat";
 import {
   GAME_CHAT_MAX_LENGTH,
   GAME_CHAT_QUICK_REACTIONS,
@@ -133,21 +132,6 @@ export default function GameChat({
     });
   }
 
-  function startMention() {
-    const input = inputRef.current;
-    const from = input?.selectionStart ?? draft.length;
-    const to = input?.selectionEnd ?? from;
-    const insert = /[\p{L}\p{M}\p{N}_@]$/u.test(draft.slice(0, from)) ? " @" : "@";
-    const next = draft.slice(0, from) + insert + draft.slice(to);
-    if (next.length > GAME_CHAT_MAX_LENGTH) return;
-    const caret = from + insert.length;
-    setDraft(next);
-    setMentionDraft(gameChatMentionAtCaret(next, caret));
-    setMentionIndex(0);
-    input?.focus();
-    requestAnimationFrame(() => input?.setSelectionRange(caret, caret));
-  }
-
   function onMentionKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (!suggestions.length || event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -228,7 +212,7 @@ export default function GameChat({
     try {
       const res = await fetch(includeOnline ? chatEndpoint + "?online=1" : chatEndpoint, { cache: "no-store", signal });
       const data = await res.json() as ChatApiResponse;
-      if (!res.ok) throw new Error(data.error || "Chưa tải được Chat tổng");
+      if (!res.ok) throw new Error(data.error || "Chưa tải được Chat");
       if (!signal?.aborted) {
         if (includeOnline) setOnlineMembers(data.onlineMembers);
         applyChatPayload(data, "get");
@@ -237,7 +221,7 @@ export default function GameChat({
     } catch (problem) {
       if (!signal?.aborted && openRef.current) {
         if (includeOnline) setOnlineMembers(undefined);
-        setError(problem instanceof Error ? problem.message : "Chưa tải được Chat tổng");
+        setError(problem instanceof Error ? problem.message : "Chưa tải được Chat");
       }
     } finally {
       getInFlightRef.current = false;
@@ -313,7 +297,7 @@ export default function GameChat({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  // Allow Daily Quests ("Chat tổng" quest CTA) to open the drawer cleanly
+  // Open the drawer from a daily quest.
   useEffect(() => {
     const onOpenChat = (event: Event) => {
       const messageId = (event as CustomEvent<{ messageId?: string }>).detail?.messageId;
@@ -432,7 +416,7 @@ export default function GameChat({
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   return (
-    <aside className="gc-root" data-in-game={!!currentGame || undefined} aria-label="Chat Tổng Muôn Màu">
+    <aside className="gc-root" data-in-game={!!currentGame || undefined} aria-label="Chat">
       {open && (
         <section
           className="gc-drawer"
@@ -443,7 +427,7 @@ export default function GameChat({
           <header className="gc-header">
             <div className="gc-header-brand">
               <div className="gc-header-copy">
-                <h2 id="gc-drawer-title">Chat tổng</h2>
+                <h2 id="gc-drawer-title">Chat</h2>
                 <small>Tin nhắn tự xóa sau 48 giờ</small>
               </div>
             </div>
@@ -451,7 +435,7 @@ export default function GameChat({
               type="button"
               className="gc-close-btn"
               onClick={closeDrawer}
-              aria-label="Đóng Chat Tổng Muôn Màu"
+              aria-label="Đóng Chat"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -489,7 +473,7 @@ export default function GameChat({
             {!loaded ? (
               <div className="gc-empty" role="status">
                 <LoaderCircle size={20} className="spin" aria-hidden="true" />
-                <p>Đang kết nối Chat Tổng Muôn Màu…</p>
+                <p>Đang kết nối Chat…</p>
               </div>
             ) : messages.length === 0 ? (
               <div className="gc-empty">
@@ -578,7 +562,6 @@ export default function GameChat({
             </button>)}
           </div>}
           <form className="gc-form" onSubmit={handleSubmit}>
-            <button type="button" className="gc-mention-btn" onClick={startMention} disabled={sending} aria-label="Nhắc tên thành viên">@</button>
             <div className="gc-input-wrap">
               <input
                 ref={inputRef}
@@ -588,7 +571,7 @@ export default function GameChat({
                 value={draft}
                 maxLength={GAME_CHAT_MAX_LENGTH}
                 placeholder="Nhắn tin, gõ @ để nhắc tên"
-                aria-label="Nhập tin nhắn Chat Tổng Muôn Màu"
+                aria-label="Nhập tin nhắn"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={suggestions.length > 0}
@@ -626,7 +609,7 @@ export default function GameChat({
         </section>
       )}
 
-      <div className="gc-corner-launchers" role="group" aria-label="Chat tổng và Bông">
+      <div className="gc-corner-launchers">
         <button
           type="button"
           className="gc-launcher"
@@ -634,27 +617,20 @@ export default function GameChat({
           aria-expanded={open}
           aria-label={
             unreadCount > 0 && !open
-              ? `Mở Chat Tổng Muôn Màu (${unreadCount} tin nhắn mới)`
+              ? `Mở Chat (${unreadCount} tin nhắn mới)`
               : open
-                ? "Thu gọn Chat Tổng Muôn Màu"
-                : "Mở Chat Tổng Muôn Màu"
+                ? "Thu gọn Chat"
+                : "Mở Chat"
           }
           onClick={toggleOpen}
         >
           <MessageCircle size={18} aria-hidden="true" />
-          <span className="gc-launcher-text">Chat tổng</span>
+          <span className="gc-launcher-text">Chat</span>
           {unreadCount > 0 && !open && (
             <span className="gc-unread-badge" aria-hidden="true">
               {unreadLabel}
             </span>
           )}
-        </button>
-        <button type="button" className="gc-launcher gc-pet-launcher" aria-label="Gọi Bông" data-pet-ui onClick={() => {
-          closeDrawer();
-          callBong();
-        }}>
-          <PawPrint size={17} aria-hidden="true" />
-          <span className="gc-launcher-text">Gọi Bông</span>
         </button>
       </div>
     </aside>
