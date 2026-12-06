@@ -61,6 +61,13 @@
 .assignment-form-answers { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
 .assignment-form-answers li + li { margin-top: 12px; }
 .work-file-field, .form-runner, .advanced-form-settings[open] { display: grid; gap: 10px; }
+.work-file-links { display: flex; align-items: center; gap: 8px; margin-block: 5px; }
+.work-file-links > .assignment-work-link { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.work-file-links > .btn { flex: none; }
+.work-select-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.work-activity-rule { display: grid; gap: 8px; }
+.work-activity-rule-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 10px; }
+.assignment-review-audit { padding-inline-start: 20px; }
 .work-keep-file { display: flex; align-items: start; gap: 8px; overflow-wrap: anywhere; }
 .work-keep-file input { flex: none; width: auto; }
 .assignment-detail-body > section > .btn { margin-block-start: 8px; }

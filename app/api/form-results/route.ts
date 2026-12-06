@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import ExcelJS from "exceljs";
 import { formAdminResponseId, formIsGuest, formResponseKey, formResult, officialFormResult, type ClubForm, type FormResponse } from "../../../lib/club-forms";
+import { canGradeAssignment, linkedAssignment } from "../../../lib/club-assignments";
 import { readFormAnswers } from "../../../lib/form-attempts";
 import { correctFormAnswer, formatFormAnswer, questionScore, questionType, visibleFormQuestion, type FormAnswer } from "../../../lib/form-questions";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
@@ -38,30 +39,33 @@ export async function GET(request: Request) {
     const id = query.get("id");
     const admin = user.member.role === "admin";
     const form = isNoticeId(id) ? user.club.forms?.find(item => item.id === id) : undefined;
-    if (!form || (!admin && (form.draft || !form.recipients.includes(user.member.id))))
-      return json({ error: "Không tìm thấy Form." }, 404);
     const memberId = query.get("member");
     const attempt = query.get("attempt");
+    const work = form && linkedAssignment(user.club, form.id);
+    const assignedGrader = !!memberId && !!work && work.id === query.get("assignment") && canGradeAssignment(work, user.member, memberId);
+    const mayReview = admin || assignedGrader;
+    if (!form || (!mayReview && (form.draft || !form.recipients.includes(user.member.id))))
+      return json({ error: "Không tìm thấy Form." }, 404);
     const db = env.DB!;
     if (memberId !== null || attempt !== null) {
       const row = form.responses.findLast(item => {
-        if (!admin && item.memberId !== user.member.id) return false;
+        if (!mayReview && item.memberId !== user.member.id) return false;
         if (admin && form.settings?.recordName === false && memberId !== null) return false;
         if (memberId !== null && item.memberId !== memberId) return false;
-        return !attempt || (admin ? formAdminResponseId(form, item) : formResponseKey(item)) === attempt;
+        return !attempt || (mayReview ? formAdminResponseId(form, item) : formResponseKey(item)) === attempt;
       });
-      if (!row || (!admin && form.settings?.saveResponses === false && !form.settings.receipt && !form.settings.editResponses))
+      if (!row || (!mayReview && form.settings?.saveResponses === false && !form.settings.receipt && !form.settings.editResponses))
         return json({ error: "Không tìm thấy bài nộp." }, 404);
       const answers = row.answers ?? await readFormAnswers(db, form.id, formResponseKey(row));
       if (!answers) throw new Error("Form response payload could not be loaded");
-      const result = formResult(form, row, admin);
+      const result = formResult(form, row, mayReview);
       if (admin && row.draftFeedback !== undefined) result.feedback = row.draftFeedback;
       if (admin && (form.settings?.recordName === false || formIsGuest(row.memberId))) {
         result.memberId = "";
         result.id = formAdminResponseId(form, row);
       }
       return json({ answers, result, editedAt: row.editedAt ?? row.submittedAt,
-        questions: form.questions.map(question => visibleFormQuestion(question, admin || result.points !== undefined || form.settings?.practice === true)),
+        questions: form.questions.map(question => visibleFormQuestion(question, mayReview || result.points !== undefined || form.settings?.practice === true)),
         ...(admin ? { marks: row.draftMarks ?? row.marks ?? {}, toGrade: row.toGrade ?? [] } : {}) });
     }
     if (!admin) return json({ error: "Chỉ BĐH được xem kết quả toàn Form." }, 403);

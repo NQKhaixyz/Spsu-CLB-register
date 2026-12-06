@@ -122,6 +122,11 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
   for (const assignment of club.clubAssignments ?? []) {
     if (assignment.assignedBy === member.id) delete assignment.assignedBy;
     assignment.recipients = assignment.recipients.filter(id => id !== member.id);
+    assignment.graders = assignment.graders?.filter(id => id !== member.id);
+    if (assignment.activityRule) {
+      for (const key of ["lateExempt", "missingExempt", "resubmit"] as const)
+        assignment.activityRule[key] = assignment.activityRule[key].filter(id => id !== member.id);
+    }
     assignment.submissions = assignment.submissions.filter(response => response.memberId !== member.id);
     assignment.drafts = assignment.drafts?.filter(response => response.memberId !== member.id);
     assignment.gradeDrafts = assignment.gradeDrafts?.filter(grade => grade.memberId !== member.id);
@@ -130,6 +135,11 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
       if (grade.returnedBy === member.id) delete grade.returnedBy;
       return grade;
     });
+  }
+  if (club.assignmentActivityRecords) {
+    club.assignmentActivityRecords = club.assignmentActivityRecords.filter(row => row.memberId !== member.id);
+    for (const record of club.assignmentActivityRecords)
+      for (const change of record.history) if (change.reviewerId === member.id) change.reviewerId = "";
   }
   if (club.monthlyScoreAdjustments) club.monthlyScoreAdjustments = club.monthlyScoreAdjustments.filter(row => row.memberId !== member.id);
   removeFromHistory(club, member.id, eventPhotos);

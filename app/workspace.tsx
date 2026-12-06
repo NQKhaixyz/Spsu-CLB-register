@@ -2751,6 +2751,7 @@ export default function Workspace() {
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
             <i>D</i> × đi muộn + điểm phiếu điểm danh + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm credits + điểm riêng − điểm trừ
+            {total.some(row => row.assignmentActivityPoints !== undefined) && " + điểm bài tập"}
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
@@ -3611,7 +3612,7 @@ export default function Workspace() {
           ) : activeTab === "weeklyScores" ? (
             weeklyScorePage()
           ) : activeTab === "requests" ? (
-            <Activities club={club} me={me} isAdmin={isAdmin} busy={busy} onAction={act} onEvidenceSaved={load} focusEvent={eventFocus}
+            <Activities club={club} me={me} eventRoster={view.eventRoster} isAdmin={isAdmin} busy={busy} onAction={act} onEvidenceSaved={load} focusEvent={eventFocus}
               onOpenQuests={gameplayEnabled ? () => go("games") : undefined}
               onViewEvent={eventId => readMatchingNotices(notice => notice.kind === "activity" &&
                 notice.target.area === "event" && notice.target.eventId === eventId)} />

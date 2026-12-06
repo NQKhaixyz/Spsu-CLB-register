@@ -39,10 +39,12 @@ import {
   tienLenCardId,
   tienLenCardLabel,
   tienLenSortCards,
+  tienLenVariantName,
   type TienLenCard,
   type TienLenPlayerView,
   type TienLenSeat,
   type TienLenSuit,
+  type TienLenVariant,
 } from "../lib/tien-len";
 import { formatCredits, type TienLenCreditsView } from "../lib/games";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
@@ -354,6 +356,8 @@ export default function TienLen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"solo" | "multi">("solo");
+  const [selectedVariant, setSelectedVariant] = useState<TienLenVariant>();
+  const [botSeats, setBotSeats] = useState(0);
   const [seats, setSeats] = useState<2 | 3 | 4>(4);
   const [stakeText, setStakeText] = useState("50");
   const [code, setCode] = useState(() =>
@@ -375,6 +379,8 @@ export default function TienLen({
   const timersRef = useRef<number[]>([]);
 
   const room = snapshot?.room ?? null;
+  const variant = room ? room.variant ?? "south" : selectedVariant ?? snapshot?.open.find(item => item.id === requestedRoomId)?.variant ?? "south";
+  const variantName = tienLenVariantName(variant);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id);
@@ -525,8 +531,9 @@ export default function TienLen({
 
   const displayedHand = useMemo(() => {
     const raw = room?.myHand ?? [];
+    if (sortMode === "group" && variant === "north") return tienLenSortCards(raw).sort((a, b) => a.suit.localeCompare(b.suit));
     return sortMode === "group" ? groupSortCards(raw) : tienLenSortCards(raw);
-  }, [room?.myHand, sortMode]);
+  }, [room?.myHand, variant, sortMode]);
 
   const handIdSet = useMemo(() => new Set(displayedHand.map(tienLenCardId)), [displayedHand]);
   const activeSelectedSet = useMemo(
@@ -574,7 +581,7 @@ export default function TienLen({
       };
     }
 
-    const combo = classifyTienLenHand(selectedCards);
+    const combo = classifyTienLenHand(selectedCards, room.variant);
     if (!combo) {
       return {
         canPlay: false,
@@ -594,15 +601,15 @@ export default function TienLen({
       }
     }
 
-    if (!canBeatTienLen(combo, room.tableHand)) {
+    if (!canBeatTienLen(combo, room.tableHand, room.variant)) {
       return {
         canPlay: false,
         state: "invalid" as const,
-        text: `${combo.label} · Chưa mạnh hơn bài trên bàn`,
+        text: `${combo.label} · Chưa chặn được bài trên bàn`,
       };
     }
 
-    if (isTienLenSpecialChop(combo, room.tableHand)) {
+    if (isTienLenSpecialChop(combo, room.tableHand, room.variant)) {
       return {
         canPlay: true,
         state: "valid" as const,
@@ -639,10 +646,10 @@ export default function TienLen({
   const parsedStake = /^\d+$/.test(stakeText.trim()) ? Number(stakeText.trim()) : NaN;
   const maxStake = snapshot?.maxStake ?? 0;
   const balanceCents = snapshot?.balanceCents;
-  const stakeValid =
-    mode === "solo" ||
-    (Number.isSafeInteger(parsedStake) && parsedStake >= 0 && parsedStake <= maxStake);
-  const activeStake = mode === "solo" ? 0 : Number.isSafeInteger(parsedStake) ? parsedStake : 0;
+  const bots = mode === "solo" ? seats - 1 : Math.min(botSeats, seats - 1);
+  const practice = bots > 0;
+  const stakeValid = practice || (Number.isSafeInteger(parsedStake) && parsedStake >= 0 && parsedStake <= maxStake);
+  const activeStake = practice || !Number.isSafeInteger(parsedStake) ? 0 : parsedStake;
 
   // Viewer settlement receipt
   const viewerSettlement = useMemo(() => {
@@ -677,7 +684,7 @@ export default function TienLen({
   function handleHint() {
     if (!room || room.status !== "playing") return;
     unlockSound();
-    const suggestion = findTienLenHint(room.myHand, room.tableHand, room.mustInclude);
+    const suggestion = findTienLenHint(room.myHand, room.tableHand, room.mustInclude, room.variant);
     if (!suggestion || suggestion.length === 0) {
       setSelectedIds([]);
       setHintNotice("Chưa có bộ nào chặn được — bạn có thể bấm Bỏ lượt nhé!");
@@ -714,7 +721,9 @@ export default function TienLen({
     await send("create", {
       seats,
       solo: mode === "solo",
-      ...(mode === "multi" && activeStake > 0 ? { stake: activeStake } : {}),
+      variant,
+      bots,
+      ...(activeStake > 0 ? { stake: activeStake } : {}),
     });
   }
 
@@ -736,7 +745,7 @@ export default function TienLen({
   // LOBBY / CREATE VIEW (when not in a room)
   // =========================================================================
   if (!room) {
-    const openRooms = snapshot?.open ?? [];
+    const openRooms = snapshot?.open.filter(item => (item.variant ?? "south") === variant) ?? [];
     return (
       <div className="tl-shell">
         <header className="tl-header">
@@ -747,9 +756,9 @@ export default function TienLen({
             </div>
             <div className="tl-brand-copy">
               <p className="tl-eyebrow">
-                <Sparkles size={13} aria-hidden="true" /> THẾ GIỚI MUÔN MÀU · 13 LÁ MIỀN NAM
+                <Sparkles size={13} aria-hidden="true" /> TRÒ CHƠI BÀI · 13 LÁ
               </p>
-              <h1>Tiến Lên Miền Nam</h1>
+              <h1>{variantName}</h1>
             </div>
           </div>
 
@@ -776,20 +785,24 @@ export default function TienLen({
           <section className="tl-hero-card">
             <div className="tl-hero-media">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={coverArt} alt="Bé Cánh Cụt và Chị Sóc Nâu chơi Tiến Lên Miền Nam" />
+              <img src={coverArt} alt="" />
               <div className="tl-hero-overlay">
                 <span className="tl-hero-pill">
-                  <Flame size={12} aria-hidden="true" /> Chặt Heo · Tới Trắng · 2–4 Nhà
+                  <Flame size={12} aria-hidden="true" /> {variant === "north" ? "Đồng chất · Tứ quý · 2–4 nhà" : "Chặt Heo · Tới Trắng · 2–4 nhà"}
                 </span>
                 <h2>Đánh 13 Lá Cùng Bé Cánh Cụt &amp; Chị Sóc Nâu</h2>
                 <p>
-                  Xếp sảnh mượt mà, rình 3 đôi thông hay tứ quý chặt Heo cực đã, và về nhất gom trọn quỹ thưởng Credits!
+                  {variant === "north" ? "Đánh sảnh đồng chất, ghép đôi cùng màu và dùng tứ quý chặt 2." : "Xếp sảnh, ba đôi thông hoặc tứ quý và đánh hết bài trước để về nhất."}
                 </p>
               </div>
             </div>
 
             <form className="tl-create-form" onSubmit={handleCreate}>
-              <div className="tl-mode-switch" role="group" aria-label="Chế độ chơi Tiến Lên Miền Nam">
+              <div className="tl-mode-switch" role="group" aria-label="Luật chơi">
+                <button type="button" aria-pressed={variant === "south"} onClick={() => setSelectedVariant("south")}>Miền Nam</button>
+                <button type="button" aria-pressed={variant === "north"} onClick={() => setSelectedVariant("north")}>Miền Bắc</button>
+              </div>
+              <div className="tl-mode-switch" role="group" aria-label="Chế độ chơi Tiến Lên">
                 <button
                   type="button"
                   aria-pressed={mode === "solo"}
@@ -802,7 +815,7 @@ export default function TienLen({
                   aria-pressed={mode === "multi"}
                   onClick={() => setMode("multi")}
                 >
-                  <Users size={16} aria-hidden="true" /> Phòng 2–4 người · Cược Credits
+                  <Users size={16} aria-hidden="true" /> Tạo phòng với bạn bè
                 </button>
               </div>
 
@@ -823,6 +836,18 @@ export default function TienLen({
               </div>
 
               {mode === "multi" && (
+                <div className="tl-seats-row">
+                  <span>Số bot</span>
+                  <div className="tl-chip-group" role="group" aria-label="Chọn số bot">
+                    {Array.from({ length: seats }, (_, count) => (
+                      <button type="button" key={count} aria-pressed={bots === count} onClick={() => setBotSeats(count)}>
+                        {count === 0 ? "Không có bot" : `${count} bot`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {mode === "multi" && !practice && (
                 <div className="tl-stake-box">
                   <div className="tl-stake-head">
                     <span>Mức cược mỗi nhà (credits)</span>
@@ -875,7 +900,7 @@ export default function TienLen({
                     ? `Chia 13 lá với ${seats - 1} Thú Máy`
                     : activeStake > 0
                       ? `Mở bàn cược ${numberFmt.format(activeStake)} cr`
-                      : "Mở bàn vui vẻ (0 cr)"}
+                      : practice ? `Mở bàn · ${bots} bot · 0 cr` : "Mở bàn vui vẻ (0 cr)"}
                 </button>
                 <button
                   type="button"
@@ -888,7 +913,7 @@ export default function TienLen({
             </form>
           </section>
 
-          <section className="tl-open-rooms" aria-label="Phòng chờ Tiến Lên Miền Nam">
+          <section className="tl-open-rooms" aria-label={`Phòng chờ ${variantName}`}>
             <div className="tl-open-head">
               <h2>
                 <Users size={17} aria-hidden="true" /> Bàn đang mở
@@ -929,6 +954,7 @@ export default function TienLen({
                       <strong>Bàn của {openRoom.host}</strong>
                       <small>
                         Mã {openRoom.id} · {openRoom.count}/{openRoom.seats} nhà
+                        {!!openRoom.bots && ` · ${openRoom.bots} bot`}
                         {openRoom.stake
                           ? ` · Cược ${numberFmt.format(openRoom.stake)} cr`
                           : " · Miễn phí"}
@@ -952,7 +978,7 @@ export default function TienLen({
           </section>
         </div>
 
-        {guide && <TienLenGuideDialog onClose={() => setGuide(false)} />}
+        {guide && <TienLenGuideDialog variant={variant} onClose={() => setGuide(false)} />}
       </div>
     );
   }
@@ -961,6 +987,7 @@ export default function TienLen({
   // ACTIVE ROOM WRAPPER (.game-active-stage hides Mèo Bông automatically!)
   // =========================================================================
   const isHost = room.host === memberId;
+  const hasBots = room.players.some(player => player.bot);
   const playerBySeat = new Map<TienLenSeat, TienLenPlayerView>();
   for (const player of room.players) playerBySeat.set(player.seat, player);
   const allSeatSlots: TienLenSeat[] = ([0, 1, 2, 3] as TienLenSeat[]).slice(0, room.seats);
@@ -979,7 +1006,7 @@ export default function TienLen({
           </div>
           <div className="tl-brand-copy">
             <p className="tl-eyebrow">
-              <Sparkles size={12} aria-hidden="true" /> TIẾN LÊN MIỀN NAM · 13 LÁ
+              <Sparkles size={12} aria-hidden="true" /> {variantName.toLocaleUpperCase("vi")} · 13 LÁ
             </p>
             <div className="tl-title-row">
               <h1>Bàn #{room.id}</h1>
@@ -1092,7 +1119,7 @@ export default function TienLen({
                     {player
                       ? player.id === room.host
                         ? "Chủ bàn"
-                        : "Đã sẵn sàng"
+                        : player.bot ? "Bot" : "Đã sẵn sàng"
                       : profile.subtitle}
                   </small>
                 </article>
@@ -1112,7 +1139,7 @@ export default function TienLen({
                 <button
                   type="button"
                   className="tl-btn tl-btn-play"
-                  disabled={room.players.length < 2 || busy}
+                  disabled={room.players.length < 2 || (hasBots && room.players.length < room.seats) || busy}
                   onClick={() => {
                     unlockSound();
                     void send("start", { id: room.id, version: room.version });
@@ -1131,9 +1158,9 @@ export default function TienLen({
         /* ACTIVE TABLE                                                      */
         /* ================================================================= */
         <div className="tl-arena">
-          <section className="tl-table" aria-label="Bàn Tiến Lên Miền Nam">
+          <section className="tl-table" aria-label={`Bàn ${variantName}`}>
             <span className="tl-table-watermark" aria-hidden="true">
-              TIẾN LÊN MIỀN NAM · CÁNH CỤT &amp; SÓC NÂU
+              {variantName.toLocaleUpperCase("vi")}
             </span>
 
             {/* Opponents around top/sides of mint felt table */}
@@ -1562,13 +1589,13 @@ export default function TienLen({
         </section>
       )}
 
-      {guide && <TienLenGuideDialog onClose={() => setGuide(false)} />}
+      {guide && <TienLenGuideDialog variant={variant} onClose={() => setGuide(false)} />}
 
       {leaving && (
         <Dialog
           onClose={() => setLeaving(false)}
           busy={busy}
-          title="Rời bàn Tiến Lên Miền Nam?"
+          title={`Rời bàn ${variantName}?`}
           description={
             room.status === "playing" && room.stake > 0
               ? "Nếu rời bàn khi ván cược đang diễn ra, bạn sẽ bỏ cuộc và mất phần cược đã góp vào quỹ."
@@ -1602,11 +1629,17 @@ export default function TienLen({
   );
 }
 
-function TienLenGuideDialog({ onClose }: { onClose: () => void }) {
+function TienLenGuideDialog({ variant, onClose }: { variant: TienLenVariant; onClose: () => void }) {
   return (
-    <Dialog onClose={onClose} title="Luật chơi Tiến Lên Miền Nam">
+    <Dialog onClose={onClose} title={`Luật chơi ${tienLenVariantName(variant)}`}>
       <div className="tl-guide-body">
-        <ul>
+        {variant === "north" ? <ul>
+          <li>Mỗi nhà cầm 13 lá. Người có lá thấp nhất đánh trước và phải đánh kèm lá đó. Ai hết bài trước thắng.</li>
+          <li>Lá lẻ chặn lá cùng chất có số lớn hơn. Lá 2 chặn mọi lá lẻ từ 3 đến A. Thứ tự của 2 là ♠, ♣, ♦, ♥ từ thấp đến cao.</li>
+          <li>Đôi cùng số và cùng màu chặn đôi lớn hơn theo màu tương ứng. Bộ ba hơn số và có cùng bộ chất mới chặn được nhau.</li>
+          <li>Sảnh có từ ba lá liên tiếp cùng chất, từ 3 đến A. Sảnh chặn phải cùng chất và số lá. Tứ quý chặt một lá 2 hoặc tứ quý nhỏ hơn.</li>
+          <li>Bỏ lượt thì chờ vòng mới. Bàn người thật có thể góp vào quỹ chung. Bàn có bot chơi miễn phí.</li>
+        </ul> : <ul>
           <li>
             <strong>Thứ tự lá &amp; chất:</strong> <strong>3 &lt; 4 &lt; … &lt; A &lt; 2 (Heo)</strong>. Chất từ nhỏ tới lớn: <strong>♠ Bích &lt; ♣ Chuồn &lt; ♦ Rô &lt; ♥ Cơ</strong>.
           </li>
@@ -1622,7 +1655,7 @@ function TienLenGuideDialog({ onClose }: { onClose: () => void }) {
           <li>
             <strong>Mở màn &amp; Bỏ lượt:</strong> Người cầm <strong>3♠</strong> (hoặc lá nhỏ nhất) đi đầu và phải đánh kèm lá đó. Khi tất cả nhà khác bỏ lượt, người giữ bài trên bàn được mở vòng mới tự do. Ai hết 13 lá trước thắng trọn quỹ!
           </li>
-        </ul>
+        </ul>}
         <div className="tl-form-actions">
           <button type="button" className="tl-btn tl-btn-primary" onClick={onClose}>
             Đã hiểu, vào bàn thôi!

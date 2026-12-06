@@ -28,6 +28,28 @@ const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>
 const resultVersion = (club: ReturnType<typeof fixture>, eventId: string, memberId: string) =>
   eventMemberResultVersion(club.events!.find(event => event.id === eventId)!, memberEventRegistrations(club, eventId, memberId));
 
+test("Event registration status is public to team members while other people's evidence remains private", () => {
+  const club = fixture();
+  const event = createEvent(club);
+  const base = {
+    memberId: "a2", date: event.endDate, week: weekId(event.endDate), kind: "event" as const, eventId: event.id,
+    quantity: 1, note: "Private registration note", submittedAt: "2026-12-01T12:30:00Z",
+    decision: "Private decision", evidence: { id: "secret-photo", linkUrl: "https://example.org/private", submittedAt: 1 },
+  };
+  club.activityRegistrations = [
+    { ...base, id: "confirmed", status: "confirmed" },
+    { ...base, id: "pending", status: "pending" },
+    { ...base, id: "declined", status: "declined", memberId: "a1" },
+    { ...base, id: "withdrawn", status: "withdrawn", memberId: "a1" },
+    { ...base, id: "legacy", status: "confirmed", memberId: "a0" },
+  ];
+  const view = workspaceView(club, user, 1);
+  assert.deepEqual(view.eventRoster?.[event.id], [
+    { memberId: "a2", statuses: ["pending", "confirmed"] }, { memberId: "a1", statuses: ["declined"] },
+  ]);
+  assert.deepEqual(view.club.activityRegistrations?.map(row => row.memberId), ["a1", "a1"]);
+});
+
 test("Scoreboards display quarter-point increments and exact score formatting and inputs retain precision", () => {
   assert.deepEqual([1.25, -1.25, 0.125, 0.225, 1234.5, 0.1 + 0.2].map(formatScore),
     ["1.25", "-1.25", "0.125", "0.225", "1234.5", "0.3"]);

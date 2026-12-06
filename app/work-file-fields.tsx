@@ -1,8 +1,8 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { bulletinDocumentAccept } from "../lib/bulletin-media";
-import { workFileBytes, workFileLimit, workImageAccept, workUploadBytes, type WorkFile } from "../lib/work-files";
+import { canPreviewWorkFile, workFileBytes, workFileLimit, workImageAccept, workUploadBytes, type WorkFile } from "../lib/work-files";
 import { Field } from "./ui";
 
 export const workFileAccept = `${bulletinDocumentAccept},${workImageAccept}`;
@@ -26,7 +26,15 @@ export function WorkFileField({ label, files = [], keepName = "keepFile" }: { la
 }
 
 export function WorkFileLinks({ files, href }: { files?: WorkFile[]; href: (id: string) => string }) {
-  return files?.map(file => <a key={file.id} className="assignment-work-link" href={href(file.id)} download={file.name}>
-    <Download size={16} aria-hidden="true" /> {file.name}
-  </a>);
+  return files?.map(file => {
+    const url = href(file.id);
+    const canPreview = canPreviewWorkFile(file);
+    return <div className="work-file-links" key={file.id}>
+      {canPreview ? <a className="assignment-work-link" href={url + "&preview=1"} target="_blank" rel="noopener noreferrer"
+        title={`Xem trước ${file.name}`}><ExternalLink size={16} aria-hidden="true" /> {file.name}</a>
+        : <span className="assignment-work-link">{file.name}</span>}
+      <a className="btn secondary" href={url + "&download=1"} download={file.name} aria-label={`Tải xuống ${file.name}`}
+        title="Tải xuống"><Download size={16} aria-hidden="true" /></a>
+    </div>;
+  });
 }

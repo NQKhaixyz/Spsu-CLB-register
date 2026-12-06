@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction } from "../lib/actions";
-import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentGrade } from "../lib/club-assignments";
+import { cbhtActivityRule } from "../lib/assignment-activity";
+import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
-import { closeWeek, createClub, newEntry, type Member, type Week } from "../lib/club";
+import { closeWeek, createClub, newEntry, scoreFor, type Member, type Week } from "../lib/club";
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
@@ -24,6 +25,78 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("Assigned graders can open and return work only for their assignment and cannot grade themselves", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  assignClubWork(club, admin, { ...draft, graders: [second.id] }, createdAt);
+  const submission = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt + 1 };
+  recordAssignmentSubmission(club, first, draft.id, submission);
+  const grade = { id: draft.id, memberId: first.id, submissionId: submission.id, points: 8, version: 0 };
+  assert.deepEqual(clubAssignmentsFor(club, second, createdAt + 2)[0].recipients, [first.id]);
+  assert.equal(getAssignmentSubmission(club, second, draft.id, first.id), submission);
+  assert.equal(getAssignmentSubmission(club, other, draft.id, first.id), undefined);
+  assert.throws(() => returnAssignmentGrade(club, other, grade, createdAt + 3), /người được phân công/);
+  assert.throws(() => returnAssignmentGrade(club, second, { ...grade, memberId: second.id }, createdAt + 3), /người được phân công/);
+  returnAssignmentGrade(club, second, grade, createdAt + 3);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 4)[0].submitted?.grade?.points, 8);
+  assert.equal(clubAssignmentsFor(club, second, createdAt + 4)[0].canGrade, true);
+  assert.equal(workspaceView(club, identity(second), 1).isAdmin, false);
+  assignClubWork(club, admin, { ...draft, graders: [], version: 0 }, createdAt + 5, true);
+  assert.equal(getAssignmentSubmission(club, second, draft.id, first.id), undefined);
+  assert.equal(clubAssignmentsFor(club, second, createdAt + 6)[0].canGrade, undefined);
+});
+
+test("Replacing materials on a published assignment preserves submissions", () => {
+  const { club, admin, first, draft } = fixture();
+  const pdf = { id: crypto.randomUUID(), name: "Tài liệu.pdf", bytes: 5, type: "application/pdf" };
+  const png = { id: crypto.randomUUID(), name: "Tài liệu.png", bytes: 8, type: "image/png" };
+  assignClubWork(club, admin, { ...draft, workFiles: [pdf] }, createdAt);
+  const submission = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt + 1 };
+  recordAssignmentSubmission(club, first, draft.id, submission);
+  assignClubWork(club, admin, { ...draft, version: 0, keepMaterials: [], workFiles: [png] }, createdAt + 2, true);
+  assert.deepEqual(clubAssignmentsFor(club, first, createdAt + 3)[0].materials, [png]);
+  assert.equal(getAssignmentSubmission(club, first, draft.id, first.id), submission);
+});
+
+test("CBHT grading previews exact deductions, confirms once and retains monthly point history on correction", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  const config = { ...draft, graders: [other.id], allowLate: true, activityRule: { ...cbhtActivityRule, lateExempt: [first.id], resubmit: [first.id] } };
+  assignClubWork(club, admin, config, createdAt);
+  const firstAttempt = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: deadline };
+  recordAssignmentSubmission(club, first, draft.id, firstAttempt);
+  const target = { id: draft.id, memberId: first.id, submissionId: firstAttempt.id, version: 0, assignmentVersion: 0 };
+  assert.throws(() => returnAssignmentActivityGrade(club, second, { ...target, errors: 0 }, deadline + 1), /không được chấm/);
+  assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, memberId: second.id, submissionId: null }, createdAt + 1), /Chờ đến hạn/);
+  returnAssignmentActivityGrade(club, other, { ...target, errors: 0, feedback: "Đủ yêu cầu" }, deadline + 1);
+  returnAssignmentActivityGrade(club, other, { ...target, errors: 0, feedback: "Đủ yêu cầu" }, deadline + 2);
+  assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, 0.25);
+  assert.equal(scoreFor(club, first.id, "2026-11").assignmentActivityPoints, undefined);
+  assert.equal(club.assignmentActivityRecords?.[0].history.length, 1);
+  assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, errors: 3 }, deadline + 3), /vừa được người khác cập nhật/);
+  returnAssignmentActivityGrade(club, other, { ...target, errors: 11, version: 1 }, deadline + 3);
+  assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, -2.5);
+  assert.deepEqual(club.assignmentActivityRecords?.[0].history.map(row => row.delta), [0.25, -2.75]);
+  returnAssignmentActivityGrade(club, other, { ...target, memberId: second.id, submissionId: null }, deadline + 4);
+  assert.equal(scoreFor(club, second.id, "2026-12").assignmentActivityPoints, -2.5);
+  const secondAttempt = { ...firstAttempt, id: crypto.randomUUID(), operationId: crypto.randomUUID(), submittedAt: deadline + 5 };
+  recordAssignmentSubmission(club, first, draft.id, secondAttempt, { previousSubmission: firstAttempt.id });
+  assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, errors: 0, version: 2 }, deadline + 6), /Bài nộp vừa thay đổi/);
+  returnAssignmentActivityGrade(club, other, { ...target, submissionId: secondAttempt.id, errors: 1, version: 2 }, deadline + 6);
+  assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, -0.25);
+  const secondLate = { ...firstAttempt, id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: second.id, submittedAt: deadline + 7 };
+  recordAssignmentSubmission(club, second, draft.id, secondLate);
+  assert.throws(() => recordAssignmentSubmission(club, second, draft.id, { ...secondLate, id: crypto.randomUUID(), operationId: crypto.randomUUID() }),
+    /đã nộp bài tập/);
+  returnAssignmentActivityGrade(club, other, { ...target, memberId: second.id, submissionId: secondLate.id, errors: 0, version: 1 }, deadline + 8);
+  assert.equal(scoreFor(club, second.id, "2026-12").assignmentActivityPoints, -2.5);
+  const visible = clubAssignmentsFor(club, first, deadline + 9)[0];
+  assert.equal(visible.ownActivityScore?.points, -0.25);
+  assert.equal(visible.ownActivityScore?.history, undefined);
+  assert.equal(visible.activityScores?.length, 1);
+  assert.equal(workspaceView(club, identity(first), 1).club.assignmentActivityRecords, undefined);
+  assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, submissionId: secondAttempt.id, errors: 2, version: 3 },
+    Date.parse("2027-01-15T00:00:00+07:00")), /đã khóa/);
+});
 
 test("Assignment formatting is preserved for recipients, survives a retry and can be removed on edit", () => {
   const { club, admin, first, draft } = fixture();

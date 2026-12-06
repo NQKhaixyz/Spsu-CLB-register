@@ -46,6 +46,7 @@ import {
   tienLenRandom, tienLenRoomFor, tienLenView,
   type TienLenCommand, type TienLenFunds, type TienLenIdentity, type TienLenRoom, type TienLenView,
 } from "./tien-len";
+import { gameTitleCollection, gameTitles, newGameTitleProgress, type GameTitleId, type GameTitleProgress } from "./game-titles";
 import {
   BACCARAT_BET_MS, BACCARAT_CUT_CARD, BACCARAT_CYCLE_MS, BACCARAT_REVEAL_MS, BACCARAT_SHOE_SIZE,
   baccaratMaxGrossReturnCents, baccaratSameBets, baccaratTotalStake, baccaratZoneSummary,
@@ -303,6 +304,7 @@ export type GamesState = {
   tienLenRooms?: TienLenRoom[];
   chat?: StoredGameChatMessage[];
   dailyQuests?: Record<string, StoredDailyQuestState>;
+  gameTitles?: Record<string, GameTitleProgress>;
   baccaratShoe?: BaccaratShoeState;
   baccaratTable?: BaccaratLiveTable;
   mysterySettlements?: Record<string, StoredMysterySettlement>;
@@ -326,7 +328,8 @@ export type GamesView = {
 export type GamesResponse = GamesView & { spin?: WheelSpin; flip?: CoinFlip };
 export type CreditsRanking = {
   revision: number;
-  rows: { memberId: string; name: string; balanceCents: number; rank: number }[];
+  rows: { memberId: string; name: string; balanceCents: number; rank: number; title?: GameTitleId }[];
+  titles?: ReturnType<typeof gameTitleCollection>;
 };
 
 export type GameCommand =
@@ -683,7 +686,7 @@ export function creditLoanInterestCents(principalCents: number) {
   return Number((BigInt(principalCents) * BigInt(CREDIT_LOAN_INTEREST_PERCENT) + BigInt(50)) / BigInt(100));
 }
 
-export function creditsRanking(club: Club, revision: number): CreditsRanking {
+export function creditsRanking(club: Club, revision: number, memberId?: string): CreditsRanking {
   const sorted = club.members
     .filter(member => canReceiveCredits(club, member))
     .map(({ id, name }) => ({ memberId: id, name, balanceCents: walletFor(club.games, id).balanceCents }))
@@ -691,9 +694,40 @@ export function creditsRanking(club: Club, revision: number): CreditsRanking {
   let rank = 0;
   const rows = sorted.map((row, index) => {
     if (sorted[index - 1]?.balanceCents !== row.balanceCents) rank = index + 1;
-    return { ...row, rank };
+    const title = club.games?.gameTitles?.[row.memberId]?.equipped;
+    return { ...row, rank, ...(title ? { title } : {}) };
   });
-  return { revision, rows };
+  return { revision, rows, ...(memberId ? { titles: gameTitleCollection(club.games?.gameTitles?.[memberId]) } : {}) };
+}
+
+export function equipGameTitle(club: Club, memberId: string, title: unknown) {
+  const progress = club.games?.gameTitles?.[memberId];
+  if (title === null) {
+    if (progress) delete progress.equipped;
+    return;
+  }
+  const selected = gameTitles.find(item => item.id === title);
+  if (!selected || !progress || !selected.unlocked(progress)) throw new GameRuleError("Bạn chưa mở khóa danh hiệu này", 403);
+  progress.equipped = selected.id;
+}
+
+function trackGameTitleMatch(club: Club, players: readonly string[], game: "xo" | "tien-len", winnerId?: string, close = false) {
+  const titles = club.games!.gameTitles ??= Object.create(null) as Record<string, GameTitleProgress>;
+  for (const id of players) {
+    const progress = titles[id] ??= newGameTitleProgress();
+    if (!progress.played.includes(game)) progress.played.push(game);
+    progress.matches += 1;
+    if (id === winnerId) {
+      progress.wins += 1;
+      progress.streak += 1;
+      progress.bestStreak = Math.max(progress.bestStreak, progress.streak);
+      if (game === "xo") progress.caroWins += 1;
+      else progress.tienLenWins += 1;
+      if (close) progress.closeWins += 1;
+    } else {
+      progress.streak = 0;
+    }
+  }
 }
 
 function canReceiveCredits(club: Club, member: Club["members"][number]) {
@@ -1340,7 +1374,13 @@ function ludoFunds(club: Club, at: number): LudoFunds {
 }
 
 function tienLenFunds(club: Club, at: number): TienLenFunds {
-  return createBoardRoomFunds(club, at, { kind: "tienLen", title: "Tiến Lên Miền Nam", maxStake: TIEN_LEN_MAX_STAKE });
+  return {
+    ...createBoardRoomFunds(club, at, { kind: "tienLen", title: "Tiến Lên", maxStake: TIEN_LEN_MAX_STAKE }),
+    recordWin(room, winnerId) {
+      const close = room.players.some(player => player.id !== winnerId && player.cardCount === 1);
+      trackGameTitleMatch(club, room.players.map(player => player.id), "tien-len", winnerId, close);
+    },
+  };
 }
 
 function cityActiveIds(club: Club) {
@@ -1432,7 +1472,7 @@ export function applyTienLenCreditsCommand(
 ) {
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const target = command.kind !== "create" ? games.tienLenRooms?.find(room => room.id === command.id) : undefined;
-  const wagered = command.kind === "create" ? !command.solo && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
+  const wagered = command.kind === "create" ? !command.solo && !command.bots && (command.stake ?? 0) > 0 : (target?.stake ?? 0) > 0;
   const available = wagered ? cityCreditEligibleIds(club) : cityActiveIds(club);
   const result = applyTienLenCommand(games.tienLenRooms ??= [], member, command, available, now, random ?? tienLenRandom, tienLenFunds(club, now));
   if (command.kind === "play") {
@@ -2520,6 +2560,8 @@ function finishRoom(club: Club, room: XoRoom, at: number,
   room.winnerId = winnerId;
   room.finishReason = reason;
   room.updatedAt = at;
+  if ((status === "won" || status === "draw") && !reason && room.guestId)
+    trackGameTitleMatch(club, [room.hostId, room.guestId], "xo", winnerId);
   trimFinishedRooms(club.games!);
 }
 
@@ -2684,6 +2726,7 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
       }
     }
     if (games.dailyQuests) delete games.dailyQuests[memberId];
+    if (games.gameTitles) delete games.gameTitles[memberId];
     if (games.exchangeReceipts) games.exchangeReceipts = games.exchangeReceipts.filter(row => row.memberId !== memberId);
     if (games.loanOperations) games.loanOperations = games.loanOperations.filter(row => row.memberId !== memberId);
     if (games.baccaratTable) {
@@ -2842,6 +2885,11 @@ export function trackDailyQuest(club: Club, memberId: string, metric: DailyQuest
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const store = games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>;
   const bucket = recordDailyQuestMetric(store, memberId, metric, now);
+  if (metric !== "chat") {
+    const titles = games.gameTitles ??= Object.create(null) as Record<string, GameTitleProgress>;
+    const progress = titles[memberId] ??= newGameTitleProgress();
+    if (!progress.played.includes(metric)) progress.played.push(metric);
+  }
   awardDailyQuestEventPoint(club, memberId, bucket, now);
 }
 

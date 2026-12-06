@@ -5,7 +5,7 @@ import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
 import { clubFormsFor } from "./club-forms";
 import { clubAssignmentsFor } from "./club-assignments";
-import { indexActivityScores } from "./activity";
+import { eventRosterForTeam, indexActivityScores } from "./activity";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
 
@@ -41,13 +41,14 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints, monthlyAdjustment, sharingAdjustment,
+      activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints, monthlyAdjustment, assignmentActivityPoints, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints,
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
+      ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
   });
@@ -95,6 +96,7 @@ export function workspaceView(
   const bulletin = me?.active ? bulletinView(club, me) : undefined;
   const forms = me?.active ? clubFormsFor(club, me, now) : undefined;
   const assignments = me?.active ? clubAssignmentsFor(club, me, now) : undefined;
+  const eventRoster = me?.active ? eventRosterForTeam(club, adminIds) : undefined;
   const isAdmin = me?.role === "admin" && me.active;
   const sharingReport = isAdmin && club.sharing ? {
     adjustments: book.adjustments,
@@ -104,7 +106,8 @@ export function workspaceView(
     ? Object.fromEntries([...new Set([currentMonth, ...club.schedules.map(schedule => schedule.month),
         ...club.weeks.map(week => week.meetingDate.slice(0, 7)),
         ...book.adjustments.filter(row => row.memberId === me.id).map(row => row.month),
-        ...(club.monthlyScoreAdjustments ?? []).filter(row => row.memberId === me.id).map(row => row.month)])]
+        ...(club.monthlyScoreAdjustments ?? []).filter(row => row.memberId === me.id).map(row => row.month),
+        ...(club.assignmentActivityRecords ?? []).filter(row => row.memberId === me.id).map(row => row.month)])]
         .map(month => [month, scoreFor(club, me.id, month, undefined, book.index, activityIndex)]))
     : undefined;
   const directoryAvailability: View["directoryAvailability"] = !isAdmin && me?.active ? {} : undefined;
@@ -144,6 +147,7 @@ export function workspaceView(
     delete club.monthlyCreditUses;
     delete club.monthlyCreditAwards;
     delete club.monthlyScoreAdjustments;
+    delete club.assignmentActivityRecords;
   }
   const { memberFeedback: _privateFeedback, feedbackResetReceipt: _feedbackResetReceipt, sharing: _sharing,
     activityNotices: _activityNotices, directNotices: _directNotices, eventAnnouncements: _eventAnnouncements,
@@ -152,7 +156,7 @@ export function workspaceView(
     forms: _forms, formTemplates: _formTemplates, clubAssignments: _clubAssignments, ...visibleClub } = club;
   const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
-    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments });
+    personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments, eventRoster });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;
   if (view.club.activityRegistrations) {

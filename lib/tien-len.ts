@@ -13,6 +13,7 @@ export const TIEN_LEN_MAX_STAKE = Math.floor(Number.MAX_SAFE_INTEGER / (100 * TI
 export const TIEN_LEN_TURN_MS = 30_000;
 export const TIEN_LEN_BOT_DELAY_MS = 950;
 
+export type TienLenVariant = "south" | "north";
 export type TienLenSeat = 0 | 1 | 2 | 3;
 export type TienLenComboKind = "single" | "pair" | "triple" | "straight" | "quad" | "pairRun";
 
@@ -63,6 +64,7 @@ export type TienLenRoom = {
   host: string;
   seats: number;
   solo?: true;
+  variant?: TienLenVariant;
   stake: number;
   potCents?: number;
   wageredBy?: string[];
@@ -98,6 +100,8 @@ export type TienLenOpenRoom = {
   count: number;
   seats: number;
   stake?: number;
+  variant?: TienLenVariant;
+  bots?: number;
 };
 
 export type TienLenRoomView = Omit<TienLenRoom, "wageredBy" | "stakeDebits" | "dismissedBy" | "players"> & {
@@ -111,7 +115,7 @@ export type TienLenView = {
 };
 
 export type TienLenCommand =
-  | { kind: "create"; seats: 2 | 3 | 4; solo: boolean; stake?: number }
+  | { kind: "create"; seats: 2 | 3 | 4; solo: boolean; stake?: number; variant?: TienLenVariant; bots?: number }
   | { kind: "join"; id: string }
   | { kind: "start" | "pass" | "leave" | "rematch"; id: string; version: number }
   | { kind: "play"; id: string; version: number; cards: TienLenCard[] };
@@ -120,6 +124,7 @@ export type TienLenFunds = {
   checkAffordable(memberId: string, stake: number): void;
   start(room: TienLenRoom): { potCents: number; walletChanges?: Record<string, number> } | void;
   finish(room: TienLenRoom, winnerId: string | undefined): TienLenSettlement | void;
+  recordWin?(room: TienLenRoom, winnerId: string): void;
 };
 
 const rankIndexMap: Record<TienLenRank, number> = {
@@ -164,7 +169,15 @@ export function tienLenSortCards(cards: readonly TienLenCard[]): TienLenCard[] {
   return [...cards].sort((a, b) => tienLenCardPower(a) - tienLenCardPower(b));
 }
 
-export function classifyTienLenHand(cards: readonly TienLenCard[]): TienLenCombo | null {
+function northSuitColor(card: TienLenCard) {
+  return card.suit === "diamonds" || card.suit === "hearts" ? "red" : "black";
+}
+
+export function tienLenVariantName(variant?: TienLenVariant) {
+  return variant === "north" ? "Tiến Lên Miền Bắc" : "Tiến Lên Miền Nam";
+}
+
+export function classifyTienLenHand(cards: readonly TienLenCard[], variant?: TienLenVariant): TienLenCombo | null {
   const n = cards.length;
   if (n < 1 || n > 13) return null;
   const seen = new Set<string>();
@@ -192,6 +205,7 @@ export function classifyTienLenHand(cards: readonly TienLenCard[]): TienLenCombo
 
   if (n === 2) {
     if (sorted[0].rank !== sorted[1].rank) return null;
+    if (variant === "north" && northSuitColor(sorted[0]) !== northSuitColor(sorted[1])) return null;
     const isPig = sorted[0].rank === "2";
     return {
       kind: "pair",
@@ -237,7 +251,7 @@ export function classifyTienLenHand(cards: readonly TienLenCard[]): TienLenCombo
         break;
       }
     }
-    if (isStraight) {
+    if (isStraight && (variant !== "north" || sorted.every(card => card.suit === sorted[0].suit))) {
       return {
         kind: "straight",
         cards: sorted,
@@ -247,6 +261,8 @@ export function classifyTienLenHand(cards: readonly TienLenCard[]): TienLenCombo
       };
     }
   }
+
+  if (variant === "north") return null;
 
   // Consecutive pairs (3, 4, 5, or 6 Đôi thông): strictly NO "2"
   if ((n === 6 || n === 8 || n === 10 || n === 12) && sorted.every(c => c.rank !== "2")) {
@@ -277,8 +293,9 @@ export function classifyTienLenHand(cards: readonly TienLenCard[]): TienLenCombo
   return null;
 }
 
-export function isTienLenSpecialChop(play: TienLenCombo, current: TienLenCombo | null): boolean {
+export function isTienLenSpecialChop(play: TienLenCombo, current: TienLenCombo | null, variant?: TienLenVariant): boolean {
   if (!current) return false;
+  if (variant === "north") return play.kind === "quad" && current.kind === "single" && current.isPig === true;
   // 3 Đôi thông chops single 2
   if (play.kind === "pairRun" && play.count === 6) {
     return current.kind === "single" && current.cards[0].rank === "2";
@@ -303,12 +320,16 @@ export function isTienLenSpecialChop(play: TienLenCombo, current: TienLenCombo |
   return false;
 }
 
-export function canBeatTienLen(play: TienLenCombo, current: TienLenCombo | null): boolean {
+export function canBeatTienLen(play: TienLenCombo, current: TienLenCombo | null, variant?: TienLenVariant): boolean {
+  if (variant === "north" && play.kind === "pairRun") return false;
   if (!current) return true;
   if (play.kind === current.kind && play.count === current.count && play.maxPower > current.maxPower) {
-    return true;
+    if (variant !== "north" || play.kind === "quad") return true;
+    if (play.kind === "single" && play.isPig) return true;
+    if (play.kind === "pair") return northSuitColor(play.cards[0]) === northSuitColor(current.cards[0]);
+    return play.cards.every((card, index) => card.suit === current.cards[index].suit);
   }
-  return isTienLenSpecialChop(play, current);
+  return isTienLenSpecialChop(play, current, variant);
 }
 
 export function detectTienLenInstantWin(hand: readonly TienLenCard[]): string | null {
@@ -401,12 +422,46 @@ function findPairRuns(byRank: Map<number, TienLenCard[]>, pairs: number, minPowe
   return result;
 }
 
+function findNorthHint(
+  hand: readonly TienLenCard[], table: TienLenCombo | null, mustInclude?: TienLenCard | null,
+): TienLenCard[] | null {
+  let best: TienLenCombo | null = null;
+  const required = mustInclude && tienLenCardId(mustInclude);
+  const consider = (cards: TienLenCard[]) => {
+    if (required && !cards.some(card => tienLenCardId(card) === required)) return;
+    const combo = classifyTienLenHand(cards, "north");
+    if (!combo || !canBeatTienLen(combo, table, "north")) return;
+    if (!best || combo.count === hand.length || (best.count !== hand.length && (
+      (table ? combo.count < best.count : combo.count > best.count) ||
+      (combo.count === best.count && combo.maxPower < best.maxPower)
+    ))) best = combo;
+  };
+  for (const group of groupByRank(tienLenSortCards(hand)).values()) {
+    for (let mask = 1; mask < 2 ** group.length; mask++) {
+      consider(group.filter((_, index) => (mask & (1 << index)) !== 0));
+    }
+  }
+  for (const suit of TIEN_LEN_SUITS) {
+    const suited = tienLenSortCards(hand.filter(card => card.suit === suit && card.rank !== "2"));
+    for (let start = 0; start < suited.length; start++) {
+      for (let end = start + 1; end < suited.length; end++) {
+        if (rankIndexMap[suited[end].rank] - rankIndexMap[suited[end - 1].rank] !== 1) break;
+        if (end - start >= 2) consider(suited.slice(start, end + 1));
+      }
+    }
+  }
+  const result = best as TienLenCombo | null;
+  return result?.cards ?? null;
+}
+
 export function findTienLenHint(
   hand: readonly TienLenCard[],
   tableHand: TienLenCombo | null,
   mustInclude?: TienLenCard | null,
+  variant?: TienLenVariant,
 ): TienLenCard[] | null {
   if (!hand.length) return null;
+  if (variant === "north") return findNorthHint(hand, tableHand, mustInclude);
   const sorted = tienLenSortCards(hand);
   const mustId = mustInclude ? tienLenCardId(mustInclude) : null;
   const includesRequired = (cards: readonly TienLenCard[]) =>
@@ -562,8 +617,16 @@ export function parseTienLenCommand(body: unknown): TienLenCommand {
       );
       stake = data.stake;
     }
-    if (data.solo) stake = 0;
-    return { kind: "create", seats: data.seats, solo: data.solo, ...(stake ? { stake } : {}) };
+    requireTienLen(data.variant === undefined || data.variant === "south" || data.variant === "north", "Chọn luật Miền Bắc hoặc Miền Nam", 400);
+    const bots = data.bots ?? 0;
+    requireTienLen(typeof bots === "number" && Number.isInteger(bots) && bots >= 0 && bots < data.seats, "Số chỗ cho bot không hợp lệ", 400);
+    if (data.solo || bots) stake = 0;
+    return {
+      kind: "create", seats: data.seats, solo: data.solo,
+      ...(data.variant === "north" ? { variant: "north" } : {}),
+      ...(bots ? { bots } : {}),
+      ...(stake ? { stake } : {}),
+    };
   }
   requireTienLen(typeof data.id === "string" && roomPattern.test(data.id), "Mã phòng chưa hợp lệ", 400);
   if (data.kind === "join") return { kind: "join", id: data.id };
@@ -609,6 +672,14 @@ function makePlayer(id: string, name: string, seat: TienLenSeat, bot?: true): Ti
     hand: [],
     cardCount: 0,
   };
+}
+
+function makeStartingPlayers(member: TienLenIdentity, bots: number) {
+  const players = [makePlayer(member.id, member.name, 0)];
+  for (let index = 1; index <= bots; index++) {
+    players.push(makePlayer(`bot-${index}`, botNames[index - 1], index as TienLenSeat, true));
+  }
+  return players;
 }
 
 function freshRoom(room: TienLenRoom, now: number) {
@@ -689,6 +760,7 @@ function finishTienLenRoom(
     }
   }
   settleTienLenRoom(room, winnerId, funds);
+  if (winnerId && room.players.every(player => !player.bot && !player.out)) funds?.recordWin?.(room, winnerId);
   const winner = room.players.find(p => p.id === winnerId);
   emitEvent(room, {
     kind: eventKind,
@@ -767,7 +839,7 @@ function startPlayingRoom(room: TienLenRoom, now: number, draw = tienLenRandom, 
   for (let step = 0; step < room.players.length; step++) {
     const idx = (leadIdx + step) % room.players.length;
     const player = room.players[idx];
-    const reason = detectTienLenInstantWin(player.hand);
+    const reason = room.variant === "north" ? null : detectTienLenInstantWin(player.hand);
     if (reason) {
       room.instantWinReason = reason;
       finishTienLenRoom(room, player.id, now, funds, `${player.name} ${reason}`, "instantWin");
@@ -787,8 +859,8 @@ function startPlayingRoom(room: TienLenRoom, now: number, draw = tienLenRandom, 
 
 function executePlay(room: TienLenRoom, playerIndex: number, cards: readonly TienLenCard[], now: number, funds?: TienLenFunds) {
   const player = room.players[playerIndex];
-  const combo = classifyTienLenHand(cards);
-  requireTienLen(combo, "Bộ bài chưa hợp lệ theo luật Tiến Lên Miền Nam");
+  const combo = classifyTienLenHand(cards, room.variant);
+  requireTienLen(combo, `Bộ bài chưa hợp lệ theo luật ${tienLenVariantName(room.variant)}`);
 
   // Verify player owns every card in hand
   const handIds = new Set(player.hand.map(tienLenCardId));
@@ -803,10 +875,10 @@ function executePlay(room: TienLenRoom, playerIndex: number, cards: readonly Tie
       `Lượt mở bàn phải đánh kèm lá ${tienLenCardLabel(room.mustInclude)}`,
     );
   }
-  requireTienLen(canBeatTienLen(combo, room.tableHand), "Bộ bài chưa mạnh hơn bài trên bàn");
+  requireTienLen(canBeatTienLen(combo, room.tableHand, room.variant), "Bộ bài chưa chặn được bài trên bàn");
 
   const priorTable = room.tableHand;
-  const isChop = !!priorTable && (isTienLenSpecialChop(combo, priorTable) || (!!combo.isChop && !!priorTable.isChop));
+  const isChop = !!priorTable && (isTienLenSpecialChop(combo, priorTable, room.variant) || (!!combo.isChop && !!priorTable.isChop));
 
   const playedIds = new Set(combo.cards.map(tienLenCardId));
   player.hand = player.hand.filter(card => !playedIds.has(tienLenCardId(card)));
@@ -918,11 +990,11 @@ export function tickTienLenRoom(room: TienLenRoom, now: number, funds?: TienLenF
     const at = room.deadline;
     changed = true;
     if (room.tableHand === null) {
-      const hint = findTienLenHint(player.hand, null, room.mustInclude);
+      const hint = findTienLenHint(player.hand, null, room.mustInclude, room.variant);
       if (hint) executePlay(room, room.turn, hint, at, funds);
       else break;
     } else if (player.bot) {
-      const hint = findTienLenHint(player.hand, room.tableHand, room.mustInclude);
+      const hint = findTienLenHint(player.hand, room.tableHand, room.mustInclude, room.variant);
       if (hint) executePlay(room, room.turn, hint, at, funds);
       else executePass(room, room.turn, at);
     } else {
@@ -982,20 +1054,17 @@ export function applyTienLenCommand(
   if (command.kind === "create") {
     const existing = tienLenRoomFor(rooms, member.id, now);
     requireTienLen(!existing || existing.status === "finished", "Bạn đang ở trong một bàn Tiến Lên khác");
-    const stake = command.solo ? 0 : (command.stake ?? 0);
+    const bots = command.solo ? command.seats - 1 : (command.bots ?? 0);
+    requireTienLen(Number.isInteger(bots) && bots >= 0 && bots < command.seats, "Số chỗ cho bot không hợp lệ", 400);
+    const stake = bots ? 0 : (command.stake ?? 0);
     if (stake > 0 && funds) funds.checkAffordable(member.id, stake);
-
-    const players: TienLenPlayer[] = [makePlayer(member.id, member.name, 0)];
-    if (command.solo) {
-      for (let idx = 1; idx < command.seats; idx++) {
-        players.push(makePlayer(`bot-${idx}`, botNames[(idx - 1) % botNames.length], idx as TienLenSeat, true));
-      }
-    }
+    const players = makeStartingPlayers(member, bots);
     const room: TienLenRoom = {
       id: generateRoomId(rooms, draw),
       host: member.id,
       seats: command.seats,
       ...(command.solo ? { solo: true } : {}),
+      ...(command.variant === "north" ? { variant: "north" } : {}),
       stake,
       status: "waiting",
       turn: 0,
@@ -1015,7 +1084,7 @@ export function applyTienLenCommand(
     if (command.solo) {
       startPlayingRoom(room, now, draw, funds);
     } else {
-      addLog(room, `${member.name} đã mở bàn Tiến Lên Miền Nam (${command.seats} nhà${stake ? ` · ${stake} credits` : " · Miễn phí"}).`);
+      addLog(room, `${member.name} đã mở bàn ${tienLenVariantName(room.variant)} (${command.seats} nhà${stake ? ` · ${stake} credits` : " · Miễn phí"}).`);
     }
     return room;
   }
@@ -1059,7 +1128,7 @@ export function applyTienLenCommand(
         return room;
       }
       room.players.forEach((p, idx) => { p.seat = idx as TienLenSeat; });
-      if (room.host === member.id) room.host = room.players[0].id;
+      if (room.host === member.id) room.host = room.players.find(p => !p.bot)!.id;
       room.version += 1;
       room.updatedAt = now;
       addLog(room, `${member.name} đã rời bàn.`);
@@ -1113,17 +1182,13 @@ export function applyTienLenCommand(
     const seats = (room.seats === 2 || room.seats === 3 || room.seats === 4 ? room.seats : 4) as 2 | 3 | 4;
     const stake = solo ? 0 : room.stake;
     if (stake > 0 && funds) funds.checkAffordable(member.id, stake);
-    const players: TienLenPlayer[] = [makePlayer(member.id, member.name, 0)];
-    if (solo) {
-      for (let idx = 1; idx < seats; idx++) {
-        players.push(makePlayer(`bot-${idx}`, botNames[(idx - 1) % botNames.length], idx as TienLenSeat, true));
-      }
-    }
+    const players = makeStartingPlayers(member, room.players.filter(player => player.bot).length);
     const fresh: TienLenRoom = {
       id: generateRoomId(rooms, draw),
       host: member.id,
       seats,
       ...(solo ? { solo: true } : {}),
+      ...(room.variant ? { variant: room.variant } : {}),
       stake,
       status: "waiting",
       turn: 0,
@@ -1141,7 +1206,7 @@ export function applyTienLenCommand(
     room.dismissedBy = [...(room.dismissedBy ?? []), member.id];
     rooms.push(fresh);
     if (solo) startPlayingRoom(fresh, now, draw, funds);
-    else addLog(fresh, `${member.name} đã tạo bàn Tiến Lên Miền Nam mới.`);
+    else addLog(fresh, `${member.name} đã tạo bàn ${tienLenVariantName(fresh.variant)} mới.`);
     return fresh;
   }
 
@@ -1149,6 +1214,7 @@ export function applyTienLenCommand(
     requireTienLen(room.status === "waiting", "Bàn chơi đã bắt đầu rồi");
     requireTienLen(room.host === member.id, "Chỉ chủ phòng mới bắt đầu được", 403);
     requireTienLen(room.players.length >= 2, "Cần ít nhất 2 người chơi để bắt đầu");
+    requireTienLen(!room.players.some(player => player.bot) || room.players.length === room.seats, "Chờ đủ người thật cho số chỗ đã chọn");
     startPlayingRoom(room, now, draw, funds);
     room.version += 1;
     room.updatedAt = now;
@@ -1198,7 +1264,7 @@ export function removeTienLenMember(
         continue;
       }
       room.players.forEach((p, idx) => { p.seat = idx as TienLenSeat; });
-      if (room.host === memberId) room.host = room.players[0].id;
+      if (room.host === memberId) room.host = room.players.find(p => !p.bot)!.id;
       changed = true;
     }
     if (room.status === "playing" && !leaver.out) {
@@ -1267,6 +1333,8 @@ export function tienLenView(rooms: readonly TienLenRoom[] | undefined, memberId:
       host: r.players.find(p => p.id === r.host)?.name ?? r.players[0]?.name ?? "Thành viên",
       count: r.players.length,
       seats: r.seats,
+      variant: r.variant,
+      bots: r.players.filter(player => player.bot).length,
       ...(r.stake > 0 ? { stake: r.stake } : {}),
     }));
 

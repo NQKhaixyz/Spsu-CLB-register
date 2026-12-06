@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin)
       return json({ error: "Nguồn yêu cầu không hợp lệ." }, 403);
-    const { action, data } = await loadWorkspaceAction(request, user.member, env.BUCKET, pendingUploads);
+    const { action, data } = await loadWorkspaceAction(request, user.club, user.member, env.BUCKET, pendingUploads);
     const allowed = false;
     if (action === "profile") {
       const { club, revision } = await updateOwnProfile(request, data);

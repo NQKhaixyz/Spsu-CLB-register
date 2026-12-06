@@ -115,6 +115,26 @@ export type ActivityRegistration = {
     review?: { status: "attached" | "approved" | "rejected"; at?: string; note?: string };
   };
 };
+export type EventRosterStatus = Exclude<ActivityRegistration["status"], "withdrawn">;
+export type EventRoster = Record<string, { memberId: string; statuses: EventRosterStatus[] }[]>;
+
+export function eventRosterForTeam(club: Club, adminIds: ReadonlySet<string>): EventRoster {
+  const events = new Set((club.events ?? []).filter(event => !event.dailyQuestEvent).map(event => event.id));
+  const entries = new Map<string, Map<string, Set<EventRosterStatus>>>();
+  for (const row of club.activityRegistrations ?? []) {
+    if (row.kind !== "event" || !row.eventId || !events.has(row.eventId) || adminIds.has(row.memberId) ||
+      row.supersededBy || row.status === "withdrawn") continue;
+    const event = entries.get(row.eventId) ?? new Map<string, Set<EventRosterStatus>>();
+    const statuses = event.get(row.memberId) ?? new Set<EventRosterStatus>();
+    statuses.add(row.status);
+    event.set(row.memberId, statuses);
+    entries.set(row.eventId, event);
+  }
+  const statusOrder: EventRosterStatus[] = ["pending", "confirmed", "declined"];
+  return Object.fromEntries([...entries].map(([eventId, people]) => [eventId, [...people].map(([memberId, statuses]) =>
+    ({ memberId, statuses: statusOrder.filter(status => statuses.has(status)) }))]));
+}
+
 export type ManualActivity = {
   id: string;
   memberId: string;

@@ -10,7 +10,7 @@ import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, manualKinds, recordedEventQuantity, registrationStatusLabel,
-  type ActivityRegistration, type ClubEvent, type ManualActivity, type ManualActivityKind,
+  type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind,
 } from "../lib/activity";
 import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
@@ -79,13 +79,39 @@ function eventRegistrationGroups(event: ClubEvent, rows: ActivityRegistration[])
   return [...groups.values()];
 }
 
-export default function Activities({ club, me, isAdmin, busy, onAction, onEvidenceSaved, focusEvent, onViewEvent, onOpenQuests }: Omit<ActivityProps, "week"> & {
+function PublicEventRoster({ event, rows, members, onClose }: {
+  event: ClubEvent; rows: EventRoster[string]; members: Member[]; onClose: () => void;
+}) {
+  const byId = new Map(members.map(member => [member.id, member]));
+  const ordered = rows.flatMap(row => {
+    const member = byId.get(row.memberId);
+    return member ? [{ member, statuses: row.statuses }] : [];
+  }).sort((a, b) => a.member.name.localeCompare(b.member.name, "vi"));
+  return <Dialog title="Danh sách đăng ký" description={event.name} onClose={onClose}>
+    {ordered.length ? <ul className="event-public-roster">
+      {ordered.map(({ member, statuses }) => <li key={member.id}>
+        <div className="score-person">
+          <Avatar memberId={member.id} photoId={member.avatarId} name={member.name} size="small" />
+          <MemberName as="strong" memberId={member.id} name={member.name} />
+        </div>
+        <div className="event-public-statuses">{statuses.map(status =>
+          <Badge key={status} status={status === "confirmed" ? "attending" : status === "pending" ? "pending" : "absent"}>
+            {status === "confirmed" ? "Đã duyệt" : status === "pending" ? "Chờ duyệt" : "Không được duyệt"}
+          </Badge>)}</div>
+      </li>)}
+    </ul> : <p className="hint">Chưa có thành viên đăng ký</p>}
+  </Dialog>;
+}
+
+export default function Activities({ club, me, isAdmin, busy, onAction, onEvidenceSaved, focusEvent, onViewEvent, onOpenQuests, eventRoster }: Omit<ActivityProps, "week"> & {
   onEvidenceSaved: () => void;
   focusEvent?: { id: string };
   onViewEvent?: (eventId: string) => void;
   onOpenQuests?: () => void;
+  eventRoster?: EventRoster;
 }) {
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
+  const [rosterEvent, setRosterEvent] = useState<ClubEvent>();
   const [showHistory, setShowHistory] = useState(false);
   const [eventFilter, setEventFilter] = useState("");
   const [manager, setManager] = useState<{ eventId: string; tab: ParticipantTab }>();
@@ -243,6 +269,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   }
 
   return <div className="activity-sections event-sections">
+    {rosterEvent && <PublicEventRoster event={rosterEvent} rows={eventRoster?.[rosterEvent.id] ?? []}
+      members={club.members} onClose={() => setRosterEvent(undefined)} />}
     <section className="panel activity-panel event-index">
       <div className="event-toolbar">
         <h1>Sự kiện của Đội</h1>
@@ -314,6 +342,9 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
                 disabled={busy} onClick={() => setProof({ row: own, event })}>Xem minh chứng</Button>}
               {multiple && ownRows.length > 0 && !actionableProof && <Button variant="secondary" onClick={() => showRegistrations(event.id)}>Xem lượt của tôi</Button>}
               {!multiple && !cancelled && scoringOpen && own?.status==="pending" ? <Button variant="secondary" disabled={busy} onClick={()=>onAction("withdrawActivity",{id:own.id},"Đã rút đăng ký",false)}>Rút đăng ký</Button> : null}
+              {!event.dailyQuestEvent && <Button variant="secondary" onClick={() => setRosterEvent(event)}>
+                Danh sách đăng ký <span className="activity-count">{eventRoster?.[event.id]?.length ?? 0}</span>
+              </Button>}
               {isAdmin && <details className="event-management">
                 <summary className="btn secondary">Quản lý <ChevronDown size={15} aria-hidden="true" /></summary>
                 <div className="event-management-menu">

@@ -5,7 +5,7 @@ import { dateLabel, type Member, type Week } from "../lib/club";
 import type { FormAudience } from "../lib/club-forms";
 import { committeeKinds, committeeLabels, type CommitteeKind } from "../lib/committees";
 import { workGroupMembers } from "../lib/work-audience";
-import { Field } from "./ui";
+import { Button, Field } from "./ui";
 
 export function WorkRecipientFields({ audience, onAudience, members, committees, onCommittees, picked, onPicked,
   allowMeeting, eligibleIds, groupCount, label = "Gửi đến" }: {
@@ -21,10 +21,6 @@ export function WorkRecipientFields({ audience, onAudience, members, committees,
   groupCount?: number;
   label?: string;
 }) {
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase("vi");
-  const visible = audience === "members" ? members.filter(member =>
-    (member.name + " " + member.studentId).toLocaleLowerCase("vi").includes(query)) : [];
   return <>
     <Field label={label}>
       <select aria-label={label} value={audience} onChange={event => onAudience(event.target.value as FormAudience)}>
@@ -44,20 +40,42 @@ export function WorkRecipientFields({ audience, onAudience, members, committees,
     {(audience === "all" || audience === "committees") && <p className="hint" role="status">
       {groupCount ?? workGroupMembers(members, audience === "committees" ? committees : undefined).length} người nhận
     </p>}
-    {audience === "members" && <>
-      <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
-      <fieldset className="form-recipient-list">
-        <legend>Người nhận · {picked.length} đã chọn</legend>
-        {visible.map(member => {
-          const checked = picked.includes(member.id);
-          const unavailable = eligibleIds && !eligibleIds.has(member.id);
-          return <label key={member.id}><input type="checkbox" checked={checked} disabled={unavailable && !checked}
+    {audience === "members" && <WorkPeoplePicker label="Người nhận" members={members} picked={picked} onPicked={onPicked}
+      eligibleIds={eligibleIds} unavailableLabel="Chưa nhận Form" />}
+  </>;
+}
+
+export function WorkPeoplePicker({ label, members, picked, onPicked, eligibleIds, unavailableLabel }: {
+  label: string; members: Member[]; picked: string[]; onPicked: (ids: string[]) => void;
+  eligibleIds?: ReadonlySet<string>; unavailableLabel?: string;
+}) {
+  const [search, setSearch] = useState("");
+  const matching = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
+  const query = matching(search.trim());
+  const visible = members.filter(member => matching(member.name + " " + member.studentId).includes(query));
+  const chosen = new Set(picked);
+  const eligible = members.filter(member => !eligibleIds || eligibleIds.has(member.id)).map(member => member.id);
+  return <>
+    <Field label="Tìm thành viên"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
+    <div className="work-select-actions">
+      <Button variant="secondary" onClick={() => onPicked([...new Set([...picked, ...eligible])])} disabled={eligible.every(id => chosen.has(id))}>
+        Chọn tất cả
+      </Button>
+      <Button variant="secondary" onClick={() => onPicked([])} disabled={!chosen.size}>Bỏ chọn tất cả</Button>
+    </div>
+    <fieldset className="form-recipient-list">
+      <legend>{label} · {chosen.size} đã chọn</legend>
+      {visible.map(member => {
+        const checked = chosen.has(member.id);
+        const unavailable = eligibleIds && !eligibleIds.has(member.id);
+        return <label key={member.id}>
+          <input type="checkbox" checked={checked} disabled={unavailable && !checked}
             onChange={event => onPicked(event.target.checked ? [...picked, member.id] : picked.filter(id => id !== member.id))} />
-            {member.name}{unavailable && <small className="hint">Chưa nhận Form</small>}</label>;
-        })}
-        {!visible.length && <p className="hint">Không tìm thấy thành viên</p>}
-      </fieldset>
-    </>}
+          {member.name}{unavailable && unavailableLabel && <small className="hint">{unavailableLabel}</small>}
+        </label>;
+      })}
+      {!visible.length && <p className="hint">Không tìm thấy thành viên</p>}
+    </fieldset>
   </>;
 }
 

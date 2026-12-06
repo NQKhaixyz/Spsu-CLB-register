@@ -9,6 +9,7 @@ import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { synchronize } from "../lib/store";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
+import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
 
 let nextPhotoCleanup = 0;
 let eventPhotosCompleteUntil = 0;
@@ -16,6 +17,7 @@ let eventPhotosRetryAfter = 0;
 let eventPhotosRun: Promise<boolean> | undefined;
 let nextQueuedPhotoCheck = 0;
 let nextFormEmailCheck = 0;
+let nextChatCleanup = 0;
 
 function checkEventPhotoRetention(env: Cloudflare.Env, now: number) {
   if (!env.BUCKET || !env.DB) return Promise.resolve(false);
@@ -36,6 +38,12 @@ function checkEventPhotoRetention(env: Cloudflare.Env, now: number) {
 }
 
 const worker = {
+  async scheduled(_event: ScheduledController, env: Cloudflare.Env) {
+    if (!env.DB) return;
+    await deleteExpiredChatMessages(env.DB);
+    console.info("chat-retention:scheduled");
+  },
+
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -45,6 +53,13 @@ const worker = {
       });
     }
     if (request.method === "GET" && path === siteVersionPath) {
+      if (url.searchParams.get("check") === "chat-retention") {
+        const ok = !!env.DB && await deleteExpiredChatMessages(env.DB).then(() => true).catch(error => {
+          console.error("worker:chat-retention", error);
+          return false;
+        });
+        return Response.json({ ok }, { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+      }
       if (url.searchParams.get("check") === "event-photo-retention") {
         // The daily retention run also clears automatically expired bulletins.
         await synchronize();
@@ -83,6 +98,10 @@ const worker = {
     const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
     // Catch a missed scheduled run on the next authenticated workspace load.
     const now = Date.now();
+    if (env.DB && now >= nextChatCleanup && request.method === "GET" && response.ok && path === "/api/games/chat") {
+      nextChatCleanup = now + 60_000;
+      ctx.waitUntil(deleteExpiredChatMessages(env.DB, now).catch(error => console.error("worker:chat-retention", error)));
+    }
     if (env.RESEND_API_KEY && env.FORM_MAIL_FROM && now >= nextFormEmailCheck && response.ok &&
       (path === "/api/form-entry" || path === "/api/workspace")) {
       nextFormEmailCheck = now + 30_000;

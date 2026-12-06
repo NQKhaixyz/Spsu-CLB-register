@@ -2710,6 +2710,31 @@
   background: #fff4d4;
 }
 
+.credits-title-collection summary { cursor: pointer; font-weight: 750; }
+.credits-title-picker { display: grid; gap: 6px; margin-block: 12px; max-width: 23rem; }
+.credits-title-picker select {
+  background: var(--surface, #fff);
+  color: var(--text, #244535);
+  border: 1px solid var(--border, #cad8cf);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.credits-title-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; }
+.credits-title-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding-block: 5px; }
+.credits-title-list li > span { flex: 1 1 12rem; }
+.credits-title-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 8px; }
+.credits-game-title {
+  display: inline-block;
+  padding: 2px 7px;
+  margin-inline: 2px;
+  border-radius: 10px;
+  background: #f8e9bb;
+  color: #674915;
+  font-size: .74rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
 .credits-rank-name {
   display: inline-flex;
   align-items: center;

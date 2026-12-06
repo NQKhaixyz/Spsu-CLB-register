@@ -6,10 +6,14 @@ import {
   GAME_CHAT_GAMES,
   GAME_CHAT_HISTORY_LIMIT,
   GAME_CHAT_MAX_LENGTH,
+  GAME_CHAT_RETENTION_MS,
   GAME_CHAT_QUICK_REACTIONS,
   GameChatError,
   gameChatView,
   gameChatMentionOptions,
+  findGameChatMentions,
+  gameChatMentionAtCaret,
+  pruneExpiredGameChat,
   parseGameChatCommand,
 } from "../lib/game-chat";
 import { dropMemberFromGames } from "../lib/games";
@@ -170,7 +174,32 @@ test("Global Games Chat enforces duplicate guard (1500ms), rate limit (>5 in 800
   assert.equal(allowed.text, "Tin 6 hợp lệ");
 });
 
-test("Global Games Chat caps history at 80 messages and purges erased member messages", () => {
+test("Chat search keeps @ suggestions with spaces and matches Vietnamese names without accents", () => {
+  const { club, alice, bob } = chatFixture();
+  const options = gameChatMentionOptions(club.members, alice.id);
+  assert.ok(findGameChatMentions(options, "").some(option => option.memberId === bob.id));
+  const input = "Mời @soc chi ";
+  assert.deepEqual(findGameChatMentions(options, gameChatMentionAtCaret(input, input.length)!.query).map(item => item.memberId), [bob.id]);
+  assert.equal(gameChatMentionAtCaret("mail@abc", 8), undefined);
+  assert.deepEqual(findGameChatMentions(options, "Chị Sóc Nâu "), []);
+});
+
+test("Chat expires at 48 hours, prunes stored messages and stops producing expired mention notices", () => {
+  const { club, alice, bob } = chatFixture();
+  const sentAt = Date.parse("2026-12-02T13:00:00Z");
+  const deadline = sentAt + GAME_CHAT_RETENTION_MS;
+  const expired = applyGameChatMessage(club, alice.id, { text: "@chi soc nau đọc nhé" }, sentAt);
+  const recent = applyGameChatMessage(club, bob.id, { text: "Tin còn hạn" }, sentAt + 1);
+  assert.equal(expired.mentions?.[0].name, bob.name);
+  assert.ok(workspaceNotificationsFor(club, bob.id, deadline - 1).some(notice => notice.id === expired.id));
+  assert.ok(!workspaceNotificationsFor(club, bob.id, deadline).some(notice => notice.id === expired.id));
+  assert.deepEqual(gameChatView(club, deadline).messages.map(message => message.id), [recent.id]);
+  assert.equal(pruneExpiredGameChat(club, deadline), true);
+  assert.deepEqual(club.games?.chat?.map(message => message.id), [recent.id]);
+  assert.equal(pruneExpiredGameChat(club, deadline), false);
+});
+
+test("Global Games Chat displays the most recent 80 messages and purges erased member messages", () => {
   const { club, alice, bob } = chatFixture();
   let at = 1_860_000_100_000;
   for (let i = 1; i <= GAME_CHAT_HISTORY_LIMIT + 15; i++) {
@@ -180,6 +209,7 @@ test("Global Games Chat caps history at 80 messages and purges erased member mes
   }
   const view = gameChatView(club, at);
   assert.equal(view.messages.length, GAME_CHAT_HISTORY_LIMIT);
+  assert.equal(club.games?.chat?.length, GAME_CHAT_HISTORY_LIMIT + 15);
   assert.equal(view.messages[0].text, "Tin nhắn #16");
   assert.equal(view.messages.at(-1)!.text, `Tin nhắn #${GAME_CHAT_HISTORY_LIMIT + 15}`);
 

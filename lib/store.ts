@@ -17,6 +17,7 @@ import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
 import type { FormAnswerWrite } from "./club-forms";
 import { settleExpiredFormAttempts } from "./form-attempts";
+import { pruneExpiredGameChat } from "./game-chat";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -46,9 +47,10 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
   const advancedBaccarat = gameplayEnabled && settleExpiredBaccaratTable(club, now);
   const settledForms = await settleExpiredFormAttempts(db, club, now);
+  const clearedChat = pruneExpiredGameChat(club, now);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms;
+    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms || clearedChat;
 }
 
 export type ClubStateRow = { payload: string; revision: number };

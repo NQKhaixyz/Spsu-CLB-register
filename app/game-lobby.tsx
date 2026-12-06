@@ -26,7 +26,7 @@ import { Button } from "./ui";
 const titles = {
   "nhip-pho": "Phố Mèo Tỷ Phú",
   "co-ca-ngua": "Cờ Cá Ngựa Cute",
-  "tien-len": "Tiến Lên Miền Nam",
+  "tien-len": "Tiến Lên Bắc và Nam",
   baccarat: "Baccarat Cánh Cụt & Sóc Nâu",
   blackjack: "Xì Dách Chị Sóc Nâu",
   "mystery-box": "Roulette 3D Thú Cưng",
@@ -87,8 +87,8 @@ const catalog: readonly GameCatalogEntry[] = [
   },
   {
     id: "tien-len",
-    title: "Tiến Lên Miền Nam",
-    subtitle: "Bé Cánh Cụt, Chị Sóc Nâu, Mèo Trắng & Cáo Nhỏ tranh tài 13 lá, chặt Heo gom Hạt Dẻ Credits",
+    title: "Tiến Lên Bắc và Nam",
+    subtitle: "Chọn luật Miền Bắc hoặc Miền Nam, chơi cùng thành viên hoặc thêm bot vào bàn",
     tag: "MỚI · 13 lá",
     players: "2–4 người · Có Bot",
     payout: "Chặt Heo · Tới trắng",
@@ -196,10 +196,10 @@ const spotlights: readonly {
   {
     game: "tien-len",
     eyebrow: "MỚI RA MẮT · ĐẤU BÀI 13 LÁ",
-    title: "Tiến Lên Miền Nam",
-    description: "Bé Cánh Cụt, Chị Sóc Nâu, Mèo Trắng và Cáo Nhỏ cùng mở hội đánh bài 13 lá — chặt Heo, tứ quý, ba đôi thông và gom trọn Hạt Dẻ Credits!",
+    title: "Tiến Lên Bắc và Nam",
+    description: "Mở phòng 2–4 nhà với thành viên và bot theo luật Miền Bắc hoặc Miền Nam",
     cta: "Chơi Tiến Lên ngay",
-    chips: ["2–4 người · Có Bot", "Chặt Heo ×2", "Tới trắng ăn lớn"],
+    chips: ["2–4 nhà", "Miền Bắc và Miền Nam", "Có bot"],
     cover: "/games/covers/tien-len-cover.jpg",
   },
   {

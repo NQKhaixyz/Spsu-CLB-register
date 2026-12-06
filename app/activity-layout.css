@@ -275,6 +275,19 @@
 .event-card-title svg { flex: none; margin-top: 2px; }
 .event-card-chevron { color: var(--green-dark); }
 .event-card[open] > .event-card-summary .event-card-chevron { transform: rotate(180deg); }
+.event-public-roster { list-style: none; padding: 0; margin: 0; }
+.event-public-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line, #d6dfd3);
+}
+.event-public-roster .score-person { flex: 1 1 10rem; }
+.event-public-statuses { display: flex; flex-wrap: wrap; gap: 4px; }
+
 .event-card-details {
   display: grid;
   gap: 10px;

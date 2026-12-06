@@ -5,7 +5,7 @@ import { clearPendingCreditEntries, pendingCreditEntries } from "../lib/credit-h
 import { gameLobbyView } from "../lib/game-lobby";
 import {
   adjustGameCredits, applyTienLenCreditsCommand, awardGameCredits, creditLoanStatus,
-  creditWalletBalance, dropMemberFromGames, gamesView, mergeCupidCredits,
+  creditWalletBalance, creditsRanking, dropMemberFromGames, equipGameTitle, gamesView, mergeCupidCredits,
   settleExpiredTienLenRooms, tickTienLenCreditsRoom, tienLenCreditsView,
 } from "../lib/games";
 import { activateCreditSharing, applySharingAction } from "../lib/sharing";
@@ -50,6 +50,55 @@ function fixture() {
   };
   return { club, host, guest, third, fourth, run, room, view, setBalance, pair, now: () => at, advance: (ms: number) => { at += ms; return at; } };
 }
+
+test("Miền Bắc requires the same suit and legal color combinations, and permits quads chopping a single two", () => {
+  const classify = (cards: TienLenCard[]) => classifyTienLenHand(cards, "north");
+  assert.equal(classify([card("3"), card("4", "clubs"), card("5")]), null);
+  assert.equal(classify([card("4"), card("4", "hearts")]), null);
+  assert.equal(classify([card("3"), card("3", "clubs"), card("4"), card("4", "clubs"), card("5"), card("5", "clubs")]), null);
+  assert.ok(!canBeatTienLen(classify([card("8", "hearts")])!, classify([card("7")]), "north"));
+  assert.ok(canBeatTienLen(classify([card("8")])!, classify([card("7")]), "north"));
+  assert.ok(canBeatTienLen(classify([card("2", "clubs")])!, classify([card("2")]), "north"));
+  const pair = classify([card("2"), card("2", "clubs")])!;
+  const quad = classify([card("9"), card("9", "clubs"), card("9", "diamonds"), card("9", "hearts")])!;
+  assert.ok(canBeatTienLen(quad, classify([card("2", "hearts")]), "north"));
+  assert.ok(!canBeatTienLen(quad, pair, "north"));
+  const table = classify([card("4"), card("5"), card("6")]);
+  const hint = findTienLenHint([card("5"), card("6"), card("7"), card("9", "hearts")], table, null, "north");
+  assert.deepEqual(hint?.map(tienLenCardId), ["5-spades", "6-spades", "7-spades"]);
+});
+
+test("Miền Bắc plays to completion in a 2 human + 2 bot room without leaking hands or moving credits", () => {
+  const { club, host, guest, run, view, now, advance } = fixture();
+  const room = run(host, parseTienLenCommand({ kind: "create", variant: "north", solo: false, seats: 4, bots: 2, stake: 50 }));
+  assert.equal(room.stake, 0);
+  assert.equal(view(guest).open[0].bots, 2);
+  assert.throws(() => run(host, { kind: "start", id: room.id, version: room.version }), /đủ người thật/);
+  run(guest, { kind: "join", id: room.id });
+  run(host, { kind: "start", id: room.id, version: room.version });
+  assert.equal(room.variant, "north");
+  assert.equal(room.players.filter(player => player.bot).length, 2);
+  assert.equal(view(host).room?.players.find(player => player.id === guest.id)?.hand, undefined);
+  for (let turn = 0; room.status === "playing" && turn < 230; turn++) {
+    const player = room.players[room.turn];
+    if (player.bot) {
+      if (now() < room.deadline!) advance(room.deadline! - now());
+      tickTienLenCreditsRoom(club, host.id, now());
+    } else {
+      const member = player.id === host.id ? host : guest;
+      const cards = findTienLenHint(player.hand, room.tableHand, room.mustInclude, "north");
+      const target = { id: room.id, version: room.version };
+      run(member, cards ? { ...target, kind: "play", cards } : { ...target, kind: "pass" });
+    }
+  }
+  assert.equal(room.status, "finished");
+  assert.equal(creditWalletBalance(club, host.id), openingBalance);
+  assert.equal(creditWalletBalance(club, guest.id), openingBalance);
+  assert.equal(creditsRanking(club, 1, host.id).titles?.unlocked.includes("strategist"), false);
+  assert.throws(() => equipGameTitle(club, host.id, "legend"), /chưa mở khóa/);
+  equipGameTitle(club, host.id, "rookie");
+  assert.equal(creditsRanking(club, 2, guest.id).rows.find(row => row.memberId === host.id)?.title, "rookie");
+});
 
 test("Tiến Lên card power, suit order, all 6 combos, and strict no-2 rule in straights and pairRuns", () => {
   // Suit order: ♠ < ♣ < ♦ < ♥; 3♠ = 0 .. 2♥ = 51

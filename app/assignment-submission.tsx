@@ -2,14 +2,15 @@
 
 import { Download, ExternalLink } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { assignmentActivityReason, previewAssignmentActivity } from "../lib/assignment-activity";
 import { assignmentLimits, type AssignmentAnswer, type AssignmentReceipt, type ClubAssignmentView } from "../lib/club-assignments";
-import { uid } from "../lib/club";
-import type { ClubFormView } from "../lib/club-forms";
+import { monthLabel, uid } from "../lib/club";
 import { displayMessage } from "../lib/display-message";
-import { formatFormAnswer } from "../lib/form-questions";
+import { formatFormAnswer, questionPoints } from "../lib/form-questions";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { formResultsUrl, loadFormResults, type AnswerDetail } from "./club-forms";
+import { notificationClock } from "./feedback-notifications";
 import type { FormAct } from "./form-composer";
 import { MemberName } from "./member-identity";
 import { ScoreInput } from "./score-input";
@@ -82,14 +83,14 @@ export function AssignmentSubmissionForm({ work, onSaved }: {
   </form>;
 }
 
-export function AssignmentSubmissionContent({ workId, form, memberId, submissionId }: {
+export function AssignmentSubmissionContent({ workId, formId, memberId, submissionId }: {
   workId: string;
-  form?: ClubFormView;
+  formId?: string;
   memberId?: string;
   submissionId?: string;
 }) {
-  const url = form && memberId
-    ? formResultsUrl(form.id, { member: memberId, ...(submissionId && submissionId !== memberId ? { attempt: submissionId } : {}) })
+  const url = formId && memberId
+    ? formResultsUrl(formId, { assignment: workId, member: memberId, ...(submissionId && submissionId !== memberId ? { attempt: submissionId } : {}) })
     : submissionUrl(workId, { ...(memberId ? { member: memberId } : {}), ...(submissionId ? { submission: submissionId } : {}) });
   const [detail, setDetail] = useState<AssignmentAnswer | AnswerDetail>();
   const [error, setError] = useState("");
@@ -105,17 +106,22 @@ export function AssignmentSubmissionContent({ workId, form, memberId, submission
   if (error) return <p className="notice amber" role="alert">{error}</p>;
   if (!detail) return <p className="hint" role="status">Đang tải bài nộp</p>;
   if ("answers" in detail) {
-    if (!form) return null;
+    if (!formId) return null;
     return <div className="assignment-answer">
       {detail.result.points !== undefined && <p className="hint">
-        Điểm Form <strong>{formatScore(detail.result.points)}/{formatScore(form.maxPoints)}</strong>
+        Điểm Form <strong>{formatScore(detail.result.points)}/{formatScore(detail.questions.reduce((sum, question) => sum + questionPoints(question), 0))}</strong>
         {!!detail.result.pending && " · Chờ chấm " + detail.result.pending + " câu"}
       </p>}
       <ol className="assignment-form-answers">
-        {form.questions.map((question, index) => <li key={index}>
-          <span className="work-question-title"><WorkText text={question.prompt} emphasis={question.promptEmphasis} /></span>
-          <p className="assignment-text">{formatFormAnswer(question, detail.answers[index] ?? null) || "Bỏ trống"}</p>
-        </li>)}
+        {detail.questions.map((question, index) => {
+          const answer = detail.answers[index] ?? null;
+          return <li key={index}>
+            <span className="work-question-title"><WorkText text={question.prompt} emphasis={question.promptEmphasis} /></span>
+            <p className="assignment-text">{formatFormAnswer(question, answer) || "Bỏ trống"}</p>
+            {answer && typeof answer === "object" && "files" in answer && <WorkFileLinks files={answer.files}
+              href={id => workFileUrl(id, { form: formId, assignment: workId, attempt: detail.result.id ?? submissionId })} />}
+          </li>;
+        })}
       </ol>
     </div>;
   }
@@ -131,10 +137,73 @@ export function AssignmentSubmissionContent({ workId, form, memberId, submission
   </div>;
 }
 
-export function AssignmentGradeDialog({ work, form, submission, busy, onAction, onClose }: {
+export function AssignmentActivityDialog({ work, memberId, submission, busy, onAction, onClose }: {
   work: ClubAssignmentView;
-  form?: ClubFormView;
+  memberId: string;
+  submission?: AssignmentReceipt;
+  busy: boolean;
+  onAction: FormAct;
+  onClose: () => void;
+}) {
+  const previous = work.activityScores?.find(row => row.memberId === memberId);
+  const [errors, setErrors] = useState(() => previous?.errors === undefined ? "" : String(previous.errors));
+  const [error, setError] = useState("");
+  const rule = work.activityRule!;
+  const count = errors.trim() ? Number(errors) : NaN;
+  const ready = !submission || (Number.isInteger(count) && count >= 0 && count <= 10_000);
+  const preview = ready ? previewAssignmentActivity(rule, memberId, { submitted: !!submission, late: submission?.late, errors: count }) : undefined;
+  const delta = preview ? Math.round((preview.points - (previous?.points ?? 0)) * 100) / 100 : undefined;
+  const signed = (value: number) => (value > 0 ? "+" : "") + formatScore(value);
+
+  return <Dialog portal wide focusDialog title="Điểm hoạt động từ bài tập"
+    description={<MemberName memberId={memberId} />} busy={busy} onClose={onClose} className="assignment-grade-dialog">
+    <div className="assignment-grade-layout">
+      <section>
+        <h3>{submission ? "Bài đã nộp" : "Chưa nộp bài"}</h3>
+        {submission && <AssignmentSubmissionContent workId={work.id} formId={work.formId} memberId={memberId} submissionId={submission.id} />}
+        {!!previous?.history?.length && <details className="advanced-form-settings">
+          <summary>Lịch sử ghi điểm</summary>
+          <ul className="assignment-review-audit">{previous.history.map((entry, index) => <li key={index}>
+            <strong>{signed(entry.points)} điểm</strong> · {assignmentActivityReason[entry.reason]}
+            {entry.errors === undefined ? "" : ` · ${entry.errors} lỗi`} ·
+            {notificationClock.format(entry.at)}{entry.reviewerId && <> · <MemberName memberId={entry.reviewerId} /></>}
+            {entry.feedback && <p className="assignment-text">{entry.feedback}</p>}
+          </li>)}</ul>
+        </details>}
+      </section>
+      <form className="club-form-composer" onSubmit={async event => {
+        event.preventDefault();
+        if (!work.canGradeActivity || !preview) return;
+        const fields = new FormData(event.currentTarget);
+        if (await onAction("returnAssignmentActivityGrade", {
+          id: work.id, memberId, submissionId: submission?.id ?? null, errors: submission ? count : undefined,
+          feedback: fields.get("feedback"), version: previous?.version ?? 0, assignmentVersion: work.version ?? 0,
+        }, "Đã ghi điểm bài tập", false, setError)) onClose();
+      }}>
+        {submission && <Field label="Số lỗi sai">
+          <input type="number" min={0} max={10000} step={1} required value={errors} onChange={event => setErrors(event.currentTarget.value)} />
+        </Field>}
+        <Field label="Nhận xét">
+          <textarea name="feedback" rows={4} defaultValue={previous?.feedback} maxLength={assignmentLimits.feedback} />
+        </Field>
+        {preview && <p className="notice" role="status">
+          {monthLabel(rule.month)} · <strong>{signed(preview.points)} điểm</strong><br />
+          {assignmentActivityReason[preview.reason]}{previous && delta !== undefined ? ` · Thay đổi ${signed(delta)} điểm` : ""}
+        </p>}
+        {!work.canGradeActivity && <p className="hint">Điểm tháng chưa mở hoặc đã khóa</p>}
+        {error && <p className="notice amber" role="alert">{error}</p>}
+        <div className="form-footer">
+          <Button type="submit" disabled={busy || !ready || !work.canGradeActivity}>Xác nhận và ghi điểm</Button>
+        </div>
+      </form>
+    </div>
+  </Dialog>;
+}
+
+export function AssignmentGradeDialog({ work, submission, allowRevision, busy, onAction, onClose }: {
+  work: ClubAssignmentView;
   submission: AssignmentReceipt;
+  allowRevision: boolean;
   busy: boolean;
   onAction: FormAct;
   onClose: () => void;
@@ -172,7 +241,7 @@ export function AssignmentGradeDialog({ work, form, submission, busy, onAction, 
     <div className="assignment-grade-layout">
       <section>
         <h3>Bài đã nộp</h3>
-        <AssignmentSubmissionContent workId={work.id} form={form} memberId={submission.memberId} submissionId={submission.id} />
+        <AssignmentSubmissionContent workId={work.id} formId={work.formId} memberId={submission.memberId} submissionId={submission.id} />
       </section>
       {editable ? <form onSubmit={save} className="club-form-composer">
         <Field label="Điểm" hint={`Tối đa ${formatScore(work.maxPoints)} điểm`}>
@@ -184,7 +253,7 @@ export function AssignmentGradeDialog({ work, form, submission, busy, onAction, 
         <WorkFileField label="Tệp chữa bài" files={draft?.files ?? grade?.files} />
         {error && <p className="notice amber" role="alert">{error}</p>}
         <div className="form-footer">
-          <Button type="submit" value="revision" formNoValidate variant="secondary" disabled={busy}>Yêu cầu nộp lại</Button>
+          {allowRevision && <Button type="submit" value="revision" formNoValidate variant="secondary" disabled={busy}>Yêu cầu nộp lại</Button>}
           <Button type="submit" value="draft" variant="secondary" disabled={busy}>Lưu điểm nháp</Button>
           <Button type="submit" disabled={busy}>{grade ? "Cập nhật và trả bài" : "Trả bài"}</Button>
         </div>

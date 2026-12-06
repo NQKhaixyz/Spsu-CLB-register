@@ -1,7 +1,7 @@
 import { bulletinDocumentName, bulletinDocumentType, validBulletinDocumentPrefix } from "./bulletin-media";
 import { AuthError } from "./password";
 import { privatePhotoHeaders, readBody } from "./photo-upload";
-import { workFileBytes, workFileKey, workFileLimit, workUploadBytes, type WorkFile } from "./work-files";
+import { canPreviewWorkFile, workFileBytes, workFileKey, workFileLimit, workUploadBytes, type WorkFile } from "./work-files";
 
 export async function workMultipart(request: Request) {
   const max = workUploadBytes + 512 * 1024;
@@ -47,12 +47,14 @@ export async function saveWorkFiles(bucket: R2Bucket, entries: readonly FormData
   return result;
 }
 
-export async function workFileResponse(bucket: R2Bucket, file: WorkFile, download = false) {
+export async function workFileResponse(bucket: R2Bucket, file: WorkFile, download = false, preview = false) {
   const object = await bucket.get(workFileKey(file.id));
   if (!object) throw new AuthError("Tệp không còn khả dụng.", 404);
   const name = encodeURIComponent(file.name).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  const inline = !download && canPreviewWorkFile(file) && (preview || file.type.startsWith("image/"));
   return new Response(object.body, { headers: { ...privatePhotoHeaders, "Content-Type": file.type,
     "Content-Length": String(file.bytes), "Content-Disposition":
-      `${download || !file.type.startsWith("image/") ? "attachment" : "inline"}; filename*=UTF-8''${name}`,
-    "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" } });
+      `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
+    "X-Content-Type-Options": "nosniff", "Content-Security-Policy": inline && file.type === "application/pdf"
+      ? "default-src 'none'; frame-ancestors 'self'" : "default-src 'none'; sandbox" } });
 }

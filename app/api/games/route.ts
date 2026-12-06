@@ -1,4 +1,4 @@
-import { applyBlackjackCommand, applyBlackjackRoomCommand, applyCoinFlip, applyGameCommand, creditsRanking, drawBlackjackDeck, drawCoinSide, drawWheelFactor, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
+import { applyBlackjackCommand, applyBlackjackRoomCommand, applyCoinFlip, applyGameCommand, creditsRanking, drawBlackjackDeck, drawCoinSide, drawWheelFactor, equipGameTitle, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
 import { BLACKJACK_ROOM_DECKS, isBlackjackRoomCommand } from "../../../lib/blackjack-room";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { AuthError } from "../../../lib/password";
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     if (!user) return json({ error: "Vui lòng đăng nhập để chơi" }, 401);
     const query = new URL(request.url).searchParams;
     if (query.get("view") === "rank")
-      return json(creditsRanking(user.club, user.revision));
+      return json(creditsRanking(user.club, user.revision, user.member.id));
     return json(gamesView(user.club, user.member.id, user.revision, !supportsLargeBoard(query.get("rules"))));
   } catch (error) {
     console.error("games:get", error);
@@ -37,6 +37,16 @@ export async function POST(request: Request) {
       body = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       return json({ error: "Thao tác trò chơi không hợp lệ" }, 400);
+    }
+    if (new URL(request.url).searchParams.get("view") === "rank") {
+      if (!body || typeof body !== "object" || !Object.hasOwn(body, "title"))
+        return json({ error: "Chọn một danh hiệu hợp lệ" }, 400);
+      const { club, revision } = await mutate(user, current => {
+        if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
+          throw new AuthError("Vui lòng đăng nhập để chọn danh hiệu", 401);
+        equipGameTitle(current, user.member.id, (body as { title: unknown }).title);
+      });
+      return json(creditsRanking(club, revision, user.member.id));
     }
     const command = parseGameCommand(body);
     if (command.kind === "blackjackStart")

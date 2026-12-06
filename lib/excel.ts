@@ -34,6 +34,7 @@ import {
 } from "./club";
 import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
+import { assignmentActivityScoreLabel } from "./assignment-activity";
 import { activeRatedActivities, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { formatScore } from "./score-format";
@@ -55,6 +56,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex));
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
   const imported = scores.some(score => score.monthlyAdjustment !== undefined);
+  const includesAssignmentPoints = scores.some(score => score.assignmentActivityPoints !== undefined);
   const membersById = new Map(club.members.filter(m => !hidden.has(m.id)).map(m => [m.id, m]));
   const member = (id: string) => membersById.get(id);
   const weeks = club.weeks.filter(
@@ -171,6 +173,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     activityLabels.special,
     activityLabels.deduction,
     ...sharingColumns.map(kind => sharingScoreLabels[kind]),
+    ...(includesAssignmentPoints ? [assignmentActivityScoreLabel] : []),
     ...(imported ? [monthlyAdjustmentLabel] : []),
   ];
   const reasonColumns = ["Lý do điểm riêng", "Lý do điểm cộng", "Lý do điểm trừ"];
@@ -236,6 +239,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.activityPoints.special,
         -s.activityPoints.deduction || 0,
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
+        ...(includesAssignmentPoints ? [s.assignmentActivityPoints ?? ""] : []),
         ...(imported ? [s.monthlyAdjustment ?? ""] : []),
         ...reasonColumns.map((_, index) => {
           const lines = reasonsByMember.get(m.id)?.[index].join("\n") ?? "";
@@ -398,6 +402,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         "Điều hành", rule.executivePenaltyMultiplier,
         "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",
       ]] : []),
+      ...(includesAssignmentPoints ? [[assignmentActivityScoreLabel, "Điểm hoạt động đã xác nhận", "Tính theo kết quả mới nhất của từng bài tập trong tháng"]] : []),
       ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),
       [
         "Công thức",

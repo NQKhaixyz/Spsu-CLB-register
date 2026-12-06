@@ -1,4 +1,7 @@
-import { addDays, dateLabel, type Club, type Member } from "./club";
+import { addDays, dateLabel, today, type Club, type Member } from "./club";
+import { assignmentActivityReason, previewAssignmentActivity, readAssignmentActivityRule,
+  type AssignmentActivityRecord, type AssignmentActivityRule, type AssignmentActivitySummary } from "./assignment-activity";
+import { canChangeMonthlyScore } from "./score-deadlines";
 import type { CommitteeKind } from "./committees";
 import { canReceiveWork, meetingAbsenceRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
 import { formClosure } from "./form-schedule";
@@ -50,6 +53,8 @@ export type ClubAssignment = {
   recipientWeek?: string;
   committees?: CommitteeKind[];
   recipients: string[];
+  graders?: string[];
+  activityRule?: AssignmentActivityRule;
   submissions: AssignmentSubmission[];
   drafts?: AssignmentSubmission[];
   grades?: StoredGrade[];
@@ -63,6 +68,10 @@ export type ClubAssignmentView = Omit<ClubAssignment, "recipients" | "submission
   pastDue: boolean;
   closed: boolean;
   canSubmit?: boolean;
+  canGrade?: boolean;
+  canGradeActivity?: boolean;
+  activityScores?: AssignmentActivitySummary[];
+  ownActivityScore?: AssignmentActivitySummary;
   savedDraft?: Pick<AssignmentSubmission, "id" | "submittedAt">;
   history?: AssignmentReceipt[];
   submitted?: AssignmentReceipt;
@@ -99,6 +108,17 @@ export function assignmentClosingTime(work: Pick<ClubAssignment, "dueOn" | "dueA
   return work.closesAt ?? (allowLate ? undefined : due);
 }
 export const assignmentIsVisible = (work: ClubAssignment, at = Date.now()) => !work.draft && (work.opensAt === undefined || work.opensAt <= at);
+export function canGradeAssignment(work: ClubAssignment, actor: Member, memberId?: string, at = Date.now()) {
+  if (!actor.active) return false;
+  if (actor.role === "admin") return true;
+  return canReceiveAssignment(actor) && assignmentIsVisible(work, at) && !!work.graders?.includes(actor.id) &&
+    (memberId === undefined || (memberId !== actor.id && work.recipients.includes(memberId)));
+}
+
+export function assignmentMissingFrom(work: ClubAssignment | ClubAssignmentView) {
+  return assignmentClosingTime(work) ?? assignmentDeadline(work);
+}
+
 export function linkedAssignment(club: Club, formId: string) {
   return club.clubAssignments?.find(work => work.formId === formId);
 }
@@ -151,6 +171,16 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(requested.length > 0 || (draft && audience === "meetingAbsent"), audience === "meetingAbsent"
     ? "Buổi họp này chưa có thành viên xin vắng để giao bài" : "Chọn ít nhất một thành viên để giao bài.");
   const recipients = [...new Set<string>(requested)].sort();
+  const requestedGraders = data.graders ?? existing?.graders ?? [];
+  requireAssignment(Array.isArray(requestedGraders) && requestedGraders.every(id => typeof id === "string" &&
+    (existing?.graders?.includes(id) || club.members.some(member => member.id === id && canReceiveAssignment(member)))),
+    "Chọn người chấm có tài khoản thành viên đang hoạt động.");
+  const graders = [...new Set<string>(requestedGraders)].sort();
+  const activityRule = readAssignmentActivityRule(data.activityRule === undefined ? existing?.activityRule : data.activityRule, recipients);
+  const gradedOn = club.assignmentActivityRecords?.find(row => row.assignmentId === id)?.month;
+  requireAssignment(!gradedOn || gradedOn === activityRule?.month, "Bài đã ghi điểm. Giữ hình thức chấm và tháng áp dụng.");
+  requireAssignment(!activityRule?.missingPenalty || assignmentDeadline({ dueOn, dueAt }) !== undefined,
+    "Đặt hạn nộp để tính điểm không nộp bài.");
   if (existing && !editing) {
     requireAssignment(existing.assignedBy === actor.id && existing.title === title && existing.instructions === instructions &&
       JSON.stringify(existing.instructionsEmphasis) === JSON.stringify(instructionsEmphasis) &&
@@ -158,6 +188,8 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
       existing.dueOn === dueOn && existing.dueAt === dueAt && existing.closesAt === closesAt && existing.formId === formId &&
       existing.opensAt === opensAt && existing.allowLate === allowLate && existing.allowResubmit === allowResubmit && existing.draft === draft &&
       (existing.maxPoints ?? defaultAssignmentPoints) === maxPoints && recipients.length === existing.recipients.length &&
+      JSON.stringify(existing.graders ?? []) === JSON.stringify(graders) &&
+      JSON.stringify(existing.activityRule) === JSON.stringify(activityRule) &&
       recipients.every((recipient, index) => recipient === existing.recipients[index]),
     "Mã bài tập đã được dùng.", 409);
     return;
@@ -201,7 +233,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const previousRecipients = new Set(existing?.draft ? [] : existing?.recipients ?? []);
   const visibleFrom = Math.max(opensAt ?? at, at);
   const fields = { title, instructions, instructionsEmphasis, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowLate, allowResubmit,
-    materials, audience, committees, recipientWeek, recipients, draft } satisfies Partial<ClubAssignment>;
+    materials, audience, committees, recipientWeek, recipients, graders: graders.length ? graders : undefined, activityRule, draft } satisfies Partial<ClubAssignment>;
   if (existing) {
     if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
       notice.kind !== "activity" || notice.target.area !== "assignment" || notice.target.assignmentId !== id ||
@@ -237,14 +269,17 @@ function revisionFor(work: ClubAssignment, memberId: string, submissionId: strin
 }
 
 export function assignmentAllowsAnother(work: ClubAssignment, memberId: string, latest: string) {
+  if (work.activityRule) return work.activityRule.resubmit.includes(memberId);
   return work.allowResubmit === true || !!revisionFor(work, memberId, latest);
 }
 
 export function returnAssignmentGrade(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now(), draft = false) {
-  requireAssignment(actor.active && actor.role === "admin", "Chỉ BĐH được chấm bài.", 403);
   const work = club.clubAssignments?.find(record => record.id === data.id);
-  requireAssignment(work && typeof data.memberId === "string" && work.recipients.includes(data.memberId), "Không tìm thấy bài tập hoặc người nhận.", 404);
   const memberId = data.memberId;
+  requireAssignment(actor.active && (actor.role === "admin" || (work && typeof memberId === "string" && canGradeAssignment(work, actor, memberId, at))),
+    "Chỉ BĐH hoặc người được phân công mới được chấm bài.", 403);
+  requireAssignment(work && typeof memberId === "string" && work.recipients.includes(memberId), "Không tìm thấy bài tập hoặc người nhận.", 404);
+  requireAssignment(!work.activityRule, "Bài tập này chấm theo điểm hoạt động.", 409);
   const submissions = submissionReceipts(club, work).filter(submission => submission.memberId === memberId);
   const latest = submissions.at(-1);
   requireAssignment(latest, "Thành viên chưa nộp bài.", 409);
@@ -279,10 +314,57 @@ export function returnAssignmentGrade(club: Club, actor: Member, data: Record<st
   }], at);
 }
 
+function assignmentScoringSubmission(work: ClubAssignment, submissions: Pick<AssignmentSubmission, "id" | "memberId" | "submittedAt">[], memberId: string) {
+  const memberSubmissions = submissions.filter(row => row.memberId === memberId);
+  return work.activityRule && !work.activityRule.resubmit.includes(memberId) ? memberSubmissions[0] : memberSubmissions.at(-1);
+}
+
+export function returnAssignmentActivityGrade(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
+  const work = club.clubAssignments?.find(item => item.id === data.id);
+  const memberId = data.memberId;
+  requireAssignment(work && typeof memberId === "string" && canGradeAssignment(work, actor, memberId, at),
+    "Bạn không được chấm bài tập này.", 403);
+  const rule = work.activityRule;
+  requireAssignment(rule && assignmentIsVisible(work, at) && work.recipients.includes(memberId), "Không tìm thấy cấu hình hoặc người nhận.", 404);
+  requireAssignment(canChangeMonthlyScore(rule.month, today(new Date(at))), "Điểm tháng chưa mở hoặc đã khóa.", 409);
+  requireAssignment(data.assignmentVersion === (work.version ?? 0), "Bài tập vừa được sửa. Mở lại phần chấm.", 409);
+  const submission = assignmentScoringSubmission(work, submissionReceipts(club, work), memberId);
+  requireAssignment(data.submissionId === (submission?.id ?? null), "Bài nộp vừa thay đổi. Mở lại phần chấm.", 409);
+  const missingFrom = assignmentMissingFrom(work);
+  requireAssignment(submission || (missingFrom !== undefined && at >= missingFrom), "Chờ đến hạn chốt nộp bài để ghi nhận chưa nộp.", 409);
+  const errors = data.errors;
+  requireAssignment(!submission || (typeof errors === "number" && Number.isSafeInteger(errors) && errors >= 0 && errors <= 10_000),
+    "Nhập số lỗi nguyên từ 0 đến 10.000.");
+  const due = assignmentDeadline(work);
+  const result = previewAssignmentActivity(rule, memberId, { submitted: !!submission,
+    late: !!submission && due !== undefined && submission.submittedAt >= due, errors: typeof errors === "number" ? errors : undefined });
+  const feedback = boundedText(data.feedback, assignmentLimits.feedback, "Nhận xét");
+  const records = club.assignmentActivityRecords ??= [];
+  let record = records.find(row => row.assignmentId === work.id && row.memberId === memberId);
+  const previous = record?.history.at(-1);
+  if (previous?.points === result.points && previous.reason === result.reason && previous.errors === result.errors &&
+      previous.feedback === feedback && previous.submissionId === submission?.id) return;
+  requireAssignment(data.version === (record?.history.length ?? 0), "Kết quả vừa được người khác cập nhật. Mở lại phần chấm.", 409);
+  if (!record) {
+    record = { assignmentId: work.id, memberId, month: rule.month, title: work.title, history: [] } satisfies AssignmentActivityRecord;
+    records.push(record);
+  }
+  const delta = (Math.round(result.points * 100) - Math.round((previous?.points ?? 0) * 100)) / 100;
+  record.history.push({ ...result, feedback, at, reviewerId: actor.id, submissionId: submission?.id, delta });
+  appendActivityNotices(club, actor.id, [{
+    kind: "activity", memberId, title: "Điểm bài tập · " + (result.points > 0 ? "+" : "") + formatScore(result.points),
+    body: work.title + " · " + assignmentActivityReason[result.reason],
+    target: { area: "assignment", assignmentId: work.id },
+  }], at);
+}
+
 export function requestAssignmentRevision(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
-  requireAssignment(actor.active && actor.role === "admin", "Chỉ BĐH được yêu cầu nộp lại.", 403);
   const work = club.clubAssignments?.find(item => item.id === data.id);
   requireAssignment(work && assignmentIsVisible(work, at), "Không tìm thấy bài tập.", 404);
+  requireAssignment(typeof data.memberId === "string" && actor.active && actor.role === "admin",
+    "Chỉ BĐH được yêu cầu nộp lại.", 403);
+  requireAssignment(!work.activityRule || work.activityRule.resubmit.includes(data.memberId),
+    "BĐH cần bật quyền nộp lại cho người này trong cấu hình bài tập.", 409);
   const member = club.members.find(item => item.id === data.memberId && canReceiveAssignment(item));
   requireAssignment(member && work.recipients.includes(member.id), "Không tìm thấy người được giao bài.", 404);
   const latest = submissionReceipts(club, work).filter(row => row.memberId === member.id).at(-1);
@@ -294,7 +376,7 @@ export function requestAssignmentRevision(club: Club, actor: Member, data: Recor
   work.revisionRequests = [...(work.revisionRequests ?? []).filter(row => row.memberId !== member.id),
     { memberId: member.id, submissionId: latest.id, note, requestedAt: at }];
   appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: member.id, title: "Cần sửa bài · " + work.title,
-    body: note || "BĐH đã yêu cầu sửa và nộp lại bài", target: { area: "assignment", assignmentId: work.id } }], at);
+    body: note || "Người chấm đã yêu cầu sửa và nộp lại bài", target: { area: "assignment", assignmentId: work.id } }], at);
 }
 
 export function assignmentAnswer(data: { text: unknown; link: unknown }, file?: AssignmentAnswer["file"], files: WorkFile[] = [], draft = false): AssignmentAnswer {
@@ -321,7 +403,7 @@ export function assignmentForSubmission(club: Club, actor: Member | undefined, i
     : submissions.find(record => record.operationId === operationId);
   if (previous) return { work, previous, savedDraft };
   const latest = submissions.at(-1);
-  requireAssignment(!latest || work.allowResubmit || revisionFor(work, actor.id, latest.id), "Bạn đã nộp bài tập này.", 409);
+  requireAssignment(!latest || assignmentAllowsAnother(work, actor.id, latest.id), "Bạn đã nộp bài tập này.", 409);
   requireAssignment(!latest || options.previousSubmission === latest.id, "Bài nộp vừa thay đổi. Tải lại để tiếp tục.", 409);
   requireAssignment(savedDraft?.id === options.previousDraft, "Bản nháp vừa thay đổi. Tải lại để tiếp tục.", 409);
   const cutoff = assignmentClosingTime(work);
@@ -341,10 +423,11 @@ export function recordAssignmentSubmission(club: Club, actor: Member | undefined
 }
 
 export function getAssignmentSubmission(club: Club, viewer: Member, assignmentId: string, memberId: string, submissionId?: string, draft = false) {
-  if (!viewer.active || (viewer.role !== "admin" && (viewer.id !== memberId || !canReceiveAssignment(viewer)))) return;
+  if (!viewer.active) return;
   const work = club.clubAssignments?.find(record => record.id === assignmentId && record.recipients.includes(memberId) && assignmentIsVisible(record));
-  if (draft && viewer.id !== memberId) return;
-  return (draft ? work?.drafts : work?.submissions)?.findLast(record => record.memberId === memberId && (!submissionId || record.id === submissionId));
+  if (!work || (draft && viewer.id !== memberId) ||
+    !(canGradeAssignment(work, viewer, memberId) || (viewer.id === memberId && canReceiveAssignment(viewer)))) return;
+  return (draft ? work.drafts : work.submissions)?.findLast(record => record.memberId === memberId && (!submissionId || record.id === submissionId));
 }
 
 export const assignmentAnswerKey = (id: string) => "assignments/" + id + "/answer.json";
@@ -364,16 +447,33 @@ export function assignmentStoredKeys(club: Club) {
 export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()): ClubAssignmentView[] {
   if (!viewer.active || (viewer.role !== "admin" && !canReceiveAssignment(viewer))) return [];
   const admin = viewer.role === "admin";
-  return (club.clubAssignments ?? []).filter(work => admin || (assignmentIsVisible(work, at) && work.recipients.includes(viewer.id))).map(item => {
-    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, ...work } = item;
+  return (club.clubAssignments ?? []).filter(work => canGradeAssignment(work, viewer, undefined, at) ||
+    (assignmentIsVisible(work, at) && work.recipients.includes(viewer.id))).map(item => {
+    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, activityRule: rule, ...work } = item;
+    const canGrade = canGradeAssignment(item, viewer, undefined, at);
+    const canReviewMember = (id: string) => canGrade && (admin || id !== viewer.id);
+    const isRecipient = !admin && recipients.includes(viewer.id);
+    const activityRule = rule && (admin ? rule : { ...rule,
+      lateExempt: rule.lateExempt.filter(id => id === viewer.id || canReviewMember(id)),
+      missingExempt: rule.missingExempt.filter(id => id === viewer.id || canReviewMember(id)),
+      resubmit: rule.resubmit.filter(id => id === viewer.id || canReviewMember(id)),
+    });
+    const activityScores = rule && (club.assignmentActivityRecords ?? []).filter(record =>
+      record.assignmentId === item.id && (record.memberId === viewer.id || canReviewMember(record.memberId))).flatMap(record => {
+        const last = record.history.at(-1);
+        if (!last) return [];
+        const summary = { ...last, memberId: record.memberId, version: record.history.length,
+          ...(canReviewMember(record.memberId) ? { history: record.history } : {}) } satisfies AssignmentActivitySummary;
+        return [summary];
+      });
     const due = assignmentDeadline(work);
     const cutoff = assignmentClosingTime(work);
     const form = item.formId ? club.forms?.find(record => record.id === item.formId) : undefined;
     const closed = (cutoff !== undefined && at >= cutoff) || !!(form && (form.draft || formClosure(form, at)));
     const byMember = new Map<string, AssignmentReceipt[]>();
-    const draft = admin ? undefined : drafts?.find(row => row.memberId === viewer.id);
+    const draft = isRecipient ? drafts?.find(row => row.memberId === viewer.id) : undefined;
     for (const { id, memberId, submittedAt } of submissionReceipts(club, item)) {
-      if (!admin && memberId !== viewer.id) continue;
+      if (!canReviewMember(memberId) && memberId !== viewer.id) continue;
       const history = byMember.get(memberId) ?? [];
       const attempt = history.length + 1;
       const sameAttempt = (row: StoredGrade) => row.memberId === memberId && (row.submissionId === id || (!row.submissionId && attempt === 1));
@@ -381,25 +481,36 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
         points: row.points, feedback: row.feedback, returnedAt: row.returnedAt, version: row.version, ...(row.files?.length ? { files: row.files } : {}),
       });
       const grade = publicGrade(grades?.find(sameAttempt));
-      const gradeDraft = admin ? publicGrade(gradeDrafts?.find(sameAttempt)) : undefined;
+      const gradeDraft = canReviewMember(memberId) ? publicGrade(gradeDrafts?.find(sameAttempt)) : undefined;
       const request = revisionFor(item, memberId, id);
       const revisionRequest = request && { note: request.note, requestedAt: request.requestedAt };
       const late = due !== undefined && submittedAt >= due;
-      const status = revisionRequest ? "revision" : gradeDraft ? "graded" : grade ? "returned" : attempt > 1 ? "resubmitted" : late ? "late" : "submitted";
+      const activityReturned = activityScores?.some(score => score.memberId === memberId && score.submissionId === id);
+      const status = revisionRequest && !activityReturned ? "revision" : gradeDraft ? "graded" : grade || activityReturned ? "returned" : attempt > 1 ? "resubmitted" : late ? "late" : "submitted";
       history.push({ id, memberId, submittedAt, attempt, late, status, ...(grade ? { grade } : {}),
         ...(gradeDraft ? { gradeDraft } : {}), ...(revisionRequest ? { revisionRequest } : {}) });
       byMember.set(memberId, history);
     }
-    const receipts = [...byMember.values()].flatMap(history => history.at(-1) ?? []);
-    const own = receipts[0];
+    const reviewHistory = [...byMember.values()].flat();
+    const ownerHistory = byMember.get(viewer.id);
+    const own = ownerHistory?.at(-1);
+    const reviewRecipients = recipients.filter(canReviewMember);
+    const scoringReceipts = reviewRecipients.flatMap(id => {
+      const history = byMember.get(id);
+      const selected = rule && !rule.resubmit.includes(id) ? history?.[0] : history?.at(-1);
+      return selected ? [selected] : [];
+    });
     return {
-      ...work, maxPoints: work.maxPoints ?? defaultAssignmentPoints,
+      ...work, maxPoints: work.maxPoints ?? defaultAssignmentPoints, activityRule, activityScores,
+      ownActivityScore: activityScores?.find(score => score.memberId === viewer.id),
       pastDue: due !== undefined && at >= due, closed,
-      ...(admin ? { recipients, submissions: receipts, history: [...byMember.values()].flat() } : {
-        canSubmit: !closed && (!own || item.allowResubmit === true || own.status === "revision"),
-        ...(own ? { submitted: own, history: byMember.get(viewer.id) } : {}),
+      ...(canGrade ? { canGrade: true, recipients: reviewRecipients, submissions: scoringReceipts, history: reviewHistory,
+        canGradeActivity: !!rule && assignmentIsVisible(item, at) && canChangeMonthlyScore(rule.month, today(new Date(at))) } : {}),
+      ...(isRecipient ? {
+        canSubmit: !closed && (!own || assignmentAllowsAnother(item, viewer.id, own.id)),
+        ...(own ? { submitted: own, history: canGrade ? reviewHistory : ownerHistory } : {}),
         ...(draft ? { savedDraft: { id: draft.id, submittedAt: draft.submittedAt } } : {}),
-      }),
+      } : {}),
     };
   }).sort((left, right) => right.createdAt - left.createdAt);
 }

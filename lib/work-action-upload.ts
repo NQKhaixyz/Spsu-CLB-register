@@ -1,10 +1,12 @@
-import type { Member } from "./club";
+import type { Club, Member } from "./club";
+import { canGradeAssignment } from "./club-assignments";
 import { AuthError } from "./password";
 import { saveWorkFiles, workMultipart } from "./work-file-storage";
 
-const assignmentUploads = new Set(["assignClubWork", "editClubAssignment", "saveAssignmentGrade", "returnAssignmentGrade"]);
+const gradingUploads = new Set(["saveAssignmentGrade", "returnAssignmentGrade"]);
+const assignmentUploads = new Set(["assignClubWork", "editClubAssignment", ...gradingUploads]);
 
-export async function loadWorkspaceAction(request: Request, actor: Member, bucket: R2Bucket | undefined, pending: Set<string>) {
+export async function loadWorkspaceAction(request: Request, club: Club, actor: Member, bucket: R2Bucket | undefined, pending: Set<string>) {
   const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data");
   if (!multipart && Number(request.headers.get("content-length")) > 1_000_000) throw new AuthError("Dữ liệu quá lớn.", 413);
   const fields = multipart ? await workMultipart(request) : undefined;
@@ -16,7 +18,9 @@ export async function loadWorkspaceAction(request: Request, actor: Member, bucke
   delete data.workFiles;
   delete data.workImages;
   if (fields) {
-    if (!actor.active || actor.role !== "admin") throw new AuthError("Chỉ BĐH được đính kèm tài liệu ở đây.", 403);
+    const work = gradingUploads.has(action) ? club.clubAssignments?.find(item => item.id === data.id) : undefined;
+    const grader = work && typeof data.memberId === "string" && canGradeAssignment(work, actor, data.memberId);
+    if (!actor.active || (actor.role !== "admin" && !grader)) throw new AuthError("Bạn không có quyền đính kèm tài liệu ở đây.", 403);
     if (!bucket) throw new AuthError("Kho tệp chưa được kết nối.", 503);
     if (assignmentUploads.has(action)) data.workFiles = await saveWorkFiles(bucket, fields.getAll("file"), pending);
     else if ((action === "publishForm" || action === "updateForm" || action === "saveFormTemplate") && Array.isArray(data.questions)) {

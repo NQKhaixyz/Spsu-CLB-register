@@ -3,6 +3,7 @@ import { trackDailyQuest, type GamesState } from "./games";
 
 export const GAME_CHAT_MAX_LENGTH = 280;
 export const GAME_CHAT_HISTORY_LIMIT = 80;
+export const GAME_CHAT_RETENTION_MS = 48 * 60 * 60 * 1000;
 export const GAME_CHAT_QUICK_REACTIONS = ["🐧", "🐿️", "🔥", "🎉", "😂", "👏", "🃏", "🎲"] as const;
 export const GAME_CHAT_GAMES = [
   "games",
@@ -38,7 +39,7 @@ export type GameChatMessage = {
   mentions?: GameChatMention[];
 };
 
-export type GameChatMention = { start: number; end: number; memberId?: string };
+export type GameChatMention = { start: number; end: number; memberId?: string; name?: string };
 export type StoredGameChatMessage = GameChatMessage & { mentionReadBy?: string[] };
 export type GameChatMentionOption = { token: string; label: string; memberId?: string };
 
@@ -97,6 +98,36 @@ export function gameChatMentionOptions(members: readonly Pick<Member, "id" | "na
   return options;
 }
 
+export function gameChatMentionAtCaret(text: string, caret: number) {
+  const match = /(^|[^\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}'’ .-]*)$/u.exec(text.slice(0, caret));
+  if (!match) return;
+  return { start: match.index + match[1].length, end: caret, query: match[2] };
+}
+
+export function findGameChatMentions(options: readonly GameChatMentionOption[], input: string) {
+  const query = gameChatMentionKey(input.trim().replace(/\s+/g, " "));
+  if (/\s$/.test(input) && options.some(option => gameChatMentionKey(option.label) === query || gameChatMentionKey(option.token) === query))
+    return [];
+  const words = query.split(" ");
+  return options.filter(option => {
+    const searchable = gameChatMentionKey(option.token + " " + option.label);
+    return words.every(word => searchable.includes(word));
+  });
+}
+
+export function isRetainedChatMessage(message: Pick<GameChatMessage, "at">, now: number) {
+  return message.at > now - GAME_CHAT_RETENTION_MS;
+}
+
+export function pruneExpiredGameChat(club: Pick<Club, "games">, now: number) {
+  const chat = club.games?.chat;
+  if (!chat?.length) return false;
+  const kept = chat.filter(message => isRetainedChatMessage(message, now));
+  if (kept.length === chat.length) return false;
+  club.games!.chat = kept;
+  return true;
+}
+
 function parseGameChatMentions(text: string, club: Club, senderId: string): GameChatMention[] {
   if (!text.includes("@")) return [];
   const options = gameChatMentionOptions(club.members, senderId)
@@ -111,7 +142,8 @@ function parseGameChatMentions(text: string, club: Club, senderId: string): Game
       return !/^[\p{L}\p{M}\p{N}_@]/u.test(text.slice(end)) &&
         gameChatMentionKey(text.slice(start + 1, end)) === item.key;
     });
-    if (option) mentions.push({ start, end: start + 1 + option.token.length, ...(option.memberId ? { memberId: option.memberId } : {}) });
+    if (option) mentions.push({ start, end: start + 1 + option.token.length,
+      ...(option.memberId ? { memberId: option.memberId, name: option.label } : {}) });
   }
   return mentions;
 }
@@ -168,6 +200,7 @@ export function applyGameChatMessage(
   const game = command.game && validGameSet.has(command.game) ? command.game : undefined;
 
   const games: GamesState = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  pruneExpiredGameChat(club, now);
   const chat = games.chat ??= [];
 
   // Duplicate consecutive text guard within 1500ms for the same member
@@ -205,9 +238,6 @@ export function applyGameChatMessage(
     at: now,
   };
   chat.push(message);
-  if (chat.length > GAME_CHAT_HISTORY_LIMIT) {
-    games.chat = chat.slice(-GAME_CHAT_HISTORY_LIMIT);
-  }
   trackDailyQuest(club, memberId, "chat", now);
   return message;
 }
@@ -215,7 +245,7 @@ export function applyGameChatMessage(
 export function gameChatView(club: Pick<Club, "members"> & { games?: Pick<GamesState, "chat"> }, now = Date.now()): GameChatView {
   const membersById = new Map(club.members.map(member => [member.id, member]));
   const raw = club.games?.chat ?? [];
-  const messages: GameChatMessage[] = raw.slice(-GAME_CHAT_HISTORY_LIMIT).map(msg => {
+  const messages: GameChatMessage[] = raw.filter(message => isRetainedChatMessage(message, now)).slice(-GAME_CHAT_HISTORY_LIMIT).map(msg => {
     const live = membersById.get(msg.memberId);
     const avatarId = live?.avatarId ?? msg.avatarId;
     return {

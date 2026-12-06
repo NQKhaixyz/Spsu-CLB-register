@@ -4,7 +4,7 @@ import { gamesView, xoSize } from "./games";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
 import { cityView } from "./nhip-pho";
-import { tienLenView } from "./tien-len";
+import { tienLenVariantName, tienLenView } from "./tien-len";
 
 export type GameLobbyRoom = {
   id: string;
@@ -67,14 +67,14 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
       count: tienLenRoom.players.filter(player => !player.out).length, capacity: tienLenRoom.seats,
       status: tienLenRoom.status === "waiting" ? "waiting" : "playing", member: true,
       ...(tienLenRoom.stake > 0 ? { stake: tienLenRoom.stake } : {}),
-      meta: `Mã ${tienLenRoom.id}` });
+      meta: `${tienLenRoom.variant === "north" ? `${tienLenVariantName(tienLenRoom.variant)} · ` : ""}Mã ${tienLenRoom.id}` });
   }
   for (const room of tienLen.open) {
     if (room.id === tienLenRoom?.id) continue;
     rooms.push({ id: room.id, game: "tien-len", name: room.host || "Thành viên", count: room.count,
       capacity: room.seats, status: "waiting", member: false,
       ...(room.stake && room.stake > 0 ? { stake: room.stake } : {}),
-      meta: `Mã ${room.id}` });
+      meta: `${room.variant === "north" ? `${tienLenVariantName(room.variant)} · ` : ""}Mã ${room.id}${room.bots ? ` · ${room.bots} bot` : ""}` });
   }
 
   const blackjackMembership = new Set((club.games?.blackjackRooms ?? [])

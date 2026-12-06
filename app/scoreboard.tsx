@@ -7,6 +7,7 @@ import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retir
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
 import { formatBoardScore, formatScore, formatSignedBoardScore, roundBoardScore } from "../lib/score-format";
 import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
+import { assignmentActivityScoreLabel } from "../lib/assignment-activity";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { Avatar, Button, Empty, PanelHead } from "./ui";
 import { displayMessage } from "../lib/display-message";
@@ -201,6 +202,7 @@ function MobileScoreList({ rows, memberId, period, activityColumns }: {
                     unit="lượt" points={kind === "credit" ? row.creditPoints ?? 0 : row.activityPoints?.[kind]} />;
             })}
             <SharingScoreMetrics amounts={row.sharingAdjustment} />
+            {row.assignmentActivityPoints !== undefined && <ScoreMetric label={assignmentActivityScoreLabel} points={row.assignmentActivityPoints} />}
             {row.monthlyAdjustment !== undefined && <ScoreMetric label={monthlyAdjustmentLabel} points={row.monthlyAdjustment} />}
           </dl>
         </details>
@@ -225,6 +227,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
   const visible = onlyMine ? ranked.filter(row => row.memberId === memberId) : ranked;
   const sharingColumns = sharingKinds.filter(kind => visible.some(row => row.sharingAdjustment?.[kind]));
   const imported = visible.some(row => row.monthlyAdjustment !== undefined);
+  const includesAssignmentPoints = !weekly && visible.some(row => row.assignmentActivityPoints !== undefined);
   const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
   const activityColumns = activityScoreColumns(criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated);
   return (
@@ -267,6 +270,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                 {column.label}
               </th>)}
               {sharingColumns.map(kind => <th scope="col" key={kind} className="score-numeric">{sharingScoreLabels[kind]}</th>)}
+              {includesAssignmentPoints && <th scope="col" className="score-numeric">{assignmentActivityScoreLabel}</th>}
               {imported && <th scope="col" className="score-numeric">{monthlyAdjustmentLabel}</th>}
             </tr></thead>
             <tbody>{visible.map((row, index) => {
@@ -291,6 +295,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
                   {formatActivityScoreColumnValue(row, column)}
                 </td>)}
                 {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatSignedBoardScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
+                {includesAssignmentPoints && <td className="score-numeric">{row.assignmentActivityPoints === undefined ? "—" : formatSignedBoardScore(row.assignmentActivityPoints)}</td>}
                 {imported && <td className="score-numeric">{row.monthlyAdjustment === undefined ? "—" : formatSignedBoardScore(row.monthlyAdjustment)}</td>}
               </tr>;
             })}</tbody>

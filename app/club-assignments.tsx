@@ -2,14 +2,15 @@
 
 import { ArrowLeft, CalendarDays, ClipboardList, Clock, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { assignmentClosingTime, assignmentDeadline, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
-import { dateLabel, type Member, type Week } from "../lib/club";
+import { assignmentClosingTime, assignmentDeadline, assignmentMissingFrom, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
+import { assignmentActivityReason, assignmentActivityScoreLabel } from "../lib/assignment-activity";
+import { dateLabel, monthLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
 import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { assignedWorkList, type WorkFocus, type WorkListEntry } from "../lib/work-list";
 import { AssignmentComposer } from "./assignment-composer";
-import { AssignmentGradeDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
+import { AssignmentActivityDialog, AssignmentGradeDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
 import { notificationClock } from "./feedback-notifications";
 import FormDetail from "./club-forms";
 import { FormComposer, type FormAct } from "./form-composer";
@@ -53,7 +54,7 @@ export default function ClubAssignments({ assignments, forms, members, weeks, se
       const attached = new Set(assignments.filter(item => item.id !== existing?.id).map(item => item.formId));
       const availableForms = forms.filter(item => !attached.has(item.id) && !item.draft && !item.settings?.anyone && item.settings?.recordName !== false);
       return <AssignmentComposer weeks={weeks} selectedWeek={selectedWeek} members={members.filter(member =>
-        canReceiveAssignment(member) || existing?.recipients?.includes(member.id))} busy={busy} existing={existing}
+        canReceiveAssignment(member) || existing?.recipients?.includes(member.id) || existing?.graders?.includes(member.id))} busy={busy} existing={existing}
         availableForms={availableForms}
         onClose={close} onAction={onAction} />;
     }
@@ -96,6 +97,7 @@ function WorkRow({ entry, isAdmin, onNavigate }: { entry: WorkListEntry; isAdmin
     description = [item.formId ? "Nộp qua Form" : "Bài tập thường", due && "Hạn nộp " + due].filter(Boolean).join(" · ");
     status = isAdmin ? item.draft ? "Bản nháp" : (item.opensAt ?? 0) > Date.now() ? "Đã hẹn giờ"
       : `${item.submissions?.length ?? 0}/${item.recipients?.length ?? 0} đã nộp`
+      : item.canGrade && item.canSubmit === undefined ? "Được phân công chấm"
       : item.submitted?.grade && item.submitted.status === "returned" ? `${formatScore(item.submitted.grade.points)}/${formatScore(item.maxPoints)} điểm`
         : item.savedDraft && !item.submitted && !item.closed ? "Đã lưu nháp" : statusLabels[item.submitted?.status ?? missingStatus(item)];
   }
@@ -119,12 +121,18 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   onAction: FormAct;
 }) {
   const [reviewId, setReviewId] = useState<string>();
+  const [activityMember, setActivityMember] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [submittedMessage, setSubmittedMessage] = useState(false);
   const review = work.history?.find(submission => submission.id === reviewId);
   const grade = work.submitted?.grade;
+  const canGrade = isAdmin || work.canGrade === true;
+  const assignedToMe = !isAdmin && work.canSubmit !== undefined;
+  const ownHistory = work.history?.filter(row => row.memberId === work.submitted?.memberId);
+  const myActivity = work.ownActivityScore;
+  const activitySubmission = work.submissions?.find(row => row.memberId === activityMember);
   const submittedAt = work.submitted?.submittedAt;
   const due = assignmentDeadline(work);
   const close = assignmentClosingTime(work);
@@ -149,7 +157,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         <Button variant="danger" onClick={() => setDeleteOpen(true)} disabled={busy}>Xóa bài tập</Button>
       </div> : <div className="assignment-status" role="status">
         <Badge status={submittedAt === undefined ? "neutral" : late ? "absent" : "attending"}>
-          {statusLabels[work.submitted?.status ?? missingStatus(work)]}
+          {assignedToMe ? statusLabels[work.submitted?.status ?? missingStatus(work)] : canGrade ? "Được phân công chấm" : ""}
         </Badge>
         {submittedAt !== undefined && <time dateTime={new Date(submittedAt).toISOString()}>
           {late && grade ? "Nộp muộn " : "Nộp "}{notificationClock.format(submittedAt)}
@@ -163,10 +171,26 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           {work.opensAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Giao bài {notificationClock.format(work.opensAt)}</span>}
           {dueText && <span><CalendarDays size={15} aria-hidden="true" /> Hạn nộp {dueText}</span>}
           {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
-          <span>{work.allowResubmit ? "Cho nộp lại" : "1 lượt nộp"}</span>
+          <span>{work.activityRule ? canGrade ? "Nộp lại theo danh sách" : work.activityRule.resubmit.length ? "Được nộp lại" : "1 lượt nộp"
+            : work.allowResubmit ? "Cho nộp lại" : "1 lượt nộp"}</span>
+          {!!work.graders?.length && <span>Người chấm {work.graders.map((id, index) =>
+            <span key={id}>{index > 0 && ", "}<MemberName memberId={id} /></span>)}</span>}
         </div>
       </header>
-      <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm tối đa"}>
+      {work.activityRule ? <aside className="assignment-points" aria-label={assignmentActivityScoreLabel}>
+        <h3>{assignmentActivityScoreLabel}</h3>
+        <p className="hint">{monthLabel(work.activityRule.month)}</p>
+        {grade && <div>
+          <p className="hint">Điểm đã trả trước khi chuyển cách chấm {formatScore(grade.points)}/{formatScore(work.maxPoints)}</p>
+          {grade.feedback && <p className="assignment-text">{grade.feedback}</p>}
+          <WorkFileLinks files={grade.files} href={id => workFileUrl(id, { assignment: work.id })} />
+        </div>}
+        {myActivity && <div>
+          <p className="assignment-points-value"><strong>{myActivity.points > 0 ? "+" : ""}{formatScore(myActivity.points)}</strong> điểm</p>
+          <p>{assignmentActivityReason[myActivity.reason]}{myActivity.errors === undefined ? "" : ` · ${myActivity.errors} lỗi`}</p>
+          {myActivity.feedback && <p className="assignment-text">{myActivity.feedback}</p>}
+        </div>}
+      </aside> : <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm tối đa"}>
         <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
         <p className="assignment-points-value">
           <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
@@ -176,12 +200,12 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         <WorkFileLinks files={grade?.files} href={id => workFileUrl(id, { assignment: work.id })} />
         {grade
           ? <time className="hint" dateTime={new Date(grade.returnedAt).toISOString()}>Trả lúc {notificationClock.format(grade.returnedAt)}</time>
-          : !isAdmin && submittedAt !== undefined && <p className="hint">Chờ BĐH chấm</p>}
-      </aside>
+          : !isAdmin && submittedAt !== undefined && <p className="hint">Chờ chấm</p>}
+      </aside>}
       <div className="assignment-detail-body">
         {submittedMessage && <p role="status" className="hint">Đã nộp bài thành công</p>}
         {work.submitted?.revisionRequest && <section className="notice amber">
-          <h3>BĐH yêu cầu sửa bài</h3>
+          <h3>Người chấm yêu cầu sửa bài</h3>
           {work.submitted.revisionRequest.note && <p>{work.submitted.revisionRequest.note}</p>}
         </section>}
         {work.instructions && <section>
@@ -191,14 +215,14 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         {!!work.materials?.length && <section className="assignment-answer">
           <h3>Tài liệu</h3><WorkFileLinks files={work.materials} href={id => workFileUrl(id, { assignment: work.id })} />
         </section>}
-        {work.formId && <section>
+        {work.formId && (isAdmin || assignedToMe) && <section>
           <h3>{isAdmin ? "Form đính kèm" : "Bài làm của tôi"}</h3>
           {form ? <button type="button" className="assignment-form-link" onClick={() => onOpenForm(form.id)}>
             <ClipboardList size={22} aria-hidden="true" />
             <span><strong>{form.title}</strong><small>{submittedAt !== undefined ? "Xem bài đã nộp" : "Mở Form"}</small></span>
           </button> : <p className="hint">Chưa mở được Form của bài tập này</p>}
         </section>}
-        {!isAdmin && !work.formId && <section>
+        {assignedToMe && !work.formId && <section>
           <h3>Bài làm của tôi</h3>
           {submittedAt !== undefined && !editing && <AssignmentSubmissionContent key={work.submitted?.id} workId={work.id} submissionId={work.submitted?.id} />}
           {closed && submittedAt === undefined && <p className="notice amber">Bài tập đã hết hạn nộp</p>}
@@ -210,9 +234,9 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
             if (!draft) { setEditing(false); setSubmittedMessage(true); }
           }} />}
         </section>}
-        {!isAdmin && !form && (work.history?.length ?? 0) > 1 && <section>
+        {assignedToMe && !work.formId && (ownHistory?.length ?? 0) > 1 && <section>
           <h3>Các lần đã nộp</h3>
-          {work.history?.slice().reverse().map(row => <details key={row.id}>
+          {ownHistory?.slice().reverse().map(row => <details key={row.id}>
             <summary>Lượt {row.attempt} · {notificationClock.format(row.submittedAt)} · {statusLabels[row.status]}</summary>
             <AssignmentSubmissionContent workId={work.id} submissionId={row.id} />
             {row.grade && <p>{formatScore(row.grade.points)}/{formatScore(work.maxPoints)} điểm · {row.grade.feedback}</p>}
@@ -220,9 +244,12 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         </section>}
       </div>
     </div>
-    {isAdmin && <AssignmentResults work={work} onReview={setReviewId} />}
-    {review && <AssignmentGradeDialog key={review.id} work={work} form={form}
+    {canGrade && <AssignmentResults work={work} onReview={setReviewId} onActivityReview={setActivityMember} />}
+    {canGrade && review && <AssignmentGradeDialog key={review.id} work={work} allowRevision={isAdmin}
       submission={review} busy={busy} onAction={onAction} onClose={() => setReviewId(undefined)} />}
+    {canGrade && work.activityRule && activityMember && <AssignmentActivityDialog key={activityMember}
+      work={work} memberId={activityMember} submission={activitySubmission}
+      busy={busy} onAction={onAction} onClose={() => setActivityMember(undefined)} />}
     {deleteOpen && <Dialog portal title="Xóa bài tập" description={work.title} onClose={() => setDeleteOpen(false)} busy={busy}>
       <p>Bài tập, tài liệu và bài nộp sẽ bị xóa.</p>
       {deleteError && <p role="alert" className="notice amber">{deleteError}</p>}
@@ -236,17 +263,32 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   </section>;
 }
 
-function AssignmentResults({ work, onReview }: {
+function AssignmentResults({ work, onReview, onActivityReview }: {
   work: ClubAssignmentView;
   onReview: (submissionId: string) => void;
+  onActivityReview: (memberId: string) => void;
 }) {
   const submissions = new Map(work.submissions?.map(submission => [submission.memberId, submission]));
   const recipients = work.recipients ?? [];
+  const activityScores = new Map(work.activityScores?.map(row => [row.memberId, row]));
+  const missingAfter = assignmentMissingFrom(work);
+  const canReviewMissing = missingAfter !== undefined && Date.now() >= missingAfter;
   return <section className="assignment-results">
     <h3>Bài nộp · {submissions.size}/{recipients.length}</h3>
     <ul className="club-form-results">
       {recipients.map(memberId => {
         const submission: AssignmentReceipt | undefined = submissions.get(memberId);
+        const activity = activityScores.get(memberId);
+        if (work.activityRule) return <li key={memberId}>
+          <MemberName memberId={memberId} />
+          <span className="assignment-result-meta">
+            <span>{submission ? statusLabels[submission.status] : statusLabels[missingStatus(work)]}</span>
+            {activity && <strong>{activity.points > 0 ? "+" : ""}{formatScore(activity.points)} điểm</strong>}
+            {(submission || canReviewMissing) && <Button variant="secondary" onClick={() => onActivityReview(memberId)}>
+              {activity ? "Xem điểm" : submission ? "Chấm bài" : "Duyệt chưa nộp"}
+            </Button>}
+          </span>
+        </li>;
         return <li key={memberId}>
           <MemberName memberId={memberId} />
           {submission ? <span className="assignment-result-meta">

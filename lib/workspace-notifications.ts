@@ -2,7 +2,7 @@ import { eventScheduleLabel } from "./activity";
 import { bulletinAuthorId, isBulletinPublished, type BulletinPost } from "./bulletin";
 import { dutyLocationFor, isRosterMember, isShiftPublished, today, weekId, type Club, type Member } from "./club";
 import { legacyEventNoticeScore } from "./event-notice-score";
-import { gameChatMentionsMember } from "./game-chat";
+import { gameChatMentionsMember, isRetainedChatMessage } from "./game-chat";
 import {
   canReceiveDirectNotice, isNoticeId, noticeBodyLimit, noticeTitleLimit,
   type ActivityNoticeDraft, type WorkspaceNotification,
@@ -27,7 +27,8 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
     notifications.push({ ...notice, kind: "direct", read: readBy?.includes(viewerId) ? true : undefined });
   }
   for (const message of club.games?.chat ?? []) {
-    if (message.at > now || !gameChatMentionsMember(message, viewerId) || viewer.joined > today(new Date(message.at))) continue;
+    if (message.at > now || !isRetainedChatMessage(message, now) ||
+      !gameChatMentionsMember(message, viewerId) || viewer.joined > today(new Date(message.at))) continue;
     notifications.push({
       id: message.id,
       createdAt: message.at,
