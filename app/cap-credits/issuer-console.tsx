@@ -8,15 +8,15 @@ import { Brand, Button, Field } from "../ui";
 const path = "/api/credit-issuer";
 type ConsoleState = { name: string; players: CreditRecipient[] };
 const adjustments: Record<CreditAdjustmentMode, { button: string; field: string }> = {
-  add: { button: "Cấp credits", field: "Số credits cấp thêm" },
-  subtract: { button: "Trừ credits", field: "Số credits trừ bớt" },
-  set: { button: "Đặt số dư", field: "Số dư credits mới" },
+  add: { button: "Cấp hạt dẻ", field: "Số hạt dẻ cấp thêm" },
+  subtract: { button: "Trừ hạt dẻ", field: "Số hạt dẻ trừ bớt" },
+  set: { button: "Đặt số dư", field: "Số dư hạt dẻ mới" },
 };
 
 function adjustmentMessage(result: CreditAdjustmentResult) {
   const { mode, amountCents } = result.receipt;
-  if (mode === "set") return "Đã đặt số dư của " + result.name + " thành " + formatCredits(amountCents) + " credits";
-  return (mode === "subtract" ? "Đã trừ " : "Đã cấp ") + formatCredits(amountCents) + " credits " +
+  if (mode === "set") return "Đã đặt số dư của " + result.name + " thành " + formatCredits(amountCents) + " Hạt dẻ";
+  return (mode === "subtract" ? "Đã trừ " : "Đã cấp ") + formatCredits(amountCents) + " Hạt dẻ " +
     (mode === "subtract" ? "của " : "cho ") + result.name;
 }
 
@@ -59,7 +59,7 @@ export default function CreditIssuerConsole() {
     void load(controller.signal).catch(() => {
       if (!controller.signal.aborted) {
         setState(null);
-        setError("Chưa tải được trang cấp credits");
+        setError("Chưa tải được trang cấp hạt dẻ");
       }
     });
     return () => controller.abort();
@@ -104,7 +104,7 @@ export default function CreditIssuerConsole() {
         if (response.status >= 500) throw new Error("Chưa xác nhận được giao dịch");
         setPending(undefined);
         if (response.status === 401) setState(null);
-        setError(data.error || "Chưa điều chỉnh được credits");
+        setError(data.error || "Chưa điều chỉnh được hạt dẻ");
         if (response.status === 409) await load().catch(() => undefined);
         return;
       }
@@ -166,7 +166,7 @@ export default function CreditIssuerConsole() {
           {error && <p className="credit-issuer-message credit-issuer-error" role="alert">{error}</p>}
           {receipt && <div className="credit-issuer-message credit-issuer-success" role="status">
             <strong>{adjustmentMessage(receipt)}</strong>
-            <span>Số dư {formatCredits(receipt.balanceCents)} credits</span>
+            <span>Số dư {formatCredits(receipt.balanceCents)} Hạt dẻ</span>
           </div>}
           <Field label="Tài khoản nhận">
             <select value={targetId} onChange={event => setTargetId(event.currentTarget.value)} required disabled={busy || !!pending}>
@@ -176,7 +176,7 @@ export default function CreditIssuerConsole() {
               </option>)}
             </select>
           </Field>
-          {recipient && <p className="credit-issuer-balance">Số dư hiện tại <strong>{formatCredits(recipient.balanceCents)} credits</strong></p>}
+          {recipient && <p className="credit-issuer-balance">Số dư hiện tại <strong>{formatCredits(recipient.balanceCents)} Hạt dẻ</strong></p>}
           <Field label="Thao tác">
             <select value={mode} onChange={event => {
               setMode(event.currentTarget.value as CreditAdjustmentMode);

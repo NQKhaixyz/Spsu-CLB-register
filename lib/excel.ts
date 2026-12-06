@@ -226,8 +226,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ],
     participants.map((m, i) => {
       const s = scores[i];
-      addReason(m.id, creditScoreLabel, s.creditPoints, "Đổi credits sang điểm tháng");
-      addReason(m.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, m.id, month), "Đổi điểm tháng sang credits");
+      addReason(m.id, creditScoreLabel, s.creditPoints, "Đổi hạt dẻ sang điểm tháng");
+      addReason(m.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, m.id, month), "Đổi điểm tháng sang hạt dẻ");
       addReason(m.id, monthlyAdjustmentLabel, s.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(m.id) ?? [];
       const reasons = entries.join("\n");
@@ -410,7 +410,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      [creditScoreLabel, "Đổi credits", "Điểm cộng từ các lượt đổi credits của thành viên trong tháng"],
+      [creditScoreLabel, "Đổi hạt dẻ", "Điểm cộng từ các lượt đổi hạt dẻ của thành viên trong tháng"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

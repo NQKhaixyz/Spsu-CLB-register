@@ -11,7 +11,7 @@ import { Button, Field } from "./ui";
 const path = "/api/games/loans";
 const zero = BigInt(0);
 const actionMessages = {
-  borrow: "Đã cộng credits vào ví",
+  borrow: "Đã cộng hạt dẻ vào ví",
   repay: "Đã ghi khoản trả nợ",
 };
 type PersonalLoanCommand = CreditLoanCommand & { kind: "borrow" | "repay" };
@@ -38,14 +38,14 @@ export default function CreditLoans() {
     try {
       const response = await fetch(path, { signal, cache: "no-store" });
       const next = await response.json() as CreditLoanView & { error?: string };
-      if (!response.ok) throw new Error(next.error || "Chưa tải được khoản vay credits");
+      if (!response.ok) throw new Error(next.error || "Chưa tải được khoản vay hạt dẻ");
       if (!signal?.aborted) {
         applyView(next);
         setLoadError("");
       }
     } catch (error) {
       if (!quiet && !signal?.aborted)
-        setLoadError(error instanceof Error ? error.message : "Chưa tải được khoản vay credits");
+        setLoadError(error instanceof Error ? error.message : "Chưa tải được khoản vay hạt dẻ");
     } finally {
       reading.current = false;
     }
@@ -115,32 +115,32 @@ export default function CreditLoans() {
       interestCents: kind === "borrow" ? quotedInterest : undefined });
   }
 
-  return <section className="games-page" aria-label="Vay và trả nợ credits">
+  return <section className="games-page" aria-label="Vay và trả nợ hạt dẻ">
     <div className="games-heading">
-      <div><h1>Vay credits</h1><p>Lãi {CREDIT_LOAN_INTEREST_PERCENT}% tính một lần · Trả hết nợ để đổi credits sang điểm</p></div>
+      <div><h1>Vay hạt dẻ</h1><p>Lãi {CREDIT_LOAN_INTEREST_PERCENT}% tính một lần · Trả hết nợ để đổi hạt dẻ sang điểm</p></div>
       {view && <div className="credit-loan-summary">
         <div className="games-wallet"><Coins size={20} aria-hidden="true" />
-          <div><span>Số dư credits</span><strong>{formatCredits(BigInt(view.balanceCents))}</strong></div></div>
+          <div><span>Số dư hạt dẻ</span><strong>{formatCredits(BigInt(view.balanceCents))}</strong></div></div>
         <div className="games-wallet">
           <div><span>Dư nợ</span><strong>{formatCredits(debt)}</strong></div></div>
       </div>}
     </div>
     {loadError && <p className="games-message" role="alert">{loadError}</p>}
-    {!view && !loadError && <p role="status">Đang tải ví credits</p>}
+    {!view && !loadError && <p role="status">Đang tải ví hạt dẻ</p>}
     {!view && loadError && <Button variant="secondary" onClick={() => void refresh()}>Thử tải lại</Button>}
     {actionError && <p className="games-message" role="alert">{actionError}</p>}
     {retry && <Button variant="secondary" disabled={busy} onClick={() => void submit(retry)}>Thử lại giao dịch</Button>}
     {message && <p className="games-note credit-exchange-receipt" role="status">{message}</p>}
     {view && <>
       <div className="credit-exchange-grid">
-        <form className="games-card" aria-label="Vay credits" onSubmit={event => {
+        <form className="games-card" aria-label="Vay hạt dẻ" onSubmit={event => {
           event.preventDefault();
           if (canBorrow && borrowCents) submitAmount("borrow", borrowCents);
         }}>
           <h2>Khoản vay</h2>
-          <p className="games-caption">Dư nợ tối đa {formatCredits(loanLimit)} credits mỗi ví, gồm gốc và lãi</p>
-          <p className="games-caption">Hạn mức còn lại {formatCredits(remainingLimit)} credits</p>
-          <Field label="Số credits muốn vay">
+          <p className="games-caption">Dư nợ tối đa {formatCredits(loanLimit)} hạt dẻ mỗi ví, gồm gốc và lãi</p>
+          <p className="games-caption">Hạn mức còn lại {formatCredits(remainingLimit)} hạt dẻ</p>
+          <Field label="Số hạt dẻ muốn vay">
             <input value={borrowText} onChange={event => setBorrowText(event.target.value)} inputMode="decimal"
               placeholder="Ví dụ 5000" required disabled={blocked} aria-invalid={overLimit} />
           </Field>
@@ -153,18 +153,18 @@ export default function CreditLoans() {
               ))}
             </div>
           )}
-          {!!borrowCents && <p className="games-caption">Tiền lãi {formatCredits(quotedInterest)} · Tổng phải trả {formatCredits(quotedTotal)} credits</p>}
+          {!!borrowCents && <p className="games-caption">Tiền lãi {formatCredits(quotedInterest)} · Tổng phải trả {formatCredits(quotedTotal)} hạt dẻ</p>}
           {overLimit && <p className="games-caption" role="status">Gốc và lãi vượt hạn mức còn lại</p>}
-          <Button type="submit" disabled={blocked || !canBorrow}>Vay credits</Button>
+          <Button type="submit" disabled={blocked || !canBorrow}>Vay hạt dẻ</Button>
         </form>
-        <form className="games-card" aria-label="Trả nợ credits" onSubmit={event => {
+        <form className="games-card" aria-label="Trả nợ hạt dẻ" onSubmit={event => {
           event.preventDefault();
           if (canRepay && repayCents) submitAmount("repay", repayCents);
         }}>
           <h2>Trả nợ</h2>
-          <p className="games-caption">Tự trả nợ bằng 50% lãi từ trò chơi và credits nhận từ đổi điểm hoặc được cấp, tối đa bằng dư nợ</p>
+          <p className="games-caption">Tự trả nợ bằng 50% lãi từ trò chơi và hạt dẻ nhận từ đổi điểm hoặc được cấp, tối đa bằng dư nợ</p>
           {debt > zero ? view.repayableCents > 0 ? <>
-            <Field label="Số credits muốn trả">
+            <Field label="Số hạt dẻ muốn trả">
               <input value={repayText} onChange={event => setRepayText(event.target.value)} inputMode="decimal"
                 required disabled={blocked} />
             </Field>
@@ -172,7 +172,7 @@ export default function CreditLoans() {
               <Button type="submit" disabled={blocked || !canRepay}>Trả nợ</Button>
               {canRepayAll && <Button variant="secondary" disabled={blocked} onClick={() => submitAmount("repay", view.repayableCents)}>Trả hết nợ</Button>}
             </div>
-          </> : <p className="games-caption">Cần thêm credits trong ví để trả nợ</p> : null}
+          </> : <p className="games-caption">Cần thêm hạt dẻ trong ví để trả nợ</p> : null}
         </form>
       </div>
     </>}

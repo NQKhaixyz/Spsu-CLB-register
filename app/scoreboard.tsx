@@ -91,7 +91,7 @@ type ActivityScoreColumn = { key: string; label: string } &
 
 export function activityScoreColumns(
   criteria: ScoreCriteriaProps["criteria"] = [], includeRetired = false, rated: readonly RatedActivityKind[] = ratedActivityKinds,
-  committees: readonly CommitteeKind[] = [],
+  committees: readonly CommitteeKind[] = [], includeCredit = false,
 ): ActivityScoreColumn[] {
   const columnFor = (kind: BuiltInActivity) => ({ key: kind, label: activityLabels[kind], kind });
   const labels = scoreCriterionColumnLabels(criteria, [...reservedScoreHeadings, ...rated.map(kind => activityLabels[kind])]);
@@ -107,7 +107,7 @@ export function activityScoreColumns(
     columnFor("committee"),
     ...committees.map(committee => ({ key: "committee:" + committee, label: committeeScoreLabel(committee), kind: "committeeDetail" as const, committee })),
     ...criterionColumns,
-    { key: "credit", label: creditScoreLabel, kind: "credit" },
+    ...(includeCredit ? [{ key: "credit", label: creditScoreLabel, kind: "credit" as const }] : []),
     columnFor("special"),
     columnFor("deduction"),
   ];
@@ -238,7 +238,9 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
   const imported = visible.some(row => row.monthlyAdjustment !== undefined);
   const includesAssignmentPoints = !weekly && visible.some(row => row.assignmentActivityPoints !== undefined);
   const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
-  const activityColumns = activityScoreColumns(criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated, committeesInScores(visible));
+  const activityColumns = activityScoreColumns(
+    criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated, committeesInScores(visible), !weekly,
+  );
   return (
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}

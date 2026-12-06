@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     if (!user) return json({ error: "Vui lòng đăng nhập để xem khoản vay" }, 401);
     return json(creditLoanView(user.club, user.member.id, user.revision));
   } catch {
-    return json({ error: "Chưa tải được khoản vay credits" }, 503);
+    return json({ error: "Chưa tải được khoản vay hạt dẻ" }, 503);
   }
 }
 
@@ -42,6 +42,6 @@ export async function POST(request: Request) {
     return json({ ...creditLoanView(club, user.member.id, revision), requestedCupidLoan });
   } catch (error) {
     if (error instanceof GameRuleError || error instanceof AuthError) return json({ error: error.message }, error.status);
-    return json({ error: "Chưa lưu được giao dịch credits, vui lòng thử lại" }, 503);
+    return json({ error: "Chưa lưu được giao dịch hạt dẻ, vui lòng thử lại" }, 503);
   }
 }

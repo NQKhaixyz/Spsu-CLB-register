@@ -8,3 +8,7 @@ export function displayMessage(text: string) {
       return "," + space + next;
     });
 }
+
+export function displayGameCurrency(text: string) {
+  return text.replace(/\bcredits?\b/gi, (word, index: number) => index === 0 && word.startsWith("C") ? "Hạt dẻ" : "hạt dẻ");
+}

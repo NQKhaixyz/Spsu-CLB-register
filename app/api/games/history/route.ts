@@ -11,11 +11,11 @@ const json = (data: unknown, status = 200) => Response.json(data, {
 export async function GET(request: Request) {
   try {
     const user = await getNativeUserWithClub(request);
-    if (!user) return json({ error: "Vui lòng đăng nhập để xem lịch sử credits" }, 401);
+    if (!user) return json({ error: "Vui lòng đăng nhập để xem lịch sử hạt dẻ" }, 401);
     const query = new URL(request.url).searchParams;
     const memberId = query.get("memberId") ?? user.member.id;
     if (!user.club.members.some(member => member.id === memberId && member.userId))
-      return json({ error: "Tài khoản này chưa có ví credits" }, 404);
+      return json({ error: "Tài khoản này chưa có ví hạt dẻ" }, 404);
     const before = query.get("before");
     const debtBefore = query.get("debtBefore");
     const cursor = before === null ? undefined : Number(before);
@@ -31,6 +31,6 @@ export async function GET(request: Request) {
     const debt: CreditDebtHistoryView = { debtCents, personalDebtCents, sharedDebtCents, ...debtHistory };
     return json({ ...page, balanceCents: creditWalletBalance(user.club, memberId), recordedSince, debt });
   } catch {
-    return json({ error: "Chưa tải được lịch sử credits" }, 503);
+    return json({ error: "Chưa tải được lịch sử hạt dẻ" }, 503);
   }
 }

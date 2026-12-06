@@ -794,7 +794,7 @@ export default function Workspace() {
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameplayEnabled && gameTabs.includes(activeTab);
   const headerTitle = activeSidebarTab ? sidebarTabLabels[activeSidebarTab]
-    : inGames ? "Thế Giới Trò Chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
+    : inGames ? "Thế giới trò chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
   const accountRole = memberRoleLabel(me);
   const week =
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
@@ -2760,7 +2760,7 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + điểm phiếu điểm danh + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm credits + điểm riêng − điểm trừ
+            <i>D</i> × đi muộn + điểm phiếu điểm danh + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm tích cực + điểm riêng − điểm trừ
             {total.some(row => row.assignmentActivityPoints !== undefined) && " + điểm bài tập"}
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
@@ -3640,7 +3640,7 @@ export default function Workspace() {
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "plinko" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Plinko Hạt Dẻ 3D</p>}>
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Plinko hạt dẻ 3D</p>}>
                   <Plinko key={me.id} />
                 </Suspense>
               ) : activeTab === "off" ? (

@@ -96,7 +96,7 @@ test("Excel drops deleted criterion names and open points while keeping locked t
   const criterionColumn = headers.indexOf("Phối hợp nhóm");
   assert.ok(criterionColumn > 0);
   assert.deepEqual(headers.slice(criterionColumn, criterionColumn + 5),
-    ["Phối hợp nhóm", retiredScoreCriteriaLabel, "Điểm credits", "Điểm riêng", "Điểm trừ"]);
+    ["Phối hợp nhóm", retiredScoreCriteriaLabel, "Điểm tích cực", "Điểm riêng", "Điểm trừ"]);
   assert.deepEqual(Array.from({ length: 5 }, (_, offset) => summary.getCell(4, criterionColumn + offset).value),
     [0, 2.25, 0, 1.25, 0.5]);
   assert.equal(summary.getCell("I4").value, 3);

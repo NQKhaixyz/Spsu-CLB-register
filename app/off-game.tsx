@@ -10,7 +10,7 @@ import { Avatar, Button, Dialog, Field, FormFooter } from "./ui";
 
 const endpoint = "/api/games/off";
 const roomStatus = { open: "Đang mở", settled: "Đã chia quỹ", cancelled: "Đã hoàn cược" };
-const credits = (cents: number) => formatCredits(cents) + " credits";
+const credits = (cents: number) => formatCredits(cents) + " hạt dẻ";
 type Confirmation = { command: Exclude<OffGameCommand, { kind: "create" }>; title: string; description: string; awards?: OffGameAward[] };
 
 export default function OffGame({ memberId, focusRoomId }: { memberId: string; focusRoomId?: string }) {
@@ -208,7 +208,7 @@ export default function OffGame({ memberId, focusRoomId }: { memberId: string; f
             command: { kind: "join", id: room.id, stakeCents: room.stakeCents, walletVersion: view.walletVersion },
             title: "Tham gia phòng", description: `Đặt ${credits(room.stakeCents)} để tham gia ${room.title}`,
           })}>Tham gia</Button>
-          {view.balanceCents < room.stakeCents && <p>Bạn chưa đủ credits để tham gia</p>}
+          {view.balanceCents < room.stakeCents && <p>Bạn chưa đủ hạt dẻ để tham gia</p>}
         </>)}
       </article>
     ) : view && (
@@ -246,7 +246,7 @@ export default function OffGame({ memberId, focusRoomId }: { memberId: string; f
               <strong>{credits(award.amountCents)}</strong>
             </li>)}
           </ul>
-          <p>Credits được ghi vào ví và áp dụng quy tắc trả nợ tự động.</p>
+          <p>Hạt dẻ được ghi vào ví và áp dụng quy tắc trả nợ tự động.</p>
         </>}
         {actionError && <p role="alert">{actionError}</p>}
         <FormFooter label="Xác nhận" busy={busy} onCancel={() => setConfirmation(undefined)} />

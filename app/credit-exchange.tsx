@@ -100,28 +100,28 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       void exchange({ month: selected.month, units, direction: POINTS_TO_CREDITS, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID() });
   }
 
-  return <section className="games-page" aria-label="Đổi điểm và credits">
+  return <section className="games-page" aria-label="Đổi điểm và hạt dẻ">
     <div className="games-heading">
       <div>
         <h1>Đổi điểm tháng</h1>
       </div>
       {view && <div className="games-wallet"><Coins size={20} aria-hidden="true" />
-        <div><span>Số dư credits</span><strong>{formatCredits(view.balanceCents)}</strong></div></div>}
+        <div><span>Số dư hạt dẻ</span><strong>{formatCredits(view.balanceCents)}</strong></div></div>}
     </div>
     {error && <p className="games-message" role="alert">{error}</p>}
     {!view && !error && <p role="status">Đang tải điểm tháng</p>}
     {retry && <Button variant="secondary" disabled={busy} onClick={() => void exchange(retry)}>Thử lại lượt đổi</Button>}
     {receipt && <p className="games-note credit-exchange-receipt" role="status">{"spentCents" in receipt
-      ? `Đã cộng ${formatScore(receipt.pointCents / 100)} Điểm riêng · Số dư giảm ${formatCredits(-receipt.balanceChangeCents)} credits`
-      : `Đã ghi ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} Điểm trừ · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} credits`}</p>}
+      ? `Đã cộng ${formatScore(receipt.pointCents / 100)} Điểm riêng · Số dư giảm ${formatCredits(-receipt.balanceChangeCents)} hạt dẻ`
+      : `Đã ghi ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} Điểm trừ · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} hạt dẻ`}</p>}
     {view && !view.open && <p className="games-note" role="status">{creditExchangeOpeningMessage}</p>}
     {view?.loan.exchangeBlocked && <div className="games-note credit-exchange-debt">
-      <span>Trả hết nợ credits để đổi sang điểm</span>
+      <span>Trả hết nợ hạt dẻ để đổi sang điểm</span>
       <Button variant="secondary" onClick={onOpenLoans}>Xem khoản vay</Button>
     </div>}
     {view?.open && <div className="credit-exchange-grid">
-      {selected && <form className="games-card" onSubmit={submitCredits} aria-label="Điểm tháng sang credits">
-        <h2>Điểm tháng sang credits</h2>
+      {selected && <form className="games-card" onSubmit={submitCredits} aria-label="Điểm tháng sang hạt dẻ">
+        <h2>Điểm tháng sang hạt dẻ</h2>
         <p className="games-caption">Điểm dùng để đổi được ghi vào Điểm trừ</p>
         <Field label="Tháng dùng để đổi">
           <select value={selected.month} onChange={event => setMonth(event.target.value)} disabled={busy || !!retry}>
@@ -132,19 +132,19 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         <Field label="Số điểm muốn đổi">
           <ScoreInput value={amount} onChange={event => setAmount(event.currentTarget.value)} required disabled={busy || !!retry} />
         </Field>
-        {canBuyCredits && <p className="games-caption">Nhận {formatCredits(units * CREDITS_PER_POINT_UNIT_CENTS)} credits sau phí</p>}
-        {view.loan.debtCents !== "0" && <p className="games-caption">50% credits thực nhận được dùng để trả nợ, tối đa bằng dư nợ</p>}
-        <Button type="submit" disabled={!canBuyCredits || busy || !!retry}>Đổi điểm lấy credits</Button>
+        {canBuyCredits && <p className="games-caption">Nhận {formatCredits(units * CREDITS_PER_POINT_UNIT_CENTS)} hạt dẻ sau phí</p>}
+        {view.loan.debtCents !== "0" && <p className="games-caption">50% hạt dẻ thực nhận được dùng để trả nợ, tối đa bằng dư nợ</p>}
+        <Button type="submit" disabled={!canBuyCredits || busy || !!retry}>Đổi điểm lấy hạt dẻ</Button>
       </form>}
-      <form className="games-card" onSubmit={submitPoints} aria-label="Credits sang điểm tháng">
-        <h2>Credits sang điểm tháng</h2>
-        <p className="games-caption">Mỗi lượt đổi {price} credits lấy {award} điểm credits</p>
-        {monthlyQuota && <p className="games-caption">Điểm đã đổi từ credits tháng này <strong>{formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)}</strong></p>}
+      <form className="games-card" onSubmit={submitPoints} aria-label="Hạt dẻ sang điểm tháng">
+        <h2>Hạt dẻ sang điểm tháng</h2>
+        <p className="games-caption">Mỗi lượt đổi {price} hạt dẻ lấy {award} điểm tích cực</p>
+        {monthlyQuota && <p className="games-caption">Điểm đã đổi từ hạt dẻ tháng này <strong>{formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)}</strong></p>}
         {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
         <p className="games-caption">{monthLabel(view.month)} · Tổng điểm tháng <strong>{formatScore(view.points)}</strong></p>
-        {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} credits để đổi</p>}
-        <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} credits lấy điểm</Button>
+        {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} hạt dẻ để đổi</p>}
+        <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} hạt dẻ lấy điểm</Button>
       </form>
     </div>}
   </section>;

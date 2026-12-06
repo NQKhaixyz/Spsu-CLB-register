@@ -98,8 +98,8 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
 
         <div className="blackjack-table-line" role="status" data-outcome={resultTone}>
           {frame ? <span>{frame.status}</span>
-            : settled ? <span><strong>{roundLabel(settled)}</strong> {signedCredits(settled.netCents)} credits</span>
-              : active ? <span>Đang cược <strong>{formatCredits(active.hands.reduce((total, item) => total + item.stake, 0) * 100)} credits</strong></span>
+            : settled ? <span><strong>{roundLabel(settled)}</strong> {signedCredits(settled.netCents)} hạt dẻ</span>
+              : active ? <span>Đang cược <strong>{formatCredits(active.hands.reduce((total, item) => total + item.stake, 0) * 100)} hạt dẻ</strong></span>
               : <span>Blackjack trả lãi <strong>3:2</strong></span>}
         </div>
 
@@ -119,7 +119,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
                   </div>}
                   <BlackjackCards cards={item.cards} frame={frame} seat={index} />
                   {hands.length > 1 && result && <div className="blackjack-hand-result" data-result={result.outcome}>
-                    {outcomeLabels[result.outcome]} · {signedCredits(result.payoutCents - item.stake * 100)} credits
+                    {outcomeLabels[result.outcome]} · {signedCredits(result.payoutCents - item.stake * 100)} hạt dẻ
                   </div>}
                 </div>;
               })}
@@ -131,26 +131,26 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
         {active && hand ? <>
           <div className="blackjack-controls-heading">
             <h2>{hands.length > 1 ? `Đang chơi tay ${active.handIndex + 1}` : "Đến lượt bạn"}</h2>
-            <span className="games-caption">{formatCredits(hand.stake * 100)} credits</span>
+            <span className="games-caption">{formatCredits(hand.stake * 100)} hạt dẻ</span>
           </div>
           <div className="blackjack-actions">
             <Button disabled={disabled} onClick={() => move("hit")}><Plus size={17} aria-hidden="true" /> Rút bài</Button>
             <Button variant="secondary" disabled={disabled} onClick={() => move("stand")}><Square size={15} aria-hidden="true" /> Dừng</Button>
-            <Button variant="secondary" disabled={disabled || !active.canDouble} onClick={() => move("double")}>Gấp đôi</Button>
+            <Button variant="secondary" disabled={disabled || !active.canDouble} onClick={() => move("double")}>gấp đôi</Button>
             <Button variant="secondary" disabled={disabled || !active.canSplit} onClick={() => move("split")}>
               <Layers2 size={16} aria-hidden="true" /> Tách bài
             </Button>
           </div>
           {active.canDouble && <p className="games-caption">
-            {active.canSplit ? "Gấp đôi hoặc tách bài" : "Gấp đôi"} thêm {formatCredits(hand.stake * 100)} credits vào tiền cược
+            {active.canSplit ? "gấp đôi hoặc tách bài" : "gấp đôi"} thêm {formatCredits(hand.stake * 100)} hạt dẻ vào tiền cược
           </p>}
         </> : <>
           <div className="blackjack-controls-heading">
             <h2>Đặt cược</h2>
-            <span className="games-caption">{formatCredits(maxStake * 100)} credits có thể cược</span>
+            <span className="games-caption">{formatCredits(maxStake * 100)} hạt dẻ có thể cược</span>
           </div>
           <form className="blackjack-bet" onSubmit={deal}>
-            <Field label="Mức cược (credits)">
+            <Field label="Mức cược (hạt dẻ)">
               <input type="number" inputMode="numeric" min={1} max={maxStake} step={1} value={amount}
                 onChange={event => setWager(event.target.value)} disabled={disabled || maxStake === 0} required />
             </Field>
@@ -182,7 +182,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
           <li>Thắng nếu gần 21 hơn nhà cái hoặc nhà cái quắc. Vượt 21 là quắc và mất cược. Bằng điểm được hoàn cược.</li>
           <li>Át tính 1 hoặc 11. J, Q và K tính 10. Nhà cái rút đến ít nhất 17 điểm.</li>
           <li>Át và một lá 10 điểm ngay lúc chia trả lãi 3:2. Thắng thường trả lãi 1:1. Hai bên cùng có Blackjack thì hòa.</li>
-          <li>Gấp đôi tiền cược khi có hai lá và nhận đúng một lá nữa. Có thể tách một lần nếu hai lá cùng hạng. Mỗi tay tách Át chỉ nhận thêm một lá.</li>
+          <li>gấp đôi tiền cược khi có hai lá và nhận đúng một lá nữa. Có thể tách một lần nếu hai lá cùng hạng. Mỗi tay tách Át chỉ nhận thêm một lá.</li>
           <li>Mỗi ván dùng một bộ bài 52 lá do máy chủ xáo.</li>
         </ul>
       </details>
@@ -191,7 +191,7 @@ export default function BlackjackGame({ view, animation, walletVersion, disabled
         <ul>
           {recent.map(result => <li key={result.id}>
             <div><strong>{roundLabel(result)}</strong><time dateTime={new Date(result.at).toISOString()}>{historyTime.format(result.at)}</time></div>
-            <strong data-tone={Math.sign(result.walletChangeCents)}>{signedCredits(result.walletChangeCents)} <span>credits</span></strong>
+            <strong data-tone={Math.sign(result.walletChangeCents)}>{signedCredits(result.walletChangeCents)} <span>Hạt dẻ</span></strong>
           </li>)}
         </ul>
       </section>}

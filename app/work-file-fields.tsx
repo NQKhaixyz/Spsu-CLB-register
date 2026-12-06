@@ -1,9 +1,12 @@
 "use client";
 
-import { Download, ExternalLink } from "lucide-react";
+import { Download, Eye } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { bulletinDocumentAccept } from "../lib/bulletin-media";
-import { canPreviewWorkFile, workFileBytes, workFileLimit, workImageAccept, workUploadBytes, type WorkFile } from "../lib/work-files";
-import { Field } from "./ui";
+import { workFilePreviewKind, workFileBytes, workFileLimit, workImageAccept, workUploadBytes, type WorkFile, type WorkPreviewKind } from "../lib/work-files";
+import { Dialog, Field } from "./ui";
+
+const WorkFilePreview = lazy(() => import("./work-file-preview"));
 
 export const workFileAccept = `${bulletinDocumentAccept},${workImageAccept}`;
 export function selectedWorkFiles(fields: FormData, name = "file", retained = 0) {
@@ -26,15 +29,29 @@ export function WorkFileField({ label, files = [], keepName = "keepFile" }: { la
 }
 
 export function WorkFileLinks({ files, href }: { files?: WorkFile[]; href: (id: string) => string }) {
-  return files?.map(file => {
-    const url = href(file.id);
-    const canPreview = canPreviewWorkFile(file);
-    return <div className="work-file-links" key={file.id}>
-      {canPreview ? <a className="assignment-work-link" href={url + "&preview=1"} target="_blank" rel="noopener noreferrer"
-        title={`Xem trước ${file.name}`}><ExternalLink size={16} aria-hidden="true" /> {file.name}</a>
-        : <span className="assignment-work-link">{file.name}</span>}
-      <a className="btn secondary" href={url + "&download=1"} download={file.name} aria-label={`Tải xuống ${file.name}`}
-        title="Tải xuống"><Download size={16} aria-hidden="true" /></a>
-    </div>;
-  });
+  const [preview, setPreview] = useState<{ file: WorkFile; kind: WorkPreviewKind; url: string }>();
+  return <>
+    {files?.map(file => {
+      const url = href(file.id);
+      const kind = workFilePreviewKind(file);
+      return <div className="work-file-links" key={file.id}>
+        {kind ? <button type="button" className="assignment-work-link" aria-label={`Xem tệp ${file.name}`}
+          onClick={() => setPreview({ file, kind, url })}>
+          <Eye size={16} aria-hidden="true" /> <span>{file.name}</span>
+        </button> : <span className="assignment-work-link">{file.name}</span>}
+        <a className="btn secondary" href={url + "&download=1"} download={file.name} aria-label={`Tải xuống ${file.name}`}
+          title="Tải xuống"><Download size={16} aria-hidden="true" /></a>
+      </div>;
+    })}
+    {preview && <Dialog title={preview.file.name} className="work-preview-dialog" onClose={() => setPreview(undefined)} portal>
+      <Suspense fallback={<p className="work-preview-message" role="status">Đang mở tệp…</p>}>
+        <WorkFilePreview key={preview.file.id} kind={preview.kind} name={preview.file.name} url={preview.url} />
+      </Suspense>
+      <div className="work-preview-footer">
+        <a className="btn secondary" href={preview.url + "&download=1"} download={preview.file.name}>
+          <Download size={16} aria-hidden="true" /> Tải xuống
+        </a>
+      </div>
+    </Dialog>}
+  </>;
 }

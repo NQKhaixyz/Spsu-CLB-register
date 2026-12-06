@@ -127,10 +127,10 @@ function KittyMascot({ size = 48 }: { size?: number }) {
         </radialGradient>
       </defs>
       <ellipse cx="40" cy="72" rx="20" ry="4.5" fill="rgba(128, 86, 68, 0.18)" />
-      <path d="M22 28 L17 11 L34 20 Z" fill="url(#tlKittyBody)" stroke="#e2bda6" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M23 24 L20.5 15 L30 20.5 Z" fill="#ffabc4" />
-      <path d="M58 28 L63 11 L46 20 Z" fill="url(#tlKittyBody)" stroke="#e2bda6" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M57 24 L59.5 15 L50 20.5 Z" fill="#ffabc4" />
+      <path d="M22 28 l17 11 l34 20 z" fill="url(#tlKittyBody)" stroke="#e2bda6" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M23 24 l20.5 15 L30 20.5 Z" fill="#ffabc4" />
+      <path d="M58 28 l63 11 l46 20 z" fill="url(#tlKittyBody)" stroke="#e2bda6" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M57 24 l59.5 15 L50 20.5 Z" fill="#ffabc4" />
       <ellipse cx="40" cy="45" rx="23" ry="21" fill="url(#tlKittyBody)" stroke="#e2bda6" strokeWidth="1.8" />
       <g transform="translate(52, 20) rotate(14)">
         <ellipse cx="-5" cy="0" rx="5.5" ry="3.6" fill="#ff6b98" stroke="#ffffff" strokeWidth="1.1" />
@@ -143,9 +143,9 @@ function KittyMascot({ size = 48 }: { size?: number }) {
       <circle cx="47.8" cy="41.4" r="1.4" fill="#ffffff" />
       <ellipse cx="24" cy="49" rx="4.2" ry="2.4" fill="#ff8fb0" opacity="0.6" />
       <ellipse cx="56" cy="49" rx="4.2" ry="2.4" fill="#ff8fb0" opacity="0.6" />
-      <path d="M37.5 47.5 L40 50 L42.5 47.5 Z" fill="#ff739b" />
+      <path d="M37.5 47.5 L40 50 l42.5 47.5 Z" fill="#ff739b" />
       <path d="M35.5 52 Q38 54.8 40 52.4 Q42 54.8 44.5 52" fill="none" stroke="#6c4034" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M16 46 H23 M17 51 H23 M57 46 H64 M57 51 H63" stroke="#cfa892" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M16 46 h23 m17 51 h23 m57 46 h64 m57 51 h63" stroke="#cfa892" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -165,12 +165,12 @@ function FoxMascot({ size = 48 }: { size?: number }) {
         </radialGradient>
       </defs>
       <ellipse cx="40" cy="72" rx="20" ry="4.5" fill="rgba(128, 76, 38, 0.2)" />
-      <path d="M21 30 L15 9 L35 20 Z" fill="url(#tlFoxFur)" />
-      <path d="M22 25 L19 14 L30 20.5 Z" fill="#fff3e0" />
-      <path d="M59 30 L65 9 L45 20 Z" fill="url(#tlFoxFur)" />
-      <path d="M58 25 L61 14 L50 20.5 Z" fill="#fff3e0" />
+      <path d="M21 30 l15 9 l35 20 z" fill="url(#tlFoxFur)" />
+      <path d="M22 25 l19 14 l30 20.5 Z" fill="#fff3e0" />
+      <path d="M59 30 l65 9 l45 20 z" fill="url(#tlFoxFur)" />
+      <path d="M58 25 l61 14 l50 20.5 Z" fill="#fff3e0" />
       <ellipse cx="40" cy="45" rx="23.5" ry="20.5" fill="url(#tlFoxFur)" />
-      <path d="M18 46 Q29 37 40 48 Q51 37 62 46 Q57 64 40 65 Q23 64 18 46 Z" fill="url(#tlFoxCream)" />
+      <path d="M18 46 q29 37 40 48 q51 37 62 46 q57 64 40 65 q23 64 18 46 z" fill="url(#tlFoxCream)" />
       <ellipse cx="31" cy="41" rx="3.4" ry="4" fill="#271915" />
       <circle cx="29.8" cy="39.5" r="1.4" fill="#ffffff" />
       <ellipse cx="49" cy="41" rx="3.4" ry="4" fill="#271915" />
@@ -178,7 +178,7 @@ function FoxMascot({ size = 48 }: { size?: number }) {
       <ellipse cx="24" cy="47.5" rx="4" ry="2.2" fill="#ff7f96" opacity="0.58" />
       <ellipse cx="56" cy="47.5" rx="4" ry="2.2" fill="#ff7f96" opacity="0.58" />
       <ellipse cx="40" cy="47" rx="3.4" ry="2.4" fill="#3a2117" />
-      <path d="M36 52 Q40 55.5 44 52" fill="none" stroke="#5e321d" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M36 52 q40 55.5 44 52" fill="none" stroke="#5e321d" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -402,7 +402,7 @@ export default function TienLen({
       }
     } catch (problem) {
       if (!signal?.aborted && request > acceptedRequest.current) {
-        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Tiến Lên");
+        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Tiến lên");
       }
     }
   }, []);
@@ -494,7 +494,7 @@ export default function TienLen({
 
     if (event.kind === "chop") {
       timersRef.current.push(window.setTimeout(() => {
-        setChopFlash({ seq: event.seq, label: "CHẶT HEO! 💥" });
+        setChopFlash({ seq: event.seq, label: "Chặt heo! 💥" });
         if (soundEnabled) playGameSound("fanfare");
       }, 0));
       timersRef.current.push(window.setTimeout(() => setChopFlash(null), 1600));
@@ -613,7 +613,7 @@ export default function TienLen({
       return {
         canPlay: true,
         state: "valid" as const,
-        text: `${combo.label} · CHẶT HEO! 💥 Đánh được ✓`,
+        text: `${combo.label} · Chặt heo! 💥 Đánh được ✓`,
       };
     }
 
@@ -756,7 +756,7 @@ export default function TienLen({
             </div>
             <div className="tl-brand-copy">
               <p className="tl-eyebrow">
-                <Sparkles size={13} aria-hidden="true" /> TRÒ CHƠI BÀI · 13 LÁ
+                <Sparkles size={13} aria-hidden="true" /> Trò chơi bài · 13 Lá
               </p>
               <h1>{variantName}</h1>
             </div>
@@ -767,7 +767,7 @@ export default function TienLen({
               <div className="tl-wallet-pill" data-tien-len-balance={balanceCents}>
                 <Coins size={18} aria-hidden="true" />
                 <div>
-                  <span>Số dư credits</span>
+                  <span>Số dư hạt dẻ</span>
                   <strong>{formatCredits(balanceCents)}</strong>
                 </div>
               </div>
@@ -788,7 +788,7 @@ export default function TienLen({
               <img src={coverArt} alt="" />
               <div className="tl-hero-overlay">
                 <span className="tl-hero-pill">
-                  <Flame size={12} aria-hidden="true" /> {variant === "north" ? "Đồng chất · Tứ quý · 2–4 nhà" : "Chặt Heo · Tới Trắng · 2–4 nhà"}
+                  <Flame size={12} aria-hidden="true" /> {variant === "north" ? "Đồng chất · Tứ quý · 2–4 nhà" : "Chặt heo · Tới Trắng · 2–4 nhà"}
                 </span>
                 <h2>Đánh 13 Lá Cùng Bé Cánh Cụt &amp; Chị Sóc Nâu</h2>
                 <p>
@@ -799,10 +799,10 @@ export default function TienLen({
 
             <form className="tl-create-form" onSubmit={handleCreate}>
               <div className="tl-mode-switch" role="group" aria-label="Luật chơi">
-                <button type="button" aria-pressed={variant === "south"} onClick={() => setSelectedVariant("south")}>Miền Nam</button>
-                <button type="button" aria-pressed={variant === "north"} onClick={() => setSelectedVariant("north")}>Miền Bắc</button>
+                <button type="button" aria-pressed={variant === "south"} onClick={() => setSelectedVariant("south")}>miền Nam</button>
+                <button type="button" aria-pressed={variant === "north"} onClick={() => setSelectedVariant("north")}>miền Bắc</button>
               </div>
-              <div className="tl-mode-switch" role="group" aria-label="Chế độ chơi Tiến Lên">
+              <div className="tl-mode-switch" role="group" aria-label="Chế độ chơi Tiến lên">
                 <button
                   type="button"
                   aria-pressed={mode === "solo"}
@@ -850,7 +850,7 @@ export default function TienLen({
               {mode === "multi" && !practice && (
                 <div className="tl-stake-box">
                   <div className="tl-stake-head">
-                    <span>Mức cược mỗi nhà (credits)</span>
+                    <span>Mức cược mỗi nhà (hạt dẻ)</span>
                     <small>Tối đa {numberFmt.format(maxStake)} cr</small>
                   </div>
                   <div className="tl-chip-group" role="group" aria-label="Chọn nhanh mức cược">
@@ -883,7 +883,7 @@ export default function TienLen({
                   {activeStake > 0 && (
                     <p className="tl-pot-preview">
                       <Coins size={15} aria-hidden="true" /> Quỹ thưởng ({seats} nhà):{" "}
-                      <strong>{numberFmt.format(activeStake * seats)} credits</strong> · Về nhất ăn trọn quỹ
+                      <strong>{numberFmt.format(activeStake * seats)} hạt dẻ</strong> · Về nhất ăn trọn quỹ
                     </p>
                   )}
                 </div>
@@ -907,7 +907,7 @@ export default function TienLen({
                   className="tl-btn tl-btn-secondary"
                   onClick={() => setGuide(true)}
                 >
-                  <BookOpen size={16} aria-hidden="true" /> Luật Tiến Lên
+                  <BookOpen size={16} aria-hidden="true" /> Luật Tiến lên
                 </button>
               </div>
             </form>
@@ -944,7 +944,7 @@ export default function TienLen({
 
             {openRooms.length === 0 ? (
               <p className="tl-empty">
-                Chưa có bàn chờ nào. Bạn mở một bàn Tiến Lên bên trái rồi gửi mã mời bạn bè cùng chơi nhé!
+                Chưa có bàn chờ nào. Bạn mở một bàn Tiến lên bên trái rồi gửi mã mời bạn bè cùng chơi nhé!
               </p>
             ) : (
               <ul className="tl-room-list">
@@ -1005,7 +1005,7 @@ export default function TienLen({
           </div>
           <div className="tl-brand-copy">
             <p className="tl-eyebrow">
-              <Sparkles size={12} aria-hidden="true" /> {variantName.toLocaleUpperCase("vi")} · 13 LÁ
+              <Sparkles size={12} aria-hidden="true" /> {variantName.toLocaleUpperCase("vi")} · 13 Lá
             </p>
             <div className="tl-title-row">
               <h1>Bàn #{room.id}</h1>
@@ -1053,7 +1053,7 @@ export default function TienLen({
             <div className="tl-wallet-pill" data-tien-len-balance={balanceCents}>
               <Coins size={17} aria-hidden="true" />
               <div>
-                <span>Số dư credits</span>
+                <span>Số dư hạt dẻ</span>
                 <strong>{formatCredits(balanceCents)}</strong>
               </div>
             </div>
@@ -1075,7 +1075,7 @@ export default function TienLen({
                 : setLeaving(true)
             }
           >
-            {room.status === "finished" ? "Về sảnh Tiến Lên" : "Rời bàn"}
+            {room.status === "finished" ? "Về sảnh Tiến lên" : "Rời bàn"}
           </button>
         </div>
       </header>
@@ -1090,7 +1090,7 @@ export default function TienLen({
       {/* WAITING ROOM                                                      */}
       {/* ================================================================= */}
       {room.status === "waiting" ? (
-        <section className="tl-waiting-stage" aria-label="Phòng chờ Tiến Lên">
+        <section className="tl-waiting-stage" aria-label="Phòng chờ Tiến lên">
           <div className="tl-waiting-cards">
             {allSeatSlots.map(seat => {
               const player = playerBySeat.get(seat);
@@ -1130,7 +1130,7 @@ export default function TienLen({
             <p>
               Đã đủ <strong>{room.players.length}/{room.seats}</strong> nhà.{" "}
               {room.stake > 0
-                ? `Mỗi nhà góp ${numberFmt.format(room.stake)} credits (Quỹ tạm tính ${numberFmt.format(room.stake * room.players.length)} cr).`
+                ? `Mỗi nhà góp ${numberFmt.format(room.stake)} hạt dẻ (Quỹ tạm tính ${numberFmt.format(room.stake * room.players.length)} cr).`
                 : "Bàn chơi miễn phí vui vẻ."}
             </p>
             <div className="tl-form-actions">
@@ -1307,10 +1307,10 @@ export default function TienLen({
                 <div className="tl-player-me-copy">
                   <span>
                     {myTurn
-                      ? "ĐẾN LƯỢT BẠN!"
+                      ? "Đến lượt bạn!"
                       : myPassed
-                        ? "BẠN ĐÃ BỎ LƯỢT VÒNG NÀY"
-                        : "BÀI CỦA BẠN"}
+                        ? "Bạn đã bỏ lượt vòng này"
+                        : "Bài của bạn"}
                   </span>
                   <strong>
                     {myPlayer?.name ?? "Bạn"} · {displayedHand.length} lá
@@ -1427,7 +1427,7 @@ export default function TienLen({
         /* ================================================================= */
         /* FINISH SUMMARY & QUYẾT TOÁN CREDITS RECEIPT                       */
         /* ================================================================= */
-        <section className="tl-finish-card" aria-label="Tổng kết ván Tiến Lên">
+        <section className="tl-finish-card" aria-label="Tổng kết ván Tiến lên">
           <div className="tl-winner-banner">
             {(() => {
               const winner = room.players.find(p => p.id === room.winnerId);
@@ -1439,7 +1439,7 @@ export default function TienLen({
                   </div>
                   <div className="tl-winner-copy">
                     <p>
-                      <Trophy size={14} aria-hidden="true" /> QUÁN QUÂN TIẾN LÊN
+                      <Trophy size={14} aria-hidden="true" /> Quán quân tiến lên
                     </p>
                     <h2>
                       {winner.name}
@@ -1529,7 +1529,7 @@ export default function TienLen({
           {room.stake > 0 && viewerSettlement && (
             <div className="tl-receipt">
               <h3>
-                <Coins size={16} aria-hidden="true" /> Quyết toán Credits
+                <Coins size={16} aria-hidden="true" /> Quyết toán hạt dẻ
               </h3>
               <dl>
                 <div>
@@ -1582,7 +1582,7 @@ export default function TienLen({
               disabled={busy}
               onClick={() => void send("leave", { id: room.id, version: room.version })}
             >
-              Về sảnh Tiến Lên
+              Về sảnh Tiến lên
             </button>
           </div>
         </section>
@@ -1646,7 +1646,7 @@ function TienLenGuideDialog({ variant, onClose }: { variant: TienLenVariant; onC
             <strong>Các bộ hợp lệ:</strong> Rác (1 lá), Đôi, Sám (3 lá giống nhau), Sảnh (từ 3 lá liên tiếp trở lên, <strong>không chứa 2</strong>), Tứ quý và 3–6 Đôi thông (không chứa 2).
           </li>
           <li>
-            <strong>Chặt Heo &amp; Chặt Hàng 💥:</strong> <strong>3 Đôi thông</strong> chặt được 1 Heo; <strong>Tứ quý</strong> chặt được 1 Heo, Đôi Heo và 3 Đôi thông; <strong>4 Đôi thông</strong> chặt được cả Tứ quý!
+            <strong>Chặt heo &amp; Chặt Hàng 💥:</strong> <strong>3 Đôi thông</strong> chặt được 1 Heo; <strong>Tứ quý</strong> chặt được 1 Heo, Đôi Heo và 3 Đôi thông; <strong>4 Đôi thông</strong> chặt được cả Tứ quý!
           </li>
           <li>
             <strong>Tới Trắng:</strong> Chia bài xong có ngay <em>Sảnh Rồng (3→A)</em>, <em>Tứ quý Heo</em>, <em>5 Đôi thông</em> hoặc <em>6 Đôi</em> sẽ thắng lập tức!

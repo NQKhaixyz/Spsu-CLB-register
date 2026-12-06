@@ -67,7 +67,7 @@ export function blackjackRoomFrames(before: Room | undefined, after: Room | unde
   return frames;
 }
 
-function WagerField({ max, initial, disabled, label, fieldLabel = "Mức cược (credits)", onWager, onChip }: {
+function WagerField({ max, initial, disabled, label, fieldLabel = "Mức cược (hạt dẻ)", onWager, onChip }: {
   max: number; initial?: number; disabled: boolean; label: string; fieldLabel?: string; onWager: (stake: number) => void; onChip: () => void;
 }) {
   const [draft, setDraft] = useState(() => ({
@@ -106,12 +106,12 @@ function WagerField({ max, initial, disabled, label, fieldLabel = "Mức cược
         </span>}
       </span>
       <div><span>Tổng cược đang chọn</span>
-        <output aria-live="polite">{formatCredits(usableStake * 100)} <small>credits</small></output>
+        <output aria-live="polite">{formatCredits(usableStake * 100)} <small>hạt dẻ</small></output>
       </div>
     </div>
     <div className="blackjack-chip-rack" role="group" aria-label="Chọn chip">
       {chips.map(chip => <button key={chip.credits} type="button" className="blackjack-chip" data-chip={chip.color}
-        disabled={disabled || usableStake + chip.credits > max} aria-label={`Thêm ${chip.credits} credits`}
+        disabled={disabled || usableStake + chip.credits > max} aria-label={`Thêm ${chip.credits} hạt dẻ`}
         onClick={() => { update(chip); onChip(); }}>
         <span aria-hidden="true">{chip.label}</span>
       </button>)}
@@ -155,7 +155,7 @@ function RoomRoster({ room, memberId, finished, frame }: { room: Room; memberId:
             </small></div>
             {active && <span className="blackjack-room-turn">Đến lượt</span>}
           </div>
-          {room.state === "waiting" && <p>{seat.stake ? `Đã cược ${formatCredits(seat.stake * 100)} credits` : "Chờ đặt cược"}</p>}
+          {room.state === "waiting" && <p>{seat.stake ? `Đã cược ${formatCredits(seat.stake * 100)} hạt dẻ` : "Chờ đặt cược"}</p>}
           {room.state !== "waiting" && visibleHands.some(hand => hand.cards.length > 0) && <div className="blackjack-room-mini-hands">
             {visibleHands.map((hand, handIdx) => hand.cards.length ? <div className="blackjack-mini-hand" key={handIdx}>
               <div className="blackjack-mini-cards">
@@ -169,7 +169,7 @@ function RoomRoster({ room, memberId, finished, frame }: { room: Room; memberId:
               <span className="blackjack-mini-score">{blackjackValue(hand.cards).total} điểm</span>
             </div> : null)}
           </div>}
-          {finished && seat.netCents !== undefined && <strong data-room-net={Math.sign(seat.netCents)}>{signed(seat.netCents)} credits</strong>}
+          {finished && seat.netCents !== undefined && <strong data-room-net={Math.sign(seat.netCents)}>{signed(seat.netCents)} hạt dẻ</strong>}
         </li>;
       })}
     </ol>
@@ -262,8 +262,8 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
         {focusRoomId && room.id !== focusRoomId && <p className="games-note" role="status">
           {chosenRoomUnavailable ? "Phòng đã chọn vừa đóng. Bạn đang ở phòng của mình" : "Bạn đang ở phòng khác. Rời phòng này để vào phòng đã chọn"}
         </p>}
-        <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Xì Dách Chị Sóc Nâu">
-          <p className="blackjack-felt-watermark" aria-hidden="true">XÌ DÁCH TRẢ 3:2 · CHỊ SÓC NÂU RÚT TỚI 17</p>
+        <section className="blackjack-table blackjack-room-table" data-state={room.state} aria-label="Bàn Xì dách Chị Sóc Nâu">
+          <p className="blackjack-felt-watermark" aria-hidden="true">Xì dách trả 3:2 · Chị Sóc Nâu rút tới 17</p>
           <div className="blackjack-dealer">
             <div className="blackjack-seat">
               <h2><Spade size={16} aria-hidden="true" /> Chị Sóc Nâu chia bài</h2>
@@ -273,12 +273,12 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
           </div>
           <div className="blackjack-table-line" role="status" data-outcome={finishing && net !== undefined ? (net > 0 ? "win" : net < 0 ? "loss" : "push") : undefined}>
             {frame ? <span>{frame.status}</span> : finishing ? <span>
-              {room.result && <><strong>{signed(room.result.netCents)} credits</strong> · </>}Kết thúc ván
+              {room.result && <><strong>{signed(room.result.netCents)} hạt dẻ</strong> · </>}Kết thúc ván
             </span> : room.state === "waiting" ? <span>Bàn đang nhận cược</span> :
               <span>{yourTurn ? "Đến lượt bạn" : <>Lượt của <MemberName memberId={room.activeMemberId} /></>}</span>}
           </div>
           {room.state === "waiting" ? <div className="blackjack-table-betting">
-            {seat?.stake ? <p>Đang giữ cược {formatCredits(seat.stake * 100)} credits</p> :
+            {seat?.stake ? <p>Đang giữ cược {formatCredits(seat.stake * 100)} hạt dẻ</p> :
               !!room.nextStake && room.nextStake > maxStake && <p>Số dư chưa đủ cho mức cược đã chọn</p>}
             {!seat?.stake && betCount >= BLACKJACK_ROOM_CAPACITY ?
               <p>Ván này đủ 6 người cược. Bạn có thể quan sát và chờ ván sau</p> :
@@ -295,7 +295,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
                 aria-current={yourTurn && room.handIndex === index ? "step" : undefined}>
                 <div className="blackjack-hand-meta">
                   <strong className="blackjack-hand-chip">
-                    <span aria-hidden="true" />{hands.length > 1 && `Tay ${index + 1} · `}{formatCredits(hand.stake * 100)} credits
+                    <span aria-hidden="true" />{hands.length > 1 && `Tay ${index + 1} · `}{formatCredits(hand.stake * 100)} hạt dẻ
                   </strong>
                   {hand.cards.length > 0 && <span className="blackjack-score">{blackjackValue(hand.cards).total} điểm</span>}
                 </div>
@@ -326,7 +326,7 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
             {!watching && <div className="blackjack-actions">
               <Button disabled={locked || !yourTurn} onClick={() => move("hit")}><Plus size={17} aria-hidden="true" /> Rút bài</Button>
               <Button variant="secondary" className="bj-stand-btn" disabled={locked || !yourTurn} onClick={() => move("stand")}><Square size={15} aria-hidden="true" /> Dừng</Button>
-              <Button variant="secondary" className="bj-double-btn" disabled={locked || !yourTurn || !room.canDouble} onClick={() => move("double")}>Gấp đôi</Button>
+              <Button variant="secondary" className="bj-double-btn" disabled={locked || !yourTurn || !room.canDouble} onClick={() => move("double")}>gấp đôi</Button>
               <Button variant="secondary" className="bj-split-btn" disabled={locked || !yourTurn || !room.canSplit} onClick={() => move("split")}><Layers2 size={16} aria-hidden="true" /> Tách bài</Button>
             </div>}
             {seat?.left && <p className="games-caption">Bạn đã rời bàn, kết quả sẽ được ghi khi ván kết thúc</p>}
@@ -334,8 +334,8 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
           {room.state === "finished" && <>
             <h2>{finishing ? "Kết quả ván" : "Chờ Chị Sóc Nâu"}</h2>
             {finishing && room.result && <div className="blackjack-room-actions">
-              <span>Nhận về <strong>{formatCredits(room.result.payoutCents)} credits</strong></span>
-              <span>Thay đổi từ phần cược <strong>{signed(room.result.walletChangeCents)} credits</strong></span>
+              <span>Nhận về <strong>{formatCredits(room.result.payoutCents)} hạt dẻ</strong></span>
+              <span>Thay đổi từ phần cược <strong>{signed(room.result.walletChangeCents)} hạt dẻ</strong></span>
             </div>}
             <div className="blackjack-room-actions">
               {host && <Button disabled={locked} onClick={() => changeRoom("blackjackRoomNext")}>Mở ván mới</Button>}
@@ -343,10 +343,10 @@ export default function BlackjackRooms({ view, memberId, walletVersion, frame, d
             </div>
           </>}
           {room.state !== "waiting" && !seat?.left && <details className="blackjack-next-wager">
-            <summary>Mức cược ván sau{room.nextStake ? ` · ${formatCredits(room.nextStake * 100)} credits` : ""}</summary>
+            <summary>Mức cược ván sau{room.nextStake ? ` · ${formatCredits(room.nextStake * 100)} hạt dẻ` : ""}</summary>
             <p className="games-caption">Phòng sẽ dùng mức đã chọn khi mở ván mới nếu số dư đủ và còn chỗ</p>
             <WagerField key={`${room.round}:ván-sau:${room.nextStake ?? 0}`} max={stakeLimit} initial={room.nextStake} disabled={locked}
-              fieldLabel="Mức cược ván sau (credits)" label="Lưu cược ván sau"
+              fieldLabel="Mức cược ván sau (hạt dẻ)" label="Lưu cược ván sau"
               onWager={stake => bet(stake, true)} onChip={() => play("chip")} />
             {!!room.nextStake && <Button variant="secondary" disabled={locked} onClick={() => bet(0, true)}>Bỏ cược ván sau</Button>}
           </details>}

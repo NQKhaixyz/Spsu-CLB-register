@@ -394,7 +394,7 @@ test("Wagered Tiến Lên supports atomic credits, 50% loan auto-repay, Cupid pa
   // Insufficient joiner rejected
   t.setBalance(t.third, 5_000);
   clearPendingCreditEntries(t.club.games);
-  assert.throws(() => t.run(t.third, parseTienLenCommand({ kind: "join", id: r.id })), /không đủ credits/);
+  assert.throws(() => t.run(t.third, parseTienLenCommand({ kind: "join", id: r.id })), /không đủ hạt dẻ/);
 
   // Guest joins and host starts -> atomic debit of 10_000 each (pot 20_000)
   t.run(t.guest, parseTienLenCommand({ kind: "join", id: r.id }));

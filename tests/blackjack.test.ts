@@ -160,8 +160,8 @@ test("Double takes one card, dealer stands on soft 17, and double and split requ
   start(view().blackjack.maxStake, ["8", "10", "8", "7"]);
   assert.equal(view().blackjack.active?.canDouble, false);
   assert.equal(view().blackjack.active?.canSplit, false);
-  assert.throws(() => move("double"), /không đủ credits/);
-  assert.throws(() => move("split"), /không đủ credits/);
+  assert.throws(() => move("double"), /không đủ hạt dẻ/);
+  assert.throws(() => move("split"), /không đủ hạt dẻ/);
   assert.equal(view().wallet.balanceCents, 0);
   assert.deepEqual(pendingCreditEntries(club.games)?.map(entry => [entry.label, entry.changeCents]), [
     ["Blackjack · Đặt cược", -10_000], ["Blackjack · Gấp đôi", -10_000],

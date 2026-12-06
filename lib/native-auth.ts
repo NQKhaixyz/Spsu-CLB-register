@@ -185,7 +185,7 @@ export async function loginCreditIssuer(request: Request, data: Record<string, u
     await db().prepare("INSERT OR IGNORE INTO auth_accounts(id,login,user_id,display_name,email,password_hash) VALUES(?,?,?,?,'',?)")
       .bind(creditIssuer.id, creditIssuer.login, creditIssuer.userId, creditIssuer.name, initialHash).run();
     const created = await query.first<Pick<Account, "password_hash">>();
-    if (created?.password_hash !== initialHash) throw new AuthError("Chưa khởi tạo được tài khoản cấp credits.", 409);
+    if (created?.password_hash !== initialHash) throw new AuthError("Chưa khởi tạo được tài khoản cấp hạt dẻ.", 409);
   }
   return issueSession(creditIssuer.id);
 }
@@ -200,7 +200,7 @@ export async function logoutCreditIssuer(request: Request) {
 
 export async function changeCreditIssuerPassword(request: Request, data: Record<string, unknown>) {
   const issuer = await getCreditIssuer(request);
-  if (!issuer) throw new AuthError("Vui lòng đăng nhập tài khoản cấp credits.", 401);
+  if (!issuer) throw new AuthError("Vui lòng đăng nhập tài khoản cấp hạt dẻ.", 401);
   await attempt(request, "credit-issuer-password", 12);
   const current = validatePassword(data.currentPassword);
   const password = validatePassword(data.password);

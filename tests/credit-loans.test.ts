@@ -183,7 +183,7 @@ test("Personal loan top-ups enforce a one-million-credit cap on outstanding debt
   submit(a, "borrow", 2);
   const full = view(a);
   assert.equal(full.debtCents, String(limit));
-  assert.throws(() => submit(a, "borrow", 1), /1\.000\.000 credits/);
+  assert.throws(() => submit(a, "borrow", 1), /1\.000\.000 hạt dẻ/);
   applyCreditLoanCommand(club, a.id, first, at + 1);
   assert.deepEqual(view(a), full);
 

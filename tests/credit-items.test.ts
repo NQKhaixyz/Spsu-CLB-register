@@ -97,7 +97,7 @@ test("A hammer charges for zero, floors a half-credit result and accepts only el
   assert.equal(view(b).balanceCents, "500001");
   assert.equal(view(a).hammersPurchased, 2);
   set(a, HAMMER_PRICE_CENTS - 1);
-  assert.throws(() => hammer(a, b, 50), /1\.500 credits/);
+  assert.throws(() => hammer(a, b, 50), /1\.500 hạt dẻ/);
   assert.equal(view(b).balanceCents, "500001");
   assert.deepEqual(Object.keys(creditsRanking(club, 0).rows[0]).sort(), ["balanceCents", "memberId", "name", "rank"]);
   const command = { ...data(b), kind: "hammer", targetMemberId: a.id } as const;

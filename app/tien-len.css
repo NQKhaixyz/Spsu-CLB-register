@@ -84,7 +84,6 @@
   font-size: 0.72rem;
   font-weight: 850;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: #c87616;
 }
 
@@ -164,7 +163,6 @@
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--tl-muted);
 }
 
@@ -603,7 +601,6 @@
 }
 
 .tl-code-form .tl-input {
-  text-transform: uppercase;
   letter-spacing: 0.12em;
   font-weight: 850;
 }
@@ -810,7 +807,6 @@
   font-size: clamp(0.75rem, 1.5vw, 0.95rem);
   font-weight: 900;
   letter-spacing: 0.24em;
-  text-transform: uppercase;
   color: rgba(255, 252, 236, 0.22);
   white-space: nowrap;
   pointer-events: none;
@@ -1335,7 +1331,6 @@
   font-size: 0.72rem;
   font-weight: 850;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: #b8680a;
 }
 
@@ -1491,7 +1486,6 @@
   font-size: 0.74rem;
   font-weight: 900;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: #a65704;
 }
 
@@ -1681,7 +1675,6 @@
   font-size: 0.84rem;
   font-weight: 900;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--tl-muted);
 }
 

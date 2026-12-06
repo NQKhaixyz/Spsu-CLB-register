@@ -218,7 +218,7 @@ test("Baccarat deal updates atomic Credits, shoe, idempotency, loan repayment, a
     id: crypto.randomUUID(),
     walletVersion: vCupid.walletVersion,
     bets: { player: 60, banker: 0, tie: 0, playerPair: 0, bankerPair: 0 },
-  }, t.at()), /không đủ credits/);
+  }, t.at()), /không đủ hạt dẻ/);
 });
 
 test("Live 24/7 Baccarat table rotates continuously with 0 players, migrates legacy shoe, and fast-forwards idle gaps", () => {

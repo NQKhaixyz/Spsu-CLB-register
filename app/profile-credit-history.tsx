@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCredits } from "../lib/games";
+import { displayGameCurrency } from "../lib/display-message";
 import type { CreditDebtHistoryView, CreditDebtKind, CreditHistoryEntry } from "../lib/credit-history";
 import { Button } from "./ui";
 
@@ -14,7 +15,7 @@ const day = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: "As
 const axis = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 });
 const debtEvent: Record<CreditDebtKind, string> = {
   opening: "Dư nợ lúc bắt đầu ghi",
-  loan: "Vay credits",
+  loan: "Vay hạt dẻ",
   repayment: "Trả nợ",
   automatic: "Tự trả nợ",
   cupidSplit: "Tách dư nợ từ ví chung",
@@ -29,14 +30,14 @@ function CreditBalanceChart({ entries, balanceCents }: { entries: CreditHistoryE
     points.unshift({ label: "Trước khoản đầu đang xem", balance: oldest.balanceCents - oldest.changeCents });
   }
   if (points.at(-1)?.balance !== balanceCents) points.push({ label: "Hiện tại", balance: balanceCents });
-  return <figure className="credit-history-chart" aria-label="Đồ thị số dư credits">
+  return <figure className="credit-history-chart" aria-label="Đồ thị số dư hạt dẻ">
     <ResponsiveContainer width="100%" height={172} minWidth={0}>
       <LineChart data={points} margin={{ top: 12, right: 10, bottom: 8, left: 2 }}>
         <CartesianGrid vertical={false} stroke="var(--line)" />
         <XAxis dataKey="label" hide />
         <YAxis width={50} domain={["auto", "auto"]} tickLine={false} axisLine={false}
           tickFormatter={value => axis.format(Number(value) / 100)} />
-        <Tooltip formatter={value => [formatCredits(Number(value)), "Số dư credits"]} />
+        <Tooltip formatter={value => [formatCredits(Number(value)), "Số dư hạt dẻ"]} />
         <Line type="stepAfter" dataKey="balance" stroke="var(--green)" strokeWidth={2.5}
           dot={points.length < 10 ? { r: 3, fill: "var(--green)" } : false} isAnimationActive={false} />
       </LineChart>
@@ -73,8 +74,8 @@ function CreditDebtChart({ debt }: { debt: CreditDebtHistoryView }) {
             <strong>{point.event}</strong>
             {point.at !== undefined && <time dateTime={new Date(point.at).toISOString()}>{(point.dayOnly ? day : clock).format(point.at)}</time>}
             <dl>
-              <div><dt>Dư nợ</dt><dd>{formatCredits(BigInt(point.debtCents))} credits</dd></div>
-              {point.repaidCents !== null && <div><dt>Đã trả</dt><dd>{formatCredits(point.repaidCents)} credits</dd></div>}
+              <div><dt>Dư nợ</dt><dd>{formatCredits(BigInt(point.debtCents))} hạt dẻ</dd></div>
+              {point.repaidCents !== null && <div><dt>Đã trả</dt><dd>{formatCredits(point.repaidCents)} hạt dẻ</dd></div>}
             </dl>
           </div>;
         }} />
@@ -99,7 +100,7 @@ export function ProfileCreditHistory({ memberId }: { memberId: string }) {
     try {
       const response = await fetch("/api/games/history?" + params, { signal, cache: "no-store" });
       const next = await response.json() as CreditHistoryPage & { error?: string };
-      if (!response.ok) throw new Error(next.error || "Chưa tải được lịch sử credits");
+      if (!response.ok) throw new Error(next.error || "Chưa tải được lịch sử hạt dẻ");
       if (!signal?.aborted) setPage(previous => {
         if (!cursor || !previous || previous.recordedSince !== next.recordedSince) return next;
         if (cursor.source === "debt") return { ...previous, balanceCents: next.balanceCents,
@@ -108,7 +109,7 @@ export function ProfileCreditHistory({ memberId }: { memberId: string }) {
           debt: { ...previous.debt, ...next.debt, entries: previous.debt.entries, before: previous.debt.before } };
       });
     } catch (reason) {
-      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : "Chưa tải được lịch sử credits");
+      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : "Chưa tải được lịch sử hạt dẻ");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -119,16 +120,16 @@ export function ProfileCreditHistory({ memberId }: { memberId: string }) {
     return () => controller.abort();
   }, [load]);
 
-  return <section className="profile-credit-history" aria-label="Lịch sử biến động credits">
+  return <section className="profile-credit-history" aria-label="Lịch sử biến động hạt dẻ">
     {error && <p className="hint" role="alert">{error}</p>}
-    {!page && loading && <p className="hint" role="status">Đang tải lịch sử credits</p>}
+    {!page && loading && <p className="hint" role="status">Đang tải lịch sử hạt dẻ</p>}
     {!page && error && <Button variant="secondary" onClick={() => void load()}>Thử lại</Button>}
     {page && <>
       <div className="credit-history-balance">
-        <span>Số dư hiện tại</span><strong>{formatCredits(page.balanceCents)} credits</strong>
+        <span>Số dư hiện tại</span><strong>{formatCredits(page.balanceCents)} hạt dẻ</strong>
       </div>
       <div className="credit-history-balance credit-debt-balance">
-        <span>Dư nợ hiện tại</span><strong>{formatCredits(BigInt(page.debt.debtCents))} credits</strong>
+        <span>Dư nợ hiện tại</span><strong>{formatCredits(BigInt(page.debt.debtCents))} hạt dẻ</strong>
       </div>
       <CreditBalanceChart entries={page.entries} balanceCents={page.balanceCents} />
       <section className="credit-debt-history" aria-label="Biến động nợ">
@@ -142,13 +143,13 @@ export function ProfileCreditHistory({ memberId }: { memberId: string }) {
       </p>}
       {page.entries.length ? <ol className="credit-history-entries">
         {page.entries.map(entry => <li key={entry.sequence}>
-          <div><strong>{entry.label}</strong><time dateTime={new Date(entry.at).toISOString()}>{(entry.dayOnly ? day : clock).format(entry.at)}</time></div>
+          <div><strong>{displayGameCurrency(entry.label)}</strong><time dateTime={new Date(entry.at).toISOString()}>{(entry.dayOnly ? day : clock).format(entry.at)}</time></div>
           <div>
             <strong data-change={Math.sign(entry.changeCents)}>{entry.changeCents > 0 ? "+" : ""}{formatCredits(entry.changeCents)}</strong>
             {entry.balanceCents !== null && <small>Dư {formatCredits(entry.balanceCents)}</small>}
           </div>
         </li>)}
-      </ol> : <p className="hint">Chưa có biến động credits được ghi nhận</p>}
+      </ol> : <p className="hint">Chưa có biến động hạt dẻ được ghi nhận</p>}
       {page.before !== undefined && <Button variant="secondary" disabled={loading}
         onClick={() => void load({ source: "balance", before: page.before! })}>
         {loading ? "Đang tải" : "Xem thêm"}

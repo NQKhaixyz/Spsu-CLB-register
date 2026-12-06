@@ -120,8 +120,8 @@ function MascotPawn({ seat, size = "panel" }: { seat: number; size?: "board" | "
       <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
         {profile.id === "cat" && (
           <>
-            <path d="M9 19 L7.5 5.5 L18.5 12 Z" fill={profile.color} stroke="#fff8e6" strokeWidth="2" strokeLinejoin="round" />
-            <path d="M31 19 L32.5 5.5 L21.5 12 Z" fill={profile.color} stroke="#fff8e6" strokeWidth="2" strokeLinejoin="round" />
+            <path d="M9 19 l7.5 5.5 L18.5 12 Z" fill={profile.color} stroke="#fff8e6" strokeWidth="2" strokeLinejoin="round" />
+            <path d="M31 19 l32.5 5.5 L21.5 12 Z" fill={profile.color} stroke="#fff8e6" strokeWidth="2" strokeLinejoin="round" />
             <path d="M10.8 16.5 L10 9.4 L16 13.2 Z" fill={profile.soft} />
             <path d="M29.2 16.5 L30 9.4 L24 13.2 Z" fill={profile.soft} />
             <circle cx="20" cy="23.5" r="13" fill={profile.color} stroke="#fff8e6" strokeWidth="2" />
@@ -369,13 +369,13 @@ function CityBoard({
     : undefined;
 
   return (
-    <div className="city-board" aria-label="Bàn Phố Mèo Tỷ Phú gồm 24 ô">
+    <div className="city-board" aria-label="Bàn Phố Mèo tỷ phú gồm 24 ô">
       <div className="city-map" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={boardArt} width={1024} height={1024} alt="" />
         <div className="city-map-name">
-          <span>CỜ TỶ PHÚ 24 Ô</span>
-          <strong>Phố Mèo Tỷ Phú</strong>
+          <span>Cờ tỷ phú 24 ô</span>
+          <strong>Phố Mèo tỷ phú</strong>
         </div>
       </div>
 
@@ -533,7 +533,7 @@ function CardOverlay({ stage, dismiss }: { stage: Stage; dismiss: () => void }) 
           <div className="pm-flip-back" aria-hidden="true">
             <div className="pm-flip-back-crest">
               <Sparkles size={26} />
-              <span>PHỐ MÈO</span>
+              <span>Phố Mèo</span>
               <small>{deckTitles[drawn.deck]}</small>
             </div>
           </div>
@@ -602,11 +602,11 @@ function CreditsSettlementCard({ room, memberId }: { room: Room; memberId: strin
   const deltaTone = myDelta === undefined ? undefined : myDelta > 0 ? "gain" : myDelta < 0 ? "loss" : "flat";
 
   return (
-    <section className="pm-settlement" aria-label="Quyết toán Credits">
+    <section className="pm-settlement" aria-label="Quyết toán hạt dẻ">
       <div className="pm-settlement-head">
         <span className="pm-settlement-badge">
           {settlement?.refunded ? <Coins size={15} /> : <Crown size={15} />}
-          {settlement?.refunded ? "Hoàn trả Credits" : "Quyết toán Credits"}
+          {settlement?.refunded ? "Hoàn trả hạt dẻ" : "Quyết toán hạt dẻ"}
         </span>
         {winner && !settlement?.refunded && (
           <strong className="pm-settlement-winner">
@@ -618,24 +618,24 @@ function CreditsSettlementCard({ room, memberId }: { room: Room; memberId: strin
         {(room.stake ?? 0) > 0 && (
           <div>
             <dt>Mức cược mỗi người</dt>
-            <dd>{money(room.stake!)} credits</dd>
+            <dd>{money(room.stake!)} hạt dẻ</dd>
           </div>
         )}
         <div>
           <dt>Tổng quỹ thưởng (Pot)</dt>
-          <dd className="pm-settlement-pot">{formatCredits(potCents)} credits</dd>
+          <dd className="pm-settlement-pot">{formatCredits(potCents)} hạt dẻ</dd>
         </div>
         {loanRepay > 0 && (
           <div>
             <dt>Tự trả nợ (50% lãi ròng)</dt>
-            <dd className="pm-settlement-loan">−{formatCredits(loanRepay)} credits</dd>
+            <dd className="pm-settlement-loan">−{formatCredits(loanRepay)} hạt dẻ</dd>
           </div>
         )}
         {myDelta !== undefined && (
           <div className="pm-settlement-net" data-delta={deltaTone}>
             <dt>Biến động ví của bạn</dt>
             <dd>
-              {myDelta > 0 ? `+${formatCredits(myDelta)}` : formatCredits(myDelta)} credits
+              {myDelta > 0 ? `+${formatCredits(myDelta)}` : formatCredits(myDelta)} hạt dẻ
             </dd>
           </div>
         )}
@@ -1004,7 +1004,7 @@ function TurnControls({
             {phase.kind === "waiting" ? <Coins size={15} /> : <Lock size={14} />}
             {phase.kind === "waiting" ? "Quỹ thưởng dự kiến" : "Quỹ thưởng (Pot)"}
           </span>
-          <strong>{formatCredits(livePotCents)} credits</strong>
+          <strong>{formatCredits(livePotCents)} hạt dẻ</strong>
           <small>{phase.kind === "waiting" ? `${money(roomStake)}/người · Chưa trừ` : "Đã khóa cược · Hạng #1 ăn 100%"}</small>
         </div>
       )}
@@ -1029,7 +1029,7 @@ function TurnControls({
         <div className="city-wait-box">
           {roomStake > 0 && (
             <p className="pm-stake-note">
-              Bàn cược <strong>{money(roomStake)} credits/người</strong>. Credits chỉ bị trừ khi chủ phòng bấm Bắt đầu ván.
+              Bàn cược <strong>{money(roomStake)} credits/người</strong>. hạt dẻ chỉ bị trừ khi chủ phòng bấm Bắt đầu ván.
             </p>
           )}
           <div className="city-buttons">
@@ -1142,12 +1142,12 @@ function TurnControls({
 
 function Guide({ close }: { close: () => void }) {
   return (
-    <Dialog title="Cách chơi Phố Mèo Tỷ Phú" onClose={close} wide className="city-guide">
+    <Dialog title="Cách chơi Phố Mèo tỷ phú" onClose={close} wide className="city-guide">
       <ol className="city-rule-list">
         <li>
-          <strong>Vào bàn &amp; Mức cược Credits</strong>
+          <strong>Vào bàn &amp; Mức cược hạt dẻ</strong>
           <p>
-            Chơi tập với máy (miễn phí) hoặc mở phòng 2–4 người chọn chế độ Chơi vui (0 credits) hay cược Credits. Credits chỉ
+            Chơi tập với máy (miễn phí) hoặc mở phòng 2–4 người chọn chế độ Chơi vui (0 hạt dẻ) hay cược hạt dẻ. hạt dẻ chỉ
             bị trừ khi chủ phòng bấm Bắt đầu ván. Người xếp hạng #1 chung cuộc nhận 100% quỹ thưởng!
           </p>
         </li>
@@ -1441,21 +1441,21 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
   const roomPotCents = room?.potCents ?? (roomStake > 0 ? roomStake * (room?.players.length ?? 0) * 100 : 0);
 
   return (
-    <section className="city-game" aria-label="Phố Mèo Tỷ Phú">
+    <section className="city-game" aria-label="Phố Mèo tỷ phú">
       {!room ? (
         <>
           <header className="city-lobby-bar">
             <div className="city-lobby-brand">
               <span className="city-lobby-eyebrow">
-                <Crown size={13} aria-hidden="true" /> VIP CASINO BOARD GAME
+                <Crown size={13} aria-hidden="true" /> VIP casino board game
               </span>
-              <strong className="city-lobby-title">Phố Mèo Tỷ Phú</strong>
+              <strong className="city-lobby-title">Phố Mèo tỷ phú</strong>
             </div>
             {balanceCents !== undefined && (
               <div className="games-wallet" data-city-balance={balanceCents}>
                 <Coins size={19} aria-hidden="true" />
                 <div>
-                  <span>Số dư credits</span>
+                  <span>Số dư hạt dẻ</span>
                   <strong>{formatCredits(balanceCents)}</strong>
                 </div>
               </div>
@@ -1468,15 +1468,15 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
               src={coverArt}
               width={1408}
               height={768}
-              alt="Mô hình Phố Mèo Tỷ Phú với các chú mèo cầm xu vàng, tàu điện và hồ sen đèn lồng"
+              alt="Mô hình Phố Mèo tỷ phú với các chú mèo cầm xu vàng, tàu điện và hồ sen đèn lồng"
             />
             <div className="city-hero-copy">
               <p>
-                <Sparkles size={14} aria-hidden="true" /> CỜ TỶ PHÚ 3D · PHỐ MÈO
+                <Sparkles size={14} aria-hidden="true" /> Cờ tỷ phú 3D · Phố mèo
               </p>
-              <h1>Phố Mèo Tỷ Phú</h1>
+              <h1>Phố Mèo tỷ phú</h1>
               <p>
-                Tung xúc xắc 3D, dẫn linh vật dạo phố đèn lồng, xây nhà đẹp, đấu giá kín và tranh quỹ thưởng Credits cùng
+                Tung xúc xắc 3D, dẫn linh vật dạo phố đèn lồng, xây nhà đẹp, đấu giá kín và tranh quỹ thưởng hạt dẻ cùng
                 đồng đội trên bàn 24 ô!
               </p>
               <div className="city-mascot-strip" aria-hidden="true">
@@ -1541,7 +1541,7 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
                           <span className="pm-room-stake-pill" data-wager={itemStake > 0 || undefined}>
                             {itemStake > 0 ? (
                               <>
-                                <Coins size={12} aria-hidden="true" /> Cược {money(itemStake)} credits
+                                <Coins size={12} aria-hidden="true" /> Cược {money(itemStake)} hạt dẻ
                               </>
                             ) : (
                               "Chơi vui · Miễn phí"
@@ -1553,7 +1553,7 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
                           disabled={busy || cantAfford}
                           onClick={() => send("join", { id: item.id })}
                         >
-                          {cantAfford ? "Thiếu credits" : "Vào phòng"}
+                          {cantAfford ? "Thiếu hạt dẻ" : "Vào phòng"}
                         </Button>
                       </li>
                     );
@@ -1585,9 +1585,9 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
           <header className="city-table-header" {...roomAnchor(room.id)}>
             <div className="city-table-title">
               <p>
-                <Landmark size={14} /> CỜ TỶ PHÚ 3D
+                <Landmark size={14} /> Cờ tỷ phú 3D
               </p>
-              <h1>Phố Mèo Tỷ Phú</h1>
+              <h1>Phố Mèo tỷ phú</h1>
               {roomStake > 0 && (
                 <span className="pm-header-pot" data-locked={room.phase.kind !== "waiting" || undefined}>
                   <Coins size={14} aria-hidden="true" />
@@ -1711,13 +1711,13 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
       {guide && <Guide close={() => setGuide(false)} />}
 
       {create && (
-        <Dialog title="Tạo phòng Phố Mèo Tỷ Phú" onClose={() => setCreate(false)} busy={busy}>
+        <Dialog title="Tạo phòng Phố Mèo tỷ phú" onClose={() => setCreate(false)} busy={busy}>
           <form
             className="pm-create-form"
             onSubmit={async event => {
               event.preventDefault();
               if (!stakeValid) {
-                setError(`Mức cược cần là số nguyên từ 0 đến ${money(maxStake)} credits`);
+                setError(`Mức cược cần là số nguyên từ 0 đến ${money(maxStake)} hạt dẻ`);
                 return;
               }
               if (await send("create", { seats, solo: false, stake: parsedStake })) setCreate(false);
@@ -1735,12 +1735,12 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
 
             <div className="pm-stake-picker">
               <div className="pm-stake-picker-head">
-                <label htmlFor="pm-stake-input">Mức cược Credits mỗi người</label>
+                <label htmlFor="pm-stake-input">Mức cược hạt dẻ mỗi người</label>
                 {balanceCents !== undefined && (
                   <small>Khả dụng: {formatCredits(balanceCents)} cr</small>
                 )}
               </div>
-              <div className="casino-quick-bets" role="group" aria-label="Chọn nhanh mức cược Credits">
+              <div className="casino-quick-bets" role="group" aria-label="Chọn nhanh mức cược hạt dẻ">
                 {stakePresets.map(preset => (
                   <button
                     key={preset}
@@ -1776,16 +1776,16 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
                 {parsedStake > 0 ? (
                   <>
                     <strong>
-                      <Coins size={15} aria-hidden="true" /> Quỹ thưởng tối đa: {money(parsedStake * seats)} credits ({seats} người)
+                      <Coins size={15} aria-hidden="true" /> Quỹ thưởng tối đa: {money(parsedStake * seats)} hạt dẻ ({seats} người)
                     </strong>
                     <small>
-                      Credits chỉ bị trừ khi chủ phòng bấm Bắt đầu ván. Người xếp hạng #1 chung cuộc nhận 100% quỹ thưởng!
+                      Hạt dẻ chỉ bị trừ khi chủ phòng bấm Bắt đầu ván. Người xếp hạng #1 chung cuộc nhận 100% quỹ thưởng!
                     </small>
                   </>
                 ) : (
                   <>
-                    <strong>Chế độ chơi vui · 0 credits</strong>
-                    <small>Không trừ credits trong ví — thoải mái rủ đồng đội dạo Phố Mèo!</small>
+                    <strong>Chế độ chơi vui · 0 hạt dẻ</strong>
+                    <small>Không trừ hạt dẻ trong ví — thoải mái rủ đồng đội dạo Phố Mèo!</small>
                   </>
                 )}
               </div>
@@ -1803,12 +1803,12 @@ export default function NhipPho({ memberId, focusRoomId }: { memberId: string; f
       )}
 
       {leaving && (
-        <Dialog title="Rời phòng Phố Mèo Tỷ Phú" busy={busy} onClose={() => setLeaving(false)}>
+        <Dialog title="Rời phòng Phố Mèo tỷ phú" busy={busy} onClose={() => setLeaving(false)}>
           <p>
             {room?.phase.kind === "waiting"
-              ? "Bạn có thể vào lại khi phòng còn chỗ. Chưa trừ credits."
+              ? "Bạn có thể vào lại khi phòng còn chỗ. Chưa trừ hạt dẻ."
               : roomStake > 0
-                ? `Rời phòng giữa ván sẽ bỏ lượt, mất toàn bộ tài sản trên bàn và mất ${money(roomStake)} credits đã cược.`
+                ? `Rời phòng giữa ván sẽ bỏ lượt, mất toàn bộ tài sản trên bàn và mất ${money(roomStake)} hạt dẻ đã cược.`
                 : "Rời phòng sẽ bỏ lượt và toàn bộ tài sản của bạn trong ván này."}
           </p>
           <div className="city-buttons">

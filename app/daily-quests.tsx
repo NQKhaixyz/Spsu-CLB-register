@@ -31,15 +31,15 @@ const endpoint = "/api/games/quests";
 const numberFormat = new Intl.NumberFormat("vi-VN");
 
 const gameLabels: Record<DailyQuestGame, string> = {
-  "tien-len": "Tiến Lên",
-  "co-ca-ngua": "Cá Ngựa",
+  "tien-len": "Tiến lên",
+  "co-ca-ngua": "Cá ngựa",
   "nhip-pho": "Phố Mèo",
   baccarat: "Baccarat",
-  blackjack: "Xì Dách",
+  blackjack: "Xì dách",
   "mystery-box": "Roulette 3D",
   xo: "Cờ XO",
-  coinflip: "Tung Xu",
-  wheel: "Vòng Quay",
+  coinflip: "Tung xu",
+  wheel: "Vòng quay",
 };
 
 type FilterMode = "all" | "ready" | "pending" | "claimed";
@@ -134,9 +134,9 @@ export default function DailyQuestsPanel({
       if (soundEnabled) playSound("gain");
       const gained = data.claimedCredits ?? 0;
       const loanNote = data.loanRepaymentCents
-        ? ` (tự trả nợ -${formatCredits(data.loanRepaymentCents)} credits)`
+        ? ` (tự trả nợ -${formatCredits(data.loanRepaymentCents)} hạt dẻ)`
         : "";
-      setNotice(`+${numberFormat.format(gained)} Hạt Dẻ Credits đã vào ví${loanNote}!`);
+      setNotice(`+${numberFormat.format(gained)} hạt dẻ đã vào ví${loanNote}!`);
       onBalanceChange?.(data.balanceCents);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Chưa nhận được thưởng nhiệm vụ");
@@ -173,7 +173,7 @@ export default function DailyQuestsPanel({
   const capPct = Math.min(100, Math.round((earnedCredits / maxCredits) * 100));
   const playedSet = new Set(view?.playedGames ?? []);
   const allGames = view?.allGames ?? (Object.keys(gameLabels) as DailyQuestGame[]);
-  const resetText = view ? formatResetCountdown(view.resetAt - nowMs) : "00:00 VN";
+  const resetText = view ? formatResetCountdown(view.resetAt - nowMs) : "00:00 Vn";
 
   return (
     <section className="dq-shell" aria-labelledby="dq-heading">
@@ -184,7 +184,7 @@ export default function DailyQuestsPanel({
           </div>
           <div className="dq-title-wrap">
             <span className="dq-eyebrow">
-              <Gift size={13} aria-hidden="true" /> THỬ THÁCH MỖI NGÀY · ĐỦ 9 TRÒ
+              <Gift size={13} aria-hidden="true" /> Thử thách mỗi ngày · Đủ 9 trò
             </span>
             <div className="dq-heading-row">
               <h2 id="dq-heading">Nhiệm Vụ Hằng Ngày</h2>
@@ -194,7 +194,7 @@ export default function DailyQuestsPanel({
             </div>
             <p className="dq-subtitle">
               Vui chơi qua đủ <strong>9 trò thú cưng</strong> và nhắn Chat để gom tối đa{" "}
-              <strong>{numberFormat.format(maxCredits)} Hạt Dẻ Credits</strong> mỗi ngày!
+              <strong>{numberFormat.format(maxCredits)} hạt dẻ</strong> mỗi ngày!
             </p>
           </div>
         </div>
@@ -210,7 +210,7 @@ export default function DailyQuestsPanel({
             </div>
             <small>
               {view && view.remainingCredits === 0
-                ? "Đã gom trọn 2.000 credits hôm nay!"
+                ? "Đã gom trọn 2.000 hạt dẻ hôm nay!"
                 : `Còn nhận thêm được ${numberFormat.format(view?.remainingCredits ?? maxCredits)} cr`}
             </small>
           </div>

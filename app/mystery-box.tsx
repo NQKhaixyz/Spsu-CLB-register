@@ -25,8 +25,8 @@ const cylinderLayers = [-26, -21, -16, -11, -6, -2, 2] as const;
 const quickStakes = [10, 50, 100, 500, 1_000] as const;
 const creditNumber = new Intl.NumberFormat("vi-VN");
 const riskPercentFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-const creditLabel = (value: number) => formatCredits(value * 100) + " credits";
-const centsLabel = (cents: number) => formatCredits(cents) + " credits";
+const creditLabel = (value: number) => formatCredits(value * 100) + " hạt dẻ";
+const centsLabel = (cents: number) => formatCredits(cents) + " hạt dẻ";
 const signedCredits = (cents: number) => (cents > 0 ? "+" : "") + formatCredits(cents);
 const riskPercentLabel = (traps: number) => riskPercentFormat.format((traps / MYSTERY_TILE_COUNT) * 100) + "%";
 const chamberLabel = (tile: number) => String(tile + 1).padStart(2, "0");
@@ -81,23 +81,23 @@ function AnimalMascot({ seatIndex, mood = "idle", compact = false }: {
   return <svg className="mascot-svg" viewBox="0 0 64 64" width={compact ? 26 : 54} height={compact ? 26 : 54} aria-hidden="true">
     {/* Ears / Head Silhouette */}
     {species === "cat" && <>
-      <path d="M15 31 L13 13 L28 22 Z" fill="#fff7ee" stroke="#d8c3b2" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M49 31 L51 13 L36 22 Z" fill="#fff7ee" stroke="#d8c3b2" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M17 28 L16 17 L25 23 Z" fill="#f7b2c8" />
-      <path d="M47 28 L48 17 L39 23 Z" fill="#f7b2c8" />
+      <path d="M15 31 l13 13 l28 22 z" fill="#fff7ee" stroke="#d8c3b2" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M49 31 l51 13 l36 22 z" fill="#fff7ee" stroke="#d8c3b2" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M17 28 l16 17 l25 23 z" fill="#f7b2c8" />
+      <path d="M47 28 l48 17 l39 23 z" fill="#f7b2c8" />
       <ellipse cx="32" cy="38" rx="18.5" ry="16" fill="#fff8f0" stroke="#dbc6b4" strokeWidth="1.6" />
       {/* Cute bow & collar */}
-      <path d="M21 51 Q32 55 43 51" fill="none" stroke="#c83446" strokeWidth="3.2" strokeLinecap="round" />
-      <path d="M26 53 L32 56 L26 59 Z M38 53 L32 56 L38 59 Z" fill="#e24858" />
+      <path d="M21 51 q32 55 43 51" fill="none" stroke="#c83446" strokeWidth="3.2" strokeLinecap="round" />
+      <path d="M26 53 l32 56 l26 59 z m38 53 l32 56 l38 59 z" fill="#e24858" />
       <circle cx="32" cy="56" r="2.2" fill="#ffd97a" />
     </>}
     {species === "fox" && <>
-      <path d="M14 31 L12 11 L28 22 Z" fill="#e87930" stroke="#9e4515" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M50 31 L52 11 L36 22 Z" fill="#e87930" stroke="#9e4515" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M12 11 L17 17 L13 19 Z M52 11 L47 17 L51 19 Z" fill="#3b2014" />
-      <path d="M16 28 L16 18 L24 23 Z M48 28 L48 18 L40 23 Z" fill="#ffdfb8" />
+      <path d="M14 31 l12 11 l28 22 z" fill="#e87930" stroke="#9e4515" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M50 31 l52 11 l36 22 z" fill="#e87930" stroke="#9e4515" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M12 11 l17 17 l13 19 z m52 11 l47 17 l51 19 z" fill="#3b2014" />
+      <path d="M16 28 l16 18 l24 23 z m48 28 l48 18 l40 23 z" fill="#ffdfb8" />
       <ellipse cx="32" cy="38" rx="18.5" ry="15.8" fill="#eb7d34" stroke="#a64a17" strokeWidth="1.5" />
-      <path d="M14 39 Q22 36 32 45 Q42 36 50 39 Q48 53 32 54 Q16 53 14 39 Z" fill="#fff3de" />
+      <path d="M14 39 q22 36 32 45 q42 36 50 39 q48 53 32 54 q16 53 14 39 z" fill="#fff3de" />
     </>}
     {species === "rabbit" && <>
       <ellipse cx="22" cy="17" rx="4.8" ry="11.2" transform="rotate(-11 22 17)" fill="#f8f3ff" stroke="#cdbde6" strokeWidth="1.5" />
@@ -178,7 +178,7 @@ function AnimalMascot({ seatIndex, mood = "idle", compact = false }: {
       <path d={`M${eyeRx + 3.2} ${eyeY - 4.4} L${eyeRx - 2.6} ${eyeY - 3.2}`} stroke="#4a2824" strokeWidth="1.6" strokeLinecap="round" />
       <circle cx="32" cy={mouthY + 1} r="2.1" fill="#472228" />
       {!compact && (
-        <path className="mascot-sweat" d="M51 22 C51 22 54.4 26.8 54.4 29.1 A3.4 3.4 0 1 1 47.6 29.1 C47.6 26.8 51 22 51 22 Z"
+        <path className="mascot-sweat" d="M51 22 c51 22 54.4 26.8 54.4 29.1 A3.4 3.4 0 1 1 47.6 29.1 C47.6 26.8 51 22 51 22 Z"
           fill="#78d4ff" stroke="#e4f7ff" strokeWidth="0.9" />
       )}
     </> : <>
@@ -192,14 +192,14 @@ function AnimalMascot({ seatIndex, mood = "idle", compact = false }: {
 
     {/* Relief Emerald Sparkles */}
     {mood === "safe" && !compact && <>
-      <path className="mascot-sparkle" d="M11 19 L12.5 15 L14 19 L18 20.5 L14 22 L12.5 26 L11 22 L7 20.5 Z" fill="#6bf0b8" />
-      <path className="mascot-sparkle" d="M51 16 L52 13 L53 16 L56 17 L53 18 L52 21 L51 18 L48 17 Z" fill="#ffe694" />
+      <path className="mascot-sparkle" d="M11 19 l12.5 15 L14 19 l18 20.5 L14 22 l12.5 26 L11 22 l7 20.5 Z" fill="#6bf0b8" />
+      <path className="mascot-sparkle" d="M51 16 l52 13 l53 16 l56 17 l53 18 l52 21 l51 18 l48 17 z" fill="#ffe694" />
     </>}
 
     {/* Winner Golden Crown */}
     {mood === "winner" && !compact && (
       <g className="mascot-crown">
-        <path d="M21 15 L23 5 L28.5 10.5 L32 3 L35.5 10.5 L41 5 L43 15 Z"
+        <path d="M21 15 l23 5 l28.5 10.5 L32 3 l35.5 10.5 L41 5 l43 15 z"
           fill="#ffd978" stroke="#9e6a16" strokeWidth="1.3" strokeLinejoin="round" />
         <rect x="21" y="14.5" width="22" height="3.2" rx="1.4" fill="#f0b63e" stroke="#9e6a16" strokeWidth="1" />
         <circle cx="32" cy="11.5" r="1.5" fill="#e63b4d" />
@@ -231,16 +231,16 @@ function TableRevolver() {
       </linearGradient>
     </defs>
     {/* Ornate Walnut Grip */}
-    <path d="M18 33 C11 38 7 50 10 60 C13 63 23 63 28 59 C30 50 32 41 37 35 Z"
+    <path d="M18 33 c11 38 7 50 10 60 c13 63 23 63 28 59 c30 50 32 41 37 35 z"
       fill="url(#rev-grip)" stroke="#d8a84e" strokeWidth="1.5" />
     <circle cx="21" cy="49" r="3" fill="url(#rev-gold)" />
     {/* Brushed Gold Trigger Guard & Trigger */}
-    <path d="M36 35 Q45 48 56 35" fill="none" stroke="url(#rev-gold)" strokeWidth="2.4" strokeLinecap="round" />
-    <path d="M44 35 Q46 40 43 42" fill="none" stroke="#ffd98a" strokeWidth="2" strokeLinecap="round" />
+    <path d="M36 35 q45 48 56 35" fill="none" stroke="url(#rev-gold)" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M44 35 q46 40 43 42" fill="none" stroke="#ffd98a" strokeWidth="2" strokeLinecap="round" />
     {/* Spurred Gold Hammer */}
-    <path d="M27 21 L21 12 L27 11 L33 19 Z" fill="url(#rev-gold)" stroke="#6c4610" strokeWidth="1" />
+    <path d="M27 21 l21 12 l27 11 l33 19 z" fill="url(#rev-gold)" stroke="#6c4610" strokeWidth="1" />
     {/* Steel Frame & Top Strap */}
-    <path d="M25 22 L73 19 L73 34 L34 36 L25 32 Z" fill="url(#rev-steel)" stroke="#14181f" strokeWidth="1.2" />
+    <path d="M25 22 l73 19 l73 34 l34 36 l25 32 z" fill="url(#rev-steel)" stroke="#14181f" strokeWidth="1.2" />
     {/* Sculpted Fluted Gunmetal Cylinder with Gold Trim */}
     <rect x="40" y="21" width="24" height="15" rx="3.2" fill="#2c333f" stroke="url(#rev-gold)" strokeWidth="1.4" />
     <rect x="44" y="23.5" width="16" height="3" rx="1.4" fill="#13171e" />
@@ -249,7 +249,7 @@ function TableRevolver() {
     <rect x="70" y="18" width="46" height="11.5" rx="2.4" fill="url(#rev-steel)" stroke="#14181f" strokeWidth="1.2" />
     <rect x="74" y="28.5" width="32" height="4.2" rx="1.6" fill="#242a34" stroke="#6f7a8b" strokeWidth="0.9" />
     <path d="M77 23.5 Q85 20.5 93 23.5 Q101 26.5 109 23.5" fill="none" stroke="#f4cf7c" strokeWidth="1.3" strokeLinecap="round" />
-    <path d="M109 18 L113 13 L115 18 Z" fill="url(#rev-gold)" />
+    <path d="M109 18 l113 13 l115 18 z" fill="url(#rev-gold)" />
   </svg>;
 }
 
@@ -270,10 +270,10 @@ function SeatDisplayName({ memberId, seats, as }: {
 
 function Rules() {
   return <details className="roulette-rules">
-    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Roulette 3D Thú Cưng</summary>
+    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Roulette 3D thú cưng</summary>
     <ol>
       <li>Phòng cần từ 2 đến 6 chỗ (chơi cùng bạn bè hoặc thêm 1–5 Máy Bot; mỗi Máy góp {MYSTERY_BOT_PAYOUT_PERCENT}% mức cược vào quỹ thưởng). Trưởng phòng chọn số viên đạn ảo (1–11/12 ngăn) và mức cược mỗi người.</li>
-      <li>Tất cả người chơi xác nhận sẵn sàng (Máy luôn sẵn sàng). Credits được trừ khi trưởng phòng khóa ổ đạn và bắt đầu ván.</li>
+      <li>Tất cả người chơi xác nhận sẵn sàng (Máy luôn sẵn sàng). hạt dẻ được trừ khi trưởng phòng khóa ổ đạn và bắt đầu ván.</li>
       <li>Đến lượt, bạn phải bấm Bóp cò tối thiểu 1 lần. Nếu an toàn, bạn có thể tiếp tục Bóp cò bao nhiêu lần tùy thích trong lượt hoặc bấm Chuyền súng cho bạn thú kế tiếp. Hết giờ sau khi đã bắn ít nhất 1 phát sẽ tự động chuyền súng; chưa bắn phát nào sẽ bị loại.</li>
       <li>Ổ đạn được nạp &amp; xáo lại khi đã mở hết đạn ảo và ván còn tiếp tục. Bạn thú trụ lại cuối cùng nhận toàn bộ quỹ thưởng.</li>
     </ol>
@@ -357,7 +357,7 @@ function StakeSummary({ stake, traps, potCents, botCount, locked, cancelled = fa
         {locked && <span className="roulette-locked-badge"><Lock size={11} aria-hidden="true" /> Đã khóa cược</span>}
       </dt>
       <dd>
-        {cancelled ? "0 credits" : centsLabel(potCents)}
+        {cancelled ? "0 hạt dẻ" : centsLabel(potCents)}
         {!cancelled && botCount > 0 && (
           <small className="roulette-stat-bot-sub">Gồm {botCount} máy ×{MYSTERY_BOT_PAYOUT_PERCENT}%</small>
         )}
@@ -385,7 +385,7 @@ function SettlementReceipt({ room, settlement, memberId }: {
     <div className="roulette-receipt-head">
       <h3 id="roulette-receipt-title">
         <Receipt size={16} aria-hidden="true" />
-        Quyết toán Credits
+        Quyết toán hạt dẻ
       </h3>
       <span className="roulette-receipt-badge" data-status={statusTone}>
         {isWinner && <ShieldCheck size={13} aria-hidden="true" />}
@@ -395,27 +395,27 @@ function SettlementReceipt({ room, settlement, memberId }: {
     <dl className="roulette-receipt-rows">
       <div>
         <dt>Đã cược</dt>
-        <dd>{formatCredits(settlement.stakeCents)} credits</dd>
+        <dd>{formatCredits(settlement.stakeCents)} hạt dẻ</dd>
       </div>
       <div>
         <dt>Tổng quỹ</dt>
-        <dd>{formatCredits(settlement.potCents)} credits</dd>
+        <dd>{formatCredits(settlement.potCents)} hạt dẻ</dd>
       </div>
       <div>
         <dt>Nhận thưởng</dt>
         <dd data-gold={settlement.payoutCents > 0 || undefined}>
-          {formatCredits(settlement.payoutCents)} credits
+          {formatCredits(settlement.payoutCents)} hạt dẻ
         </dd>
       </div>
       {(settlement.loanRepaymentCents ?? 0) > 0 && (
         <div className="roulette-receipt-loan">
           <dt>Tự trả nợ</dt>
-          <dd>−{formatCredits(settlement.loanRepaymentCents!)} credits</dd>
+          <dd>−{formatCredits(settlement.loanRepaymentCents!)} hạt dẻ</dd>
         </div>
       )}
       <div className="roulette-receipt-total" data-delta={deltaTone}>
         <dt>Biến động ví</dt>
-        <dd>{signedCredits(delta)} credits</dd>
+        <dd>{signedCredits(delta)} hạt dẻ</dd>
       </div>
     </dl>
   </section>;
@@ -561,7 +561,7 @@ function RevolverTable({ room, memberId, holderId, safeMemberId, strikeKey, stri
     <div className="revolver-table-felt">
       <div className="revolver-table-rim" aria-hidden="true" />
       <div className="revolver-table-emblem" aria-hidden="true">
-        <span>HỘI THÚ CƯNG</span>
+        <span>Hội thú cưng</span>
       </div>
 
       <div className="revolver-gun-track" aria-hidden="true">
@@ -819,7 +819,7 @@ function RoundBoard({ room, memberId, serverOffset, blocked, settlement, onDraw,
           <strong>{room.winnerId ? <><Trophy size={22} aria-hidden="true" /><span><SeatDisplayName memberId={room.winnerId} seats={room.seats} /> thắng ván</span></>
             : room.status === "cancelled" ? "Phòng đã đóng" : "Ván kết thúc"}</strong>
           <small>{room.winnerId ? `Tổng thưởng ${centsLabel(livePotCents)}`
-            : room.status === "cancelled" ? "Chưa thu credits" : "Đã hoàn lại tiền cược"}</small>
+            : room.status === "cancelled" ? "Chưa thu hạt dẻ" : "Đã hoàn lại tiền cược"}</small>
         </> : <>
           <strong>
             {ownTurn
@@ -1037,7 +1037,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   function createRoom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (parsedCreateStake === undefined) {
-      setActionError(maxStake < 1 ? "Bạn cần ít nhất 1 credit để tạo phòng" : `Nhập mức cược từ 1 đến ${creditNumber.format(maxStake)} credits`);
+      setActionError(maxStake < 1 ? "Bạn cần ít nhất 1 hạt dẻ để tạo phòng" : `Nhập mức cược từ 1 đến ${creditNumber.format(maxStake)} hạt dẻ`);
       return;
     }
     void submit({
@@ -1082,25 +1082,25 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
   return <div className="roulette-page" onPointerDownCapture={unlock}>
     <header className="roulette-heading">
       <div>
-        <span className="roulette-eyebrow">HỘI THÚ CƯNG 3D · 12 NGĂN</span>
-        <h1><Crosshair size={27} aria-hidden="true" /> Roulette 3D Thú Cưng</h1>
+        <span className="roulette-eyebrow">Hội thú cưng 3D · 12 Ngăn</span>
+        <h1><Crosshair size={27} aria-hidden="true" /> Roulette 3D thú cưng</h1>
       </div>
       {balance !== undefined && <div className="games-wallet" data-roulette-balance={balance}>
         <Coins size={19} aria-hidden="true" />
-        <div><span>Số dư credits</span><strong>{formatCredits(balance)}</strong></div>
+        <div><span>Số dư hạt dẻ</span><strong>{formatCredits(balance)}</strong></div>
       </div>}
     </header>
     {!dialogOpen && operationMessage}
     {!room && <>
       <section className="roulette-hero" aria-labelledby="roulette-intro">
         <div>
-          <span className="roulette-hero-badge">HỘI THÚ CƯNG · 12 NGĂN 3D</span>
+          <span className="roulette-hero-badge">Hội thú cưng · 12 Ngăn 3D</span>
           <h2 id="roulette-intro">Bàn tiệc thú cưng 12 ngăn</h2>
           <p>2–6 chỗ cùng bạn bè hoặc Thú Máy · Kéo cò từng lượt — bạn thú trụ lại cuối cùng gom trọn quỹ thưởng!</p>
           <Button className="roulette-primary" disabled={!view || blocked || maxStake < 1} onClick={openCreateDialog}>
             Tạo phòng mới
           </Button>
-          {view && maxStake < 1 && <small>Cần ít nhất 1 credit để tạo phòng</small>}
+          {view && maxStake < 1 && <small>Cần ít nhất 1 hạt dẻ để tạo phòng</small>}
         </div>
       </section>
       <section className="roulette-card" aria-labelledby="roulette-list-title">
@@ -1140,7 +1140,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
                 disabled={blocked || !affordable}
                 onClick={() => { setActionError(""); setRequested(item); }}
               >
-                {affordable ? "Vào phòng" : "Thiếu credits"}
+                {affordable ? "Vào phòng" : "Thiếu hạt dẻ"}
               </Button>
             </li>;
           })}
@@ -1227,7 +1227,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       </div>
     </div>}
     <Rules />
-    {create && <Dialog title="Tạo phòng Roulette 3D Thú Cưng" onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
+    {create && <Dialog title="Tạo phòng Roulette 3D thú cưng" onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
       <form className="roulette-create-form" onSubmit={createRoom}>
         <Field label="Số viên đạn ảo trong ổ">
           <select name="traps" value={createTraps} onChange={event => setCreateTraps(Number(event.target.value))}>
@@ -1251,7 +1251,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
             })}
           </select>
         </Field>
-        <Field label="Mức cược mỗi người (credits)" hint={`Khả dụng tối đa ${creditNumber.format(maxStake)} credits`}>
+        <Field label="Mức cược mỗi người (hạt dẻ)" hint={`Khả dụng tối đa ${creditNumber.format(maxStake)} hạt dẻ`}>
           <input
             type="number"
             name="stake"
@@ -1264,7 +1264,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
             required
           />
         </Field>
-        <div className="roulette-quick-chips" role="group" aria-label="Chọn nhanh mức cược credits">
+        <div className="roulette-quick-chips" role="group" aria-label="Chọn nhanh mức cược hạt dẻ">
           {quickStakes.map(preset => {
             const active = parsedCreateStake === preset;
             return (
@@ -1315,7 +1315,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <FormFooter label="Tạo phòng" busy={blocked} disabled={parsedCreateStake === undefined} onCancel={() => setCreate(false)} />
       </form>
     </Dialog>}
-    {requested && <Dialog title="Vào phòng Roulette 3D Thú Cưng" onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
+    {requested && <Dialog title="Vào phòng Roulette 3D thú cưng" onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
       <div className="roulette-join-summary">
         <span className="roulette-stake-badge">
           <Coins size={13} aria-hidden="true" /> {creditLabel(requested.stake)} / người
@@ -1345,12 +1345,12 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <Button disabled={blocked || !canAffordRequested} onClick={() => void submit({
           kind: "join", requestId: crypto.randomUUID(), roomId: requested.id,
           version: view?.open.find(item => item.id === requested.id)?.version ?? requested.version,
-        })}>{canAffordRequested ? "Xác nhận vào phòng" : "Thiếu credits"}</Button>
+        })}>{canAffordRequested ? "Xác nhận vào phòng" : "Thiếu hạt dẻ"}</Button>
       </div>
     </Dialog>}
     {leaving && <Dialog title={ownWaiting ? "Đóng phòng" : "Rời ván"} onClose={() => setLeaving(false)} busy={busy} className="roulette-dialog">
-      <p className="dialog-copy">{ownWaiting ? "Phòng sẽ đóng và mọi người trở lại sảnh. Chưa thu credits."
-        : "Rời ván sẽ tính là bỏ lượt và mất số credits đã cược."}</p>
+      <p className="dialog-copy">{ownWaiting ? "Phòng sẽ đóng và mọi người trở lại sảnh. Chưa thu hạt dẻ."
+        : "Rời ván sẽ tính là bỏ lượt và mất số hạt dẻ đã cược."}</p>
       {operationMessage}
       <div className="roulette-buttons">
         <Button variant="secondary" disabled={blocked} onClick={() => setLeaving(false)}>Quay lại</Button>

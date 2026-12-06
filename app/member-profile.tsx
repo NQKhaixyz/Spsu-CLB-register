@@ -138,7 +138,7 @@ export function MemberProfileDialog({ member, details, scheduleOnly, feedback, b
           <button type="button" aria-pressed={section === "feedback"} onClick={() => setSection("feedback")}>
             Feedback {feedback.length > 0 && <span>{feedback.length}</span>}
           </button>
-          <button type="button" aria-pressed={section === "credits"} onClick={() => setSection("credits")}>Credits</button>
+          <button type="button" aria-pressed={section === "credits"} onClick={() => setSection("credits")}>Hạt dẻ</button>
         </div>
       </>}
       {(scheduleOnly || section === "info") && <ProfileDetails member={member} details={details} scheduleOnly={scheduleOnly} />}

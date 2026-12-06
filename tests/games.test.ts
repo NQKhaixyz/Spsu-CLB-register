@@ -70,7 +70,7 @@ test("Coinflip uses the game wallet, returns 1.9 times the stake on wins and set
   assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
   run(host.id, { kind: "spin", id: spinId, stake: 1, walletVersion: 2 }, 1);
   assert.throws(() => applyCoinFlip(club, host.id, { ...next, id: crypto.randomUUID(), walletVersion: 2 }, "two", 15), /Số dư đã thay đổi/);
-  assert.throws(() => applyCoinFlip(club, host.id, { ...next, id: crypto.randomUUID(), walletVersion: 3, stake: 10_000 }, "two", 16), /vượt số credits/);
+  assert.throws(() => applyCoinFlip(club, host.id, { ...next, id: crypto.randomUUID(), walletVersion: 3, stake: 10_000 }, "two", 16), /vượt số hạt dẻ/);
 });
 
 test("Retiring expired inactivity schedules leaves existing wallet balances and versions intact", () => {

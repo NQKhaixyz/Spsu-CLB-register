@@ -318,7 +318,7 @@ const BettingCountdownRing = memo(function BettingCountdownRing({
         <div className="bac-ring-center">
           <strong className="bac-ring-sec">{secondsLeft}</strong>
           <span className="bac-ring-label">
-            {locking ? "KHÓA CƯỢC" : urgent ? "SẮP KHÓA!" : "MỞ CƯỢC"}
+            {locking ? "Khóa cược" : urgent ? "Sắp khóa!" : "Mở cược"}
           </span>
         </div>
       </div>
@@ -368,7 +368,7 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
 
         <div className="bac-road-tabs" role="tablist" aria-label="Chế độ xem cầu">
           <button type="button" role="tab" aria-selected={roadTab === "big"} onClick={() => setRoadTab("big")}>
-            Đường Lớn
+            Đường lớn
           </button>
           <button type="button" role="tab" aria-selected={roadTab === "bead"} onClick={() => setRoadTab("bead")}>
             Hạt Châu
@@ -386,13 +386,13 @@ const MacauRoadmapPanel = memo(function MacauRoadmapPanel({
 
       <div className="bac-roads-wrap" data-tab={roadTab}>
         <div className="bac-road-box bac-big-road-box">
-          <h3>Đường Lớn (Big Road)</h3>
+          <h3>Đường lớn (Big Road)</h3>
           <div className="bac-road-scroll">
             <div
               className="bac-road-grid"
               style={{ "--road-cols": roadmap.bigRoadCols } as CSSProperties}
               role="grid"
-              aria-label="Bảng Đường Lớn"
+              aria-label="Bảng Đường lớn"
             >
               {roadmap.bigRoad.map((cell, idx) => (
                 <div
@@ -461,7 +461,7 @@ const RecentHandsLedger = memo(function RecentHandsLedger({
           <li key={item.id} data-winner={item.winner}>
             <div className="bac-recent-main">
               <span className="bac-recent-badge" data-winner={item.winner}>
-                {item.winner === "banker" ? "SÓC NÂU (CÁI)" : item.winner === "player" ? "CÁNH CỤT (CON)" : "BẮT TAY HÒA"} · {item.bankerPoints}-{item.playerPoints}
+                {item.winner === "banker" ? "Sóc nâu (CÁI)" : item.winner === "player" ? "Cánh cụt (CON)" : "Bắt tay hòa"} · {item.bankerPoints}-{item.playerPoints}
               </span>
               <small>
                 Ván #{item.round} · Cược {numberFmt.format(item.totalStake)} cr
@@ -1065,16 +1065,16 @@ export default function BaccaratGame() {
 
   return (
     <div className="bac-shell game-active-stage" onPointerDownCapture={unlockSound}>
-      {/* Live Broadcast Header — Thế Giới Muôn Màu */}
+      {/* Live Broadcast Header — Thế giới Muôn Màu */}
       <header className="bac-header">
         <div className="bac-brand">
           <div className="bac-eyebrow-row">
             <span className="bac-live-badge" role="status">
               <i className="bac-live-dot" aria-hidden="true" />
-              LIVE · PHÒNG CHUNG 20s
+              Trực tiếp · Phòng chung 20s
             </span>
             <span className="bac-eyebrow">
-              <Crown size={13} aria-hidden="true" /> THẾ GIỚI MUÔN MÀU
+              <Crown size={13} aria-hidden="true" /> Thế giới muôn màu
             </span>
             {view && (
               <span className="bac-round-pill">Ván #{view.table.roundNumber}</span>
@@ -1107,7 +1107,7 @@ export default function BaccaratGame() {
             <div className="games-wallet" data-baccarat-balance={view.balanceCents}>
               <Coins size={18} aria-hidden="true" />
               <div>
-                <span>Số dư credits</span>
+                <span>Số dư hạt dẻ</span>
                 <strong>{formatCredits(view.balanceCents)}</strong>
               </div>
             </div>
@@ -1125,7 +1125,7 @@ export default function BaccaratGame() {
         </div>
 
         <div className="bac-watermark" aria-hidden="true">
-          ĐỘI CÁNH CỤT VS CHỊ SÓC NÂU · HÒA THƯỞNG 8:1
+          Đội cánh cụt vs chị sóc nâu · Hòa thưởng 8:1
         </div>
 
         {/* Dual Card Reveal Stage + Center 60fps SVG Countdown / Verdict */}
@@ -1197,10 +1197,10 @@ export default function BaccaratGame() {
                 )}
                 <strong>
                   {settledResult.winner === "player"
-                    ? "CÁNH CỤT THẮNG!"
+                    ? "Cánh cụt thắng!"
                     : settledResult.winner === "banker"
-                      ? "SÓC NÂU THẮNG!"
-                      : "BẮT TAY HÒA · ×9!"}
+                      ? "Sóc nâu thắng!"
+                      : "Bắt tay hòa · ×9!"}
                 </strong>
 
                 {myRevealingRound ? (
@@ -1237,7 +1237,7 @@ export default function BaccaratGame() {
                 <span className="bac-dealing-emblem">
                   <Sparkles size={18} aria-hidden="true" />
                 </span>
-                <strong>ĐANG LẬT BÀI</strong>
+                <strong>Đang lật bài</strong>
                 <small>Ván #{view.table.roundNumber} · Đã khóa cược</small>
               </div>
             )}
@@ -1343,7 +1343,7 @@ export default function BaccaratGame() {
 
                 {/* Personal Chip Tower */}
                 {myAmount > 0 && (
-                  <div className="bac-zone-chips" aria-label={`Bạn đã cược ${myAmount} credits`}>
+                  <div className="bac-zone-chips" aria-label={`Bạn đã cược ${myAmount} hạt dẻ`}>
                     <div className="bac-chip-tower" aria-hidden="true">
                       {chips.map((tone, i) => (
                         <span
@@ -1544,7 +1544,7 @@ export default function BaccaratGame() {
           <div className="bac-guide-body">
             <ul>
               <li><strong>Phòng chung 24/7 xoay tua 20s:</strong> Bàn tự mở cược <strong>20 giây</strong> rồi tự chia bài và lật đồng bộ <strong>8 giây</strong> cho toàn bộ thành viên trong CLB (kể cả khi không ai đặt cược).</li>
-              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chọn phỉnh và chạm vào cửa của Đội Cánh Cụt hoặc Chị Sóc Nâu — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% credits bất kỳ lúc nào trước khi hết 20 giây!</li>
+              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chọn phỉnh và chạm vào cửa của Đội Cánh Cụt hoặc Chị Sóc Nâu — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% hạt dẻ bất kỳ lúc nào trước khi hết 20 giây!</li>
               <li><strong>Cách tính điểm:</strong> A = 1 điểm; 2–9 = đúng số nút; 10, J, Q, K = 0 điểm. Tổng chỉ lấy hàng đơn vị (ví dụ 7 + 8 = 15 tính <strong>5 điểm</strong>), tối đa <strong>9 điểm</strong>.</li>
               <li><strong>Thắng tự nhiên (Natural):</strong> Nếu 2 lá đầu của Đội Cánh Cụt (Con) hoặc Đội Chị Sóc Nâu (Cái) đạt <strong>8 hoặc 9 điểm</strong>, ván đấu kết thúc ngay lập tức không cần rút lá thứ 3.</li>
               <li><strong>Rút lá thứ 3 chuẩn Punto Banco:</strong> Đội Cánh Cụt (Con) rút khi 0–5 điểm, dừng ở 6–7. Đội Chị Sóc Nâu (Cái) rút theo bảng chuẩn phụ thuộc điểm Cái và lá thứ 3 của Con.</li>

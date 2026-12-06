@@ -81,7 +81,7 @@ test("A guest with insufficient credits leaves every stake untouched and the roo
   t.ready();
   t.setBalance(t.guest, 40_000);
   clearPendingCreditEntries(t.club.games);
-  assert.throws(() => t.run(t.host, t.command("start")), /không đủ credits/);
+  assert.throws(() => t.run(t.host, t.command("start")), /không đủ hạt dẻ/);
   assert.equal(t.room().status, "waiting");
   assert.equal(t.balance(t.host), openingBalance);
   assert.equal(t.balance(t.guest), 40_000);
@@ -95,7 +95,7 @@ test("A shared Cupid wallet must cover both confirmed seats and credits move onl
   t.pair();
   t.open();
   t.ready();
-  assert.throws(() => t.run(t.host, t.command("start")), /Ví Cupid .*không đủ credits/);
+  assert.throws(() => t.run(t.host, t.command("start")), /Ví Cupid .*không đủ hạt dẻ/);
   assert.equal(t.balance(t.host), 25_000);
   assert.equal(t.balance(t.guest), 25_000);
   t.setBalance(t.host, 70_000);

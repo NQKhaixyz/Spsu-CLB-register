@@ -24,12 +24,12 @@ const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyl
 const wheelDuration = 2_600;
 const wheelAutoPause = 800;
 const coinDuration = 2_800;
-const gameLabels = { coinflip: "Tung Xu Cầu Vồng", blackjack: "Xì Dách Chị Sóc Nâu", xo: "Cờ XO Gỗ Xinh", wheel: "Vòng Quay Muôn Màu" } as const;
+const gameLabels = { coinflip: "Tung xu cầu vồng", blackjack: "Xì dách Chị Sóc Nâu", xo: "Cờ XO gỗ xinh", wheel: "Vòng quay muôn màu" } as const;
 const gameEyebrows = {
-  coinflip: "TUNG XU 3D · CÁNH CỤT & SÓC NÂU",
-  blackjack: "CHỊ SÓC NÂU CHIA BÀI · TRẢ LÃI 3:2",
-  xo: "ĐẤU TRÍ 2 NGƯỜI · THƯỞNG ×1,95",
-  wheel: "VÒNG QUAY CẦU VỒNG · HOÀN CƯỢC 19%",
+  coinflip: "Tung xu 3D · Cánh cụt & Sóc nâu",
+  blackjack: "Chị sóc nâu chia bài · Trả lãi 3:2",
+  xo: "Đấu trí 2 người · THƯỞNG ×1,95",
+  wheel: "Vòng quay cầu vồng · Hoàn cược 19%",
 } as const;
 const coinFaces = {
   one: { label: "Mặt 1 · Cánh Cụt", src: "/games/coinflip/mat-1.webp" },
@@ -244,7 +244,7 @@ export default function GamesPage({ tab, memberId, focusRoomId }: {
       </div>
       {visibleBalance !== undefined && <div className="games-wallet">
         <Coins size={21} aria-hidden="true" />
-        <div><span>Số dư credits</span><strong data-game-balance={visibleBalance}>{formatCredits(visibleBalance)}</strong></div>
+        <div><span>Số dư hạt dẻ</span><strong data-game-balance={visibleBalance}>{formatCredits(visibleBalance)}</strong></div>
       </div>}
     </div>
     {actionError && <div className="games-message" role="alert">
@@ -301,7 +301,7 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
   return <div className="coinflip-layout">
     <section className="games-card coinflip-stage game-active-stage" aria-label="Kết quả tung xu">
       <div className="coinflip-stage-badge">
-        <Sparkles size={13} aria-hidden="true" /> THẮNG NHẬN ×{formatCredits(COIN_WIN_PAYOUT_CENTS)}
+        <Sparkles size={13} aria-hidden="true" /> Thắng nhận ×{formatCredits(COIN_WIN_PAYOUT_CENTS)}
       </div>
       <div className="coinflip-scene" aria-hidden="true">
         <div key={result?.id ?? "ready"} className="coinflip-coin" data-side={result?.side ?? pick ?? "one"}
@@ -315,10 +315,10 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
         {moving ? <span className="coinflip-spinning-label">Đang tung xu lên không trung…</span> : result ? <>
           <strong>{coinFaces[result.side].label}</strong>
           <span data-result={Math.sign(result.netCents)}>
-            {result.pick === result.side ? "Đoán đúng" : "Đoán sai"} · {signedCredits(result.netCents)} credits
+            {result.pick === result.side ? "Đoán đúng" : "Đoán sai"} · {signedCredits(result.netCents)} hạt dẻ
           </span>
-          {!!result.loanRepaymentCents && <small>Đã trả nợ {formatCredits(result.loanRepaymentCents)} credits</small>}
-          {result.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(result.walletChangeCents)} credits</small>}
+          {!!result.loanRepaymentCents && <small>Đã trả nợ {formatCredits(result.loanRepaymentCents)} hạt dẻ</small>}
+          {result.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(result.walletChangeCents)} hạt dẻ</small>}
         </> : <span>Chọn mặt đồng xu và đặt cược để tung</span>}
       </div>
       {history.length > 0 && (
@@ -327,7 +327,7 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
           <div>
             {history.slice(0, 10).map(item => (
               <i key={item.id} data-win={item.netCents > 0 || undefined}
-                title={`${coinFaces[item.side].label} · ${signedCredits(item.netCents)} credits`}>
+                title={`${coinFaces[item.side].label} · ${signedCredits(item.netCents)} hạt dẻ`}>
                 {item.side === "one" ? "M1" : "M2"}
               </i>
             ))}
@@ -351,7 +351,7 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
           </label>)}
         </fieldset>
         <div className="games-form">
-          <Field label="Mức cược Tung Xu (credits)">
+          <Field label="Mức cược Tung xu (hạt dẻ)">
             <input name="stake" type="number" min="1" max={maxCoinflipStake} step="1" inputMode="numeric" value={wager}
               onChange={event => setWager(event.target.value)} required disabled={blocked} />
           </Field>
@@ -376,8 +376,8 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
             </div>
           )}
           <small className="games-wager-hint">{maxCoinflipStake > 0
-            ? "Tối đa " + creditNumber.format(maxCoinflipStake) + " credits"
-            : "Bạn cần ít nhất 1 credit khả dụng để chơi"}</small>
+            ? "Tối đa " + creditNumber.format(maxCoinflipStake) + " hạt dẻ"
+            : "Bạn cần ít nhất 1 hạt dẻ khả dụng để chơi"}</small>
         </div>
       </form>
       <p className="games-note">Mỗi mặt có xác suất 50%. Đoán đúng nhận ×{formatCredits(COIN_WIN_PAYOUT_CENTS)} tiền cược, đoán sai mất cược.</p>
@@ -386,7 +386,7 @@ function CoinFlipGame({ view, moving, disabled, onSubmit }: {
     {history.length > 0 && <details className="games-card games-history coinflip-history">
       <summary>Chi tiết lượt tung xu gần đây ({history.length})</summary>
       <ul>{history.map(item => <li key={item.id}>
-        <span>{coinFaces[item.side].label} · cược {creditNumber.format(item.stake)} credits</span>
+        <span>{coinFaces[item.side].label} · cược {creditNumber.format(item.stake)} hạt dẻ</span>
         <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}</strong>
       </li>)}</ul>
     </details>}
@@ -444,7 +444,7 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
         <header className="games-card-heading"><Gamepad2 size={20} aria-hidden="true" /><h2>Tạo phòng XO</h2></header>
         <p className="games-caption">Bàn 20 × 20 · 5 quân liên tiếp thắng · Nhận ×1,95 mức cược · Hòa hoàn cược</p>
         {active ? <p className="games-note">Mỗi người có một phòng đang chờ hoặc đang chơi</p> : <form className="games-form" onSubmit={create}>
-          <Field label="Mức cược XO (credits)">
+          <Field label="Mức cược XO (hạt dẻ)">
             <input name="stake" type="number" min="1" step="1" max={maxStake} inputMode="numeric" value={wager}
               onChange={event => setWager(event.currentTarget.value)} required disabled={disabled || maxStake < 1} />
           </Field>
@@ -459,7 +459,7 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
             </div>
           )}
           {!!wager && stake === undefined && <small className="games-wager-hint">
-            {maxStake < 1 ? "Bạn cần ít nhất 1 credit để tạo phòng" : "Nhập số nguyên từ 1 đến " + creditNumber.format(maxStake)}
+            {maxStake < 1 ? "Bạn cần ít nhất 1 hạt dẻ để tạo phòng" : "Nhập số nguyên từ 1 đến " + creditNumber.format(maxStake)}
           </small>}
         </form>}
       </section>
@@ -469,11 +469,11 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
         {availableRooms.length ? <ul className="games-room-list">
           {availableRooms.map(room => <li key={room.id} {...roomAnchor(room.id)}>
             <div className="games-room-label"><GamePlayer memberId={room.hostId} />
-              <span className="games-caption">{room.size} × {room.size} · {creditNumber.format(room.stake)} credits mỗi người</span>
+              <span className="games-caption">{room.size} × {room.size} · {creditNumber.format(room.stake)} hạt dẻ mỗi người</span>
               {active && focusRoomId === room.id && <span className="games-caption">Kết thúc ván của bạn để vào phòng này</span>}
             </div>
             <Button variant="secondary" disabled={disabled || !!active || room.stake > maxStake}
-              onClick={() => setConfirmation({ kind: "join", room })}>{room.stake > maxStake ? "Thiếu credits" : "Tham gia"}</Button>
+              onClick={() => setConfirmation({ kind: "join", room })}>{room.stake > maxStake ? "Thiếu hạt dẻ" : "Tham gia"}</Button>
           </li>)}
         </ul> : <p className="games-note">Chưa có phòng nào đang chờ người chơi</p>}
       </section>
@@ -481,8 +481,8 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
     {confirmation && <Dialog title={confirmation.kind === "join" ? "Tham gia phòng XO" : "Bỏ ván XO"}
       onClose={() => setConfirmation(undefined)}>
       {confirmation.kind === "join" ? <p className="games-caption">
-        Chủ phòng <MemberName memberId={confirmation.room.hostId} /> · Bàn {confirmation.room.size} × {confirmation.room.size} · Cược <strong>{creditNumber.format(confirmation.room.stake)} credits</strong>
-      </p> : <p className="games-caption">Đối thủ sẽ thắng và bạn mất {creditNumber.format(confirmation.room.stake)} credits đã cược</p>}
+        Chủ phòng <MemberName memberId={confirmation.room.hostId} /> · Bàn {confirmation.room.size} × {confirmation.room.size} · Cược <strong>{creditNumber.format(confirmation.room.stake)} hạt dẻ</strong>
+      </p> : <p className="games-caption">Đối thủ sẽ thắng và bạn mất {creditNumber.format(confirmation.room.stake)} hạt dẻ đã cược</p>}
       <div className="games-dialog-actions">
         <Button variant="secondary" onClick={() => setConfirmation(undefined)}>Quay lại</Button>
         <Button disabled={disabled || (confirmation.kind === "join" && !!active)}
@@ -499,9 +499,9 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
 function resultFor(room: XoRoom, memberId: string) {
   const repaid = room.winnerLoanRepaymentCents;
   if (room.status === "won") return room.winnerId === memberId
-    ? { title: "Bạn thắng", detail: "Nhận " + formatCredits(xoPrizeCents(room.stake)) + " credits" +
-      (repaid ? " · Đã trả nợ " + formatCredits(repaid) + " credits" : "") }
-    : { title: "Bạn thua", detail: "Mất " + creditNumber.format(room.stake) + " credits đã cược" };
+    ? { title: "Bạn thắng", detail: "Nhận " + formatCredits(xoPrizeCents(room.stake)) + " hạt dẻ" +
+      (repaid ? " · Đã trả nợ " + formatCredits(repaid) + " hạt dẻ" : "") }
+    : { title: "Bạn thua", detail: "Mất " + creditNumber.format(room.stake) + " hạt dẻ đã cược" };
   if (room.status === "draw") return { title: "Hòa", detail: "Cả hai được hoàn cược" };
   return {
     title: "Phòng đã hủy",
@@ -525,7 +525,7 @@ function XoMatch({ room, memberId, disabled, onSubmit, onSurrender }: {
   return <section className="games-card games-match game-active-stage">
     <header className="games-match-heading">
       <h2>{isLiveRoom(room) ? "Bàn đấu XO" : "Kết quả XO"}</h2>
-      <span>{size} × {size} · {xoWinLength(size)} quân thắng · Thưởng {formatCredits(xoPrizeCents(room.stake))} credits</span>
+      <span>{size} × {size} · {xoWinLength(size)} quân thắng · Thưởng {formatCredits(xoPrizeCents(room.stake))} hạt dẻ</span>
     </header>
     <div className="xo-vs-bar">
       <div className="xo-vs-seat" data-active={xActive || undefined} data-mark="X">
@@ -778,10 +778,10 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
       <div className="game-wheel-outcome" role="status" data-state={wheelState} data-net={display && !rotating ? display.netCents : undefined}>
         {rotating ? <span className="wheel-spinning-copy">Vòng quay đang chạy…</span> : display ? <>
           <strong data-jackpot={display.factor === 6 || undefined}>{factorLabel(display.factor)}</strong>
-          <span data-result={Math.sign(display.netCents)}>{signedCredits(display.netCents)} credits</span>
-          {!!display.refundCents && <small className="game-wheel-refund">Hoàn cược {signedCredits(display.refundCents)} credits</small>}
-          {!!display.loanRepaymentCents && <small>Đã trả nợ {formatCredits(display.loanRepaymentCents)} credits</small>}
-          {display.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(display.walletChangeCents)} credits</small>}
+          <span data-result={Math.sign(display.netCents)}>{signedCredits(display.netCents)} hạt dẻ</span>
+          {!!display.refundCents && <small className="game-wheel-refund">Hoàn cược {signedCredits(display.refundCents)} hạt dẻ</small>}
+          {!!display.loanRepaymentCents && <small>Đã trả nợ {formatCredits(display.loanRepaymentCents)} hạt dẻ</small>}
+          {display.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(display.walletChangeCents)} hạt dẻ</small>}
         </> : <span>Đặt cược và bấm Quay để thử vận may</span>}
       </div>
     </div>
@@ -790,7 +790,7 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
       <section className="games-card games-wheel-wager">
         <header className="games-card-heading"><RotateCw size={19} aria-hidden="true" /><h2>Đặt cược vòng quay</h2></header>
         <form className="games-form" onSubmit={spin}>
-          <Field label="Mức cược (credits)">
+          <Field label="Mức cược (hạt dẻ)">
             <input name="stake" type="number" min="1" max={maxWheelStake} step="1" inputMode="numeric" value={wager}
               onChange={event => setWager(event.currentTarget.value)} required disabled={wagerLocked || maxWheelStake < 1} />
           </Field>
@@ -816,8 +816,8 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
           )}
           <small className="games-wager-hint">
             {maxWheelStake > 0
-              ? "Cược tối đa " + creditNumber.format(maxWheelStake) + " credits với số dư hiện tại"
-              : "Bạn cần ít nhất 5 credits để quay với mức cược 1"}
+              ? "Cược tối đa " + creditNumber.format(maxWheelStake) + " hạt dẻ với số dư hiện tại"
+              : "Bạn cần ít nhất 5 hạt dẻ để quay với mức cược 1"}
           </small>
         </form>
         <div className="game-wheel-progress">
@@ -830,15 +830,15 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
               <i key={i} data-filled={i < spins || undefined} />
             ))}
           </div>
-          {pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(pendingRefundCents)} credits khi đủ chu kỳ</small>}
+          {pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(pendingRefundCents)} hạt dẻ khi đủ chu kỳ</small>}
         </div>
         <details className="game-wheel-rules">
           <summary>Cách tính kết quả & hoàn cược</summary>
           <p>Cả {wheelSectorCount} ô có xác suất bằng nhau, 1/{wheelSectorCount} (~{wheelProbability}) mỗi ô.</p>
           <p>Biến động ví = mức cược × hệ số − mức cược. Sau mỗi {WHEEL_REFUND_EVERY} lượt quay tay, hoàn {WHEEL_REFUND_PERCENT}% phần lỗ ròng của các lượt đó.</p>
           <ul>
-            <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ×−4: giảm 5 credits</li>
-            <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ×6: tăng 5 credits</li>
+            <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ×−4: giảm 5 hạt dẻ</li>
+            <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ×6: tăng 5 hạt dẻ</li>
           </ul>
         </details>
       </section>

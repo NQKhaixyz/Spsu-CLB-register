@@ -370,7 +370,7 @@ export function parseBaccaratCommand(body: unknown): BaccaratCommand {
     }
     bets[zone] = val;
   }
-  if (baccaratTotalStake(bets) < 1) throw new BaccaratError("Hãy đặt ít nhất 1 credit lên bàn trước khi chia bài");
+  if (baccaratTotalStake(bets) < 1) throw new BaccaratError("Hãy đặt ít nhất 1 hạt dẻ lên bàn trước khi chia bài");
   return { kind: "baccaratDeal", id: data.id, walletVersion: data.walletVersion, bets };
 }
 

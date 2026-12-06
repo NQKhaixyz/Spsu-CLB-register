@@ -1,7 +1,7 @@
 import { bulletinDocumentName, bulletinDocumentType, validBulletinDocumentPrefix } from "./bulletin-media";
 import { AuthError } from "./password";
 import { privatePhotoHeaders, readBody } from "./photo-upload";
-import { canPreviewWorkFile, workFileBytes, workFileKey, workFileLimit, workUploadBytes, type WorkFile } from "./work-files";
+import { canServeWorkFileInline, workFileBytes, workFileKey, workFileLimit, workUploadBytes, type WorkFile } from "./work-files";
 
 export async function workMultipart(request: Request) {
   const max = workUploadBytes + 512 * 1024;
@@ -51,7 +51,7 @@ export async function workFileResponse(bucket: R2Bucket, file: WorkFile, downloa
   const object = await bucket.get(workFileKey(file.id));
   if (!object) throw new AuthError("Tệp không còn khả dụng.", 404);
   const name = encodeURIComponent(file.name).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-  const inline = !download && canPreviewWorkFile(file) && (preview || file.type.startsWith("image/"));
+  const inline = !download && canServeWorkFileInline(file) && (preview || file.type.startsWith("image/"));
   return new Response(object.body, { headers: { ...privatePhotoHeaders, "Content-Type": file.type,
     "Content-Length": String(file.bytes), "Content-Disposition":
       `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,

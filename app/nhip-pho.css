@@ -415,7 +415,6 @@
   font-size: 0.72rem;
   color: var(--city-muted);
   font-weight: 750;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 
@@ -1516,7 +1515,6 @@ dialog.city-card-overlay .pm-card-stage {
 .pm-flip-back-crest small {
   font-size: 0.76rem;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   opacity: 0.88;
 }
 
@@ -1600,7 +1598,6 @@ dialog.city-card-overlay .city-card-art {
   font-size: clamp(0.65rem, 1.3cqi, 0.74rem);
   font-weight: 850;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .city-card-kicker > svg { flex: none; }
@@ -1706,7 +1703,6 @@ dialog.city-card-overlay .city-card-copy .city-card-kicker { font-size: 0.72rem;
   font-size: 0.7rem;
   font-weight: 850;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: #a85c0c;
 }
 
@@ -1834,7 +1830,6 @@ dialog.city-card-overlay .city-card-copy .city-card-kicker { font-size: 0.72rem;
   font-size: 0.7rem;
   font-weight: 850;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .pm-settlement-winner {
@@ -1919,7 +1914,6 @@ dialog.city-card-overlay .city-card-copy .city-card-kicker { font-size: 0.72rem;
   margin-bottom: 2px;
   font-size: 0.72rem;
   font-weight: 780;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 

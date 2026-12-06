@@ -73,13 +73,13 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
 
   const topThree = ranking && ranking.rows.length >= 3 ? [ranking.rows[1], ranking.rows[0], ranking.rows[2]] : [];
 
-  return <section className="games-page credits-leaderboard-page" aria-label="Bảng vàng Thú cưng">
+  return <section className="games-page credits-leaderboard-page" aria-label="Bảng vàng thú cưng">
     <div className="games-heading">
       <div className="credits-leaderboard-title">
         <PenguinMascot size={42} />
         <div>
-          <span className="games-eyebrow">KHO HẠT DẺ · VINH DANH THÚ CƯNG</span>
-          <h1><Trophy size={26} aria-hidden="true" /> Bảng vàng Thú cưng</h1>
+          <span className="games-eyebrow">KHO hạt dẻ · Vinh danh thú cưng</span>
+          <h1><Trophy size={26} aria-hidden="true" /> Bảng vàng thú cưng</h1>
         </div>
         <SquirrelMascot size={42} />
       </div>
@@ -122,18 +122,18 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
               </span>
               <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} size="medium" />
               <div className="credits-title-name"><MemberName as="strong" memberId={row.memberId} name={name} /><GameTitleBadge id={row.title} /></div>
-              <span className="credits-podium-balance">{formatCredits(row.balanceCents)} <small>credits</small></span>
+              <span className="credits-podium-balance">{formatCredits(row.balanceCents)} <small>hạt dẻ</small></span>
             </article>
           );
         })}
       </div>
     )}
     {ranking && (ranking.rows.length > 0 ? <section className="games-card credits-rank-card">
-      <table className="scoreboard-table credits-rank-table" aria-label="Bảng xếp hạng credits">
+      <table className="scoreboard-table credits-rank-table" aria-label="Bảng xếp hạng hạt dẻ">
         <thead><tr>
           <th className="score-rank-column" scope="col">Hạng</th>
           <th scope="col">Thành viên</th>
-          <th className="score-numeric" scope="col" aria-sort="descending">Credits</th>
+          <th className="score-numeric" scope="col" aria-sort="descending">Hạt dẻ</th>
         </tr></thead>
         <tbody>
           {ranking.rows.map((row, index) => {

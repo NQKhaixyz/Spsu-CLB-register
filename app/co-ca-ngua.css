@@ -31,7 +31,6 @@
   font-size: 0.72rem;
   font-weight: 850;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: #c26f16;
 }
 
@@ -321,7 +320,6 @@
 }
 
 .ludo-code-form input {
-  text-transform: uppercase;
   letter-spacing: 0.1em;
 }
 

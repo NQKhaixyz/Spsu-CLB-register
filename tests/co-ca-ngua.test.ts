@@ -327,7 +327,7 @@ test("Wagered Cờ Cá Ngựa debits atomically, repays 50% net profit toward lo
   t.setBalance(t.host, 20_000);
   t.setBalance(t.guest, 20_000);
   t.pair(t.host, t.guest);
-  assert.throws(() => t.create({ stake: 500 }), /không đủ credits/);
+  assert.throws(() => t.create({ stake: 500 }), /không đủ hạt dẻ/);
 
   const r2 = t.create({ stake: 100 });
   t.join(t.guest);

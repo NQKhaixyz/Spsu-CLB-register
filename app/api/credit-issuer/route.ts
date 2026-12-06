@@ -23,7 +23,7 @@ function errorResponse(error: unknown) {
 export async function GET(request: Request) {
   try {
     const issuer = await getCreditIssuer(request);
-    if (!issuer) return json({ error: "Vui lòng đăng nhập tài khoản cấp credits" }, 401);
+    if (!issuer) return json({ error: "Vui lòng đăng nhập tài khoản cấp hạt dẻ" }, 401);
     const { club } = await readState("", false);
     return json({ name: issuer.name, players: creditRecipients(club) });
   } catch (error) {
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       return json({ ok: true }, 200, sessionCookie(request, "", 0, "credit-issuer"));
     }
     const issuer = await getCreditIssuer(request);
-    if (!issuer) return json({ error: "Vui lòng đăng nhập tài khoản cấp credits" }, 401);
+    if (!issuer) return json({ error: "Vui lòng đăng nhập tài khoản cấp hạt dẻ" }, 401);
     if (action !== "adjust") return json({ error: "Thao tác không hợp lệ" }, 400);
 
     const command = parseCreditAdjustment(input);

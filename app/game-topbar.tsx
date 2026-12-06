@@ -49,21 +49,21 @@ type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIc
 
 const playItems: readonly NavItem[] = [
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
-  { id: "co-ca-ngua", label: "Cá Ngựa", icon: Dices },
-  { id: "tien-len", label: "Tiến Lên", icon: Layers },
+  { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
+  { id: "tien-len", label: "Tiến lên", icon: Layers },
   { id: "baccarat", label: "Baccarat", icon: Gem },
   { id: "blackjack", label: "Blackjack", icon: Spade },
   { id: "mystery-box", label: "Roulette", icon: Disc3 },
   { id: "xo", label: "Cờ XO", icon: Grid3X3 },
-  { id: "coinflip", label: "Tung Xu", icon: Coins },
-  { id: "wheel", label: "Vòng Quay", icon: RotateCw },
+  { id: "coinflip", label: "Tung xu", icon: Coins },
+  { id: "wheel", label: "Vòng quay", icon: RotateCw },
   { id: "plinko", label: "Plinko", icon: Sparkles },
   { id: "off", label: "Trò chơi off", icon: Users },
 ];
 
 const economyItems: readonly NavItem[] = [
   { id: "exchange", label: "Đổi điểm", icon: ArrowRightLeft },
-  { id: "creditLoans", label: "Vay Hạt Dẻ", icon: Landmark },
+  { id: "creditLoans", label: "Vay hạt dẻ", icon: Landmark },
   { id: "creditItems", label: "Vật phẩm", icon: Shield },
   { id: "creditsRank", label: "Bảng vàng", icon: Trophy },
 ];
@@ -91,7 +91,7 @@ export default function GameTopBar({
   const ThemeIcon = isDark ? Sun : Moon;
 
   return (
-    <nav className="game-topbar" aria-label="Điều hướng Thế Giới Trò Chơi">
+    <nav className="game-topbar" aria-label="Điều hướng Thế giới trò chơi">
       <button type="button" className="game-topbar-back" onClick={() => onSelect("games")}>
         <ArrowLeft size={16} aria-hidden="true" />
         <span>Thế giới</span>
@@ -113,7 +113,7 @@ export default function GameTopBar({
           ))}
         </div>
         <span className="game-topbar-divider" aria-hidden="true" />
-        <div className="game-topbar-group" role="group" aria-label="Kho Hạt Dẻ & Credits">
+        <div className="game-topbar-group" role="group" aria-label="Kho hạt dẻ">
           {visibleEconomy.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

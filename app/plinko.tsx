@@ -231,7 +231,7 @@ export default function Plinko() {
       try {
         const res = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         const data = await res.json() as PlinkoApiResponse;
-        if (!res.ok) throw new Error(data.error || "Chưa tải được Plinko Hạt Dẻ");
+        if (!res.ok) throw new Error(data.error || "Chưa tải được Plinko hạt dẻ");
         if (!controller.signal.aborted && !unmountedRef.current) {
           applyServerSnapshot(data);
           // Seed ribbon from recent batches
@@ -248,7 +248,7 @@ export default function Plinko() {
         }
       } catch (problem) {
         if (!controller.signal.aborted && !unmountedRef.current) {
-          setError(problem instanceof Error ? problem.message : "Chưa tải được Plinko Hạt Dẻ");
+          setError(problem instanceof Error ? problem.message : "Chưa tải được Plinko hạt dẻ");
         }
       }
     }, 0);
@@ -363,7 +363,7 @@ export default function Plinko() {
     unlockSound();
     if (!stakeValid) {
       setAutoDrop(false);
-      setError(parsedStake < 1 ? "Nhập mức cược từ 1 credit trở lên" : "Không đủ credits cho số xu đang chọn");
+      setError(parsedStake < 1 ? "Nhập mức cược từ 1 hạt dẻ trở lên" : "Không đủ hạt dẻ cho số xu đang chọn");
       return;
     }
     if (ballsRef.current.length + dropQueueRef.current.length * PLINKO_MAX_BALLS >= 90) {
@@ -898,7 +898,7 @@ export default function Plinko() {
   const refundProgress = view?.refundProgress;
   const lastRefundCents = view?.recent[0]?.refundCents ?? 0;
   const hypeLabel = activeBallCount >= 12 || sessionStats.bestMultiplier >= 10
-    ? "CHÁY MÁY! 🔥"
+    ? "Cháy máy! 🔥"
     : activeBallCount >= 4
       ? "Đang hăng!"
       : "Sẵn sàng";
@@ -915,14 +915,14 @@ export default function Plinko() {
           <div>
             <div className="plinko-eyebrow-row">
               <span className="plinko-eyebrow">
-                <Sparkles size={12} aria-hidden="true" /> THẾ GIỚI MUÔN MÀU · THẢ NHIỀU XU
+                <Sparkles size={12} aria-hidden="true" /> Thế giới muôn màu · Thả nhiều xu
               </span>
               <span className="plinko-hype-pill" data-hot={activeBallCount >= 4 || undefined}>
                 <Flame size={12} aria-hidden="true" /> {hypeLabel}
                 {activeBallCount > 0 && ` · ${activeBallCount} xu đang rơi`}
               </span>
             </div>
-            <h1>Plinko Hạt Dẻ 3D</h1>
+            <h1>Plinko hạt dẻ 3D</h1>
           </div>
         </div>
 
@@ -931,7 +931,7 @@ export default function Plinko() {
             <div className="games-wallet" data-plinko-balance={view.balanceCents}>
               <Coins size={17} aria-hidden="true" />
               <div>
-                <span>Số dư credits</span>
+                <span>Số dư hạt dẻ</span>
                 <strong>{formatCredits(displayedBalanceCents)}</strong>
               </div>
             </div>
@@ -950,7 +950,7 @@ export default function Plinko() {
         <aside className="plinko-console">
           <div className="plinko-field">
             <div className="plinko-field-head">
-              <span>Mức cược mỗi xu (credits)</span>
+              <span>Mức cược mỗi xu (hạt dẻ)</span>
               <small>Tối đa {numberFmt.format(maxStakeForBatch)} cr/xu</small>
             </div>
             <div className="plinko-stake-row">
@@ -1085,7 +1085,7 @@ export default function Plinko() {
                 onClick={() => setAutoDrop(prev => !prev)}
               >
                 {autoDrop ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
-                {autoDrop ? "Dừng tự thả" : "Tự thả liên tục"}
+                {autoDrop ? "Dừng tự thả" : "tự thả liên tục"}
               </button>
 
               <button
@@ -1110,8 +1110,8 @@ export default function Plinko() {
             </div>
             <progress aria-label="Tiến độ hoàn cược Plinko" value={refundProgress.manualDrops} max={PLINKO_REFUND_EVERY} />
             <small>Tính trên lỗ ròng của các lượt bấm thả xu</small>
-            {lastRefundCents > 0 ? <small role="status">Đã hoàn {formatCredits(lastRefundCents)} credits</small>
-              : refundProgress.pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(refundProgress.pendingRefundCents)} credits</small>}
+            {lastRefundCents > 0 ? <small role="status">Đã hoàn {formatCredits(lastRefundCents)} hạt dẻ</small>
+              : refundProgress.pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(refundProgress.pendingRefundCents)} hạt dẻ</small>}
           </div>}
 
           <div className="plinko-stats-grid" aria-label="Thống kê phiên chơi">
@@ -1133,7 +1133,7 @@ export default function Plinko() {
         </aside>
 
         {/* Right Interactive 60 FPS Plinko Board */}
-        <section className="plinko-stage-card" aria-label="Bảng Plinko Hạt Dẻ 3D">
+        <section className="plinko-stage-card" aria-label="Bảng Plinko hạt dẻ 3D">
           <div className="plinko-ribbon-row">
             <span className="plinko-ribbon-label">Vừa rơi:</span>
             <div className="plinko-ribbon" aria-live="polite">
@@ -1159,7 +1159,7 @@ export default function Plinko() {
             {bigWinBanner && (
               <div className="plinko-bigwin-banner" role="status">
                 <Trophy size={18} aria-hidden="true" />
-                <strong>TRÚNG LỚN {formatMultiplier(bigWinBanner.mult)}!</strong>
+                <strong>Trúng lớn {formatMultiplier(bigWinBanner.mult)}!</strong>
                 <span>+{formatCredits(bigWinBanner.payoutCents)} cr</span>
               </div>
             )}
@@ -1213,7 +1213,7 @@ function PlinkoGuideDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog title="Luật chơi Plinko Hạt Dẻ 3D" onClose={onClose}>
+    <Dialog title="Luật chơi Plinko hạt dẻ 3D" onClose={onClose}>
       <div className="plinko-guide-body">
         <p>
           Mỗi đồng xu thả từ đỉnh tháp sẽ chạm <strong>{rows} tầng chốt</strong>, rẽ ngẫu nhiên trái/phải với xác suất
@@ -1222,14 +1222,14 @@ function PlinkoGuideDialog({
         <ul>
           <li>
             <strong>Thả nhiều xu cùng lúc:</strong> Chọn <strong>1 / 3 / 5 / 10 / 20 xu</strong> và có thể bấm liên tục kể
-            cả khi các xu trước vẫn đang nảy, hoặc bật <strong>Tự thả liên tục</strong> để mưa xu rơi ngập bàn!
+            cả khi các xu trước vẫn đang nảy, hoặc bật <strong>tự thả liên tục</strong> để mưa xu rơi ngập bàn!
           </li>
           <li>
             <strong>3 Độ liều &amp; 3 Độ cao tháp:</strong> <em>Êm ái</em> giữ vốn bền bỉ, <em>Hồi hộp</em> cân bằng,
             và <em>Cháy máy</em> mở khóa các ô góc lên tới <strong>×1.000</strong> ở tháp 16 tầng!
           </li>
           <li>
-            <strong>Quyết toán Credits tức thì:</strong> Toàn bộ kết quả từng xu được quyết toán nguyên tử ngay trên
+            <strong>Quyết toán hạt dẻ tức thì:</strong> Toàn bộ kết quả từng xu được quyết toán nguyên tử ngay trên
             máy chủ (hoàn trả trung bình ~99%), tự trích 50% lãi trả nợ nếu bạn đang có khoản vay.
           </li>
         </ul>

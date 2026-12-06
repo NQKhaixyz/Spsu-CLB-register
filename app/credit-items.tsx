@@ -21,14 +21,14 @@ function countdown(remainingMs: number) {
 
 function itemResult(receipt: CreditItemReceipt) {
   if (receipt.kind === "shield") return "Đã bật khiên";
-  return "Nhận " + formatCredits(receipt.takenCents) + " credits";
+  return "Nhận " + formatCredits(receipt.takenCents) + " hạt dẻ";
 }
 
 function itemDetail(receipt: CreditItemReceipt) {
-  const cost = "Phí " + formatCredits(receipt.costCents) + " credits";
+  const cost = "Phí " + formatCredits(receipt.costCents) + " hạt dẻ";
   if (receipt.kind === "shield") return cost;
   return ["Tỷ lệ " + receipt.percent + "%", cost,
-    receipt.repaidCents ? "Đã trả nợ " + formatCredits(receipt.repaidCents) + " credits" : ""].filter(Boolean).join(" · ");
+    receipt.repaidCents ? "Đã trả nợ " + formatCredits(receipt.repaidCents) + " hạt dẻ" : ""].filter(Boolean).join(" · ");
 }
 
 function mergeReceipts(first: CreditItemReceipt[], rest: CreditItemReceipt[]) {
@@ -198,13 +198,13 @@ export default function CreditItems({ memberId }: { memberId: string }) {
   const canBuyHammer = view && BigInt(view.balanceCents) >= BigInt(HAMMER_PRICE_CENTS);
   const olderBefore = history?.before;
 
-  return <section className="games-page credit-items-page" aria-label="Vật phẩm credits">
+  return <section className="games-page credit-items-page" aria-label="Vật phẩm hạt dẻ">
     <header className="games-heading">
       <h1>Vật phẩm</h1>
       {view && <div className="games-wallet">
         <Coins size={21} aria-hidden="true" />
-        <div><span>Số dư ví credits</span>
-          <strong>{formatCredits(BigInt(view.balanceCents))} credits</strong></div>
+        <div><span>Số dư ví hạt dẻ</span>
+          <strong>{formatCredits(BigInt(view.balanceCents))} hạt dẻ</strong></div>
       </div>}
     </header>
     {!view && !loadError && <p className="games-note" role="status">Đang tải vật phẩm</p>}
@@ -228,9 +228,9 @@ export default function CreditItems({ memberId }: { memberId: string }) {
             <span>Đang bảo vệ</span>
             <strong aria-label="Thời gian khiên còn hiệu lực">{countdown(remaining)}</strong>
             <time dateTime={new Date(expiresAt!).toISOString()}>Đến {clock.format(expiresAt!)}</time>
-          </div> : <strong>{formatCredits(view.shieldCostCents)} credits</strong>}
+          </div> : <strong>{formatCredits(view.shieldCostCents)} hạt dẻ</strong>}
           {confirm?.kind === "shield" ? <div className="credit-item-confirm" role="group" aria-label="Xác nhận mua khiên">
-            <p>Mua khiên trong 24 giờ với giá {formatCredits(confirm.quotedCostCents)} credits?</p>
+            <p>Mua khiên trong 24 giờ với giá {formatCredits(confirm.quotedCostCents)} hạt dẻ?</p>
             <div className="credit-item-actions">
               <Button disabled={disabled || remaining > 0} onClick={() => void buy(confirm)}>Xác nhận bật khiên</Button>
               <Button variant="secondary" onClick={() => setConfirm(undefined)}>Hủy</Button>
@@ -242,7 +242,7 @@ export default function CreditItems({ memberId }: { memberId: string }) {
         <section className="games-card credit-item-card" aria-label="Búa">
           <div className="games-card-heading"><Hammer size={20} aria-hidden="true" /><h2>Búa</h2>
             <span className="credit-hammer-count">Đã mua {view.hammersPurchased} búa</span></div>
-          <p className="games-caption">Mỗi nhát giá 1.500 credits, nhận ngẫu nhiên từ 0% đến 50% số dư ví mục tiêu</p>
+          <p className="games-caption">Mỗi nhát giá 1.500 hạt dẻ, nhận ngẫu nhiên từ 0% đến 50% số dư ví mục tiêu</p>
           <Field label="Mục tiêu">
             <select value={selected ? target : ""} disabled={disabled || !!confirm} onChange={event => setTarget(event.target.value)}>
               <option value="">Chọn thành viên</option>
@@ -250,7 +250,7 @@ export default function CreditItems({ memberId }: { memberId: string }) {
             </select>
           </Field>
           {confirm?.kind === "hammer" ? <div className="credit-item-confirm" role="group" aria-label="Xác nhận dùng búa">
-            <p>Đập {selected?.name ?? "mục tiêu đã chọn"} với phí 1.500 credits? Phí vẫn tính khi nhận 0 credits</p>
+            <p>Đập {selected?.name ?? "mục tiêu đã chọn"} với phí 1.500 hạt dẻ? Phí vẫn tính khi nhận 0 hạt dẻ</p>
             <div className="credit-item-actions">
               <Button disabled={disabled || !selected} onClick={() => void buy(confirm)}>Xác nhận đập</Button>
               <Button variant="secondary" onClick={() => setConfirm(undefined)}>Hủy</Button>
@@ -258,7 +258,7 @@ export default function CreditItems({ memberId }: { memberId: string }) {
           </div> : <Button disabled={disabled || !!confirm || !selected || !canBuyHammer} onClick={() => setConfirm({
             kind: "hammer", operationId: crypto.randomUUID(), walletVersion: view.walletVersion, targetMemberId: target,
           })}>Mua búa và đập</Button>}
-          {!canBuyHammer && <p className="games-caption">Cần đủ 1.500 credits trong ví</p>}
+          {!canBuyHammer && <p className="games-caption">Cần đủ 1.500 hạt dẻ trong ví</p>}
         </section>
       </div>
       <section className="games-card credit-item-history" aria-label="Lịch sử vật phẩm của bạn">

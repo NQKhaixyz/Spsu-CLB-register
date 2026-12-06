@@ -110,7 +110,7 @@ test("Wagered Phố Mèo validates stake affordability on create, join and start
     { kind: "create", seats: 3, solo: false, stake: 250 });
 
   t.setBalance(t.host, 4_000);
-  assert.throws(() => t.create({ stake: 50 }), /không đủ credits/);
+  assert.throws(() => t.create({ stake: 50 }), /không đủ hạt dẻ/);
   assert.equal(t.club.cityGame?.rooms.length ?? 0, 0);
 
   t.setBalance(t.host, 50_000);
@@ -121,7 +121,7 @@ test("Wagered Phố Mèo validates stake affordability on create, join and start
   assert.equal(created.stake, 50);
   assert.equal(t.balance(t.host), 50_000);
   assert.equal(t.view(t.third).open[0]?.stake, 50);
-  assert.throws(() => t.join(t.guest), /không đủ credits/);
+  assert.throws(() => t.join(t.guest), /không đủ hạt dẻ/);
   assert.equal(created.players.length, 1);
 
   t.setBalance(t.guest, 20_000);
@@ -133,7 +133,7 @@ test("Wagered Phố Mèo validates stake affordability on create, join and start
   // Guest spends credits before host presses start -> start fails atomically
   t.setBalance(t.guest, 3_000);
   clearPendingCreditEntries(t.club.games);
-  assert.throws(() => t.move(t.host, { kind: "start" }), /không đủ credits/);
+  assert.throws(() => t.move(t.host, { kind: "start" }), /không đủ hạt dẻ/);
   assert.equal(created.phase.kind, "waiting");
   assert.equal(created.potCents, undefined);
   assert.equal(t.balance(t.host), 50_000);
@@ -200,13 +200,13 @@ test("Cupid shared wallet pair in Phố Mèo validates combined stake and comput
   assert.equal(t.view(t.host).cupidPartnerId, t.guest.id);
 
   // Each sees 25_000 balanceCents (total 50_000); stake 500 (50_000 per seat) is rejected immediately
-  assert.throws(() => t.create({ stake: 500 }), /không đủ credits/);
+  assert.throws(() => t.create({ stake: 500 }), /không đủ hạt dẻ/);
 
   // Create & join at stake 200 (20_000/seat -> 40_000 combined), then reduce combined wallet before start
   const r = t.create({ stake: 200 });
   t.join(t.guest);
   t.setBalance(t.host, 15_000);
-  assert.throws(() => t.move(t.host, { kind: "start" }), /Ví Cupid .*không đủ credits/);
+  assert.throws(() => t.move(t.host, { kind: "start" }), /Ví Cupid .*không đủ hạt dẻ/);
   assert.equal(r.phase.kind, "waiting");
   assert.equal(t.balance(t.host), 15_000);
   assert.equal(t.balance(t.guest), 15_000);

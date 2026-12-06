@@ -30,10 +30,11 @@ export const manualKinds = ["initiative", "ddv", "special", "committee"] as cons
 export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
+export const creditScoreLabel = "Điểm tích cực";
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
   ...committeeKinds.map(committeeScoreLabel),
-  retiredScoreCriteriaLabel, "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
+  retiredScoreCriteriaLabel, creditScoreLabel, "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",
 ].map(scoreCriterionNameKey));
@@ -397,8 +398,6 @@ export function creditedActivities(club: Club) {
     ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt).map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
   ];
 }
-export const creditScoreLabel = "Điểm credits";
-
 export type ActivityScoreIndex = ReadonlyMap<string, readonly ReturnType<typeof creditedActivities>[number][]>;
 export function indexActivityScores(club: Club): ActivityScoreIndex {
   const members = new Map<string, ReturnType<typeof creditedActivities>>();

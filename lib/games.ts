@@ -355,11 +355,11 @@ function integerBetween(value: unknown, min: number, max: number): value is numb
 export function parseCreditAdjustment(data: Record<string, unknown>): CreditAdjustmentCommand {
   const { operationId, memberId, mode, amountCents, walletVersion } = data;
   if (typeof operationId !== "string" || !requestIdFormat.test(operationId) || typeof memberId !== "string" || !memberId || memberId.length > 120)
-    throw new GameRuleError("Tài khoản hoặc mã điều chỉnh credits không hợp lệ");
+    throw new GameRuleError("Tài khoản hoặc mã điều chỉnh hạt dẻ không hợp lệ");
   if (mode !== "add" && mode !== "subtract" && mode !== "set")
     throw new GameRuleError("Chọn thao tác điều chỉnh");
   if (!integerBetween(amountCents, mode === "set" ? 0 : 1, maxBalance))
-    throw new GameRuleError(mode === "set" ? "Nhập số credits từ 0 trở lên" : "Nhập số credits lớn hơn 0");
+    throw new GameRuleError(mode === "set" ? "Nhập số hạt dẻ từ 0 trở lên" : "Nhập số hạt dẻ lớn hơn 0");
   if (!integerBetween(walletVersion, 0, maxBalance)) throw new GameRuleError("Phiên bản số dư không hợp lệ");
   return { operationId, memberId, mode, amountCents, walletVersion };
 }
@@ -371,7 +371,7 @@ export function parseCreditLoanCommand(input: unknown): CreditLoanCommand {
   if (typeof operationId !== "string" || !requestIdFormat.test(operationId)) throw invalid();
   if (interestCents !== undefined && !integerBetween(interestCents, 0, maxBalance)) throw invalid();
   if (kind === "borrow" || kind === "repay") {
-    if (!integerBetween(amountCents, 1, maxBalance)) throw new GameRuleError("Nhập số credits hợp lệ lớn hơn 0");
+    if (!integerBetween(amountCents, 1, maxBalance)) throw new GameRuleError("Nhập số hạt dẻ hợp lệ lớn hơn 0");
     if (!integerBetween(walletVersion, 0, maxBalance)) throw invalid();
     return { operationId, kind, amountCents, walletVersion, interestCents };
   }
@@ -578,14 +578,14 @@ export function mergeCupidCredits(club: Club, period: SharingPeriod, at: number)
     const oneReserve = reservedCredits(club, one), otherReserve = reservedCredits(club, other);
     if (total > (maxCreditBalance - (oneReserve > otherReserve ? oneReserve : otherReserve)) * two)
       throw new GameRuleError(mysteryReserved
-        ? "Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví credits"
+        ? "Hãy hoàn tất phòng Russian Roulette trước khi gộp hai ví hạt dẻ"
         : ludoReserved
-          ? "Hãy hoàn tất bàn Cờ Cá Ngựa trước khi gộp hai ví credits"
+          ? "Hãy hoàn tất bàn Cờ Cá Ngựa trước khi gộp hai ví hạt dẻ"
           : tienLenReserved
-            ? "Hãy hoàn tất bàn Tiến Lên Miền Nam trước khi gộp hai ví credits"
+            ? "Hãy hoàn tất bàn Tiến Lên Miền Nam trước khi gộp hai ví hạt dẻ"
             : baccaratReserved
-              ? "Hãy hoàn tất ván Baccarat VIP đang cược trước khi gộp hai ví credits"
-              : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví credits", 409);
+              ? "Hãy hoàn tất ván Baccarat VIP đang cược trước khi gộp hai ví hạt dẻ"
+              : "Hãy hoàn tất bàn Phố Mèo Tỷ Phú trước khi gộp hai ví hạt dẻ", 409);
   }
   const equal = Number(total / two);
   period.creditRemainder = Number(total % two) || undefined;
@@ -757,22 +757,22 @@ export function creditRecipients(club: Club): CreditRecipient[] {
 export function adjustGameCredits(club: Club, command: CreditAdjustmentCommand, actorId: string, at: number) {
   const { memberId, operationId, mode, amountCents, walletVersion } = command;
   const member = club.members.find(item => item.id === memberId);
-  if (!member) throw new GameRuleError("Không tìm thấy tài khoản nhận credits", 404);
+  if (!member) throw new GameRuleError("Không tìm thấy tài khoản nhận hạt dẻ", 404);
   const games: GamesState = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const wallet = walletFor(games, memberId);
   for (const [owner, otherWallet] of Object.entries(games.wallets)) {
     const receipt = otherWallet.operatorGrants?.find(item => item.operationId === operationId);
     if (!receipt) continue;
     if (owner !== memberId || receipt.amountCents !== amountCents || receipt.actorId !== actorId || (receipt.mode ?? "add") !== mode)
-      throw new GameRuleError("Mã điều chỉnh credits đã được sử dụng", 409);
+      throw new GameRuleError("Mã điều chỉnh hạt dẻ đã được sử dụng", 409);
     const result: CreditAdjustmentResult = { memberId, name: member.name, balanceCents: wallet.balanceCents, walletVersion: wallet.version, receipt };
     return { changed: false, result };
   }
-  if (!canReceiveCredits(club, member)) throw new GameRuleError("Tài khoản nhận credits đang tạm nghỉ hoặc chưa đăng ký", 409);
+  if (!canReceiveCredits(club, member)) throw new GameRuleError("Tài khoản nhận hạt dẻ đang tạm nghỉ hoặc chưa đăng ký", 409);
   if (wallet.version !== walletVersion) throw new GameRuleError("Số dư vừa thay đổi. Kiểm tra lại số dư hiện tại", 409);
   const changeCents = mode === "set" ? amountCents - wallet.balanceCents : mode === "add" ? amountCents : -amountCents;
   if (mode === "subtract" && amountCents > wallet.balanceCents)
-    throw new GameRuleError("Số credits muốn trừ lớn hơn số dư hiện tại");
+    throw new GameRuleError("Số hạt dẻ muốn trừ lớn hơn số dư hiện tại");
   const multiplier = mode === "set" && creditPair(club, memberId) ? 2 : 1;
   if (changeCents > 0 && BigInt(changeCents) * BigInt(multiplier) > creditHeadroom(club, memberId))
     throw new GameRuleError("Số dư sẽ vượt giới hạn tính toán", 409);
@@ -821,7 +821,7 @@ function updateBalance(club: Club, memberId: string, at: number, movements: read
   for (const movement of movements) {
     const nextTotal = total + BigInt(movement.changeCents) * BigInt(multiplier);
     if (nextTotal < BigInt(0) || nextTotal > maxCreditBalance * divisor)
-      throw new GameRuleError("Số dư credits vượt giới hạn tính toán");
+      throw new GameRuleError("Số dư hạt dẻ vượt giới hạn tính toán");
     const next = Number(nextTotal / divisor);
     recordCreditEntry(games, { ...movement, at, memberId, balanceCents: next, changeCents: next - balanceCents });
     if (pair) recordCreditEntry(games, { ...movement, label: "Cupid · " + movement.label,
@@ -875,7 +875,7 @@ function updateCreditIncome(club: Club, memberId: string, at: number, movements:
 
 export function spendGameCredits(club: Club, memberId: string, amountCents: number, label: string, at: number) {
   if (!integerBetween(amountCents, 1, creditWalletBalance(club, memberId)))
-    throw new GameRuleError("Bạn không đủ credits để đổi điểm", 409);
+    throw new GameRuleError("Bạn không đủ hạt dẻ để đổi điểm", 409);
   club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   return updateBalance(club, memberId, at, [{ kind: "exchange", label, changeCents: -amountCents }]);
 }
@@ -1045,8 +1045,8 @@ function mysteryFunds(club: Club, at: number): MysteryFunds {
         if (stake > BigInt(creditWalletBalance(club, memberId)) || total < due) {
           const name = club.members.find(member => member.id === memberId)?.name ?? "Thành viên";
           throw new GameRuleError(pair
-            ? `Ví Cupid của ${name} không đủ credits cho các chỗ đã xác nhận`
-            : `${name} không đủ credits để bắt đầu`, 409);
+            ? `Ví Cupid của ${name} không đủ hạt dẻ cho các chỗ đã xác nhận`
+            : `${name} không đủ hạt dẻ để bắt đầu`, 409);
         }
         const reserved = reservedCredits(club, memberId) + pot;
         const partnerReserved = pair
@@ -1232,11 +1232,11 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
     checkAffordable(memberId: string, stake: number) {
       const member = club.members.find(item => item.id === memberId);
       if (!member || !canReceiveCredits(club, member))
-        throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+        throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược hạt dẻ", 403);
       if (!integerBetween(stake, 1, options.maxStake))
         throw new GameRuleError("Mức cược phải là số nguyên lớn hơn 0", 400);
       if (BigInt(stake) * BigInt(creditCents) > BigInt(creditWalletBalance(club, memberId)))
-        throw new GameRuleError("Bạn không đủ credits cho mức cược này", 409);
+        throw new GameRuleError("Bạn không đủ hạt dẻ cho mức cược này", 409);
     },
     start(room: TRoom) {
       const stakeUnits = room.stake ?? 0;
@@ -1260,7 +1260,7 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
         const member = club.members.find(item => item.id === memberId);
         if (!member || !canReceiveCredits(club, member)) {
           const name = member?.name ?? "Thành viên";
-          throw new GameRuleError(`${name} chưa thể tham gia bàn cược credits`, 409);
+          throw new GameRuleError(`${name} chưa thể tham gia bàn cược hạt dẻ`, 409);
         }
         const pair = creditPair(club, memberId);
         const total = sharedWalletBalance(club, memberId, pair);
@@ -1268,8 +1268,8 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
         const due = partnerPlays ? stake * two : stake;
         if (stake > BigInt(creditWalletBalance(club, memberId)) || total < due) {
           throw new GameRuleError(pair
-            ? `Ví Cupid của ${member.name} không đủ credits cho các chỗ đã vào bàn`
-            : `${member.name} không đủ credits để bắt đầu`, 409);
+            ? `Ví Cupid của ${member.name} không đủ hạt dẻ cho các chỗ đã vào bàn`
+            : `${member.name} không đủ hạt dẻ để bắt đầu`, 409);
         }
         const reserved = reservedCredits(club, memberId) + pot;
         const partnerReserved = pair
@@ -1548,7 +1548,7 @@ export function applyCreditItemCommand(club: Club, memberId: string, command: Cr
   const target = club.members.find(person => person.id === targetId);
   if (!target || !canReceiveCredits(club, target) || memberId === targetId || targetId === pair?.partnerId)
     throw new GameRuleError("Chọn một thành viên đang dùng ví khác", 409);
-  if (balance < BigInt(HAMMER_PRICE_CENTS)) throw new GameRuleError("Ví cần đủ 1.500 credits để mua búa", 409);
+  if (balance < BigInt(HAMMER_PRICE_CENTS)) throw new GameRuleError("Ví cần đủ 1.500 hạt dẻ để mua búa", 409);
   if (!integerBetween(percent, 0, hammerMaxPercent)) throw new RangeError("Tỷ lệ búa ngoài dải");
 
   const targetPair = creditPair(club, targetId);
@@ -1577,7 +1577,7 @@ function checkLoanHeadroom(club: Club, memberId: string, amountCents: number, in
   const debt = personalLoanDebt(club.games, memberId) + sharedLoanDebt(pair?.period) +
     (pair ? personalLoanDebt(club.games, pair.partnerId) : zero);
   if (debt + BigInt(amountCents) + BigInt(interestCents) > BigInt(CREDIT_LOAN_LIMIT_CENTS))
-    throw new GameRuleError(`Khoản vay vượt hạn mức dư nợ ${formatCredits(CREDIT_LOAN_LIMIT_CENTS)} credits của ví`, 409);
+    throw new GameRuleError(`Khoản vay vượt hạn mức dư nợ ${formatCredits(CREDIT_LOAN_LIMIT_CENTS)} hạt dẻ của ví`, 409);
 }
 
 function drawCreditLoan(club: Club, memberId: string, amountCents: number, interestCents: number, period: SharingPeriod | undefined, at: number) {
@@ -1592,7 +1592,7 @@ function drawCreditLoan(club: Club, memberId: string, amountCents: number, inter
 function repayCreditLoan(club: Club, memberId: string, amountCents: number, pair: ReturnType<typeof creditPair>, at: number) {
   const amount = BigInt(amountCents);
   const debt = personalLoanDebt(club.games, memberId) + sharedLoanDebt(pair?.period);
-  if (amount > debt) throw new GameRuleError("Số credits trả lớn hơn dư nợ", 409);
+  if (amount > debt) throw new GameRuleError("Số hạt dẻ trả lớn hơn dư nợ", 409);
   if (amount > sharedWalletBalance(club, memberId, pair)) throw new GameRuleError("Số dư không đủ để trả nợ", 409);
   updateBalance(club, memberId, at, [{ kind: "loanRepayment", label: "Trả nợ credits", changeCents: -amountCents }]);
   applyLoanPayment(club.games!, memberId, pair?.period, amount, at, "repayment");
@@ -1726,7 +1726,7 @@ export function applyBaccaratDeal(
 ): BaccaratRoundResult {
   const member = club.members.find(item => item.id === memberId && item.active);
   if (!member || !canReceiveCredits(club, member))
-    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược hạt dẻ", 403);
   const games = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
   const wallet = walletFor(games, memberId);
   const previous = wallet.baccarat?.find(round => round.id === command.id);
@@ -1742,11 +1742,11 @@ export function applyBaccaratDeal(
   const totalStakeCents = totalStake * creditCents;
   const beforeCents = creditWalletBalance(club, memberId);
   if (totalStake < 1 || totalStakeCents > beforeCents)
-    throw new GameRuleError("Bạn không đủ credits cho tổng cược trên bàn", 409);
+    throw new GameRuleError("Bạn không đủ hạt dẻ cho tổng cược trên bàn", 409);
 
   const worstNet = baccaratMaxGrossReturnCents(command.bets) - totalStakeCents;
   if (BigInt(worstNet) > creditHeadroom(club, memberId))
-    throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+    throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví hạt dẻ");
 
   const shoe = ensureBaccaratShoe(games, drawIndex);
   const outcome = dealBaccaratHand(shoe.cards);
@@ -1981,7 +1981,7 @@ export function applyBaccaratLiveBets(
   tickBaccaratTable(club, now, drawIndex);
   const memberRecord = club.members.find(item => item.id === member.id && item.active);
   if (!memberRecord || !canReceiveCredits(club, memberRecord))
-    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược credits", 403);
+    throw new GameRuleError("Tài khoản chưa thể tham gia bàn cược hạt dẻ", 403);
   const table = club.games!.baccaratTable!;
   if (table.phase !== "betting" || command.roundNumber !== table.roundNumber) {
     throw new GameRuleError("Ván này đã khóa cược, vui lòng đặt cho ván tiếp theo", 409);
@@ -1995,12 +1995,12 @@ export function applyBaccaratLiveBets(
 
   const deltaCents = newEscrow - previousEscrow;
   if (deltaCents > 0 && deltaCents > creditWalletBalance(club, member.id)) {
-    throw new GameRuleError("Bạn không đủ credits cho tổng cược trên bàn", 409);
+    throw new GameRuleError("Bạn không đủ hạt dẻ cho tổng cược trên bàn", 409);
   }
   if (newTotalStake > 0) {
     const newMaxGross = BigInt(baccaratMaxGrossReturnCents(command.bets));
     if (newMaxGross > maxCreditBalance) {
-      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví hạt dẻ");
     }
     const pair = creditPair(club, member.id);
     const total = sharedWalletBalance(club, member.id, pair);
@@ -2010,7 +2010,7 @@ export function applyBaccaratLiveBets(
     const partnerReserve = pair ? reservedCredits(club, pair.partnerId) : zero;
     const maxReserve = newOwnReserve > partnerReserve ? newOwnReserve : partnerReserve;
     if (newTotal < zero || newTotal > (maxCreditBalance - maxReserve) * (pair ? two : BigInt(1))) {
-      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví credits");
+      throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví hạt dẻ");
     }
   }
 
@@ -2096,7 +2096,7 @@ export function applyCoinFlip(club: Club, memberId: string, command: CoinFlipCom
   if (wallet.version !== command.walletVersion)
     throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
   if (!integerBetween(command.stake, 1, maxCoinflipStake(club, memberId)))
-    throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+    throw new GameRuleError("Mức cược vượt số hạt dẻ có thể dùng");
   const netCents = command.stake * (command.pick === side ? coinWinCentsPerCredit : -creditCents);
   const { wallet: next, repaidCents } = updateCreditIncome(club, memberId, at, [{ kind: "coinflip",
     label: command.pick === side ? "Coinflip · Đoán đúng" : "Coinflip · Đoán sai", changeCents: netCents }], netCents);
@@ -2218,7 +2218,7 @@ function moveBlackjackPlayer(club: Club, memberId: string, player: BlackjackPlay
       throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
     const stake = player.hands[blackjackHandIndex(player)].stake;
     if (!canAddBlackjackStake(club, memberId, player, stake))
-      throw new GameRuleError("Bạn không đủ credits để thêm cược");
+      throw new GameRuleError("Bạn không đủ hạt dẻ để thêm cược");
     const label = labelPrefix + (move === "double" ? " · Gấp đôi" : " · Tách bài");
     const next = updateBalance(club, memberId, at, [{ kind: "blackjack", label, changeCents: -stake * creditCents }]);
     player.walletChangeCents += next.balanceCents - wallet.balanceCents;
@@ -2247,7 +2247,7 @@ export function applyBlackjackCommand(club: Club, memberId: string, command: Bla
     if (command.walletVersion !== wallet.version)
       throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
     if (!integerBetween(command.stake, 1, maxBlackjackStake(club, memberId)))
-      throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+      throw new GameRuleError("Mức cược vượt số hạt dẻ có thể dùng");
     if (!deck) throw new Error("Máy chủ chưa xáo bộ bài Blackjack");
     const dealt = dealBlackjack(command.id, command.stake, deck);
     const next = updateBalance(club, memberId, at,
@@ -2455,7 +2455,7 @@ export function applyBlackjackRoomCommand(club: Club, memberId: string, command:
     if (walletVersion !== walletFor(games, memberId).version)
       throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
     if (stake - held > maxBlackjackStake(club, memberId))
-      throw new GameRuleError("Mức cược vượt số credits có thể dùng");
+      throw new GameRuleError("Mức cược vượt số hạt dẻ có thể dùng");
     if (stake > 0 && !held && room.seats.filter(item => !!item.stake).length >= BLACKJACK_ROOM_CAPACITY)
       throw new GameRuleError("Ván này đã đủ 6 người đặt cược. Bạn có thể xem và chờ ván sau", 409);
     reserveBlackjackRoomBet(club, seat, stake, at);
@@ -2580,7 +2580,7 @@ function reserveOffGameStake(club: Club, memberId: string, walletVersion: number
   const games = club.games!;
   const wallet = walletFor(games, memberId);
   if (walletVersion !== wallet.version) throw new OffGameError("Số dư vừa thay đổi, hãy kiểm tra lại mức cược", 409);
-  if (wallet.balanceCents < room.stakeCents) throw new OffGameError("Bạn không đủ credits để đặt cược", 409);
+  if (wallet.balanceCents < room.stakeCents) throw new OffGameError("Bạn không đủ hạt dẻ để đặt cược", 409);
   const stake = BigInt(room.stakeCents);
   if (stake * BigInt(room.memberIds.length) > maxCreditBalance)
     throw new OffGameError("Quỹ phòng vượt giới hạn tính toán", 409);
@@ -2594,7 +2594,7 @@ function reserveOffGameStake(club: Club, memberId: string, walletVersion: number
   });
   if (!fits) {
     games.offGameRooms = priorRooms;
-    throw new OffGameError("Quỹ phòng vượt mức credits có thể trả cho người chơi", 409);
+    throw new OffGameError("Quỹ phòng vượt mức hạt dẻ có thể trả cho người chơi", 409);
   }
   updateBalance(club, memberId, at, [{ kind: "offGame", label: "Trò chơi off · Đặt cược", changeCents: -room.stakeCents }]);
 }
@@ -2776,7 +2776,7 @@ function reserveXoStake(club: Club, memberId: string, stake: number, walletVersi
   const wallet = walletFor(games, memberId);
   if (walletVersion !== wallet.version) throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
   if (liveRoomFor(games, memberId)) throw new GameRuleError("Bạn đang có phòng XO", 409);
-  if (wallet.balanceCents < stake * creditCents) throw new GameRuleError("Bạn không đủ credits để đặt cược");
+  if (wallet.balanceCents < stake * creditCents) throw new GameRuleError("Bạn không đủ hạt dẻ để đặt cược");
   const prizeReserve = BigInt(xoPrizeCents(stake)) * (creditPair(club, memberId) ? two : BigInt(1));
   if (creditHeadroom(club, memberId) < prizeReserve - BigInt(stake * creditCents))
     throw new GameRuleError("Mức cược vượt giới hạn tính toán");
@@ -2800,7 +2800,7 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
     if (wallet.version !== command.walletVersion)
       throw new GameRuleError("Số dư đã thay đổi, kiểm tra lại mức cược", 409);
     if (command.stake > maxWheelStake(club, memberId))
-      throw new GameRuleError("Bạn không đủ credits cho mức cược này");
+      throw new GameRuleError("Bạn không đủ hạt dẻ cho mức cược này");
     if (wheelFactor === undefined) throw new Error("Máy chủ chưa chọn hệ số");
     const netCents = wheelNetCents(command.stake, wheelFactor);
     const progress = wallet.wheelProgress ?? emptyWheelProgress;
@@ -2912,7 +2912,7 @@ export function applyDailyQuestCommand(
 ): DailyQuestClaimReceipt {
   const member = club.members.find(item => item.id === memberId && item.active);
   if (!member || !canReceiveCredits(club, member)) {
-    throw new DailyQuestError("Tài khoản chưa thể nhận thưởng nhiệm vụ credits", 403);
+    throw new DailyQuestError("Tài khoản chưa thể nhận thưởng nhiệm vụ hạt dẻ", 403);
   }
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const store = games.dailyQuests ??= Object.create(null) as Record<string, StoredDailyQuestState>;
@@ -2932,22 +2932,22 @@ export function applyDailyQuestCommand(
       throw new DailyQuestError("Hãy hoàn thành đủ mục tiêu trước khi nhận thưởng", 409);
     }
     if (!target.claimable) {
-      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
     }
     toClaim = [target];
   } else if (toClaim.length === 0) {
     if (bucket.claimedCents >= DAILY_QUEST_MAX_CENTS) {
-      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+      throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
     }
     throw new DailyQuestError("Chưa có nhiệm vụ nào sẵn sàng để nhận thưởng", 409);
   }
 
   const totalRewardCents = toClaim.reduce((sum, q) => sum + q.rewardCredits * creditCents, 0);
   if (bucket.claimedCents + totalRewardCents > DAILY_QUEST_MAX_CENTS) {
-    throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 credits nhiệm vụ hôm nay", 409);
+    throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
   }
   if (BigInt(totalRewardCents) > creditHeadroom(club, memberId)) {
-    throw new DailyQuestError("Số dư sẽ vượt giới hạn ví credits", 409);
+    throw new DailyQuestError("Số dư sẽ vượt giới hạn ví hạt dẻ", 409);
   }
 
   for (const quest of toClaim) {
@@ -3036,7 +3036,7 @@ export function applyPlinkoDrop(
 ): PlinkoDropBatch {
   const member = club.members.find(item => item.id === memberId && item.active);
   if (!member || !canReceiveCredits(club, member)) {
-    throw new GameRuleError("Tài khoản chưa thể chơi Plinko credits", 403);
+    throw new GameRuleError("Tài khoản chưa thể chơi Plinko hạt dẻ", 403);
   }
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
   const wallet = walletFor(games, memberId);
@@ -3062,7 +3062,7 @@ export function applyPlinkoDrop(
   const totalStakeCents = BigInt(command.stake) * BigInt(command.count) * BigInt(creditCents);
   const beforeBalance = creditWalletBalance(club, memberId);
   if (totalStakeCents > BigInt(beforeBalance)) {
-    throw new GameRuleError("Bạn không đủ credits cho lượt thả xu này", 409);
+    throw new GameRuleError("Bạn không đủ hạt dẻ cho lượt thả xu này", 409);
   }
 
   const maxMult = plinkoMaxMultiplier(command.rows, command.risk);

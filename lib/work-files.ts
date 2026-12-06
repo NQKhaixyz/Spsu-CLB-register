@@ -6,8 +6,17 @@ export const workUploadBytes = 24 * 1024 * 1024;
 export const workImageAccept = "image/jpeg,image/png,image/webp,image/gif";
 export const workFileKey = (id: string) => `club-work/${id}`;
 
-export function canPreviewWorkFile(file: WorkFile) {
-  return file.type === "application/pdf" || workImageAccept.split(",").includes(file.type);
+export type WorkPreviewKind = "pdf" | "word" | "image";
+
+export function workFilePreviewKind(file: Pick<WorkFile, "type">): WorkPreviewKind | undefined {
+  if (file.type === "application/pdf") return "pdf";
+  if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return "word";
+  if (workImageAccept.split(",").includes(file.type)) return "image";
+}
+
+export function canServeWorkFileInline(file: WorkFile) {
+  const kind = workFilePreviewKind(file);
+  return kind === "pdf" || kind === "image";
 }
 
 export function workFileUrl(id: string, context: { assignment: string; member?: string; submission?: string } |

@@ -136,14 +136,14 @@ function HorseMascot({
 
       {/* Curly seahorse-pony tail */}
       <path
-        d="M17 41 C9 40, 8 31, 14 29 C19 28, 19 35, 14 35"
+        d="M17 41 c9 40, 8 31, 14 29 C19 28, 19 35, 14 35"
         fill="none"
         stroke={p.mane}
         strokeWidth="5"
         strokeLinecap="round"
       />
       <path
-        d="M17 41 C9 40, 8 31, 14 29 C19 28, 19 35, 14 35"
+        d="M17 41 c9 40, 8 31, 14 29 C19 28, 19 35, 14 35"
         fill="none"
         stroke={p.body}
         strokeWidth="2.4"
@@ -152,7 +152,7 @@ function HorseMascot({
 
       {/* Fluffy neck mane */}
       <path
-        d="M23 19 C16 21, 15 27, 20 30 C16 32, 16 37, 22 38"
+        d="M23 19 c16 21, 15 27, 20 30 C16 32, 16 37, 22 38"
         fill="none"
         stroke={p.mane}
         strokeWidth="5.5"
@@ -175,8 +175,8 @@ function HorseMascot({
       <ellipse cx="43" cy="27.5" rx="6.5" ry="5" fill={p.belly} stroke={p.shade} strokeWidth="1.5" />
 
       {/* Cute ears */}
-      <path d="M24 15 L21 7 L29 13 Z" fill={p.body} stroke={p.shade} strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M36 14 L40 6 L43 15 Z" fill={p.body} stroke={p.shade} strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M24 15 l21 7 l29 13 z" fill={p.body} stroke={p.shade} strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M36 14 l40 6 l43 15 z" fill={p.body} stroke={p.shade} strokeWidth="1.8" strokeLinejoin="round" />
 
       {/* Signature cute accessory */}
       {seat === 0 && (
@@ -195,13 +195,13 @@ function HorseMascot({
       )}
       {seat === 2 && (
         <g transform="translate(30, 3)">
-          <path d="M2 10 L5 1 L8 10 Z" fill="#ffe066" stroke="#c97a00" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M2 10 l5 1 l8 10 z" fill="#ffe066" stroke="#c97a00" strokeWidth="1.2" strokeLinejoin="round" />
           <circle cx="5" cy="1.2" r="2" fill="#fff7b2" />
         </g>
       )}
       {seat === 3 && (
         <g transform="translate(28, 4)">
-          <path d="M5 10 Q5 5 5 3" stroke="#188750" strokeWidth="2" strokeLinecap="round" />
+          <path d="M5 10 q5 5 5 3" stroke="#188750" strokeWidth="2" strokeLinecap="round" />
           <circle cx="2.5" cy="3.5" r="3" fill="#82f7b8" stroke="#188750" strokeWidth="1.1" />
           <circle cx="7.5" cy="3.5" r="3" fill="#82f7b8" stroke="#188750" strokeWidth="1.1" />
         </g>
@@ -210,7 +210,7 @@ function HorseMascot({
       {/* Golden Winner Crown */}
       {crowned && (
         <path
-          d="M22 12 L24 4 L30 9 L34 3 L38 9 L44 4 L46 12 Z"
+          d="M22 12 l24 4 l30 9 l34 3 l38 9 l44 4 l46 12 z"
           fill="#ffd866"
           stroke="#b4690e"
           strokeWidth="1.4"
@@ -221,8 +221,8 @@ function HorseMascot({
       {/* Kawaii Eyes & Blush */}
       {mood === "dizzy" ? (
         <>
-          <path d="M26 21 L30 25 M30 21 L26 25" stroke="#2d1e2f" strokeWidth="2" strokeLinecap="round" />
-          <path d="M36 21 L40 25 M40 21 L36 25" stroke="#2d1e2f" strokeWidth="2" strokeLinecap="round" />
+          <path d="M26 21 l30 25 m30 21 l26 25" stroke="#2d1e2f" strokeWidth="2" strokeLinecap="round" />
+          <path d="M36 21 l40 25 m40 21 l36 25" stroke="#2d1e2f" strokeWidth="2" strokeLinecap="round" />
           <circle cx="43" cy="29" r="1.8" fill="#2d1e2f" />
         </>
       ) : (
@@ -259,21 +259,21 @@ function CenterCastleSvg() {
       <circle cx="24" cy="24" r="21" fill="rgba(255, 224, 130, 0.2)" />
       {/* Left & Right side turrets */}
       <rect x="8" y="21" width="8" height="19" rx="2" fill="#f7ead2" stroke="#c8922f" strokeWidth="1.4" />
-      <path d="M7 21 L12 12 L17 21 Z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.2" />
+      <path d="M7 21 l12 12 l17 21 z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.2" />
       <rect x="32" y="21" width="8" height="19" rx="2" fill="#f7ead2" stroke="#c8922f" strokeWidth="1.4" />
-      <path d="M31 21 L36 12 L41 21 Z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.2" />
+      <path d="M31 21 l36 12 l41 21 z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.2" />
       {/* Main Keep */}
       <rect x="15" y="16" width="18" height="24" rx="2.5" fill="#fff6e6" stroke="#c8922f" strokeWidth="1.6" />
-      <path d="M13 17 L24 6 L35 17 Z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.3" />
+      <path d="M13 17 l24 6 l35 17 z" fill="url(#castleGold)" stroke="#b07519" strokeWidth="1.3" />
       {/* Top Star */}
       <path
-        d="M24 2 L25.6 5.2 L29 5.7 L26.5 8 L27.1 11.3 L24 9.7 L20.9 11.3 L21.5 8 L19 5.7 L22.4 5.2 Z"
+        d="M24 2 l25.6 5.2 L29 5.7 L26.5 8 L27.1 11.3 L24 9.7 L20.9 11.3 L21.5 8 L19 5.7 L22.4 5.2 Z"
         fill="#ffe878"
         stroke="#b07519"
         strokeWidth="0.9"
       />
       {/* Cute Arched Gate */}
-      <path d="M20 40 V31 A4 4 0 0 1 28 31 V40 Z" fill="#a86426" stroke="#7c4514" strokeWidth="1.2" />
+      <path d="M20 40 v31 a4 4 0 0 1 28 31 v40 z" fill="#a86426" stroke="#7c4514" strokeWidth="1.2" />
       <circle cx="24" cy="23" r="3" fill="#ffe169" />
     </svg>
   );
@@ -370,7 +370,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
       }
     } catch (problem) {
       if (!signal?.aborted && request > acceptedRequest.current)
-        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Cờ Cá Ngựa");
+        setError(problem instanceof Error ? problem.message : "Chưa tải được bàn Cờ cá ngựa");
     }
   }, []);
 
@@ -497,7 +497,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
         }, finishAt));
       }
       if (event.bonus) {
-        const label = event.kind === "kick" ? "ĐÁ NGỰA +1 LƯỢT! 💥" : "+1 LƯỢT! ✨";
+        const label = event.kind === "kick" ? "Đá ngựa +1 Lượt! 💥" : "+1 Lượt! ✨";
         hopTimersRef.current.push(window.setTimeout(() => setBonusBadge(label), 0));
         hopTimersRef.current.push(window.setTimeout(() => setBonusBadge(""), 1800));
       }
@@ -612,14 +612,14 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
       <div className="ludo-shell">
         <header className="ludo-head">
           <div>
-            <p className="ludo-eyebrow"><Sparkles size={13} aria-hidden="true" /> DÂN GIAN CUTE · 2–4 NGƯỜI</p>
-            <h1>Cờ Cá Ngựa</h1>
+            <p className="ludo-eyebrow"><Sparkles size={13} aria-hidden="true" /> Dân gian cute · 2–4 Người</p>
+            <h1>Cờ cá ngựa</h1>
           </div>
           {balanceCents !== undefined && (
             <div className="games-wallet" data-ludo-balance={balanceCents}>
               <Coins size={18} aria-hidden="true" />
               <div>
-                <span>Số dư credits</span>
+                <span>Số dư hạt dẻ</span>
                 <strong>{formatCredits(balanceCents)}</strong>
               </div>
             </div>
@@ -632,7 +632,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
           <section className="ludo-hero-card">
             <div className="ludo-hero-media">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={coverArt} alt="Cờ Cá Ngựa cute" />
+              <img src={coverArt} alt="Cờ cá ngựa cute" />
               <div className="ludo-hero-overlay">
                 <span className="ludo-pill-badge">Tung 1 hoặc 6 để xuất chuồng</span>
                 <h2>Đua Ngựa Về Lâu Đài Sao Vàng</h2>
@@ -644,12 +644,12 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
             </div>
 
             <form className="ludo-create-form" onSubmit={handleCreate}>
-              <div className="ludo-mode-switch" role="group" aria-label="Chế độ chơi Cờ Cá Ngựa">
+              <div className="ludo-mode-switch" role="group" aria-label="Chế độ chơi Cờ cá ngựa">
                 <button type="button" aria-pressed={mode === "solo"} onClick={() => setMode("solo")}>
                   <Bot size={16} aria-hidden="true" /> Chơi với Bot (0 cr)
                 </button>
                 <button type="button" aria-pressed={mode === "multi"} onClick={() => setMode("multi")}>
-                  <Users size={16} aria-hidden="true" /> Nhiều người · Cược Credits
+                  <Users size={16} aria-hidden="true" /> Nhiều người · Cược hạt dẻ
                 </button>
               </div>
 
@@ -693,7 +693,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
               {mode === "multi" && (
                 <div className="ludo-stake-box">
                   <div className="ludo-stake-head">
-                    <span>Mức cược mỗi người (credits)</span>
+                    <span>Mức cược mỗi người (hạt dẻ)</span>
                     <small>Tối đa {numberFmt.format(maxStake)} cr</small>
                   </div>
                   <div className="ludo-chip-group" role="group" aria-label="Mức cược nhanh">
@@ -749,7 +749,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                           ) : (
                             <>
                               Quỹ thưởng ({seats} người):{" "}
-                              <strong>{formatCredits(fullPotCents)} credits</strong> · Winner takes all
+                              <strong>{formatCredits(fullPotCents)} hạt dẻ</strong> · Về nhất nhận cả quỹ
                             </>
                           )}
                         </span>
@@ -775,7 +775,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
             </form>
           </section>
 
-          <section className="ludo-open-rooms" aria-label="Phòng chờ Cờ Cá Ngựa">
+          <section className="ludo-open-rooms" aria-label="Phòng chờ Cờ cá ngựa">
             <div className="ludo-open-head">
               <h2><Users size={16} aria-hidden="true" /> Phòng đang chờ</h2>
               <span>{openRooms.length} bàn</span>
@@ -838,7 +838,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
     <div className="ludo-shell game-active-stage" {...roomAnchor(room.id)}>
       <header className="ludo-table-header">
         <div className="ludo-table-title">
-          <p><Sparkles size={13} aria-hidden="true" /> CỜ CÁ NGỰA CUTE</p>
+          <p><Sparkles size={13} aria-hidden="true" /> Cờ cá ngựa cute</p>
           <h1>Bàn #{room.id}</h1>
           {room.stake > 0 && (
             <span className="ludo-pot-pill" data-locked={room.status !== "waiting" || undefined}>
@@ -879,7 +879,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
             <div className="games-wallet" data-ludo-balance={balanceCents}>
               <Coins size={17} aria-hidden="true" />
               <div>
-                <span>Số dư credits</span>
+                <span>Số dư hạt dẻ</span>
                 <strong>{formatCredits(balanceCents)}</strong>
               </div>
             </div>
@@ -939,9 +939,9 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                   {" "}({waitingHumans} người{waitingBots > 0 ? ` + ${waitingBots} Máy` : ""}).{" "}
                   {room.stake > 0 ? (
                     <>
-                      Mỗi người cược {numberFmt.format(room.stake)} credits
+                      Mỗi người cược {numberFmt.format(room.stake)} hạt dẻ
                       {waitingBots > 0 ? ` · Mỗi Máy góp ${LUDO_BOT_PAYOUT_PERCENT}%` : ""}
-                      {" · "}Quỹ dự kiến: <strong>{formatCredits(projectedPotCents)} credits</strong>.
+                      {" · "}Quỹ dự kiến: <strong>{formatCredits(projectedPotCents)} hạt dẻ</strong>.
                     </>
                   ) : (
                     "Bàn chơi miễn phí."
@@ -987,7 +987,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
         <div className="ludo-arena">
           {/* 15x15 Cute Pastel Board */}
           <div className="ludo-board-frame">
-            <div className="ludo-board-grid" role="grid" aria-label="Bàn Cờ Cá Ngựa">
+            <div className="ludo-board-grid" role="grid" aria-label="Bàn Cờ cá ngựa">
               {/* 4 Corner Paddocks */}
               {([0, 1, 2, 3] as LudoSeat[]).map(seat => {
                 const player = playerBySeat.get(seat);
@@ -1137,7 +1137,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       left: `${((kickBurst.coord.col + 0.5) / 15) * 100}%`,
                     }}
                   >
-                    ĐÁ NGỰA! 💥
+                    Đá ngựa! 💥
                   </div>
                 )}
               </div>
@@ -1152,7 +1152,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                   <div className="ludo-turn-who">
                     <HorseMascot seat={currentPlayer.seat} mood="excited" className="ludo-turn-mini" />
                     <div>
-                      <span>{currentPlayer.id === memberId ? "ĐẾN LƯỢT BẠN!" : "ĐANG LƯỢT"}</span>
+                      <span>{currentPlayer.id === memberId ? "Đến lượt bạn!" : "Đang lượt"}</span>
                       <strong>{currentPlayer.name}</strong>
                     </div>
                   </div>
@@ -1217,7 +1217,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                       <div className="ludo-winner-hero">
                         <HorseMascot seat={winner.seat} mood="excited" crowned className="ludo-winner-mascot" />
                         <div>
-                          <p><Trophy size={14} aria-hidden="true" /> QUÁN QUÂN CỜ CÁ NGỰA</p>
+                          <p><Trophy size={14} aria-hidden="true" /> Quán quân cờ cá ngựa</p>
                           <h2>{winner.name}</h2>
                           <small>{LUDO_TEAMS[winner.seat].name} · {winner.kicks} lần đá ngựa</small>
                         </div>
@@ -1230,7 +1230,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
 
                 {viewerSettlement && (
                   <div className="ludo-settlement-receipt">
-                    <h3><Coins size={15} aria-hidden="true" /> Quyết toán Credits</h3>
+                    <h3><Coins size={15} aria-hidden="true" /> Quyết toán hạt dẻ</h3>
                     {viewerSettlement.winnerIsBot && room.stake > 0 && (
                       <p className="ludo-result-note" style={{ marginBottom: 8 }}>
                         <Bot size={14} aria-hidden="true" /> Máy chiến thắng — không hoàn cược
@@ -1278,7 +1278,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
                     disabled={busy}
                     onClick={() => send("leave", { id: room.id, version: room.version })}
                   >
-                    Về sảnh Cá Ngựa
+                    Về sảnh Cá ngựa
                   </Button>
                 </div>
               </section>
@@ -1335,7 +1335,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
         <Dialog
           onClose={() => setLeaving(false)}
           busy={busy}
-          title="Rời bàn Cờ Cá Ngựa?"
+          title="Rời bàn Cờ cá ngựa?"
           description={
             room.status === "playing" && room.stake > 0
               ? "Nếu rời bàn khi ván cược đang diễn ra, toàn bộ ngựa của bạn sẽ thu về chuồng và bạn mất phần cược."
@@ -1362,7 +1362,7 @@ export default function CoCaNgua({ memberId, focusRoomId }: {
 
 function LudoGuideDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog onClose={onClose} title="Luật chơi Cờ Cá Ngựa Cute">
+    <Dialog onClose={onClose} title="Luật chơi Cờ cá ngựa cute">
       <div className="ludo-guide-body">
         <ul>
           <li><strong>Xuất chuồng:</strong> Tung được <strong>1</strong> hoặc <strong>6</strong> để đưa 1 chú ngựa từ chuồng ra vạch xuất phát ★.</li>
