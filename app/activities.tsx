@@ -10,9 +10,9 @@ import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
   editableManualActivities, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, manualKinds, recordedEventQuantity, registrationStatusLabel,
-  type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind,
+  type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind, type PointDeduction,
 } from "../lib/activity";
-import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
+import { committeeKinds, committeeLabels, committeeScoreLabel, committeesInScores, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { activeRatedActivities, activeScoreCriteria, isRetiredRatedActivity, retiredScoreCriteriaKey, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
@@ -773,7 +773,8 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
   const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
   const includeRetired = members.some(member => !!scoresByMember.get(member.id)?.criterionPoints?.[retiredScoreCriteriaKey]);
   const rated = activeRatedActivities(club);
-  const activityColumns = activityScoreColumns(visibleScoreCriteriaForRange(club, week, addDays(week, 6)), includeRetired, rated);
+  const activityColumns = activityScoreColumns(visibleScoreCriteriaForRange(club, week, addDays(week, 6)), includeRetired, rated,
+    committeesInScores(members.map(member => scoresByMember.get(member.id))));
   const ratedDescription = rated.length ? rated.map(kind => activityLabels[kind]).join(", ") + " hiển thị số lượt. " : "";
   return <div className="activity-sections">
     <section className="panel"><PanelHead title={canEditPoints ? "Ghi nhận điểm trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. ${ratedDescription}Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
@@ -796,7 +797,9 @@ export function WeeklyActivityPoints({club,me,isAdmin,week,weeklyScores,committe
       {isAdmin && !members.length && <p className="activity-search" role="status">Không có thành viên phù hợp trong tuần này</p>}
     </section>
     {deductions.length ? <section className="panel"><PanelHead title={isAdmin?"Các khoản trừ điểm trong tuần":"Các khoản trừ điểm của tôi"} description="Điểm được trừ trực tiếp, lý do chỉ hiển thị cho BĐH và thành viên liên quan" />
-      <div className="activity-list">{deductions.map(r=><article className="activity-item" key={r.id}><div><strong><MemberName memberId={r.memberId} /> · {r.cancelledAt?"Đã hủy khoản trừ":`−${formatScore(-activityPointsFor(club, { ...r, kind: "deduction", quantity: r.points }))} điểm`}</strong><p>{dateLabel(r.date,true)} · {r.reason}</p>{r.cancelReason?<p className="hint">Lý do hủy: {r.cancelReason}</p>:null}</div></article>)}</div>
+      <div className="activity-list">{deductions.map(row => <article className="activity-item" key={row.id}>
+        <div><MemberName as="strong" memberId={row.memberId} /><DeductionDetails club={club} row={row} /></div>
+      </article>)}</div>
     </section> : null}
     {canEditPoints && member ? <Dialog title={<>{deducting ? "Trừ điểm" : "Điểm BĐH nhập"} · <MemberName memberId={member.id} /></>}
       description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}`} onClose={close} busy={busy}>
@@ -1022,25 +1025,80 @@ function ManualEntryForm({club,member,week,kind,busy,onAction,onClose,committee,
   </form>;
 }
 
-function DeductionForm({club,member,week,busy,onAction,onClose}:{club:Club;member:Member;week:string;busy:boolean;onAction:Act;onClose:()=>void}) {
-  const [id,setId] = useState(uid);
-  const [cancelId,setCancelId] = useState<string|null>(null);
-  const rows = (club.pointDeductions ?? []).filter(r=>r.memberId===member.id && r.week===week);
+function DeductionDetails({ club, row }: { club: Club; row: PointDeduction }) {
+  const amount = -activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points });
   return <>
-    <form onSubmit={async e=>{const f=formData(e);const form=e.currentTarget;if(await onAction("deductPoints",{...f,id,memberId:member.id,week,points:parseScoreInput(f.points)},"Đã ghi nhận điểm trừ và lý do",false)){setId(uid());form.reset();}}}>
-      <Field label="Số điểm trừ cơ bản"><ScoreInput name="points" required placeholder="Nhập số điểm cần trừ" /></Field>
-      <Field label="Ngày ghi nhận khoản trừ"><input name="date" type="date" min={week>member.joined?week:member.joined} max={addDays(week,6)} defaultValue={week===weekId()?today():addDays(week,6)} required /></Field>
-      <Field label="Giờ thực tế"><TimeInput name="time" /></Field>
-      <Field label="Lý do trừ điểm (bắt buộc)"><textarea name="reason" minLength={3} maxLength={500} required placeholder="Ghi rõ lý do trừ điểm" /></Field>
-      <p className="hint">Từ 01/12/2026, khoản trừ của thành viên thuộc ban Điều hành được nhân đôi. Mỗi lần lưu tạo một khoản trừ riêng</p>
-      <FormFooter label="Trừ điểm" onCancel={onClose} busy={busy}/>
+    <p><strong>{row.committee ? committeeScoreLabel(row.committee) : "Điểm trừ chung"} · −{formatScore(amount)} điểm</strong>
+      {row.cancelledAt && " · Đã hủy"}</p>
+    <p>{dateLabel(row.date, true)}{row.time && ` · ${row.time}`} · {row.reason}</p>
+    {row.cancelReason && <p className="hint">{row.cancelReason}</p>}
+  </>;
+}
+
+function DeductionForm({ club, member, week, busy, onAction, onClose }: {
+  club: Club; member: Member; week: string; busy: boolean; onAction: Act; onClose: () => void;
+}) {
+  const [id, setId] = useState(uid);
+  const [editing, setEditing] = useState<PointDeduction>();
+  const [cancelId, setCancelId] = useState<string>();
+  const committees = memberCommittees(club.members.find(item => item.id === member.id) ?? member);
+  const rows = (club.pointDeductions ?? []).filter(row => row.memberId === member.id && row.week === week).reverse();
+  const dates = manualEntryDateLimits(member, week);
+  const entryForm = useRef<HTMLFormElement>(null);
+  const reset = () => {
+    setId(uid());
+    setEditing(undefined);
+  };
+  const edit = (row: PointDeduction) => {
+    setCancelId(undefined);
+    setId(uid());
+    setEditing(row);
+    requestAnimationFrame(() => {
+      entryForm.current?.scrollIntoView({ block: "nearest" });
+      entryForm.current?.querySelector("select")?.focus({ preventScroll: true });
+    });
+  };
+
+  return <>
+    <form key={id} ref={entryForm} onSubmit={async event => {
+      const fields = formData(event);
+      if (await onAction("deductPoints", {
+        ...fields, id, memberId: member.id, week, points: parseScoreInput(fields.points), replacesId: editing?.id,
+      }, editing ? "Đã lưu điều chỉnh khoản trừ" : "Đã ghi nhận khoản trừ điểm", false)) reset();
+    }}>
+      {committees.length > 0 && <Field label="Mục trừ điểm">
+        <select name="committee" required={!!editing} defaultValue={editing?.committee && committees.includes(editing.committee) ? editing.committee : ""}>
+          <option value="" disabled={!!editing}>{editing ? "Chọn ban" : "Điểm trừ chung"}</option>
+          {committees.map(committee => <option key={committee} value={committee}>{committeeScoreLabel(committee)}</option>)}
+        </select>
+      </Field>}
+      <Field label="Số điểm trừ cơ bản"><ScoreInput name="points" defaultValue={editing?.points} required placeholder="Nhập số điểm cần trừ" /></Field>
+      <Field label="Ngày ghi nhận khoản trừ"><input name="date" type="date" min={dates.min} max={dates.max}
+        defaultValue={editing?.date ?? (week === weekId() ? today() : dates.max)} required /></Field>
+      <Field label="Giờ thực tế"><TimeInput name="time" defaultValue={editing?.time} /></Field>
+      <Field label="Lý do trừ điểm (bắt buộc)"><textarea name="reason" defaultValue={editing?.reason} minLength={3} maxLength={500} required /></Field>
+      <p className="hint">Hệ số trừ điểm được áp dụng theo cài đặt của tháng ghi nhận</p>
+      <FormFooter label={editing ? "Lưu điều chỉnh" : "Trừ điểm"} onCancel={editing ? reset : onClose} busy={busy} />
     </form>
-    {rows.length ? <div className="deduction-history"><h3>Lịch sử trừ điểm trong tuần</h3>{rows.map(row=><div className="deduction-row" key={row.id}>
-      <strong>{row.cancelledAt?"Đã hủy":`−${formatScore(-activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }))} điểm`} · {dateLabel(row.date)}</strong><p>{row.reason}</p>
-      {row.cancelledAt ? <p className="hint">Lý do hủy: {row.cancelReason}</p> : cancelId===row.id ? <form onSubmit={async e=>{const f=formData(e);if(await onAction("cancelPointDeduction",{id:row.id,reason:f.reason},"Đã hủy khoản trừ, điểm được tính lại",false))setCancelId(null);}}>
-        <Field label="Lý do hủy khoản trừ"><textarea name="reason" minLength={3} maxLength={500} required /></Field>
-        <FormFooter label="Xác nhận hủy khoản trừ" onCancel={()=>setCancelId(null)} busy={busy}/>
-      </form> : <Button variant="secondary" disabled={busy} onClick={()=>setCancelId(row.id)}>Hủy khoản trừ</Button>}
-    </div>)}</div> : null}
+    {rows.length > 0 && <div className="deduction-history"><h3>Lịch sử trừ điểm trong tuần</h3>
+      {rows.map(row => <div className="deduction-row" key={row.id}>
+        <DeductionDetails club={club} row={row} />
+        <p className="hint">Người ghi nhận <MemberName memberId={row.createdBy} /></p>
+        {!row.cancelledAt && (cancelId === row.id
+          ? <form onSubmit={async event => {
+            const fields = formData(event);
+            if (await onAction("cancelPointDeduction", { id: row.id, reason: fields.reason }, "Đã hủy khoản trừ, điểm được tính lại", false)) setCancelId(undefined);
+          }}>
+            <Field label="Lý do hủy khoản trừ"><textarea name="reason" minLength={3} maxLength={500} required /></Field>
+            <FormFooter label="Xác nhận hủy khoản trừ" onCancel={() => setCancelId(undefined)} busy={busy} />
+          </form>
+          : <div className="member-point-actions">
+            {row.committee && committees.length > 0 && <Button variant="secondary" disabled={busy || editing?.id === row.id}
+              onClick={() => edit(row)}>Sửa khoản trừ</Button>}
+            <Button variant="secondary" disabled={busy || editing?.id === row.id}
+              onClick={() => setCancelId(row.id)}>Hủy khoản trừ</Button>
+          </div>)}
+      </div>)}
+    </div>}
   </>;
 }

@@ -6,6 +6,7 @@ import { CREDITS_TO_POINTS, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT, POIN
   creditExchangeView, exchangeMonthlyCredits, parseCreditExchange } from "../lib/credit-exchange";
 import { pendingCreditEntries } from "../lib/credit-history";
 import { makeReport } from "../lib/excel";
+import { workspaceView } from "../lib/workspace-view";
 import { adjustGameCredits, applyCoinFlip, creditWalletBalance, gamesView } from "../lib/games";
 import { semesterScores } from "../lib/semester-scores";
 import { activateCreditSharing, applySharingAction } from "../lib/sharing";
@@ -142,7 +143,8 @@ test("5555-credit exchanges award exactly 0.25 points, preserving historical 0.2
   assert.equal(weeklyScoreFor(club, a.id, week).points, 0.8);
   assert.equal(weeklyScoreFor(club, a.id, week).creditPoints, 0.5);
   assert.equal(semesterScores(club, month, month).rows.find(row => row.memberId === a.id)?.points, 0.975);
-  const { buffer } = await makeReport(club, month);
+  const reported = workspaceView(club, { userId: admin.userId!, displayName: admin.name, email: "" }, 1);
+  const { buffer } = await makeReport(reported.club, month);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer as any);
   const sheet = book.worksheets[0];
@@ -151,6 +153,9 @@ test("5555-credit exchanges award exactly 0.25 points, preserving historical 0.2
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm credits")).value, 0.725);
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Tổng điểm")).value, 0.975);
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm trừ")).value, 0.05);
+  const reasons = String(sheet.getRow(4).getCell(headers.indexOf("Lý do")).value);
+  assert.match(reasons, /Điểm credits · \+0\.725 · Đổi credits sang điểm tháng/);
+  assert.match(reasons, /Điểm trừ · -0\.05 · Đổi điểm tháng sang credits/);
   const next = new Date(month + "-01T12:00:00+07:00");
   next.setUTCMonth(next.getUTCMonth() + 1);
   const nextMonth = today(next).slice(0, 7);

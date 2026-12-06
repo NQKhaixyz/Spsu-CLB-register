@@ -1,5 +1,6 @@
 import type { Club } from "./club";
 import { activityLabels, activityName, activityPointsFor } from "./activity";
+import { committeeLabels } from "./committees";
 import type { ActivityNoticeDraft, ScoreNoticeChange } from "./notification-types";
 import { roundSharingScore } from "./sharing-scores";
 
@@ -20,7 +21,8 @@ export function captureScoreItems(club: Club, memberId: string): Snapshot {
   for (const row of club.pointDeductions ?? []) {
     if (row.memberId !== memberId) continue;
     items.set(JSON.stringify(["deduction", row.week, row.id]), {
-      memberId, week: row.week, category: activityLabels.deduction,
+      memberId, week: row.week, category: activityLabels[row.committee ? "committee" : "deduction"],
+      detail: row.committee ? committeeLabels[row.committee] : undefined,
       points: row.cancelledAt ? 0 : activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }),
       reason: (row.cancelledAt ? row.cancelReason : row.reason)?.trim() || undefined,
     });

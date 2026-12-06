@@ -23,6 +23,7 @@ import "./daily-quests.css";
 import "./plinko.css";
 import "./off-game.css";
 import "./game-dark-theme.css";
+import "./game-typography.css";
 import "./interface-theme.css";
 import { ScreenCat } from "../components/screen-cat";
 import { SiteUpdateNotice } from "./site-update";

@@ -255,12 +255,12 @@
 }
 
 .blackjack-card-corner span {
-  font-family: Georgia, serif;
   font-size: 0.8em;
 }
 
 .blackjack-card-suit {
-  font: 2.2rem/1 Georgia, serif;
+  font-size: 2.2rem;
+  line-height: 1;
 }
 
 .blackjack-card-back {

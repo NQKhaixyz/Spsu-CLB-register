@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { activityLabels, creditScoreLabel, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
+import { committeeKinds, committeeScoreLabel, committeesInScores, type CommitteeKind } from "../lib/committees";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
 import { formatBoardScore, formatScore, formatSignedBoardScore, roundBoardScore } from "../lib/score-format";
@@ -81,14 +82,16 @@ const reservedScoreHeadings = [
   monthlyAdjustmentLabel,
   retiredScoreCriteriaLabel,
   creditScoreLabel,
+  ...committeeKinds.map(committeeScoreLabel),
 ];
 
 type BuiltInActivity = (typeof visibleActivityKinds)[number];
 type ActivityScoreColumn = { key: string; label: string } &
-  ({ kind: BuiltInActivity | "credit" } | { kind: "criterion"; criterionId: string });
+  ({ kind: BuiltInActivity | "credit" } | { kind: "criterion"; criterionId: string } | { kind: "committeeDetail"; committee: CommitteeKind });
 
 export function activityScoreColumns(
   criteria: ScoreCriteriaProps["criteria"] = [], includeRetired = false, rated: readonly RatedActivityKind[] = ratedActivityKinds,
+  committees: readonly CommitteeKind[] = [],
 ): ActivityScoreColumn[] {
   const columnFor = (kind: BuiltInActivity) => ({ key: kind, label: activityLabels[kind], kind });
   const labels = scoreCriterionColumnLabels(criteria, [...reservedScoreHeadings, ...rated.map(kind => activityLabels[kind])]);
@@ -102,6 +105,7 @@ export function activityScoreColumns(
     ...rated.map(columnFor),
     columnFor("event"),
     columnFor("committee"),
+    ...committees.map(committee => ({ key: "committee:" + committee, label: committeeScoreLabel(committee), kind: "committeeDetail" as const, committee })),
     ...criterionColumns,
     { key: "credit", label: creditScoreLabel, kind: "credit" },
     columnFor("special"),
@@ -110,11 +114,12 @@ export function activityScoreColumns(
 }
 
 export function activityScoreColumnValue(
-  row: Pick<WeeklyScore, "activityCounts" | "activityPoints" | "criterionPoints" | "creditPoints"> | undefined,
+  row: Pick<WeeklyScore, "activityCounts" | "activityPoints" | "criterionPoints" | "creditPoints" | "committeePoints"> | undefined,
   column: ActivityScoreColumn,
 ) {
   if (column.kind === "criterion") return row?.criterionPoints?.[column.criterionId] ?? 0;
   if (column.kind === "credit") return row?.creditPoints ?? 0;
+  if (column.kind === "committeeDetail") return row?.committeePoints?.[column.committee] ?? 0;
   if (column.kind === "event") return row?.activityPoints.event ?? 0;
   return row?.activityCounts[column.kind] ?? 0;
 }
@@ -124,17 +129,17 @@ export function formatActivityScoreColumnValue(
   column: ActivityScoreColumn,
 ) {
   const value = activityScoreColumnValue(row, column);
-  return column.kind === "initiative" || column.kind === "ddv" ? formatScore(value) : formatBoardScore(value);
+  return column.kind === "initiative" || column.kind === "ddv" || column.kind === "committeeDetail" ? formatScore(value) : formatBoardScore(value);
 }
 
-function ScoreMetric({ label, count, unit, points }: {
-  label: string; count?: number; unit?: string; points?: number;
+function ScoreMetric({ label, count, unit, points, exact }: {
+  label: string; count?: number; unit?: string; points?: number; exact?: boolean;
 }) {
-  const rounded = roundBoardScore(points ?? 0);
+  const shown = exact ? points ?? 0 : roundBoardScore(points ?? 0);
   return <div className="score-metric">
     <dt>{label}{points !== undefined && count !== undefined && <small>{formatScore(count)} {unit}</small>}</dt>
-    <dd className={rounded < 0 ? "score-negative" : rounded > 0 ? "score-positive" : undefined}>
-      {points !== undefined ? `${formatSignedBoardScore(points)} điểm` : count !== undefined ? `${formatScore(count)} ${unit}` : "—"}
+    <dd className={shown < 0 ? "score-negative" : shown > 0 ? "score-positive" : undefined}>
+      {points !== undefined ? `${shown > 0 ? "+" : ""}${formatScore(shown)} điểm` : count !== undefined ? `${formatScore(count)} ${unit}` : "—"}
     </dd>
   </div>;
 }
@@ -193,6 +198,10 @@ function MobileScoreList({ rows, memberId, period, activityColumns }: {
               count={row[key]} points={key !== "attended" ? row.attendancePoints?.[key] : undefined} />)}
             {activityColumns.map(column => {
               const { kind, key, label } = column;
+              if (kind === "committeeDetail") {
+                const points = row.committeePoints?.[column.committee];
+                return points === undefined ? null : <ScoreMetric key={key} label={label} points={points} exact />;
+              }
               return kind === "criterion"
                 ? <ScoreMetric key={key} label={label} count={column.criterionId === retiredScoreCriteriaKey
                     ? undefined : row.criterionCounts?.[column.criterionId] ?? 0}
@@ -229,7 +238,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
   const imported = visible.some(row => row.monthlyAdjustment !== undefined);
   const includesAssignmentPoints = !weekly && visible.some(row => row.assignmentActivityPoints !== undefined);
   const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
-  const activityColumns = activityScoreColumns(criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated);
+  const activityColumns = activityScoreColumns(criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated, committeesInScores(visible));
   return (
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}

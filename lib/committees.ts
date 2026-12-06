@@ -11,6 +11,13 @@ export const isCommitteeKind = (value: unknown): value is CommitteeKind =>
   committeeKinds.some(kind => kind === value);
 
 export type CommitteeFilter = CommitteeKind | "all" | "unassigned";
+export type CommitteePoints = Partial<Record<CommitteeKind, number>>;
+
+export const committeeScoreLabel = (committee: CommitteeKind) => "Điểm ban " + committeeLabels[committee];
+
+export function committeesInScores(rows: readonly ({ committeePoints?: CommitteePoints } | undefined)[]) {
+  return committeeKinds.filter(kind => rows.some(row => row?.committeePoints?.[kind] !== undefined));
+}
 
 export type CommitteeMembership = {
   committee?: CommitteeKind;

@@ -568,7 +568,6 @@
 }
 
 .city-map-name strong {
-  font-family: "Spectral", Georgia, serif;
   font-size: clamp(0.76rem, 1.85cqi, 1.24rem);
   letter-spacing: -0.01em;
 }
@@ -1509,7 +1508,6 @@ dialog.city-card-overlay .pm-card-stage {
 }
 
 .pm-flip-back-crest span {
-  font-family: "Spectral", Georgia, serif;
   font-size: 1.2rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -1579,7 +1577,6 @@ dialog.city-card-overlay .city-card-art {
 
 .city-card-copy h2 {
   margin: 2px 0 6px;
-  font-family: "Spectral", Georgia, serif;
   font-size: clamp(1.06rem, 2.8cqi, 1.55rem);
   line-height: 1.1;
   color: inherit;

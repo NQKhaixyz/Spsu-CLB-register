@@ -21,6 +21,7 @@ import {
   meetingResultEntry,
   monthDays,
   monthLabel,
+  monthlyPointsSpentOnCredits,
   monthlyReportRoster,
   rulesFor,
   scoreFor,
@@ -32,9 +33,9 @@ import {
   type Club,
   type AvailabilityDetail,
 } from "./club";
-import { executivePenaltyStartDate, memberCommitteeNames } from "./committees";
+import { committeeScoreLabel, committeesInScores, executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
-import { assignmentActivityScoreLabel } from "./assignment-activity";
+import { assignmentActivityReason, assignmentActivityScoreLabel } from "./assignment-activity";
 import { activeRatedActivities, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { formatScore } from "./score-format";
@@ -57,6 +58,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
   const imported = scores.some(score => score.monthlyAdjustment !== undefined);
   const includesAssignmentPoints = scores.some(score => score.assignmentActivityPoints !== undefined);
+  const committeeColumns = committeesInScores(scores);
   const membersById = new Map(club.members.filter(m => !hidden.has(m.id)).map(m => [m.id, m]));
   const member = (id: string) => membersById.get(id);
   const weeks = club.weeks.filter(
@@ -167,6 +169,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       return [`${label} (lượt)`, `Điểm ${label.toLocaleLowerCase("vi")}`];
     }),
     activityLabels.committee,
+    ...committeeColumns.map(committeeScoreLabel),
   ];
   const finalColumns = [
     creditScoreLabel,
@@ -176,10 +179,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ...(includesAssignmentPoints ? [assignmentActivityScoreLabel] : []),
     ...(imported ? [monthlyAdjustmentLabel] : []),
   ];
-  const reasonColumns = ["Lý do điểm riêng", "Lý do điểm cộng", "Lý do điểm trừ"];
+  const reasonColumn = "Lý do";
   const dates = monthDays(month);
   const applicableCriteria = visibleScoreCriteriaForRange(club, dates[0], dates.at(-1)!);
-  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns, ...reasonColumns, retiredScoreCriteriaLabel]);
+  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns, reasonColumn, retiredScoreCriteriaLabel]);
   const criteria = applicableCriteria.map(criterion => ({
     ...criterion,
     label: criterionLabels.get(criterion.id) ?? criterion.name,
@@ -192,29 +195,44 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
   const activityHeading = (row: (typeof activityRows)[number]) =>
     ("criterionId" in row && row.criterionId ? criterionLabels.get(row.criterionId) : undefined) ?? activityName(club, row);
-  const reasonsByMember = new Map<string, [string[], string[], string[]]>();
+  const reasonsByMember = new Map<string, string[]>();
+  function addReason(memberId: string, label: string, points: number, reason?: string, date?: string) {
+    if (!points || !reason) return;
+    const reasons = reasonsByMember.get(memberId) ?? [];
+    const amount = (points > 0 ? "+" : "") + formatScore(points);
+    reasons.push([date && dateLabel(date, true), label, amount, reason].filter(Boolean).join(" · "));
+    reasonsByMember.set(memberId, reasons);
+  }
   for (const row of activityRows) {
     const reason = ("reason" in row ? row.reason : "updatedBy" in row ? row.note :
       row.kind === "event" && row.contributionPoints !== undefined ? row.decision : undefined)?.trim();
-    if (!reason) continue;
-    const points = activityPointsFor(club, row);
-    if (!points) continue;
-    const column = row.kind === "special" ? 0 : points > 0 ? 1 : 2;
-    const sign = points > 0 ? "+" : "";
-    const reasons: [string[], string[], string[]] = reasonsByMember.get(row.memberId) ?? [[], [], []];
-    reasons[column].push(dateLabel(row.date, true) + " · " + activityHeading(row) + " · " + sign + formatScore(points) + " · " + reason);
-    reasonsByMember.set(row.memberId, reasons);
+    addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, row.date);
   }
+  for (const record of club.assignmentActivityRecords ?? []) {
+    if (record.month !== month || hidden.has(record.memberId)) continue;
+    const result = record.history.at(-1);
+    if (!result?.points) continue;
+    const explanation = [assignmentActivityReason[result.reason], result.feedback.trim()].filter(Boolean).join(" · ");
+    addReason(record.memberId, `${assignmentActivityScoreLabel} · ${record.title}`, result.points, explanation);
+  }
+  const overflowReasons: string[][] = [];
   const summary = addSheet(
     "Tổng hợp tháng",
     [
       ...summaryColumns,
       ...criterionColumns.map(criterion => criterion.label),
       ...finalColumns,
-      ...reasonColumns,
+      reasonColumn,
     ],
     participants.map((m, i) => {
       const s = scores[i];
+      addReason(m.id, creditScoreLabel, s.creditPoints, "Đổi credits sang điểm tháng");
+      addReason(m.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, m.id, month), "Đổi điểm tháng sang credits");
+      addReason(m.id, monthlyAdjustmentLabel, s.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
+      const entries = reasonsByMember.get(m.id) ?? [];
+      const reasons = entries.join("\n");
+      const overflow = reasons.length > 32767;
+      if (overflow) overflowReasons.push(...entries.map(reason => [m.studentId, m.name, reason]));
       return [
         i + 1,
         m.studentId,
@@ -234,6 +252,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.attendancePoints.passed,
         ...countedActivities.flatMap(kind => [s.activityCounts[kind], s.activityPoints[kind]]),
         s.activityPoints.committee,
+        ...committeeColumns.map(committee => s.committeePoints?.[committee] ?? 0),
         ...criterionColumns.map(criterion => s.criterionPoints[criterion.id] ?? 0),
         s.creditPoints,
         s.activityPoints.special,
@@ -241,10 +260,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
         ...(includesAssignmentPoints ? [s.assignmentActivityPoints ?? ""] : []),
         ...(imported ? [s.monthlyAdjustment ?? ""] : []),
-        ...reasonColumns.map((_, index) => {
-          const lines = reasonsByMember.get(m.id)?.[index].join("\n") ?? "";
-          return lines.length > 32000 ? lines.slice(0, 32000) + "\nXem thêm trong Chi tiết hoạt động" : lines;
-        }),
+        overflow ? "Xem đầy đủ trong Chi tiết lý do" : reasons,
       ];
     }),
   );
@@ -252,12 +268,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     const heading = summary.getCell(3, summaryColumns.length + index + 1);
     heading.alignment = { ...heading.alignment, wrapText: true };
   });
-  reasonColumns.forEach((_, index) => {
-    const column = summary.getColumn(summaryColumns.length + criterionColumns.length + finalColumns.length + index + 1);
-    column.width = 48;
-    column.eachCell((cell, row) => {
-      if (row >= 3) cell.alignment = { ...cell.alignment, vertical: row === 3 ? "middle" : "top", wrapText: true };
-    });
+  const reasonCells = summary.getColumn(summaryColumns.length + criterionColumns.length + finalColumns.length + 1);
+  reasonCells.width = 60;
+  reasonCells.eachCell((cell, row) => {
+    if (row >= 3) cell.alignment = { ...cell.alignment, vertical: row === 3 ? "middle" : "top", wrapText: true };
   });
   addSheet(
     "Chi tiết họp",
@@ -388,7 +402,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...(rule.F === undefined ? [] : [["Vắng có phép và đạt phiếu điểm danh", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
-      ["Điểm theo ban", "Nhập trực tiếp", "BĐH nhập điểm riêng cho từng ban của thành viên trong tuần. Bảng điểm cộng các khoản của tất cả các ban"],
+      ["Điểm theo ban", "Nhập trực tiếp", "Điểm theo ban là tổng điểm ròng của các ban. Các cột từng ban giải thích tổng này"],
       ...criteria.map(criterion => [
         criterion.label,
         criterion.pointsPerOccurrence,
@@ -421,6 +435,12 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ],
     ],
   );
+  if (overflowReasons.length) {
+    const detail = addSheet("Chi tiết lý do", ["MSSV", "Họ tên", reasonColumn], overflowReasons);
+    const column = detail.getColumn(3);
+    column.width = 75;
+    column.alignment = { vertical: "top", wrapText: true };
+  }
   return { buffer: await book.xlsx.writeBuffer(), warnings };
 }
 export async function saveFile(buffer: ArrayBuffer | Uint8Array, filename: string) {

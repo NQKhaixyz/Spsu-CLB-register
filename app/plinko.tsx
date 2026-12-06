@@ -456,6 +456,7 @@ export default function Plinko() {
   useEffect(() => {
     let rafId = 0;
     let lastFrameTime = performance.now();
+    let canvasFont = "";
 
     const frame = (now: number) => {
       const dt = Math.min(48, Math.max(4, now - lastFrameTime));
@@ -471,6 +472,7 @@ export default function Plinko() {
         return;
       }
 
+      canvasFont ||= getComputedStyle(canvas).fontFamily;
       const dpr = Math.min(2.25, window.devicePixelRatio || 1);
       const { width, height } = boardSizeRef.current;
       if (canvas.width !== Math.round(width * dpr)) {
@@ -634,7 +636,7 @@ export default function Plinko() {
         ctx.stroke();
 
         ctx.fillStyle = style.text;
-        ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `900 ${fontSize}px ${canvasFont}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const label = activeRows === 16 && mult >= 100 ? String(mult) : `${maxMultFmt.format(mult)}×`;
@@ -868,14 +870,14 @@ export default function Plinko() {
         const py = pop.y - progress * (pop.big ? 44 : 28);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = `900 ${pop.big ? 15 : 12}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `900 ${pop.big ? 15 : 12}px ${canvasFont}`;
         ctx.textAlign = "center";
         ctx.fillStyle = dark ? "rgba(6, 10, 24, 0.85)" : "rgba(255, 255, 255, 0.9)";
         ctx.fillText(pop.text, pop.x + 1, py + 1);
         ctx.fillStyle = pop.color;
         ctx.fillText(pop.text, pop.x, py);
         if (pop.sub) {
-          ctx.font = `800 10.5px system-ui, -apple-system, sans-serif`;
+          ctx.font = `800 10.5px ${canvasFont}`;
           ctx.fillStyle = "#22c55e";
           ctx.fillText(pop.sub, pop.x, py + 13);
         }

@@ -1820,6 +1820,30 @@ tbody tr:hover {
 .settings-card:last-child {
   grid-column: 1/-1;
 }
+.public-score-rules {
+  max-width: 60rem;
+}
+.public-score-rules .panel-head {
+  flex-wrap: wrap;
+}
+.public-score-rules table {
+  white-space: normal;
+}
+.public-score-rules tbody th {
+  background: transparent;
+  color: var(--ink);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.public-score-rules tbody th small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.public-score-rules td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .settings-actions {
   display: flex;
   gap: 10px;

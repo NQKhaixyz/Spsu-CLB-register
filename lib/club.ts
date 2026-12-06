@@ -322,6 +322,11 @@ export function monthlyCreditPointCents(club: Club, memberId: string, month: str
   return (club.monthlyCreditAwards ?? []).reduce((points, award) =>
     award.memberId === memberId && award.month === month ? points + award.pointCents : points, 0);
 }
+export function monthlyPointsSpentOnCredits(club: Club, memberId: string, month: string) {
+  const units = (club.monthlyCreditUses ?? []).reduce((sum, use) =>
+    use.memberId === memberId && use.month === month ? sum + use.units : sum, 0);
+  return units / 20;
+}
 export const meetingSlipPolicyStartMonth = "2026-12";
 export const meetingSlipPolicyApplies = (date: string) => date >= meetingSlipPolicyStartMonth + "-01";
 
@@ -982,7 +987,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
   activityIndex?: ActivityScoreIndex): WeeklyScore {
   const months = [...new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])];
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex, activityIndex));
-  const { activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true, undefined, activityIndex);
+  const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true, undefined, activityIndex);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
   }
@@ -997,6 +1002,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     memberId,
     activityCounts,
     activityPoints,
+    ...(committeePoints ? { committeePoints } : {}),
     criterionCounts,
     criterionPoints,
     creditPoints,

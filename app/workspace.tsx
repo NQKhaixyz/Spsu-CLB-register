@@ -789,7 +789,7 @@ export default function Workspace() {
         </Button>
       </div>
     );
-  const activeTab = !isAdmin && tab === "settings" || isAdmin && !gameplayEnabled && tab === "creditLoans" ? "personal" : tab;
+  const activeTab = isAdmin && !gameplayEnabled && tab === "creditLoans" ? "personal" : tab;
   const activeSidebarTab = sidebarTabs.find(id => sidebarGroups[id].sections.includes(activeTab));
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameplayEnabled && gameTabs.includes(activeTab);
@@ -2818,6 +2818,55 @@ export default function Workspace() {
     });
   }
 
+  function scoreRules() {
+    const rule = rulesFor(club, month);
+    const slipPolicy = month >= meetingSlipPolicyStartMonth;
+    const criteria = visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1)!);
+    const rates = [
+      ...scoreRateFields,
+      ...meetingRateFields.filter(([key]) => slipPolicy || key !== "F"),
+    ].map(([key, label]) => ({
+      id: key,
+      label: !slipPolicy && key === "E" ? "Điểm cộng mỗi phiếu đạt" : label,
+      value: key === "F" && rule.F === undefined ? "Chưa áp dụng" : `${formatScore(rule[key] ?? 0)} điểm`,
+    }));
+    return (
+      <>
+        <div className="page-heading"><h1>Cài đặt Đội</h1></div>
+        <section className="panel public-score-rules" aria-label="Hệ số điểm">
+          <PanelHead title="Hệ số điểm" action={monthSelect} />
+          <table aria-label={`Hệ số điểm · ${monthLabel(month)}`}>
+            <thead><tr><th scope="col">Hạng mục</th><th scope="col">Mức áp dụng</th></tr></thead>
+            <tbody>
+              {rates.map(({ id, label, value }) => (
+                <tr key={id}><th scope="row">{label}</th><td>{value}</td></tr>
+              ))}
+              {slipPolicy && <tr><th scope="row">Vắng có phép và chưa đạt phiếu</th><td>0 điểm</td></tr>}
+              {month >= executivePenaltyStartDate.slice(0, 7) && (
+                <tr>
+                  <th scope="row">Hệ số trừ điểm ban Điều hành</th>
+                  <td>×{formatScore(rule.executivePenaltyMultiplier)}</td>
+                </tr>
+              )}
+              {activeRatedActivities(club).map(kind => (
+                <tr key={kind}><th scope="row">{activityLabels[kind]}</th><td>{formatScore(rule.activities?.[kind] ?? 0)} điểm/lượt</td></tr>
+              ))}
+              {criteria.map(criterion => (
+                <tr key={criterion.id}>
+                  <th scope="row">
+                    {criterion.name}
+                    {criterion.startsOn.startsWith(month) && <small>Từ {dateLabel(criterion.startsOn, true)}</small>}
+                  </th>
+                  <td>{formatScore(criterion.pointsPerOccurrence)} điểm/lượt</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </>
+    );
+  }
+
   function settings() {
     const ruleMonth = month;
     const historicalRule = ruleMonth < currentMonth;
@@ -3410,15 +3459,10 @@ export default function Workspace() {
             <Settings2 size={18} />
             <span>Cài đặt cá nhân</span>
           </button>
-          {isAdmin ? (
-            <button
-              className={activeTab === "settings" ? "active" : ""}
-              onClick={() => go("settings")}
-            >
-              <Settings2 size={18} />
-              <span>Cài đặt Đội</span>
-            </button>
-          ) : null}
+          <button className={activeTab === "settings" ? "active" : ""} onClick={() => go("settings")}>
+            <Settings2 size={18} />
+            <span>Cài đặt Đội</span>
+          </button>
           <div className="sidebar-user">
             <Avatar memberId={me.id} name={me.name} photoId={me.avatarId} />
             <div>
@@ -3674,7 +3718,7 @@ export default function Workspace() {
               </div>
             </>
           ) : activeTab === "settings" ? (
-            settings()
+            isAdmin ? settings() : scoreRules()
           ) : (
             personal()
           )}

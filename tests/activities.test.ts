@@ -428,12 +428,14 @@ test("Members see the same monthly totals as the admin report across a split wee
     assert.equal(row.points, report.points);
     assert.deepEqual(row.activityCounts, report.activityCounts);
     assert.deepEqual(row.activityPoints, report.activityPoints);
+    assert.deepEqual(row.committeePoints, report.committeePoints);
     assert.deepEqual(row.criterionCounts, report.criterionCounts);
     assert.deepEqual(row.criterionPoints, report.criterionPoints);
     assert.deepEqual(row.attendancePoints, report.attendancePoints);
     assert.deepEqual(Object.keys(row).sort(), [
       "memberId", "name", "committeeNames", "points", "completed", "dutyMissed", "meetingMissed",
       "attended", "passed", "lateCount", "activityCounts", "activityPoints", "criterionCounts", "criterionPoints", "creditPoints", "attendancePoints",
+      ...(report.committeePoints ? ["committeePoints"] : []),
     ].sort());
   }
   const published = JSON.stringify([...august, ...september]);
@@ -1418,18 +1420,19 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Tổng hợp tháng")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-13),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm credits","Điểm riêng","Điểm trừ","Lý do điểm riêng","Lý do điểm cộng","Lý do điểm trừ"]);
+ assert.deepEqual(headers.slice(-12),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm credits","Điểm riêng","Điểm trừ","Lý do"]);
  assert.deepEqual(["Điểm phiếu điểm danh","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  assert.equal(summary.getCell("H4").value,1);
  assert.equal(summary.getCell("I4").value,44);
  const reason = (label: string) => String(summary.getCell(4,headers.indexOf(label)).value);
- assert.match(reason("Lý do điểm riêng"), /\+2\.5 · Hỗ trợ ngoài lịch/);
- assert.doesNotMatch(reason("Lý do điểm riêng"), /Bản cũ/);
- assert.match(reason("Lý do điểm cộng"), /Sáng kiến · \+21 · Đề xuất mẫu mới/);
- assert.match(reason("Lý do điểm cộng"), /Đồng đẳng viên · \+10 · Tư vấn thành viên/);
- assert.match(reason("Lý do điểm cộng"), /Chuyên môn · \+3\.25 · Soạn tài liệu/);
- assert.match(reason("Lý do điểm trừ"), /-1\.5 · Điều chỉnh điểm/);
+ const reasons = reason("Lý do");
+ assert.match(reasons, /Điểm riêng · \+2\.5 · Hỗ trợ ngoài lịch/);
+ assert.doesNotMatch(reasons, /Bản cũ/);
+ assert.match(reasons, /Sáng kiến · \+21 · Đề xuất mẫu mới/);
+ assert.match(reasons, /Đồng đẳng viên · \+10 · Tư vấn thành viên/);
+ assert.match(reasons, /Chuyên môn · \+3\.25 · Soạn tài liệu/);
+ assert.match(reasons, /-1\.5 · Điều chỉnh điểm/);
  assert.equal(weeklyScoreFor(c,"a1",weekId()).points,44);
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,44);
 });
@@ -1479,7 +1482,7 @@ test("Monthly Excel exports final effective deductions with reasons and net tota
  const summary = book.getWorksheet('Tổng hợp tháng')!;
  const headers = summary.getRow(3).values as string[];
  assert.equal(summary.getCell('I4').value,-4);
- const reasons = String(summary.getCell(4,headers.indexOf('Lý do điểm trừ')).value);
+ const reasons = String(summary.getCell(4,headers.indexOf('Lý do')).value);
  assert.match(reasons, /-4 · Lý do xuất Excel/);
  assert.doesNotMatch(reasons, /Khoản đã hủy|Điều chỉnh nhập nhầm/);
 });
@@ -1543,6 +1546,68 @@ test("Settings preserve old committee rates without accepting new committee coef
  applyAction(c,admin,"settings",{rule:{month:"2099-12",A:10,B:10,C:5,D:5}});
  assert.deepEqual(c.rules.at(-1)?.committees,committees);
 });
+test("Committee deductions affect only that committee, with safe edits, audit, and exact points in Excel", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-02T09:00:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  member.committees = ["tt", "cm"];
+  const week = weekId();
+  const date = "2026-12-02";
+  const identity = { memberId: member.id, week, date };
+  const deduction = { ...identity, id: "committee-deduction", committee: "tt", time: "09:05", points: 0.5, reason: "Bàn giao trễ" };
+  for (const committee of member.committees) {
+    applyAction(club, admin, "saveManualActivity", { ...identity, committee, kind: "committee", points: 1.5 });
+  }
+  assert.throws(() => applyAction(club, user, "deductPoints", deduction), /BĐH/);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "sk" }), /đang tham gia/);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "hc" }), /ban trừ điểm hợp lệ/);
+  applyAction(club, admin, "deductPoints", { ...identity, id: "deduction-team-general", points: 0.25, reason: "Điểm trừ chung" });
+  applyAction(club, admin, "deductPoints", deduction);
+  applyAction(club, admin, "deductPoints", deduction);
+  assert.equal(club.pointDeductions!.length, 2);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "cm" }), /nội dung khác/);
+  const before = weeklyScoreFor(club, member.id, week);
+  assert.deepEqual(before.committeePoints, { tt: 1, cm: 1.5 });
+  assert.equal(before.activityPoints.committee, 2.5);
+  assert.equal(before.activityPoints.deduction, -0.25);
+  const notice = workspaceNotificationsFor(club, member.id, Date.now()).findLast(item =>
+    item.kind === "score" && item.changes?.some(change => change.reason === deduction.reason));
+  assert.equal(notice?.kind, "score");
+  if (notice?.kind === "score") assert.deepEqual(notice.changes?.map(change => [change.category, change.detail, change.change]),
+    [["Điểm theo ban", "Truyền thông", -0.5]]);
+
+  const correction = { ...deduction, id: "committee-deduction-edited", replacesId: deduction.id, points: 0.75, time: "09:15", reason: "Sửa số điểm trừ" };
+  applyAction(club, admin, "deductPoints", correction);
+  applyAction(club, admin, "deductPoints", correction);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...correction, id: "stale-committee-correction" }), /đã thay đổi/);
+  const original = club.pointDeductions!.find(row => row.id === deduction.id)!;
+  assert.equal(original.points, 0.5);
+  assert.equal(original.reason, deduction.reason);
+  assert.ok(original.cancelledAt);
+  assert.equal(club.pointDeductions!.at(-1)?.time, "09:15");
+  const score = scoreFor(club, member.id, "2026-12");
+  assert.deepEqual(score.committeePoints, { tt: 0.75, cm: 1.5 });
+  assert.deepEqual(monthlyScoreboard(club, "2026-12").find(row => row.memberId === member.id)?.committeePoints, score.committeePoints);
+  assert.equal(score.activityPoints.deduction, -0.25);
+  assert.equal(score.points, 2);
+
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
+  const summary = book.getWorksheet("Tổng hợp tháng")!;
+  const headings = summary.getRow(3).values as string[];
+  const cell = (label: string) => summary.getCell(4, headings.indexOf(label)).value;
+  assert.equal(cell("Điểm ban Truyền thông"), 0.75);
+  assert.equal(cell("Điểm ban Chuyên môn"), 1.5);
+  assert.equal(cell("Điểm trừ"), 0.25);
+  assert.match(String(cell("Lý do")), /Truyền thông · -0.75 · Sửa số điểm trừ/);
+  assert.doesNotMatch(String(cell("Lý do")), /Bàn giao trễ/);
+
+  applyAction(club, admin, "cancelPointDeduction", { id: correction.id, reason: "Nhập nhầm khoản trừ" });
+  const restored = weeklyScoreFor(club, member.id, week);
+  assert.deepEqual(restored.committeePoints, { tt: 1.5, cm: 1.5 });
+  assert.equal(restored.activityPoints.deduction, -0.25);
+});
+
 test("BĐH saves equal points independently per committee and edits only the selected weekly score",()=>{
  const c=fixture(),old=weekId();c.rules[0].committees={dh:10,cm:8.5,tt:6,sk:4,hc:2};
  const data={week:old,date:today(),memberId:"a1",kind:"committee",committee:"cm",points:12.75,quantity:999};

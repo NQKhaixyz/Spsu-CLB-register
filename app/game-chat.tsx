@@ -432,7 +432,7 @@ export default function GameChat({
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   return (
-    <aside className="gc-root" aria-label="Chat Tổng Muôn Màu">
+    <aside className="gc-root" data-in-game={!!currentGame || undefined} aria-label="Chat Tổng Muôn Màu">
       {open && (
         <section
           className="gc-drawer"
