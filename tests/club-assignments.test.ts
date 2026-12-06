@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { cbhtActivityRule } from "../lib/assignment-activity";
-import { assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
+import { applyCurrentCbhtRule, assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { closeWeek, createClub, newEntry, scoreFor, type Member, type Week } from "../lib/club";
 import { eraseMemberData } from "../lib/member-deletion";
@@ -25,6 +25,23 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("The existing CBHT assignment receives the December rule once and retains its published work", () => {
+  const { club, admin, first, second, draft } = fixture();
+  first.studentId = "202612345";
+  second.studentId = "202512345";
+  const id = "299671bd-3e7e-4722-81d8-7e254571626e";
+  assignClubWork(club, admin, { ...draft, id, allowResubmit: true }, createdAt);
+  const submission = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt + 1 };
+  recordAssignmentSubmission(club, first, id, submission);
+  const work = club.clubAssignments![0];
+  assert.equal(applyCurrentCbhtRule(club), true);
+  assert.equal(applyCurrentCbhtRule(club), false);
+  assert.equal(work.dueOn, draft.dueOn);
+  assert.deepEqual(work.submissions, [submission]);
+  assert.deepEqual(work.activityRule, { ...cbhtActivityRule, lateExempt: [], missingExempt: [], resubmit: [first.id] });
+  assert.equal(club.assignmentActivityRecords, undefined);
+});
 
 test("Assigned graders can open and return work only for their assignment and cannot grade themselves", () => {
   const { club, admin, first, second, other, draft } = fixture();

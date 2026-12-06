@@ -1,5 +1,5 @@
 import { addDays, dateLabel, today, type Club, type Member } from "./club";
-import { assignmentActivityReason, previewAssignmentActivity, readAssignmentActivityRule,
+import { assignmentActivityReason, cbhtActivityRule, previewAssignmentActivity, readAssignmentActivityRule,
   type AssignmentActivityRecord, type AssignmentActivityRule, type AssignmentActivitySummary } from "./assignment-activity";
 import { canChangeMonthlyScore } from "./score-deadlines";
 import type { CommitteeKind } from "./committees";
@@ -55,6 +55,7 @@ export type ClubAssignment = {
   recipients: string[];
   graders?: string[];
   activityRule?: AssignmentActivityRule;
+  cbhtRuleApplied?: true;
   submissions: AssignmentSubmission[];
   drafts?: AssignmentSubmission[];
   grades?: StoredGrade[];
@@ -80,6 +81,19 @@ export type ClubAssignmentView = Omit<ClubAssignment, "recipients" | "submission
 };
 
 export const canReceiveAssignment = canReceiveWork;
+
+// The assignment is already published. Update its grading policy once without rewriting any submissions or deadlines.
+export function applyCurrentCbhtRule(club: Club) {
+  const work = club.clubAssignments?.find(item => item.id === "299671bd-3e7e-4722-81d8-7e254571626e");
+  if (!work || work.draft || work.cbhtRuleApplied || work.activityRule) return false;
+  const k71 = new Set(club.members.filter(member => /^2026\d{5}$/.test(member.studentId)).map(member => member.id));
+  work.activityRule = { ...cbhtActivityRule, lateExempt: [], missingExempt: [], resubmit: work.recipients.filter(id => k71.has(id)).sort() };
+  work.cbhtRuleApplied = true;
+  work.version = (work.version ?? 0) + 1;
+  console.info("cbht:activity-rule-applied", { recipients: work.recipients.length, submissions: work.submissions.length,
+    resubmit: work.activityRule.resubmit.length });
+  return true;
+}
 
 function requireAssignment(condition: unknown, message: string, status = 400): asserts condition {
   if (!condition) throw new AuthError(message, status);
