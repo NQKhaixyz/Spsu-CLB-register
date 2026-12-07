@@ -9,6 +9,7 @@ import type { FormTemplateRecord } from "./form-templates";
 import type { ClubAssignment, ClubAssignmentView } from "./club-assignments";
 import type { SharedLink } from "./shared-links";
 import type { BulletinPost, BulletinView } from "./bulletin";
+import type { BulletinMonthScores } from "./bulletin-score";
 import type { BulletinUpload } from "./bulletin-media";
 import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembership } from "./committees";
 import type { FontId } from "./interface-fonts";
@@ -185,6 +186,7 @@ export type Club = {
   dutyPhotoTimestampsMigrated?: true;
   links?: SharedLink[];
   bulletinPosts?: BulletinPost[];
+  bulletinMonthScores?: BulletinMonthScores;
   activityNotices?: StoredActivityNotice[];
   eventAnnouncements?: StoredEventAnnouncement[];
   dismissedNoticeIds?: Record<string, string[]>;

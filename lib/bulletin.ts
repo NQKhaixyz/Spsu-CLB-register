@@ -1,10 +1,21 @@
 import type { Club, Member } from "./club";
+import { isDesignatedAdministrator } from "./access";
 import type { BulletinMedia } from "./bulletin-media";
 import type { BulletinRichDocument } from "./bulletin-rich";
 
 export const bulletinTitleLimit = 120;
 export const bulletinContentLimit = 8000;
 export const bulletinCommentLimit = 1500;
+
+export const bulletinConfirmationLabels = {
+  like: "Thả tim",
+  comment: "Bình luận",
+  both: "Thả tim và bình luận",
+  either: "Thả tim hoặc bình luận",
+} as const;
+export type BulletinConfirmationMode = keyof typeof bulletinConfirmationLabels;
+export const isBulletinConfirmationMode = (value: unknown): value is BulletinConfirmationMode =>
+  typeof value === "string" && Object.hasOwn(bulletinConfirmationLabels, value);
 
 type BulletinComment = {
   id: string;
@@ -38,6 +49,7 @@ export type BulletinPost = BulletinBody & {
   savedBy?: string[];
   comments?: BulletinComment[];
   media?: BulletinMedia[];
+  confirmation?: { mode: BulletinConfirmationMode; startsAt: number };
   notice?: { id: string; appearsAt: number; readBy?: string[]; confirmedBy?: string[] };
 };
 
@@ -48,7 +60,7 @@ export type BulletinCommentView = Omit<BulletinComment, "memberId" | "likedBy" |
   liked: boolean;
   likeCount: number;
 };
-export type BulletinPostView = Omit<BulletinPost, "createdBy" | "deleteAt" | "likedBy" | "savedBy" | "comments" | "notice"> & {
+export type BulletinPostView = Omit<BulletinPost, "createdBy" | "deleteAt" | "likedBy" | "savedBy" | "comments" | "notice" | "confirmation"> & {
   author: BulletinAuthor;
   canManage: boolean;
   published: boolean;
@@ -57,6 +69,7 @@ export type BulletinPostView = Omit<BulletinPost, "createdBy" | "deleteAt" | "li
   likers: BulletinAuthor[];
   saved: boolean;
   comments: BulletinCommentView[];
+  confirmationMode?: BulletinConfirmationMode;
 };
 
 export type BulletinView = {
@@ -103,6 +116,23 @@ export function bulletinArchivedAt(post: BulletinPost, now: number) {
 }
 export const isBulletinPublished = (post: BulletinPost, now: number) =>
   (post.publishAt ?? 0) <= now && bulletinArchivedAt(post, now) === undefined;
+
+export function bulletinConfirmationMatches(mode: BulletinConfirmationMode, liked: boolean, commented: boolean) {
+  switch (mode) {
+    case "like": return liked;
+    case "comment": return commented;
+    case "both": return liked && commented;
+    case "either": return liked || commented;
+  }
+}
+
+export function isBulletinConfirmed(post: BulletinPost, memberId: string) {
+  const liked = post.likedBy?.includes(memberId) ?? false;
+  if (!post.confirmation) return liked || post.notice?.confirmedBy?.includes(memberId) === true;
+  return bulletinConfirmationMatches(post.confirmation.mode, liked,
+    post.comments?.some(comment => comment.memberId === memberId && comment.deletedAt === undefined) ?? false);
+}
+
 export const canManageBulletin = (club: Club, post: BulletinPost, viewer: Member) =>
   viewer.active && (viewer.role === "admin" || bulletinAuthorId(club, post) === viewer.id);
 export const canReadBulletin = (club: Club, post: BulletinPost, viewer: Member, now: number) =>
@@ -135,11 +165,12 @@ export function pruneBulletinState(club: Club, now = Date.now()) {
 
 export function bulletinView(club: Club, viewer: Member, now = Date.now()): BulletinView {
   const posts = club.bulletinPosts ?? [];
+  const isAdmin = isDesignatedAdministrator(club, viewer);
   const people = new Map(club.members.map(({ id, name, avatarId }) => [id, { memberId: id, name, avatarId }]));
   const readable: BulletinPostView[] = posts
     .filter(post => canReadBulletin(club, post, viewer, now))
     .map(post => {
-      const { createdBy: _createdBy, deleteAt: _deleteAt, notice: _notice, likedBy, savedBy, comments, ...publicPost } = post;
+      const { createdBy: _createdBy, deleteAt: _deleteAt, notice: _notice, confirmation, likedBy, savedBy, comments, ...publicPost } = post;
       const archivedAt = bulletinArchivedAt(post, now);
       const likers = [...new Set(likedBy)].flatMap(id => {
         const person = people.get(id);
@@ -147,6 +178,7 @@ export function bulletinView(club: Club, viewer: Member, now = Date.now()): Bull
       });
       return {
         ...publicPost,
+        ...(isAdmin && confirmation ? { confirmationMode: confirmation.mode } : {}),
         archiveAt: archivedAt === undefined ? bulletinArchiveAt(post) : undefined,
         archivedAt,
         author: people.get(bulletinAuthorId(club, post) ?? "") ?? { name: "Ban điều hành" },

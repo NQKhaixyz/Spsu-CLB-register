@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import ExcelJS from "exceljs";
+import { applyAction, type Identity } from "../lib/actions";
+import { bulletinView, type BulletinConfirmationMode, type BulletinPost } from "../lib/bulletin";
+import { settleBulletinMonthScores } from "../lib/bulletin-score";
+import { createClub, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
+import { makeReport } from "../lib/excel";
+import { scoreDetails } from "../lib/score-details";
+import { workspaceNotificationsFor } from "../lib/workspace-notifications";
+import { workspaceView } from "../lib/workspace-view";
+
+function member(id: string, changes?: Partial<Member>): Member {
+  return {
+    id, name: id, userId: `bulletin-account-${id}`, studentId: `BT-${id}`, role: "member", active: true,
+    joined: "2020-01-01", availability: [], extraDuties: false, ...changes,
+  };
+}
+
+function identity(person: Member): Identity {
+  return { userId: person.userId!, displayName: person.name, email: "" };
+}
+
+test("BĐH can choose each confirmation mode, and members receive only their confirmation state", () => {
+  const admin = member("admin", { role: "admin" });
+  const viewer = member("viewer");
+  const club = createClub(admin.userId!);
+  club.members = [admin, viewer];
+  const run = (person: Member, action: string, data: Record<string, unknown>) =>
+    applyAction(club, identity(person), action, data);
+
+  const message = { title: "Thông báo mới", content: "Đọc nội dung cuối bài", id: "confirm-bulletin" };
+  assert.throws(() => run(viewer, "saveBulletinPost", { ...message, confirmationMode: "like" }), /Chỉ BĐH/);
+  assert.throws(() => run(admin, "saveBulletinPost", { ...message, confirmationMode: "anything" }), /hợp lệ/);
+
+  for (const mode of ["like", "comment", "both", "either"] as const satisfies readonly BulletinConfirmationMode[]) {
+    const postId = `confirm-bulletin-${mode}`;
+    const commentId = `confirm-comment-${mode}`;
+    const confirmed = () => workspaceNotificationsFor(club, viewer.id)
+      .some(notice => notice.kind === "bulletin" && notice.postId === postId && notice.confirmed);
+    run(admin, "saveBulletinPost", { ...message, id: postId, confirmationMode: mode });
+    const mine = bulletinView(club, admin).posts.find(post => post.id === postId)!;
+    const theirs = bulletinView(club, viewer).posts.find(post => post.id === postId)!;
+    assert.equal(mine.confirmationMode, mode);
+    assert.equal("confirmationMode" in theirs, false);
+    assert.equal("confirmation" in theirs, false);
+    assert.equal(confirmed(), false);
+
+    run(viewer, "setBulletinLike", { postId, liked: true });
+    assert.equal(confirmed(), mode === "like" || mode === "either");
+    run(viewer, "commentOnBulletin", { postId, id: commentId, content: "Đã đọc" });
+    assert.equal(confirmed(), true);
+    run(viewer, "setBulletinLike", { postId, liked: false });
+    assert.equal(confirmed(), mode === "comment" || mode === "either");
+    run(viewer, "deleteBulletinComment", { postId, commentId });
+    assert.equal(confirmed(), false);
+  }
+  run(admin, "saveBulletinPost", { ...message, id: "confirm-bulletin-both", revision: 1, confirmationMode: "" });
+  assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
+});
+
+test("Bảng tin posts the exact monthly reward or deduction once, with reasons in reports", async () => {
+  const admin = member("admin", { role: "admin" });
+  const all = member("all");
+  const one = member("one");
+  const two = member("two");
+  const three = member("three", { committees: ["cs"] });
+  const none = member("none");
+  const newMember = member("new", { joined: "2026-12-20" });
+  const noAccount = member("pending", { userId: undefined });
+  const club = createClub(admin.userId!);
+  club.members = [admin, all, one, two, three, none, newMember, noAccount];
+  club.monthlyCreditAwards = [{ memberId: all.id, month: "2026-12", pointCents: 100 }];
+  club.bulletinPosts = Array.from({ length: 9 }, (_, index): BulletinPost => {
+    const createdAt = Date.parse(`2026-12-0${index + 1}T12:00:00+07:00`);
+    const likedBy = [all, one, two, three].slice(0, Math.min(4, 9 - index)).map(person => person.id);
+    return {
+      id: `bulletin-december-${index}`, content: "Thông báo", title: "Thông báo", revision: 1,
+      createdAt, createdBy: admin.id, likedBy, confirmation: { mode: "like", startsAt: createdAt },
+      archivedAt: index === 0 ? Date.parse("2026-12-20T12:00:00+07:00") : undefined,
+    };
+  });
+  const first = club.bulletinPosts[0];
+  const last = club.bulletinPosts.at(-1)!;
+  first.confirmation!.mode = "both";
+  first.comments = [all, one, two, three].map(person => ({
+    id: `comment-${person.id}`, memberId: person.id, content: "Đã đọc", createdAt: first.createdAt! + 1,
+  }));
+  const januaryPost = Date.parse("2027-01-01T09:00:00+07:00");
+  const unpublishedPost = Date.parse("2026-12-20T09:00:00+07:00");
+  club.bulletinPosts.push(
+    { ...last, id: "legacy-no-score", confirmation: undefined, likedBy: [] },
+    { ...last, id: "future-announcement", publishAt: januaryPost, confirmation: { mode: "like", startsAt: januaryPost }, likedBy: [] },
+    { ...last, id: "archived-unpublished", publishAt: unpublishedPost, confirmation: { mode: "like", startsAt: unpublishedPost },
+      archivedAt: Date.parse("2026-12-19T09:00:00+07:00"), likedBy: [] },
+  );
+
+  const month = "2026-12";
+  const cutoff = Date.parse("2027-01-01T00:00:00+07:00");
+  assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
+  assert.equal(scoreFor(club, all.id, month).points, 1);
+  assert.equal(settleBulletinMonthScores(club, cutoff), true);
+  assert.deepEqual(club.bulletinMonthScores?.[month], [
+    { memberId: all.id, required: 9, confirmed: 9, points: 1 },
+    { memberId: three.id, required: 9, confirmed: 6, points: -0.75 },
+    { memberId: none.id, required: 9, confirmed: 0, points: -2 },
+  ]);
+  assert.equal(scoreFor(club, all.id, month).points, 2);
+  assert.equal(scoreFor(club, all.id, month).activityPoints.special, 1);
+  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").activityPoints.deduction, -0.75);
+  assert.equal(scoreFor(club, none.id, month).points, -2);
+  assert.equal(scoreFor(club, newMember.id, month).points, 0);
+  assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
+  assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {
+    label: "Điểm trừ · Xác nhận Bảng tin", date: "2026-12-31", points: -0.75,
+    reason: "Đã xác nhận 6/9 thông báo · Thiếu 3",
+  });
+
+  const { buffer } = await makeReport(club, month, "2027-01-01");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as Parameters<typeof workbook.xlsx.load>[0]);
+  const sheet = workbook.getWorksheet("Tổng hợp tháng")!;
+  const headings = sheet.getRow(3).values as string[];
+  const row = (person: Member) => sheet.getRows(4, sheet.rowCount)!.find(entry => entry.getCell(2).value === person.studentId)!;
+  assert.equal(row(all).getCell(headings.indexOf("Điểm riêng")).value, 1);
+  assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0.75);
+  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Xác nhận Bảng tin.*Thiếu 3/);
+
+  club.bulletinPosts = club.bulletinPosts.filter(post => post.id === "future-announcement");
+  assert.equal(settleBulletinMonthScores(club, cutoff + 86_400_000), false);
+  assert.equal(scoreFor(club, all.id, month).points, 2);
+  assert.equal(scoreFor(club, three.id, month).points, -0.75);
+});

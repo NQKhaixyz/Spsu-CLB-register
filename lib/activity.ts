@@ -1,5 +1,6 @@
 import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, monthlyCreditPointCents, monthlyPointsSpentOnCredits, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
+import { bulletinScoreActivities, bulletinScoreLabel } from "./bulletin-score";
 import { committeeKinds, committeeLabels, committeeScoreLabel, isCommitteeKind, memberCommittees, type CommitteeKind, type CommitteePoints } from "./committees";
 import {
   activeRatedActivities, activeScoreCriteria, isRatedActivityKind, isRetiredRatedActivity,
@@ -278,7 +279,7 @@ export function eraseEventFromHistory(history: EventHistory, eventId: string) {
 
 type ActivityPointRow = {
   kind: ActivityKind | "criterion"; date: string; id?: string; memberId?: string; eventId?: string; points?: number;
-  committee?: StoredCommitteeKind; contributionPoints?: number; criterionId?: string;
+  committee?: StoredCommitteeKind; contributionPoints?: number; criterionId?: string; source?: "bulletin";
 };
 
 function eventRoundCents(event: Pick<ClubEvent, "points" | "participationMultiplier">, round: number) {
@@ -363,6 +364,7 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   }
   if (row.kind === "special" && row.points !== undefined) return row.points;
   if (row.kind === "deduction") {
+    if (row.source === "bulletin") return -1;
     if (row.eventId && !club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
     const rule = rulesFor(club, row.date.slice(0, 7));
     return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
@@ -388,7 +390,8 @@ export function activeScoreCommittee(committee?: StoredCommitteeKind): Committee
   return committee === "dh" ? "cs" : isCommitteeKind(committee) ? committee : undefined;
 }
 
-export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId">) {
+export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId" | "source">) {
+  if (row.source === "bulletin") return bulletinScoreLabel;
   if (isRetiredRatedActivity(club, row.kind)) return retiredScoreCriteriaLabel;
   if (row.kind === "criterion") {
     const criterion = club.scoreCriteria?.find(item => item.id === row.criterionId);
@@ -423,6 +426,7 @@ export function creditedActivities(club: Club) {
     }),
     ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt && (!r.eventId || (r.points > 0 && eventIds.has(r.eventId))))
       .map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
+    ...bulletinScoreActivities(club),
   ];
 }
 export type ActivityScoreIndex = ReadonlyMap<string, readonly ReturnType<typeof creditedActivities>[number][]>;

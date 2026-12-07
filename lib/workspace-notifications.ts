@@ -1,5 +1,5 @@
 import { eventScheduleLabel } from "./activity";
-import { bulletinAuthorId, isBulletinPublished, type BulletinPost } from "./bulletin";
+import { bulletinAuthorId, isBulletinConfirmed, isBulletinPublished, type BulletinPost } from "./bulletin";
 import { dutyLocationFor, isRosterMember, isShiftPublished, today, weekId, type Club, type Member } from "./club";
 import { legacyEventNoticeScore } from "./event-notice-score";
 import { gameChatMentionsMember, isRetainedChatMessage } from "./game-chat";
@@ -18,7 +18,7 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
       viewer.joined > today(new Date(notice.appearsAt))) continue;
     const actorId = bulletinAuthorId(club, post);
     if (actorId === viewerId) continue;
-    const confirmed = notice.confirmedBy?.includes(viewerId) || post.likedBy?.includes(viewerId) ? true : undefined;
+    const confirmed = isBulletinConfirmed(post, viewerId) ? true : undefined;
     notifications.push({ id: notice.id, createdAt: notice.appearsAt, actorId, confirmed,
       read: confirmed || notice.readBy?.includes(viewerId) ? true : undefined, kind: "bulletin", postId: post.id, postTitle: post.title });
   }

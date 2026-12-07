@@ -43,7 +43,9 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     if (!months.includes(row.date.slice(0, 7)) || (week && row.week !== week)) continue;
     const label = activityName(club, row);
     const points = activityPointsFor(club, row);
-    if (row.kind === "event") {
+    if ("source" in row) {
+      add(`${row.kind === "special" ? "Điểm cộng" : "Điểm trừ"} · ${label}`, points, row.date, row.reason);
+    } else if (row.kind === "event") {
       if (row.quantity > 0) add(label, points, row.date, `Đã duyệt ${row.quantity} lượt`);
     } else if (row.kind === "deduction" && "reason" in row) {
       const event = row.eventId && club.events?.find(item => item.id === row.eventId);

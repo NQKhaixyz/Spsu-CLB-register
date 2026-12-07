@@ -3,7 +3,7 @@
 import { DateTimeInput } from "./time-input";
 import { FileText, ImagePlus, Video, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { bulletinContentLimit, bulletinDateInput, bulletinTitleLimit, type BulletinBody, type BulletinPostView } from "../lib/bulletin";
+import { bulletinConfirmationLabels, bulletinContentLimit, bulletinDateInput, bulletinTitleLimit, type BulletinBody, type BulletinPostView } from "../lib/bulletin";
 import {
   bulletinDocumentAccept, bulletinDocumentLimitMb, bulletinDocumentName, bulletinDocumentType, bulletinMediaByteLimit,
   bulletinMediaEndpoint, bulletinMediaLimit, bulletinMediaUrl, bulletinStageMs, bulletinVideoLimitMb, bulletinVideoTypes,
@@ -13,7 +13,7 @@ import { displayMessage } from "../lib/display-message";
 import { BulletinAttachmentView } from "./bulletin-attachments";
 import { preparePhoto } from "./prepare-photo";
 import { TitleField } from "./title-field";
-import { Button, Dialog, FormFooter } from "./ui";
+import { Button, Dialog, Field, FormFooter } from "./ui";
 
 const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
 
@@ -227,12 +227,20 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
             </li>)}
           </ul>}
         </div>
-        {isAdmin && <div className="form-grid bulletin-compose-schedule">
-          <DateTimeInput label="Hẹn đăng" name="publishAt" hint="Giờ Việt Nam · Để trống để đăng ngay"
-            defaultValue={bulletinDateInput(original?.publishAt)} />
-          <DateTimeInput label="Hẹn lưu trữ" name="archiveAt" hint="Giờ Việt Nam · Để trống để giữ bài trên Bảng tin"
-            defaultValue={bulletinDateInput(original?.archiveAt)} />
-        </div>}
+        {isAdmin && <>
+          <div className="form-grid bulletin-compose-schedule">
+            <DateTimeInput label="Hẹn đăng" name="publishAt" hint="Giờ Việt Nam · Để trống để đăng ngay"
+              defaultValue={bulletinDateInput(original?.publishAt)} />
+            <DateTimeInput label="Hẹn lưu trữ" name="archiveAt" hint="Giờ Việt Nam · Để trống để giữ bài trên Bảng tin"
+              defaultValue={bulletinDateInput(original?.archiveAt)} />
+          </div>
+          <Field label="Xác nhận đã đọc" hint="Ghi cách xác nhận ở cuối nội dung bài nếu cần hướng dẫn thành viên.">
+            <select name="confirmationMode" defaultValue={original?.confirmationMode ?? ""} disabled={waiting}>
+              <option value="">Không tính điểm xác nhận</option>
+              {Object.entries(bulletinConfirmationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </Field>
+        </>}
         {(selection || status) && <p className="hint" role="status">{selection ? "Đang chuẩn bị tệp…" : status}</p>}
         {error && <p className="bulletin-picker-error" role="alert">{error}</p>}
       </div>

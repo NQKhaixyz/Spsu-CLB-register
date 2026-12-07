@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { withClubAccountAccess } from "./access";
 import { createClub, removeInactiveDutyAssignments, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
+import { settleBulletinMonthScores } from "./bulletin-score";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
 import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms } from "./games";
@@ -24,6 +25,7 @@ import { initializeGameTitleHistory } from "./game-title-history";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
+  const closedBulletinMonth = settleBulletinMonthScores(club, now);
   const changedHistoricalHours = applyHistoricalDutyMorningStartCorrection(club).changed;
   const inheritedHours = initializeDutyTimeInheritance(club, weekId(today(new Date(now))));
   const migratePhotoTimestamps = !club.dutyPhotoTimestampsMigrated;
@@ -53,7 +55,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const settledForms = await settleExpiredFormAttempts(db, club, now);
   const clearedChat = pruneExpiredGameChat(club, now);
   const configuredCbht = applyCurrentCbhtRule(club);
-  return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
+  return closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms || clearedChat || configuredCbht || recoveredTitles;
 }
@@ -129,6 +131,7 @@ export async function mutate<T>(
   const ownerId = typeof owner === "string" ? owner : owner.userId;
   for (let i = 0; i < 5; i++) {
     const { club, revision } = i === 0 && typeof owner !== "string" ? owner : await readState(ownerId, canInitialize);
+    settleBulletinMonthScores(club);
     const mediaBefore = bulletinMediaIds(club);
     const photosBefore = extraPhotoKeys?.(club);
     syncWeeks(club);

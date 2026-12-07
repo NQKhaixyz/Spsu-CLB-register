@@ -143,6 +143,12 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
       for (const change of record.history) if (change.reviewerId === member.id) change.reviewerId = "";
   }
   if (club.monthlyScoreAdjustments) club.monthlyScoreAdjustments = club.monthlyScoreAdjustments.filter(row => row.memberId !== member.id);
+  const bulletinScores = club.bulletinMonthScores;
+  if (bulletinScores) {
+    for (const [month, results] of Object.entries(bulletinScores)) {
+      bulletinScores[month] = results.filter(row => row.memberId !== member.id);
+    }
+  }
   removeFromHistory(club, member.id, eventPhotos);
   eraseFeedbackMembers(club, new Set([member.id]));
   if (club.dismissedNoticeIds) delete club.dismissedNoticeIds[member.id];

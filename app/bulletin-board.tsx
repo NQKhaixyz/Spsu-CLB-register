@@ -300,7 +300,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
       title: fields.get("title"),
       ...body,
       mediaIds,
-      ...(isAdmin ? { publishAt, archiveAt: fields.get("archiveAt") } : {}),
+      ...(isAdmin ? { publishAt, archiveAt: fields.get("archiveAt"), confirmationMode: fields.get("confirmationMode") } : {}),
       revision: original?.revision,
     }, original ? "Đã cập nhật bản tin" : "Đã đăng bản tin");
     if (saved) {

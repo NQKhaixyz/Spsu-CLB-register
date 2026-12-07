@@ -63,7 +63,7 @@ import { editMemberFeedback, eraseFeedbackMembers, recallMemberFeedback, replyTo
 import { endSharingForMember, eraseSharingMembers, isRetiredSharingAction } from "./sharing";
 import { semesterMonthLimit, validSemesterScoreRange } from "./semester-scores";
 import { saveMonthlyScoreImport } from "./monthly-score-import";
-import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
+import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinConfirmationMode, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
 import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
@@ -362,8 +362,9 @@ function applyClubAction(
         return [...members];
       };
       if (action === "setBulletinLike") {
-        if (data.liked || post.likedBy?.includes(me.id)) confirmBulletinNotice(post, me.id);
+        const alreadyLiked = post.likedBy?.includes(me.id);
         post.likedBy = selected(post.likedBy, data.liked);
+        if (!post.confirmation && (data.liked || alreadyLiked)) confirmBulletinNotice(post, me.id);
       }
       else if (action === "setBulletinSaved") post.savedBy = selected(post.savedBy, data.saved);
       else {
@@ -390,11 +391,14 @@ function applyClubAction(
     if (action === "archiveBulletinPost" || action === "restoreBulletinPost") {
       check(post, "Không tìm thấy bản tin.");
       const archive = action === "archiveBulletinPost";
-      if (archive === (bulletinArchivedAt(post, now) !== undefined)) return;
+      const archivedAt = bulletinArchivedAt(post, now);
+      if (archive === (archivedAt !== undefined)) return;
       check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để kiểm tra trước khi thực hiện.");
       if (archive) {
         archiveBulletin(club, post, now);
       } else {
+        if (post.confirmation && archivedAt !== undefined && archivedAt <= post.confirmation.startsAt)
+          post.confirmation.startsAt = now;
         delete post.archivedAt;
         delete post.archiveAt;
         delete post.deleteAt;
@@ -409,6 +413,11 @@ function applyClubAction(
     check(!post || bulletinArchivedAt(post, now) === undefined, "Khôi phục bản tin đang lưu trữ trước khi chỉnh sửa.");
     check(admin || (data.publishAt === undefined && data.archiveAt === undefined && data.deleteAt === undefined),
       "Chỉ BĐH được hẹn giờ bản tin.");
+    const requestedConfirmation = data.confirmationMode;
+    check(admin || requestedConfirmation === undefined, "Chỉ BĐH được đặt cách xác nhận bản tin.");
+    check(requestedConfirmation === undefined || requestedConfirmation === "" || isBulletinConfirmationMode(requestedConfirmation),
+      "Chọn cách xác nhận bản tin hợp lệ.");
+    const confirmationMode = requestedConfirmation === undefined ? post?.confirmation?.mode : requestedConfirmation || undefined;
     check(data.archiveAt === undefined || data.deleteAt === undefined, "Giờ lưu trữ được gửi nhiều lần.");
     const title = typeof data.title === "string" ? data.title.trim() : "";
     const inputText = typeof data.content === "string" ? data.content.trim() : "";
@@ -439,12 +448,16 @@ function applyClubAction(
     const archiveAt = requestedArchive === undefined ? (post && bulletinArchiveAt(post)) : parseBulletinDate(requestedArchive);
     check(!Number.isNaN(publishAt) && !Number.isNaN(archiveAt), "Giờ hẹn không hợp lệ. Dùng giờ Việt Nam.");
     check(archiveAt === undefined || archiveAt > Math.max(now, publishAt ?? now), "Giờ lưu trữ phải sau thời điểm đăng và sau hiện tại.");
-    const fields = { title, content, contentFormat, richContent, publishAt, archiveAt, media: media.length ? media : undefined };
+    const previousStart = post?.confirmation?.startsAt;
+    // Once visible, an edit to the publishing schedule does not count this announcement in a second month.
+    const startsAt = previousStart !== undefined && previousStart <= now ? previousStart : Math.max(now, publishAt ?? now);
+    const confirmation = confirmationMode ? { mode: confirmationMode, startsAt } : undefined;
+    const fields = { title, content, contentFormat, richContent, publishAt, archiveAt, confirmation, media: media.length ? media : undefined };
     if (post) {
       const sameMedia = previousMedia.length === media.length && previousMedia.every((file, index) => file.id === media[index].id);
       if (sameMedia && post.title === title && post.content === content && post.contentFormat === contentFormat &&
         JSON.stringify(post.richContent) === JSON.stringify(richContent) &&
-        post.publishAt === publishAt && bulletinArchiveAt(post) === archiveAt) return;
+        post.publishAt === publishAt && bulletinArchiveAt(post) === archiveAt && post.confirmation?.mode === confirmationMode) return;
       check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để xem nội dung mới.");
       if (post.createdBy === undefined) post.createdBy = bulletinAuthorId(club, post) ?? null;
       if (post.notice && post.notice.appearsAt > now) {

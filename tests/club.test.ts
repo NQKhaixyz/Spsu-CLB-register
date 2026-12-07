@@ -14,6 +14,7 @@ import "./duty-submissions.test";
 import "./feedback.test";
 import "./sharing.test";
 import "./workspace-notifications.test";
+import "./bulletin-score.test";
 import "./games.test";
 import "./game-lobby.test";
 import "./mystery-credits.test";

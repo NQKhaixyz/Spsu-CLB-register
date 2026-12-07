@@ -375,7 +375,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const event = eventForActivity(club, r);
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
         (r.kind === "special" && r.points !== undefined);
-      const state = event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
+      const state = "source" in r && r.source === "bulletin" ? "Chốt xác nhận cuối tháng"
+        : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
         : r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
       const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
       return [
@@ -408,6 +409,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
+      ["Xác nhận Bảng tin", "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
       [attendanceScoreLabel, "Điểm đổi hạt dẻ + điểm bài tập", "Cộng điểm đổi hạt dẻ và kết quả mới nhất đã xác nhận của từng bài tập trong tháng"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
