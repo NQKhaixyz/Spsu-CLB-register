@@ -58,7 +58,7 @@ test("Weekly participation combines redemptions and corrected homework once, and
   }
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load((await makeReport(club, month, "2026-12-14")).buffer);
-  const sheet = workbook.getWorksheet("Tổng hợp tháng")!;
+  const sheet = workbook.getWorksheet("Điểm")!;
   const headers = sheet.getRow(3).values as unknown[];
   const row = sheet.getRows(4, sheet.rowCount - 3)!.find(row => row.getCell(2).value === first.studentId)!;
   assert.ok(!headers.includes("Điểm bài tập"));

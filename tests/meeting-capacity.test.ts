@@ -155,8 +155,9 @@ test("Áp dụng file lịch rảnh nhận số người mỗi ca và xuất nh�
   const workbook = new ExcelJS.Workbook();
   const { buffer } = await makeReport(club, "2026-11");
   await workbook.xlsx.load(buffer);
-  assert.equal(workbook.worksheets[0].getCell("H3").value, "Tham gia họp");
-  assert.equal(workbook.worksheets[1].getCell("I3").value, "Tham gia họp");
+  assert.equal(workbook.getWorksheet("Lượt")!.getCell("H3").value, "Tham gia họp");
+  assert.equal(workbook.getWorksheet("Điểm")!.getCell("H3").value, "Điểm tham gia họp");
+  assert.equal(workbook.getWorksheet("Chi tiết họp")!.getCell("I3").value, "Tham gia họp");
 });
 
 test("Rút lịch từ ngày bấm đến Chủ nhật bảo toàn ca trước ngày bấm và điểm đã xác minh", async (t) => {

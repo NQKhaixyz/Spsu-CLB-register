@@ -1,4 +1,4 @@
-import { activityKinds, activityScoreFor, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
+import { activityKinds, activityScoreFor, attendanceScorePoints, monthlyAttendanceScoreLimit, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
 import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement } from "./notification-types";
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
@@ -16,6 +16,7 @@ import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
 import type { StoredSidebarTab } from "./workspace-navigation";
 import type { MeetingColumn } from "./meeting-columns";
+import type { ScoreColumnPeriod } from "./score-columns";
 import type { MemberPosition } from "./member-positions";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
@@ -171,6 +172,7 @@ export type Club = {
   ownerId: string;
   sidebarOrder?: StoredSidebarTab[];
   meetingColumns?: MeetingColumn[];
+  scoreColumnOrders?: Partial<Record<ScoreColumnPeriod, string[]>>;
   semesterScoreRange?: SemesterScoreRange;
   semesterScoreDraft?: SemesterScoreRange;
   academicWeekAnchors?: AcademicWeekAnchor[];
@@ -694,8 +696,19 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;
   const assignmentActivityPoints = onlyWeek || member?.role !== "member" ? undefined :
     assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
+  const monthEndWeek = onlyWeek && onlyWeek.slice(0, 7) <= month && addDays(onlyWeek, 7).slice(0, 7) > month;
+  let attendanceCapAdjustment = 0;
+  if (member?.role === "member" && (!onlyWeek || monthEndWeek)) {
+    // In the weekly report, book any cap adjustment in the week containing the last day of the month.
+    const monthAttendance = onlyWeek ? attendanceScorePoints({
+      creditPoints: monthlyCreditPointCents(club, memberId, month) / 100,
+      bulletinBonusPoints: activities.bulletinBonusPoints,
+      assignmentActivityPoints: assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month }),
+    }) : attendanceScorePoints({ ...activities, assignmentActivityPoints });
+    attendanceCapAdjustment = Math.min(0, roundSharingScore(monthlyAttendanceScoreLimit - monthAttendance));
+  }
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
-    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0);
+    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + attendanceCapAdjustment;
   const sharingAdjustment = sharingAdjustmentFor(sharingIndex ?? sharingScoreBook(club).index, memberId, month, onlyWeek);
   return {
     ...activities,
@@ -708,6 +721,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     lateCount,
     lateDeduction,
     pointsBeforeSharing,
+    ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
     ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
     ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
     sharingAdjustment,
@@ -995,6 +1009,7 @@ export type WeeklyScore = ReturnType<typeof activityScoreFor> & {
   lateCount: number;
   attendancePoints: AttendancePoints;
   assignmentActivityPoints?: number;
+  attendanceCapAdjustment?: number;
   sharingAdjustment?: SharingAmounts;
   points: number;
 };
@@ -1010,7 +1025,9 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex, activityIndex));
   const assignmentActivityPoints = club.members.find(member => member.id === memberId)?.role === "member"
     ? assignmentActivityTotal(club.assignmentActivityRecords, memberId, { week }) : undefined;
-  const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true, undefined, activityIndex);
+  const attendanceCapAdjustment = roundSharingScore(parts.reduce((sum, score) => sum + (score.attendanceCapAdjustment ?? 0), 0));
+  const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinBonusPoints } =
+    activityScoreFor(club, memberId, week, true, undefined, activityIndex);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
   }
@@ -1029,6 +1046,8 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     criterionCounts,
     criterionPoints,
     creditPoints,
+    ...(bulletinBonusPoints ? { bulletinBonusPoints } : {}),
+    ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
     ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
     activityTotal: Number(parts.reduce((sum, score) => sum + score.activityTotal, 0).toFixed(10)),
     completed: parts.reduce((sum, score) => sum + score.completed, 0),

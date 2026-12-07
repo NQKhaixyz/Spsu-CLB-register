@@ -23,6 +23,8 @@ import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
 import { Button } from "./ui";
 
+export const gameWorldName = "Bé cánh cụt và chị sóc nâu";
+
 const titles = {
   "nhip-pho": "Phố Mèo tỷ phú",
   "co-ca-ngua": "Cờ cá ngựa cute",
@@ -349,9 +351,9 @@ export default function GameLobby({ isAdmin, onOpen }: {
           <span className="game-hub-eyebrow">
             <Sparkles size={13} aria-hidden="true" /> Khu vui chơi thú cưng 3D
           </span>
-          <h1>Thế giới muôn màu của Bé Cánh Cụt và Sóc Nâu</h1>
+          <h1>{gameWorldName}</h1>
           <p className="game-hub-subtitle">
-            Cùng Bé Cánh Cụt và Sóc Nâu vui hết mình với 10 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều hạt dẻ!
+            Chơi cùng bé cánh cụt và chị sóc nâu để thu thập hạt dẻ.
           </p>
         </div>
       </div>

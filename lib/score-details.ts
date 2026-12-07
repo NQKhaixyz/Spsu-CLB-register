@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreLabel, eventForActivity, indexActivityScores } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreLabel, attendanceScoreLimitReason, eventForActivity, indexActivityScores } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -6,6 +6,7 @@ import {
   type Club, type Member,
 } from "./club";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
+import { attendanceColumnLabels } from "./score-columns";
 import { roundSharingScore, sharingScoreBook } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
@@ -28,7 +29,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     const rule = rulesFor(club, month);
     for (const { assignment, shift, date } of scoreDutyEntries(club, member, month, week)) {
       const session = shift.period === "am" ? "Ca sáng" : "Ca chiều";
-      if (assignment.result === "completed") add("Trực đủ", rule.A, date, session);
+      if (assignment.result === "completed") add(attendanceColumnLabels.completed, rule.A, date, session);
       if (assignment.result === "unexcused") add("Vắng trực không phép", -rule.B * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier), date, session);
       const late = latePenaltyFor(assignment, rule, member, date);
       if (late) add("Đi muộn", -late, date, session);
@@ -44,7 +45,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     const label = activityName(club, row);
     const points = activityPointsFor(club, row);
     if ("source" in row) {
-      add(`${row.kind === "special" ? "Điểm cộng" : "Điểm trừ"} · ${label}`, points, row.date, row.reason);
+      add(`${row.kind === "special" ? attendanceScoreLabel : activityLabels.deduction} · ${label}`, points, row.date, row.reason);
     } else if (row.kind === "event") {
       if (row.quantity > 0) add(label, points, row.date, `Đã duyệt ${row.quantity} lượt`);
     } else if (row.kind === "deduction" && "reason" in row) {
@@ -63,6 +64,8 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
       `${assignmentActivityReason[result.reason]} · ${result.errors} lỗi`;
     add(`${attendanceScoreLabel} · ${row.title}`, result.points, today(new Date(row.history[0].at)), reason);
   }
+  if (score.attendanceCapAdjustment)
+    add(attendanceScoreLabel, score.attendanceCapAdjustment, undefined, attendanceScoreLimitReason);
   let datedCredit = 0;
   for (const row of club.games?.exchangeReceipts ?? []) {
     if (!("pointCents" in row) || row.memberId !== member.id || row.resetAt !== undefined || row.refundedAt !== undefined || !months.includes(row.month)) continue;

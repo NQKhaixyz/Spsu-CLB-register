@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction, type Identity } from "../lib/actions";
+import { attendanceScorePoints } from "../lib/activity";
 import { bulletinView, type BulletinConfirmationMode, type BulletinPost } from "../lib/bulletin";
 import { settleBulletinMonthScores } from "../lib/bulletin-score";
 import { createClub, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
@@ -59,7 +60,7 @@ test("BĐH can choose each confirmation mode, and members receive only their con
   assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
 });
 
-test("Bảng tin posts the exact monthly reward or deduction once, with reasons in reports", async () => {
+test("Bảng tin confirms monthly rewards within the attendance limit and preserves deductions and reasons in exports", async () => {
   const admin = member("admin", { role: "admin" });
   const all = member("all");
   const one = member("one");
@@ -106,7 +107,11 @@ test("Bảng tin posts the exact monthly reward or deduction once, with reasons 
     { memberId: none.id, required: 9, confirmed: 0, points: -2 },
   ]);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, all.id, month).activityPoints.special, 1);
+  assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
+  assert.equal(attendanceScorePoints(scoreFor(club, all.id, month)), 2);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinBonusPoints, 1);
+  assert.equal(scoreFor(club, one.id, month).points, 0);
+  assert.equal(scoreFor(club, two.id, month).points, 0);
   assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").activityPoints.deduction, -0.75);
   assert.equal(scoreFor(club, none.id, month).points, -2);
   assert.equal(scoreFor(club, newMember.id, month).points, 0);
@@ -116,13 +121,44 @@ test("Bảng tin posts the exact monthly reward or deduction once, with reasons 
     reason: "Đã xác nhận 6/9 thông báo · Thiếu 3",
   });
 
-  const { buffer } = await makeReport(club, month, "2027-01-01");
+  const awardedAt = Date.parse("2026-12-04T12:00:00+07:00");
+  club.games = { wallets: {}, rooms: [], exchangeReceipts: [{
+    operationId: "game-award", memberId: all.id, month, at: awardedAt,
+    spentCents: 2_222_000, pointCents: 100, balanceChangeCents: -2_222_000,
+  }] };
+  club.assignmentActivityRecords = [{ assignmentId: "attendance-test-homework", memberId: all.id, month,
+    title: "Bài ôn tập", history: [{
+      at: awardedAt, reviewerId: admin.id, points: 0.25, delta: 0.25, errors: 0, feedback: "", reason: "reviewed",
+    }] }];
+  const monthly = scoreFor(club, all.id, month);
+  assert.equal(monthly.assignmentActivityPoints, 0.25);
+  assert.equal(monthly.attendanceCapAdjustment, -0.25);
+  assert.equal(attendanceScorePoints(monthly), 2);
+  assert.equal(monthly.points, 2);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-11-30").points, 1.25);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").points, 0.75);
+  assert.equal(scoreDetails(club, all, { month }).lines.reduce((sum, line) => sum + line.points, 0), 2);
+
+  applyAction(club, identity(admin), "setScoreColumnOrder", { period: "monthly", order: ["attendance", "total", "completed"] });
+  applyAction(club, identity(admin), "setScoreColumnOrder", { period: "weekly", order: ["completed", "total"] });
+  assert.throws(() => applyAction(club, identity(all), "setScoreColumnOrder", { period: "monthly", order: ["total"] }), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, identity(admin), "setScoreColumnOrder", { period: "monthly", order: ["total", "total"] }), /không hợp lệ|chưa hợp lệ/);
+  assert.deepEqual(workspaceView(club, identity(all), 1).club.scoreColumnOrders, {
+    monthly: ["attendance", "total", "completed"], weekly: ["completed", "total"],
+  });
+
+  const reportClub = workspaceView(club, identity(admin), 1).club;
+  const { buffer } = await makeReport(reportClub, month, "2027-01-01");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as Parameters<typeof workbook.xlsx.load>[0]);
-  const sheet = workbook.getWorksheet("Tổng hợp tháng")!;
+  const sheet = workbook.getWorksheet("Điểm")!;
   const headings = sheet.getRow(3).values as string[];
   const row = (person: Member) => sheet.getRows(4, sheet.rowCount)!.find(entry => entry.getCell(2).value === person.studentId)!;
-  assert.equal(row(all).getCell(headings.indexOf("Điểm riêng")).value, 1);
+  assert.deepEqual(headings.slice(5, 8), ["Điểm chuyên cần", "Tổng điểm", "Điểm tham gia trực"]);
+  assert.equal(row(all).getCell(headings.indexOf("Điểm riêng")).value, 0);
+  assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Xác nhận Bảng tin.*9\/9/);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn 2 điểm chuyên cần/);
   assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0.75);
   assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Xác nhận Bảng tin.*Thiếu 3/);
 

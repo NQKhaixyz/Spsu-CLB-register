@@ -7,7 +7,7 @@ import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommi
 import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { rankScoreRows } from "../lib/score-ranks";
-import { formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
+import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { activeRatedActivities, activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
 import { displayMessage } from "../lib/display-message";
@@ -15,6 +15,7 @@ import { resolveFont } from "../lib/interface-fonts";
 import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabs, sidebarTabLabels, teamSidebarOrder, type SidebarTab } from "../lib/workspace-navigation";
 import { meetingColumnLabels, meetingColumnOrder, type MeetingColumn } from "../lib/meeting-columns";
+import type { ScoreColumnPeriod } from "../lib/score-columns";
 import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabel } from "../lib/member-positions";
 import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
@@ -42,7 +43,7 @@ import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type
 import WorkspaceNotifications, { NotificationDetail, notificationClock, notificationCopy } from "./feedback-notifications";
 import { DirectNoticeComposer } from "./direct-notice-composer";
 import GamesPage from "./games";
-import GameLobby from "./game-lobby";
+import GameLobby, { gameWorldName } from "./game-lobby";
 import GameTopBar, { type GameNavTab } from "./game-topbar";
 import GameChat from "./game-chat";
 import { useGameTheme } from "./game-theme";
@@ -109,7 +110,6 @@ import {
   Sunset,
   Trash2,
   Upload,
-  UserCheck,
   UserRound,
   Users,
   X,
@@ -232,7 +232,7 @@ const getForm = (e: FormEvent<HTMLFormElement>) => {
   return Object.fromEntries(new FormData(e.currentTarget));
 };
 const scoreRateFields = [
-  ["A", "Cộng mỗi ca trực đủ"],
+  ["A", "Cộng mỗi ca tham gia trực"],
   ["B", "Trừ mỗi ca trực vắng không phép"],
   ["D", "Trừ mỗi lượt đi muộn"],
 ] as const;
@@ -801,7 +801,7 @@ export default function Workspace() {
   const navigationOrder = teamSidebarOrder(club.sidebarOrder);
   const inGames = gameplayEnabled && gameTabs.includes(activeTab);
   const headerTitle = activeSidebarTab ? sidebarTabLabels[activeSidebarTab]
-    : inGames ? "Thế giới trò chơi" : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
+    : inGames ? gameWorldName : activeTab === "settings" ? "Cài đặt Đội" : "Cài đặt cá nhân";
   const accountRole = memberRoleLabel(me);
   const week =
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
@@ -2469,6 +2469,16 @@ export default function Workspace() {
     );
   }
 
+  function scoreColumnSettings(period: ScoreColumnPeriod) {
+    return {
+      columnOrder: club.scoreColumnOrders?.[period],
+      orderBusy: busy,
+      onColumnOrderChange: isAdmin
+        ? (order: string[]) => act("setScoreColumnOrder", { period, order }, "Đã lưu thứ tự cột điểm", false)
+        : undefined,
+    };
+  }
+
   function weekScoreTable() {
     return <WeeklyScoreboard week={week.id} criteria={visibleScoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
       rated={activeRatedActivities(club)}
@@ -2476,7 +2486,8 @@ export default function Workspace() {
         const member = findMember(row.memberId);
         return { ...row, name: member?.name ?? "", committeeNames: memberCommitteeNames(member), avatarId: member?.avatarId };
       })}
-      memberId={isAdmin ? undefined : me!.id} scope={scoreScope} onScopeChange={setScoreScope} />;
+      memberId={isAdmin ? undefined : me!.id} scope={scoreScope} onScopeChange={setScoreScope}
+      {...scoreColumnSettings("weekly")} />;
   }
 
   function committeeSelect() {
@@ -2730,22 +2741,15 @@ export default function Workspace() {
       <div className="monthly-score-support">
         <div className="stats-grid">
           <Stat
-            title="Lượt trực hoàn thành"
-            value={total.reduce((a, s) => a + s.completed, 0)}
+            title="Điểm tham gia trực"
+            value={formatBoardScore(total.reduce((sum, row) => sum + row.attendancePoints.completed, 0))}
             description="Đã được BĐH xác minh"
             icon={CalendarCheck2}
           />
           <Stat
-            title="Lượt có mặt tại họp"
-            value={total.reduce((a, s) => a + s.attended, 0)}
-            description="Theo các buổi họp đã chốt"
-            icon={UserCheck}
-            color="purple"
-          />
-          <Stat
-            title="Lượt tham gia họp"
-            value={total.reduce((a, s) => a + s.passed, 0)}
-            description={`+${formatScore(rule.E)} điểm mỗi lượt`}
+            title="Điểm tham gia họp"
+            value={formatBoardScore(total.reduce((sum, row) => sum + row.attendancePoints.passed, 0))}
+            description="Theo kết quả tham gia họp"
             icon={ClipboardCheck}
             color="amber"
           />
@@ -2762,7 +2766,7 @@ export default function Workspace() {
             <Sparkles size={18} /> Công thức điểm tháng
           </span>
           <strong>
-            <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
+            <i>A</i> × tham gia trực − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
             <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
@@ -2790,7 +2794,7 @@ export default function Workspace() {
         <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           rated={activeRatedActivities(club)}
-          scope={scoreScope} onScopeChange={setScoreScope} />
+          scope={scoreScope} onScopeChange={setScoreScope} {...scoreColumnSettings("monthly")} />
         {reportSupport}
       </>
     );
@@ -3348,20 +3352,19 @@ export default function Workspace() {
               <span>TỔNG ĐIỂM THÁNG</span>
               <strong>{formatSignedBoardScore(mine.points)}</strong>
               <p>
-                {mine.completed} ca trực đủ · {mine.passed} lượt tham gia họp
+                Tham gia trực {formatSignedBoardScore(mine.attendancePoints.completed)} điểm · Tham gia họp {formatSignedBoardScore(mine.attendancePoints.passed)} điểm
               </p>
               <p>
-                {mine.dutyMissed} lượt vắng trực không phép ·{" "}
-                {mine.meetingMissed} lượt vắng họp không phép
+                Vắng trực không phép {formatSignedBoardScore(mine.attendancePoints.dutyMissed)} điểm ·{" "}
+                Vắng họp không phép {formatSignedBoardScore(mine.attendancePoints.meetingMissed)} điểm
               </p>
               <p>
-                {mine.lateCount} lượt đi muộn · trừ {mine.lateDeduction} điểm
+                Đi muộn {formatSignedBoardScore(mine.attendancePoints.lateCount)} điểm
               </p>
               <LinkButton onClick={() => go("requests")}>Đăng ký sự kiện</LinkButton>
             </div>
             <p className="hint">
-              Trực đủ/vắng trực tính khi xác minh; họp tính khi chốt, đi muộn
-              tính theo ô BĐH tích trên lịch đã công bố
+              Điểm trực tính theo kết quả xác minh. Điểm họp tính theo kết quả chốt. Đi muộn tính theo lịch đã công bố.
             </p>
           </section>
         </div>
@@ -3698,15 +3701,16 @@ export default function Workspace() {
           ) : activeTab === "semesterScores" ? (
             isAdmin ? <SemesterScoreboard club={club} monthChoices={monthChoices} initialMonth={month} busy={busy} sharingIndex={sharingIndex}
               onSave={range => act("setSemesterScoreRange", range, "Đã công bố kỳ tổng kết", false)}
-              onUnpublish={range => act("unpublishSemesterScoreRange", range, "Đã hủy công bố kỳ tổng kết", false)} />
-              : <MemberSemesterScoreboard key={view.revision} />
+              onUnpublish={range => act("unpublishSemesterScoreRange", range, "Đã hủy công bố kỳ tổng kết", false)}
+              {...scoreColumnSettings("semester")} />
+              : <MemberSemesterScoreboard key={view.revision} columnOrder={club.scoreColumnOrders?.semester} />
           ) : activeTab === "reports" ? (
             isAdmin ? reports() : <>
               <ScorePageHeader title="Điểm tháng" actions={monthSelect} />
               <MemberMonthlyScoreboard key={`${me.id}:${month}:${view.revision}`} month={month} memberId={me.id} avatarForMember={id => findMember(id)?.avatarId}
                 criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
                 rated={activeRatedActivities(club)}
-                scope={scoreScope} onScopeChange={setScoreScope} />
+                scope={scoreScope} onScopeChange={setScoreScope} {...scoreColumnSettings("monthly")} />
             </>
           ) : activeTab === "preferences" ? (
             <>

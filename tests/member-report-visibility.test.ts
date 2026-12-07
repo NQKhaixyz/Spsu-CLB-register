@@ -109,13 +109,13 @@ test("Monthly workbook follows the same cutoff in every personal worksheet, warn
         Object.fromEntries(Array.from({ length: ws.columnCount }, (_, col) =>
           [headings.getCell(col + 1).text, ws.getRow(index + 4).getCell(col + 1).text])));
     };
-    const summary = rows("Tổng hợp tháng");
+    const summary = rows("Điểm");
     assert.deepEqual(summary.map(r => [r["Họ tên"], Number(r["Tổng điểm"]), r["Ban trực thuộc"]]),
       monthlyScoreboard(club, "2026-11", day).map(r => [r.name, r.points, r.committeeNames]));
     return { rows, summary, warnings };
   }
   const before = await snapshot("2026-11-08");
-  for (const sheet of ["Tổng hợp tháng", "Chi tiết họp", "Chi tiết hoạt động"]) {
+  for (const sheet of ["Điểm", "Chi tiết họp", "Chi tiết hoạt động"]) {
     assert.equal(before.rows(sheet).find(r => r["Họ tên"] === peer.name)?.["Ban trực thuộc"], "Truyền thông, Chuyên môn");
     assert.equal(before.rows(sheet).find(r => r["Họ tên"] === reader.name)?.["Ban trực thuộc"], "Chưa phân ban");
   }
@@ -129,7 +129,7 @@ test("Monthly workbook follows the same cutoff in every personal worksheet, warn
   assert.equal(replacement?.["Ban của người được phân ban đầu"], "Truyền thông, Chuyên môn");
   assert.ok(before.warnings.includes("1 lượt trực chưa xác minh"));
   const after = await snapshot("2026-11-09");
-  for (const sheet of ["Tổng hợp tháng", "Chi tiết họp", "Chi tiết hoạt động", "Chi tiết trực"]) {
+  for (const sheet of ["Điểm", "Chi tiết họp", "Chi tiết hoạt động", "Chi tiết trực"]) {
     assert.ok(after.rows(sheet).every(r => !Object.values(r).includes(peer.name) && !Object.values(r).includes(peer.studentId)));
     assert.ok(before.rows(sheet).every(r => !Object.values(r).includes(admin.name) && !Object.values(r).includes(admin.studentId)));
   }

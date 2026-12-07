@@ -5,6 +5,8 @@ import {
   activityUnitPoints,
   creditedActivities,
   attendanceScoreLabel,
+  attendanceScoreLimitReason,
+  attendanceScorePoints,
   eventForActivity,
   registrationStatusLabel,
 } from "./activity";
@@ -39,6 +41,7 @@ import { monthlyAdjustmentLabel } from "./monthly-score-import";
 import { assignmentActivityReason, assignmentActivityScoreLabel } from "./assignment-activity";
 import { activeRatedActivities, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
+import { attendanceColumnLabels, orderedScoreColumns } from "./score-columns";
 import { formatScore } from "./score-format";
 import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
@@ -147,47 +150,69 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     });
     return sheet;
   };
-  const summaryColumns = [
-    "STT",
-    "MSSV",
-    "Họ tên",
-    "Trực hoàn thành",
-    "Trực vắng không phép",
-    "Họp có mặt",
-    "Họp vắng không phép",
-    "Tham gia họp",
-    "Tổng điểm",
-    "Lượt đi muộn trừ điểm",
-    "Điểm trừ đi muộn",
-    "Ban trực thuộc",
-    "Điểm trực đủ",
-    "Điểm trừ vắng trực",
-    "Điểm trừ vắng họp",
-    "Điểm tham gia họp",
-    ...countedActivities.flatMap(kind => {
-      const label = activityLabels[kind];
-      return [`${label} (lượt)`, `Điểm ${label.toLocaleLowerCase("vi")}`];
-    }),
-    activityLabels.committee,
-    ...committeeColumns.map(committeeScoreLabel),
+  type Score = (typeof scores)[number];
+  type SummaryColumn = { key: string; label: string; value: (score: Score) => number | string };
+  const identityColumns = ["STT", "MSSV", "Họ tên", "Ban trực thuộc"];
+  const countColumns: SummaryColumn[] = [
+    { key: "completed", label: attendanceColumnLabels.completed, value: score => score.completed },
+    { key: "dutyMissed", label: attendanceColumnLabels.dutyMissed, value: score => score.dutyMissed },
+    { key: "attended", label: "Có mặt tại họp", value: score => score.attended },
+    { key: "passed", label: attendanceColumnLabels.passed, value: score => score.passed },
+    { key: "meetingMissed", label: attendanceColumnLabels.meetingMissed, value: score => score.meetingMissed },
+    { key: "lateCount", label: attendanceColumnLabels.lateCount, value: score => score.lateCount },
+    ...countedActivities.map(kind => ({
+      key: kind, label: activityLabels[kind], value: (score: Score) => score.activityCounts[kind],
+    })),
   ];
-  const finalColumns = [
-    attendanceScoreLabel,
-    activityLabels.special,
-    activityLabels.deduction,
-    ...sharingColumns.map(kind => sharingScoreLabels[kind]),
-    ...(imported ? [monthlyAdjustmentLabel] : []),
+  const basePointColumns: SummaryColumn[] = [
+    { key: "total", label: "Tổng điểm", value: score => score.points },
+    { key: "completed", label: "Điểm tham gia trực", value: score => score.attendancePoints.completed },
+    { key: "dutyMissed", label: "Điểm trừ vắng trực", value: score => -score.attendancePoints.dutyMissed || 0 },
+    { key: "passed", label: "Điểm tham gia họp", value: score => score.attendancePoints.passed },
+    { key: "meetingMissed", label: "Điểm trừ vắng họp", value: score => -score.attendancePoints.meetingMissed || 0 },
+    { key: "lateCount", label: "Điểm trừ đi muộn", value: score => score.lateDeduction },
+    ...countedActivities.map(kind => ({
+      key: kind, label: `Điểm ${activityLabels[kind].toLocaleLowerCase("vi")}`, value: (score: Score) => score.activityPoints[kind],
+    })),
+    { key: "committee", label: activityLabels.committee, value: score => score.activityPoints.committee },
+    ...committeeColumns.map(committee => ({
+      key: `committee:${committee}`, label: committeeScoreLabel(committee), value: (score: Score) => score.committeePoints?.[committee] ?? 0,
+    })),
+  ];
+  const finalColumns: SummaryColumn[] = [
+    { key: "attendance", label: attendanceScoreLabel, value: attendanceScorePoints },
+    { key: "special", label: activityLabels.special, value: score => score.activityPoints.special },
+    { key: "deduction", label: activityLabels.deduction, value: score => -score.activityPoints.deduction || 0 },
+    ...sharingColumns.map(kind => ({
+      key: kind, label: sharingScoreLabels[kind], value: (score: Score) => roundSharingScore(score.sharingAdjustment[kind]),
+    })),
+    ...(imported ? [{ key: "monthlyAdjustment", label: monthlyAdjustmentLabel, value: (score: Score) => score.monthlyAdjustment ?? "" }] : []),
   ];
   const reasonColumn = "Lý do";
   const dates = monthDays(month);
   const applicableCriteria = visibleScoreCriteriaForRange(club, dates[0], dates.at(-1)!);
-  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [...summaryColumns, ...finalColumns, reasonColumn, retiredScoreCriteriaLabel]);
+  const criterionLabels = scoreCriterionColumnLabels(applicableCriteria, [
+    ...identityColumns, ...[...countColumns, ...basePointColumns, ...finalColumns].map(column => column.label),
+    reasonColumn, retiredScoreCriteriaLabel,
+  ]);
   const criteria = applicableCriteria.map(criterion => ({
     ...criterion,
     label: criterionLabels.get(criterion.id) ?? criterion.name,
   }));
   const includeRetired = scores.some(score => !!score.criterionPoints[retiredScoreCriteriaKey]);
   const criterionColumns = includeRetired ? [...criteria, { id: retiredScoreCriteriaKey, label: retiredScoreCriteriaLabel }] : criteria;
+  const order = club.scoreColumnOrders?.monthly;
+  const points = orderedScoreColumns<SummaryColumn>([
+    ...basePointColumns,
+    ...criterionColumns.map(criterion => ({ key: `criterion:${criterion.id}`, label: criterion.label,
+      value: (score: Score) => score.criterionPoints[criterion.id] ?? 0 })),
+    ...finalColumns,
+  ], order);
+  const counts = orderedScoreColumns<SummaryColumn>([
+    ...countColumns,
+    ...criteria.map(criterion => ({ key: `criterion:${criterion.id}`, label: criterion.label,
+      value: (score: Score) => score.criterionCounts[criterion.id] ?? 0 })),
+  ], order);
   const activityRows = creditedActivities(club)
     .filter(row => row.date.slice(0, 7) === month && !hidden.has(row.memberId) &&
       (row.kind !== "criterion" || includeRetired || criterionLabels.has(row.criterionId ?? "")))
@@ -215,58 +240,37 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     addReason(record.memberId, `${assignmentActivityScoreLabel} · ${record.title}`, result.points, explanation);
   }
   const overflowReasons: string[][] = [];
-  const summary = addSheet(
-    "Tổng hợp tháng",
-    [
-      ...summaryColumns,
-      ...criterionColumns.map(criterion => criterion.label),
-      ...finalColumns,
-      reasonColumn,
-    ],
-    participants.map((m, i) => {
-      const s = scores[i];
-      addReason(m.id, attendanceScoreLabel, s.creditPoints, "Đổi hạt dẻ sang điểm tháng");
-      addReason(m.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, m.id, month), "Đổi điểm tháng sang hạt dẻ");
-      addReason(m.id, monthlyAdjustmentLabel, s.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
-      const entries = reasonsByMember.get(m.id) ?? [];
+  const identityRows = participants.map((member, index) => [index + 1, member.studentId, member.name, memberCommitteeNames(member)]);
+  const pointsSheet = addSheet(
+    "Điểm",
+    [...identityColumns, ...points.map(column => column.label), reasonColumn],
+    participants.map((member, index) => {
+      const score = scores[index];
+      addReason(member.id, attendanceScoreLabel, score.creditPoints, "Đổi hạt dẻ sang điểm tháng");
+      addReason(member.id, attendanceScoreLabel, score.attendanceCapAdjustment ?? 0, attendanceScoreLimitReason);
+      addReason(member.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, member.id, month), "Đổi điểm tháng sang hạt dẻ");
+      addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
+      const entries = reasonsByMember.get(member.id) ?? [];
       const reasons = entries.join("\n");
       const overflow = reasons.length > 32767;
-      if (overflow) overflowReasons.push(...entries.map(reason => [m.studentId, m.name, reason]));
+      if (overflow) overflowReasons.push(...entries.map(reason => [member.studentId, member.name, reason]));
       return [
-        i + 1,
-        m.studentId,
-        m.name,
-        s.completed,
-        s.dutyMissed,
-        s.attended,
-        s.meetingMissed,
-        s.passed,
-        s.points,
-        s.lateCount,
-        s.lateDeduction,
-        memberCommitteeNames(m),
-        s.attendancePoints.completed,
-        -s.attendancePoints.dutyMissed || 0,
-        -s.attendancePoints.meetingMissed || 0,
-        s.attendancePoints.passed,
-        ...countedActivities.flatMap(kind => [s.activityCounts[kind], s.activityPoints[kind]]),
-        s.activityPoints.committee,
-        ...committeeColumns.map(committee => s.committeePoints?.[committee] ?? 0),
-        ...criterionColumns.map(criterion => s.criterionPoints[criterion.id] ?? 0),
-        roundSharingScore(s.creditPoints + (s.assignmentActivityPoints ?? 0)),
-        s.activityPoints.special,
-        -s.activityPoints.deduction || 0,
-        ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
-        ...(imported ? [s.monthlyAdjustment ?? ""] : []),
+        ...identityRows[index],
+        ...points.map(column => column.value(score)),
         overflow ? "Xem đầy đủ trong Chi tiết lý do" : reasons,
       ];
     }),
   );
-  criterionColumns.forEach((_, index) => {
-    const heading = summary.getCell(3, summaryColumns.length + index + 1);
-    heading.alignment = { ...heading.alignment, wrapText: true };
-  });
-  const reasonCells = summary.getColumn(summaryColumns.length + criterionColumns.length + finalColumns.length + 1);
+  const countsSheet = addSheet("Lượt", [...identityColumns, ...counts.map(column => column.label)],
+    scores.map((score, index) => [...identityRows[index], ...counts.map(column => column.value(score))]));
+  for (const [sheet, columns] of [[pointsSheet, points], [countsSheet, counts]] as const) {
+    columns.forEach((column, index) => {
+      if (!column.key.startsWith("criterion:")) return;
+      const heading = sheet.getCell(3, identityColumns.length + index + 1);
+      heading.alignment = { ...heading.alignment, wrapText: true };
+    });
+  }
+  const reasonCells = pointsSheet.getColumn(identityColumns.length + points.length + 1);
   reasonCells.width = 60;
   reasonCells.eachCell((cell, row) => {
     if (row >= 3) cell.alignment = { ...cell.alignment, vertical: row === 3 ? "middle" : "top", wrapText: true };
@@ -335,7 +339,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Ban của người được phân ban đầu",
       "Ban của người thực tế phụ trách",
       "Địa điểm trực",
-      "Điểm trực đủ",
+      "Điểm tham gia trực",
       "Điểm trừ vắng trực",
     ],
     schedules.flatMap((s) =>
@@ -410,7 +414,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
       ["Xác nhận Bảng tin", "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
-      [attendanceScoreLabel, "Điểm đổi hạt dẻ + điểm bài tập", "Cộng điểm đổi hạt dẻ và kết quả mới nhất đã xác nhận của từng bài tập trong tháng"],
+      [attendanceScoreLabel, "Tối đa 2 điểm mỗi tháng", "Tối đa 1 điểm từ đổi hạt dẻ và 1 điểm từ Bảng tin. Điểm bài tập theo kết quả mới nhất đã xác nhận và được tính trong giới hạn chuyên cần"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

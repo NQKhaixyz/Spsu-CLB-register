@@ -483,12 +483,13 @@ test("Excel exports five readable worksheets with correct totals", async () => {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
-  assert.equal(workbook.worksheets.length, 5);
-  assert.ok(workbook.getWorksheet("Tổng hợp tháng"));
+  assert.equal(workbook.worksheets.length, 6);
+  assert.ok(workbook.getWorksheet("Điểm"));
+  assert.ok(workbook.getWorksheet("Lượt"));
   assert.ok(workbook.getWorksheet("Chi tiết trực"));
   assert.ok(warnings.length > 0);
   assert.equal(
-    workbook.worksheets[0].getCell("I4").value,
+    workbook.getWorksheet("Điểm")!.getCell("E4").value,
     scoreFor(c, c.members[0].id, today().slice(0, 7)).points,
   );
 });

@@ -5,7 +5,9 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
 import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
 import { formatBoardScore, roundBoardScore } from "../lib/score-format";
-import { RankNumber, ScorePageHeader, SharingScoreMetrics } from "./scoreboard";
+import { RankNumber, ScorePageHeader } from "./scoreboard";
+import { orderedScoreColumns } from "../lib/score-columns";
+import { ScoreColumnOrderButton, type ScoreColumnOrderProps } from "./score-column-order";
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
@@ -14,7 +16,8 @@ import { Button, Empty, Field } from "./ui";
 const monthChoiceLabel = (month: string) => `${month.slice(5)}/${month.slice(0, 4)}`;
 const rangeLabel = (range: SemesterScoreRange) => `${monthChoiceLabel(range.from)} – ${monthChoiceLabel(range.through)}`;
 
-export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, sharingIndex }: {
+export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, sharingIndex,
+  columnOrder, orderBusy, onColumnOrderChange }: ScoreColumnOrderProps & {
   club: Club; monthChoices: string[]; initialMonth: string; busy: boolean;
   onSave: (range: SemesterScoreRange) => Promise<boolean>;
   onUnpublish: (range: SemesterScoreRange) => Promise<boolean>;
@@ -59,12 +62,13 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
       </form>
     </ScorePageHeader>
     <section className="panel score-panel">
-      <SemesterResults key={`${from}:${through}`} {...result} />
+      <SemesterResults key={`${from}:${through}`} {...result} columnOrder={columnOrder}
+        orderBusy={orderBusy} onColumnOrderChange={onColumnOrderChange} />
     </section>
   </>;
 }
 
-export function MemberSemesterScoreboard() {
+export function MemberSemesterScoreboard({ columnOrder }: Pick<ScoreColumnOrderProps, "columnOrder">) {
   const [report, setReport] = useState<ReturnType<typeof publishedSemesterScores>>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -102,7 +106,7 @@ export function MemberSemesterScoreboard() {
       {report && <p className="activity-action-hint">Kỳ tổng kết {rangeLabel(report.range)}</p>}
     </ScorePageHeader>
     <section className="panel score-panel">
-      {report ? <SemesterResults key={rangeLabel(report.range)} months={report.months} rows={report.rows} />
+      {report ? <SemesterResults key={rangeLabel(report.range)} months={report.months} rows={report.rows} columnOrder={columnOrder} />
         : error ? <Empty title={error}><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Thử lại</Button></Empty>
         : report === null ? <Empty title="BĐH chưa công bố bảng điểm học kỳ" />
         : <p className="hint semester-loading" role="status">Đang tải bảng điểm học kỳ…</p>}
@@ -110,12 +114,22 @@ export function MemberSemesterScoreboard() {
   </>;
 }
 
-function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
+function SemesterResults({ months, rows, columnOrder, orderBusy, onColumnOrderChange }: ReturnType<typeof semesterScores> & ScoreColumnOrderProps) {
   const sharingColumns = sharingKinds.filter(kind => rows.some(row => row.sharingAdjustment?.[kind]));
   const accordion = useId();
   const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
+  type Row = (typeof rows)[number];
+  const columns = orderedScoreColumns([
+    { key: "total", label: "Tổng điểm học kỳ", value: (row: Row) => row.points },
+    ...months.map(month => ({ key: `month:${month}`, label: monthLabel(month), value: (row: Row) => row.byMonth[month] })),
+    ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: Row) => row.sharingAdjustment?.[kind] ?? 0 })),
+  ], columnOrder);
+  const detailsColumns = columns.filter(column => column.key !== "total");
   return rows.length > 0 ? <>
-        <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
+        <div className="semester-score-summary">
+          <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
+          {onColumnOrderChange && <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}
+        </div>
         <ul className="mobile-score-list" role="list" aria-label="Tổng kết học kỳ">
           {rows.map(row => <li key={row.memberId}>
             <details name={accordion}>
@@ -131,11 +145,13 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
                 <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />
               </summary>
               <dl className="mobile-score-details">
-                {months.map(month => <div key={month} className="score-metric">
-                  <dt>{monthLabel(month)}</dt>
-                  <dd>{row.byMonth[month] === undefined ? "—" : `${formatBoardScore(row.byMonth[month])} điểm`}</dd>
-                </div>)}
-                <SharingScoreMetrics amounts={row.sharingAdjustment} />
+                {detailsColumns.map(column => {
+                  const points = column.value(row);
+                  return <div key={column.key} className="score-metric">
+                    <dt>{column.label}</dt>
+                    <dd>{points === undefined ? "—" : `${formatBoardScore(points)} điểm`}</dd>
+                  </div>;
+                })}
               </dl>
             </details>
           </li>)}
@@ -145,18 +161,19 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
             <thead><tr>
               <th scope="col" className="score-rank-column">Hạng</th>
               <th scope="col">Thành viên</th>
-              <th scope="col" className="score-numeric" aria-sort="descending">Tổng điểm học kỳ</th>
-              {months.map(month => <th key={month} scope="col" className="score-numeric">{monthLabel(month)}</th>)}
-              {sharingColumns.map(kind => <th key={kind} scope="col" className="score-numeric">{sharingScoreLabels[kind]}</th>)}
+              {columns.map(column => <th key={column.key} scope="col" className="score-numeric"
+                aria-sort={column.key === "total" ? "descending" : undefined}>{column.label}</th>)}
             </tr></thead>
             <tbody>{rows.map(row => <tr key={row.memberId}>
               <td className="score-rank-column"><RankNumber rank={row.rank} /></td>
               <td><MemberName as="strong" memberId={row.memberId} name={row.name} showGameTitle /><small className="score-committee">{row.committeeNames}</small></td>
-              <td className="score-numeric"><strong>{formatBoardScore(row.points)}</strong></td>
-              {months.map(month => <td key={month} className="score-numeric">
-                {row.byMonth[month] === undefined ? "—" : formatBoardScore(row.byMonth[month])}
-              </td>)}
-              {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatBoardScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
+              {columns.map(column => {
+                const points = column.value(row);
+                return <td key={column.key} className="score-numeric">
+                  {column.key === "total" ? <strong>{formatBoardScore(row.points)}</strong>
+                    : points === undefined ? "—" : formatBoardScore(points)}
+                </td>;
+              })}
             </tr>)}</tbody>
           </table>
         </div>

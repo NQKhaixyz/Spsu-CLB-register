@@ -9,6 +9,7 @@ import {
 } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeCutoff, scoreChangeThrough } from "./score-deadlines";
 import { formatScore } from "./score-format";
+import { attendanceColumnLabels } from "./score-columns";
 import { sharingSourceKey } from "./sharing-types";
 
 export const activityLabels = {
@@ -32,12 +33,20 @@ export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
 export const attendanceScoreLabel = "Điểm chuyên cần";
+export const monthlyAttendanceScoreLimit = 2;
+export const attendanceScoreLimitReason = "Giới hạn 2 điểm chuyên cần mỗi tháng";
+export function attendanceScorePoints(score?: {
+  creditPoints: number; bulletinBonusPoints?: number; assignmentActivityPoints?: number; attendanceCapAdjustment?: number;
+}) {
+  return Number(((score?.creditPoints ?? 0) + (score?.bulletinBonusPoints ?? 0) +
+    (score?.assignmentActivityPoints ?? 0) + (score?.attendanceCapAdjustment ?? 0)).toFixed(10));
+}
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
   ...committeeKinds.map(committeeScoreLabel),
   retiredScoreCriteriaLabel, attendanceScoreLabel, "Điểm tích cực", "Điểm bài tập", "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
-  "Tham gia họp", "Điểm tham gia họp",
+  ...Object.values(attendanceColumnLabels), "Điểm tham gia trực", "Điểm tham gia họp",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",
 ].map(scoreCriterionNameKey));
 // Historical awards can still reference a retired committee and its rate.
@@ -447,12 +456,17 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
   const committeePoints: CommitteePoints = {};
   const criterionCounts: Record<string, number> = {};
   const criterionPoints: Record<string, number> = {};
+  let bulletinBonusPoints = 0;
   const retiredCriteria = new Set(club.scoreCriteria?.filter(criterion => criterion.retiredOn !== undefined).map(criterion => criterion.id));
   const admin = club.members.some(member => member.id === memberId && member.role === "admin");
   const rows = admin ? [] : index ? index.get(memberId) ?? [] : creditedActivities(club);
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);
+    if ("source" in row && row.source === "bulletin" && row.kind === "special") {
+      bulletinBonusPoints += value;
+      continue;
+    }
     if (row.kind === "criterion" || isRetiredRatedActivity(club, row.kind)) {
       const criterionId = row.kind === "criterion" ? row.criterionId : undefined;
       const id = criterionId && !retiredCriteria.has(criterionId) ? criterionId : retiredScoreCriteriaKey;
@@ -483,9 +497,10 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
     counts.deduction = Number((counts.deduction + used).toFixed(10));
     points.deduction = Number((points.deduction - used).toFixed(10));
   }
-  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, creditPoints);
+  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, creditPoints + bulletinBonusPoints);
   return {
     activityCounts: counts, activityPoints: points, criterionCounts, criterionPoints, creditPoints,
+    ...(bulletinBonusPoints ? { bulletinBonusPoints } : {}),
     ...(Object.keys(committeePoints).length ? { committeePoints } : {}),
     activityTotal: Number(activityTotal.toFixed(10)),
   };

@@ -142,7 +142,7 @@ test("Three-member signed shares reconcile across months, ranks and Excel and st
   const workbook = new ExcelJS.Workbook();
   const { buffer } = await makeReport(club, "2026-11", asOf, book.index);
   await workbook.xlsx.load(buffer);
-  const sheet = workbook.getWorksheet("Tổng hợp tháng")!;
+  const sheet = workbook.getWorksheet("Điểm")!;
   const titles = Array.from({ length: sheet.columnCount }, (_, index) => sheet.getCell(3, index + 1).text);
   const totalColumn = titles.indexOf("Tổng điểm") + 1;
   const adjustmentColumn = titles.indexOf("Điều chỉnh Bang hội") + 1;

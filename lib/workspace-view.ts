@@ -43,15 +43,18 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, attendancePoints, monthlyAdjustment, assignmentActivityPoints, sharingAdjustment,
+      activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinBonusPoints,
+      attendancePoints, monthlyAdjustment, assignmentActivityPoints, attendanceCapAdjustment, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints,
+      ...(bulletinBonusPoints ? { bulletinBonusPoints } : {}),
       ...(committeePoints ? { committeePoints } : {}),
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
+      ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
   });
@@ -162,8 +165,9 @@ export function workspaceView(
     games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
     dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset,
     forms: _forms, formTemplates: _formTemplates, clubAssignments: _clubAssignments,
-    bulletinMonthScores: _bulletinMonthScores, ...visibleClub } = club;
-  const view = currentTerminology({ club: visibleClub, me, isAdmin: !!isAdmin, setup: !me,
+    bulletinMonthScores, ...visibleClub } = club;
+  const reportClub = isAdmin && bulletinMonthScores ? { ...visibleClub, bulletinMonthScores } : visibleClub;
+  const view = currentTerminology({ club: reportClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: isAdmin ? me!.name : user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
     personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments, eventRoster, equippedGameTitles });
   delete view.club.bulletinPosts;

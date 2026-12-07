@@ -1,19 +1,21 @@
 "use client";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { activityLabels, attendanceScoreLabel, visibleActivityKinds } from "../lib/activity";
+import { activityLabels, attendanceScoreLabel, attendanceScorePoints, visibleActivityKinds } from "../lib/activity";
 import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
 import { committeeKinds, committeeScoreLabel, type CommitteeKind } from "../lib/committees";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
+import { attendanceColumnLabels, orderedScoreColumns } from "../lib/score-columns";
 import { formatBoardScore, formatScore, formatSignedBoardScore, roundBoardScore } from "../lib/score-format";
 import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { Avatar, Button, Empty, PanelHead } from "./ui";
 import { displayMessage } from "../lib/display-message";
 import { MemberName, useMemberIdentity } from "./member-identity";
-import { sharingKinds, sharingScoreLabels, type SharingAmounts } from "../lib/sharing-types";
+import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
 import { ScoreDetailsDialog } from "./score-details-dialog";
+import { ScoreColumnOrderButton, type ScoreColumnOrderProps } from "./score-column-order";
 
 export function ScorePageHeader({ title, actions, children }: {
   title: string;
@@ -42,40 +44,21 @@ type ScoreCriteriaProps = {
 };
 type ScorePeriod = "tuần" | "tháng";
 type ScoreTier = NonNullable<ReturnType<typeof monthlyScoreTier>>;
-type ScoreTableRow = ScoreboardRow & { studentId?: string; avatarId?: string; lateDeduction?: number };
+type ScoreTableRow = ScoreboardRow & { studentId?: string; avatarId?: string };
 type RankedScoreRow = ScoreTableRow & { rank?: number; tier?: ScoreTier };
-
-const attendanceMetrics = {
-  completed: { label: "Trực đủ", unit: "ca" },
-  dutyMissed: { label: "Vắng trực không phép", unit: "ca" },
-  attended: { label: "Tham gia họp", unit: "buổi" },
-  meetingMissed: { label: "Vắng họp không phép", unit: "buổi" },
-  lateCount: { label: "Đi muộn", unit: "lượt" },
-} as const;
-const weekDetailOrder = ["completed", "dutyMissed", "attended", "meetingMissed", "lateCount"] as const;
-const monthDetailOrder = ["completed", "dutyMissed", "lateCount", "attended", "meetingMissed"] as const;
-
-const weeklyColumns = [
-  { key: "completed", label: "Trực đủ" },
-  { key: "dutyMissed", label: "Vắng trực" },
-  { key: "meetingMissed", label: "Vắng họp" },
-  { key: "attended", label: attendanceMetrics.attended.label },
-  { key: "lateCount", label: "Đi muộn" },
-] as const;
-const monthlyColumns = [
-  { key: "completed", label: "Trực đủ", start: true },
-  { key: "dutyMissed", label: "Vắng trực không phép" },
-  { key: "lateCount", label: "Đi muộn" },
-  { key: "lateDeduction", label: "Trừ đi muộn" },
-  { key: "meetingMissed", label: "Vắng họp không phép", start: true },
-  { key: "attended", label: attendanceMetrics.attended.label },
-] as const;
+type ScoreValueColumn = {
+  key: string;
+  label: string;
+  value: (row: ScoreTableRow) => number | undefined;
+};
+const attendanceColumns = (Object.keys(attendanceColumnLabels) as (keyof typeof attendanceColumnLabels)[])
+  .map((key): ScoreValueColumn => ({
+    key, label: attendanceColumnLabels[key], value: row => row.attendancePoints?.[key] ?? 0,
+  }));
 
 const reservedScoreHeadings = [
   "Hạng", "Thành viên", "Tổng điểm tuần", "Tổng điểm tháng", "MSSV",
-  ...weeklyColumns.map(column => column.label),
-  ...monthlyColumns.map(column => column.label),
-  ...Object.values(attendanceMetrics).map(metric => metric.label),
+  ...Object.values(attendanceColumnLabels),
   ...visibleActivityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
   ...Object.values(sharingScoreLabels),
   monthlyAdjustmentLabel,
@@ -115,14 +98,14 @@ export function activityScoreColumns(
 }
 
 export function activityScoreColumnValue(
-  row: Pick<WeeklyScore, "activityCounts" | "activityPoints" | "criterionPoints" | "creditPoints" | "assignmentActivityPoints" | "committeePoints"> | undefined,
+  row: Pick<WeeklyScore, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinBonusPoints" |
+    "assignmentActivityPoints" | "attendanceCapAdjustment" | "committeePoints"> | undefined,
   column: ActivityScoreColumn,
 ) {
   if (column.kind === "criterion") return row?.criterionPoints?.[column.criterionId] ?? 0;
-  if (column.kind === "attendance") return (row?.creditPoints ?? 0) + (row?.assignmentActivityPoints ?? 0);
+  if (column.kind === "attendance") return attendanceScorePoints(row);
   if (column.kind === "committeeDetail") return row?.committeePoints?.[column.committee] ?? 0;
-  if (column.kind === "event") return row?.activityPoints.event ?? 0;
-  return row?.activityCounts[column.kind] ?? 0;
+  return row?.activityPoints[column.kind] ?? 0;
 }
 
 export function formatActivityScoreColumnValue(
@@ -130,24 +113,17 @@ export function formatActivityScoreColumnValue(
   column: ActivityScoreColumn,
 ) {
   const value = activityScoreColumnValue(row, column);
-  return column.kind === "initiative" || column.kind === "ddv" || column.kind === "committeeDetail" ? formatScore(value) : formatBoardScore(value);
+  return column.kind === "committeeDetail" ? formatScore(value) : formatBoardScore(value);
 }
 
-function ScoreMetric({ label, count, unit, points, exact }: {
-  label: string; count?: number; unit?: string; points?: number; exact?: boolean;
-}) {
-  const shown = exact ? points ?? 0 : roundBoardScore(points ?? 0);
+function ScoreMetric({ label, points }: { label: string; points?: number }) {
+  const shown = roundBoardScore(points ?? 0);
   return <div className="score-metric">
-    <dt>{label}{points !== undefined && count !== undefined && <small>{formatScore(count)} {unit}</small>}</dt>
+    <dt>{label}</dt>
     <dd className={shown < 0 ? "score-negative" : shown > 0 ? "score-positive" : undefined}>
-      {points !== undefined ? `${shown > 0 ? "+" : ""}${formatScore(shown)} điểm` : count !== undefined ? `${formatScore(count)} ${unit}` : "—"}
+      {points === undefined ? "—" : `${formatSignedBoardScore(points)} điểm`}
     </dd>
   </div>;
-}
-
-export function SharingScoreMetrics({ amounts }: { amounts?: SharingAmounts }) {
-  return sharingKinds.map(kind => amounts?.[kind]
-    ? <ScoreMetric key={kind} label={sharingScoreLabels[kind]} points={amounts[kind]} /> : null);
 }
 
 function RankTitle({ tier }: { tier: ScoreTier }) {
@@ -172,12 +148,11 @@ function ScoreAvatar({ row, index, showNumber = false }: {
   </span>;
 }
 
-function MobileScoreList({ rows, memberId, period, activityColumns, onDetails }: {
-  rows: RankedScoreRow[]; memberId?: string; period: ScorePeriod; activityColumns: ActivityScoreColumn[];
+function MobileScoreList({ rows, memberId, period, columns, onDetails }: {
+  rows: RankedScoreRow[]; memberId?: string; period: ScorePeriod; columns: ScoreValueColumn[];
   onDetails: (row: RankedScoreRow) => void;
 }) {
   const group = useId();
-  const metrics = period === "tuần" ? weekDetailOrder : monthDetailOrder;
   return <ul className="mobile-score-list ranked-score-list" role="list" aria-label={`Bảng điểm ${period}`}>
     {rows.map((row, index) => (
       <li key={row.memberId}>
@@ -196,24 +171,7 @@ function MobileScoreList({ rows, memberId, period, activityColumns, onDetails }:
             <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />
           </summary>
           <dl className="mobile-score-details">
-            {metrics.map(key => <ScoreMetric key={key} {...attendanceMetrics[key]}
-              count={row[key]} points={row.attendancePoints?.[key === "attended" ? "passed" : key]} />)}
-            {activityColumns.map(column => {
-              const { kind, key, label } = column;
-              if (kind === "committeeDetail") {
-                const points = row.committeePoints?.[column.committee];
-                return points === undefined ? null : <ScoreMetric key={key} label={label} points={points} exact />;
-              }
-              return kind === "criterion"
-                ? <ScoreMetric key={key} label={label} count={column.criterionId === retiredScoreCriteriaKey
-                    ? undefined : row.criterionCounts?.[column.criterionId] ?? 0}
-                    unit="lượt" points={activityScoreColumnValue(row, column)} />
-                : <ScoreMetric key={key} label={label}
-                    count={kind === "initiative" || kind === "ddv" ? row.activityCounts[kind] : undefined}
-                    unit="lượt" points={kind === "attendance" ? activityScoreColumnValue(row, column) : row.activityPoints?.[kind]} />;
-            })}
-            <SharingScoreMetrics amounts={row.sharingAdjustment} />
-            {row.monthlyAdjustment !== undefined && <ScoreMetric label={monthlyAdjustmentLabel} points={row.monthlyAdjustment} />}
+            {columns.map(column => <ScoreMetric key={column.key} label={column.label} points={column.value(row)} />)}
           </dl>
           <Button className="score-detail-mobile" variant="secondary" onClick={() => onDetails(row)}>
             Xem chi tiết điểm
@@ -224,7 +182,8 @@ function MobileScoreList({ rows, memberId, period, activityColumns, onDetails }:
   </ul>;
 }
 
-export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, memberId, scope, onScopeChange, criteria, rated = ratedActivityKinds, adminReport = false }: ScopeProps & ScoreCriteriaProps & {
+export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, memberId, scope, onScopeChange, criteria,
+  rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
   title: string; period: ScorePeriod; rows: ScoreTableRow[];
   scoreWeek?: string; reportMonth?: string; adminReport?: boolean;
 }) {
@@ -242,17 +201,22 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
   const visible = onlyMine ? ranked.filter(row => row.memberId === memberId) : ranked;
   const sharingColumns = sharingKinds.filter(kind => visible.some(row => row.sharingAdjustment?.[kind]));
   const imported = visible.some(row => row.monthlyAdjustment !== undefined);
-  const columns = weekly ? weeklyColumns : monthlyColumns.filter(column => adminReport || column.key !== "lateDeduction");
   const activityColumns = activityScoreColumns(
     criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated, [], true,
   );
+  const columns = orderedScoreColumns<ScoreValueColumn>([
+    { key: "total", label: `Tổng điểm ${period}`, value: row => row.points },
+    ...attendanceColumns,
+    ...activityColumns.map(column => ({ ...column, value: (row: ScoreTableRow) => activityScoreColumnValue(row, column) })),
+    ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: ScoreTableRow) => row.sharingAdjustment?.[kind] ?? 0 })),
+    ...(imported ? [{ key: "monthlyAdjustment", label: monthlyAdjustmentLabel, value: (row: ScoreTableRow) => row.monthlyAdjustment }] : []),
+  ], columnOrder);
+  const detailsColumns = columns.filter(column => column.key !== "total");
   return (
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}
-        description={adminReport
-          ? "Điểm họp theo ngày họp, điểm trực theo ngày trực. Sự kiện hiển thị điểm đã duyệt"
-          : `${rated.length ? rated.map(kind => activityLabels[kind]).join(", ") + " hiển thị số lượt. " : ""}Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`}
-        action={memberId && (
+        description={adminReport ? "Điểm họp và điểm trực tính theo ngày thực tế. Sự kiện hiển thị điểm đã duyệt" : undefined}
+        action={onColumnOrderChange ? <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} /> : memberId && (
           <div className="table-tabs score-scope" role="group" aria-label="Phạm vi bảng điểm">
             {scopes.map(item => (
               <button key={item.id} type="button" aria-pressed={scope === item.id}
@@ -270,23 +234,16 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
       )}
       {visible.length ? (
         <>
-        <MobileScoreList key={`${title}:${onlyMine}`} rows={visible} period={period} activityColumns={activityColumns}
+        <MobileScoreList key={`${title}:${onlyMine}`} rows={visible} period={period} columns={detailsColumns}
           memberId={onlyMine ? undefined : memberId} onDetails={setDetail} />
         <div className="table-scroll score-desktop-table">
           <table className="scoreboard-table" aria-label={`Bảng điểm ${period}`}>
             <thead><tr>
               <th className="score-rank-column" scope="col">Hạng</th>
               <th scope="col">Thành viên</th>
-              <th scope="col" className="score-numeric" aria-sort="descending">Tổng điểm {period}</th>
               {adminReport && <th scope="col">MSSV</th>}
               {columns.map(column => <th scope="col" key={column.key}
-                className={`score-numeric${"start" in column ? " score-column-group-start" : ""}`}>{column.label}</th>)}
-              {activityColumns.map(column => <th scope="col" key={column.key}
-                className={`score-numeric${!weekly && (column.kind === "initiative" || column.kind === "committee") ? " score-column-group-start" : ""}`}>
-                {column.label}
-              </th>)}
-              {sharingColumns.map(kind => <th scope="col" key={kind} className="score-numeric">{sharingScoreLabels[kind]}</th>)}
-              {imported && <th scope="col" className="score-numeric">{monthlyAdjustmentLabel}</th>}
+                className="score-numeric" aria-sort={column.key === "total" ? "descending" : undefined}>{column.label}</th>)}
             </tr></thead>
             <tbody>{visible.map((row, index) => {
               const name = <span className="score-name">
@@ -299,20 +256,19 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
                 <td><div className="score-person">
                   <ScoreAvatar row={row} index={index} />{name}
                 </div></td>
-                <td className="score-numeric"><button type="button" className={`score-detail-trigger${roundBoardScore(row.points) < 0 ? " score-negative" : ""}`}
-                  onClick={() => setDetail(row)} aria-label={`Chi tiết điểm · ${row.name}`}>
-                  {adminReport ? formatSignedBoardScore(row.points) : formatBoardScore(row.points)}
-                </button></td>
                 {adminReport && <td className="muted mono">{row.studentId}</td>}
-                {columns.map(column => <td key={column.key} className={`score-numeric${"start" in column ? " score-column-group-start" : ""}`}>
-                  {column.key === "lateDeduction" ? formatSignedBoardScore(-(row.lateDeduction ?? 0)) : row[column.key]}
-                </td>)}
-                {activityColumns.map(column => <td key={column.key}
-                  className={`score-numeric${!weekly && (column.kind === "initiative" || column.kind === "committee") ? " score-column-group-start" : ""}`}>
-                  {formatActivityScoreColumnValue(row, column)}
-                </td>)}
-                {sharingColumns.map(kind => <td key={kind} className="score-numeric">{formatSignedBoardScore(row.sharingAdjustment?.[kind] ?? 0)}</td>)}
-                {imported && <td className="score-numeric">{row.monthlyAdjustment === undefined ? "—" : formatSignedBoardScore(row.monthlyAdjustment)}</td>}
+                {columns.map(column => {
+                  const points = column.value(row);
+                  const negative = roundBoardScore(points ?? 0) < 0;
+                  return <td key={column.key} className={`score-numeric${negative ? " score-negative" : ""}`}>
+                    {column.key === "total"
+                      ? <button type="button" className={`score-detail-trigger${negative ? " score-negative" : ""}`}
+                          onClick={() => setDetail(row)} aria-label={`Chi tiết điểm · ${row.name}`}>
+                          {adminReport ? formatSignedBoardScore(row.points) : formatBoardScore(row.points)}
+                        </button>
+                      : points === undefined ? "—" : formatSignedBoardScore(points)}
+                  </td>;
+                })}
               </tr>;
             })}</tbody>
           </table>
@@ -352,14 +308,14 @@ function useMonthlyScores(month: string) {
   return { result, retry };
 }
 
-export function WeeklyScoreboard({ week, rows, ...scopeProps }: ScopeProps & ScoreCriteriaProps & {
+export function WeeklyScoreboard({ week, rows, ...scopeProps }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
   week: string; rows: ScoreTableRow[];
 }) {
   return <Scoreboard title={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week, 6))}`}
     period="tuần" scoreWeek={week} rows={rows} {...scopeProps} />;
 }
 
-export function MemberMonthlyScoreboard({ month, avatarForMember, ...scopeProps }: ScopeProps & ScoreCriteriaProps & {
+export function MemberMonthlyScoreboard({ month, avatarForMember, ...scopeProps }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
   month: string; avatarForMember: (memberId: string) => string | undefined;
 }) {
   const { result, retry } = useMonthlyScores(month);

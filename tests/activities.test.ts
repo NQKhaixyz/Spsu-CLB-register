@@ -175,7 +175,7 @@ test("Multi-round events use the per-event multiplier for each approved round an
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(c, month)).buffer);
   assert.deepEqual([4, 5, 6].map(row => book.getWorksheet("Chi tiết hoạt động")!.getCell(row, 8).value), [1.75, 2.63, 3.94]);
-  assert.equal(book.getWorksheet("Tổng hợp tháng")!.getCell("I4").value, 8.32);
+  assert.equal(book.getWorksheet("Điểm")!.getCell("E4").value, 8.32);
   assert.throws(() => applyAction(c, admin, "editEvent", { ...data, participationMultiplier: null }), /nhiều lượt/);
   assert.throws(() => applyAction(c, admin, "editEvent", { ...data, points: 100000, participationMultiplier: 100000 }), /giới hạn/);
   applyAction(c, admin, "editEvent", { ...data, participationMultiplier: 2 });
@@ -581,7 +581,7 @@ test("Event absences apply only to member registrations and can be corrected sep
   assert.equal(scoreFor(club, "a1", "2026-12").points, -.75);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
-  const summary = book.getWorksheet("Tổng hợp tháng")!;
+  const summary = book.getWorksheet("Điểm")!;
   const row = summary.getRows(1, summary.rowCount)?.find(item => item.values.toString().includes("ACT001"));
   assert.ok(row?.values.toString().includes("Vắng sự kiện Ngày hội C2"));
   applyAction(club, admin, "cancelEvent", { id: event.id });
@@ -1385,7 +1385,7 @@ test("Each built-in per-round criterion can be removed from current inputs and r
   const { buffer } = await makeReport(club, "2026-12");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as any);
-  const summary = workbook.getWorksheet("Tổng hợp tháng")!;
+  const summary = workbook.getWorksheet("Điểm")!;
   const headers = summary.getRow(3).values as string[];
   assert.equal(headers.some(label => /sáng kiến|đồng đẳng viên/i.test(label ?? "")), false);
   assert.equal(summary.getCell(4, headers.indexOf(retiredScoreCriteriaLabel)).value, 24);
@@ -1529,18 +1529,24 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:2.5,note:"Hỗ trợ ngoài lịch"});
  applyAction(c,admin,"deductPoints",{...data,id:"excel-all-kinds",points:1.5,reason:"Điều chỉnh điểm"});
  const {buffer,warnings}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);
- assert.equal(book.worksheets.length,5);assert.ok(warnings.some(w=>w.includes("hoạt động")));
+ assert.equal(book.worksheets.length,6);assert.ok(warnings.some(w=>w.includes("hoạt động")));
  const sheet=book.getWorksheet("Chi tiết hoạt động")!;assert.equal(sheet.rowCount,9);
  const points=[4,5,6,7,8,9].map(r=>Number(sheet.getCell(r,8).value));assert.equal(points.reduce((n,v)=>n+v,0),41.25);
  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes("Bản cũ"));
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
- const summary=book.getWorksheet("Tổng hợp tháng")!;
+ const summary=book.getWorksheet("Điểm")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-12),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm chuyên cần","Điểm riêng","Điểm trừ","Lý do"]);
+ assert.deepEqual(headers.slice(-9),["Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm chuyên cần","Điểm riêng","Điểm trừ","Lý do"]);
  assert.deepEqual(["Điểm tham gia họp","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
- assert.equal(summary.getCell("H4").value,1);
- assert.equal(summary.getCell("I4").value,44);
+ const counts = book.getWorksheet("Lượt")!;
+ const countHeaders = counts.getRow(3).values as string[];
+ assert.equal(counts.getCell(4, countHeaders.indexOf("Tham gia họp")).value, 1);
+ assert.deepEqual(["Sáng kiến", "Đồng đẳng viên", "Sự kiện"]
+   .map(label => counts.getCell(4, countHeaders.indexOf(label)).value),
+   [3, 2, 1]);
+ assert.equal(countHeaders.includes("Tổng điểm"), false);
+ assert.equal(summary.getCell(4, headers.indexOf("Tổng điểm")).value, 44);
  const reason = (label: string) => String(summary.getCell(4,headers.indexOf(label)).value);
  const reasons = reason("Lý do");
  assert.match(reasons, /Điểm riêng · \+2\.5 · Hỗ trợ ngoài lịch/);
@@ -1595,9 +1601,9 @@ test("Monthly Excel exports final effective deductions with reasons and net tota
  const {buffer}=await makeReport(c,today().slice(0,7));const book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);const detail=book.getWorksheet('Chi tiết hoạt động')!;
  assert.equal(detail.getCell('H4').value,-4);assert.equal(detail.getCell('J4').value,data.reason);assert.equal(detail.rowCount,4);
  assert.ok(!JSON.stringify(detail.getSheetValues()).includes('Điều chỉnh nhập nhầm'));
- const summary = book.getWorksheet('Tổng hợp tháng')!;
+ const summary = book.getWorksheet('Điểm')!;
  const headers = summary.getRow(3).values as string[];
- assert.equal(summary.getCell('I4').value,-4);
+ assert.equal(summary.getCell(4, headers.indexOf("Tổng điểm")).value, -4);
  const reasons = String(summary.getCell(4,headers.indexOf('Lý do')).value);
  assert.match(reasons, /-4 · Lý do xuất Excel/);
  assert.doesNotMatch(reasons, /Khoản đã hủy|Điều chỉnh nhập nhầm/);
@@ -1623,11 +1629,11 @@ test("Monthly Excel separates each doubled December penalty and agrees with the 
     const headers = report.getRow(3).values as string[];
     return labels.map(label => report.getCell(row, headers.indexOf(label)).value);
   };
-  assert.deepEqual(values("Tổng hợp tháng", 4, "Điểm trực đủ", "Điểm trừ vắng trực", "Điểm trừ đi muộn",
+  assert.deepEqual(values("Điểm", 4, "Điểm tham gia trực", "Điểm trừ vắng trực", "Điểm trừ đi muộn",
     "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 20, 10, 10, 2.5, -32.5]);
   assert.equal(scoreFor(club, member.id, month).points, -32.5);
   assert.deepEqual(values("Chi tiết trực", 4, "Điểm trừ vắng trực", "Điểm"), [20, -20]);
-  assert.deepEqual(values("Chi tiết trực", 5, "Điểm trực đủ", "Điểm trừ đi muộn", "Điểm"), [10, 10, 0]);
+  assert.deepEqual(values("Chi tiết trực", 5, "Điểm tham gia trực", "Điểm trừ đi muộn", "Điểm"), [10, 10, 0]);
   assert.deepEqual(values("Chi tiết họp", 4, "Điểm trừ vắng họp"), [10]);
   assert.deepEqual(values("Chi tiết hoạt động", 4, "Số lượt", "Điểm cuối cùng"), ["", -2.5]);
 });
@@ -1709,7 +1715,7 @@ test("Committee deductions affect only that committee, with safe edits, audit, a
 
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
-  const summary = book.getWorksheet("Tổng hợp tháng")!;
+  const summary = book.getWorksheet("Điểm")!;
   const headings = summary.getRow(3).values as string[];
   const cell = (label: string) => summary.getCell(4, headings.indexOf(label)).value;
   assert.equal(cell("Điểm ban Truyền thông"), 0.75);
@@ -1798,7 +1804,7 @@ test("Retired activity rows are preserved in storage and excluded from weekly sc
  applyAction(c,admin,"settings",{rule:{month:date.slice(0,7),A:10,B:10,C:5,D:5,activities:{c2:0,project:0,lecture:0}}});
  const {buffer}=await makeReport(c,date.slice(0,7)),book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);
  assert.equal(book.getWorksheet("Chi tiết hoạt động")!.rowCount,3);
- assert.equal(book.getWorksheet("Tổng hợp tháng")!.getCell("I5").value,0);
+ assert.equal(book.getWorksheet("Điểm")!.getCell("E5").value,0);
  assert.deepEqual([c.manualActivities,c.activityRegistrations],oldRows);
  assert.deepEqual(visibleActivityKinds,["initiative","ddv","event","committee","special","deduction"]);
 });
@@ -1823,9 +1829,9 @@ test("Excel reports direct special and committee points, with the selected ban a
  applyAction(c,admin,"saveManualActivity",{...data,kind:"special",points:7.5});applyAction(c,admin,"saveManualActivity",{...data,kind:"committee",committee:"cm",points:13.25});
  applyAction(c,admin,"saveManualActivity",{...data,kind:"committee",committee:"tt",points:13.25});
  const {buffer}=await makeReport(c,today().slice(0,7)),book=new ExcelJS.Workbook();await book.xlsx.load(buffer as any);
- const summary=book.getWorksheet("Tổng hợp tháng")!,detail=book.getWorksheet("Chi tiết hoạt động")!,rules=book.getWorksheet("Quy tắc điểm")!;
+ const summary=book.getWorksheet("Điểm")!,detail=book.getWorksheet("Chi tiết hoạt động")!,rules=book.getWorksheet("Quy tắc điểm")!;
  const headers=summary.getRow(3).values as string[];
- assert.equal(summary.getCell(4,headers.indexOf("Điểm riêng")).value,7.5);assert.equal(summary.getCell(4,headers.indexOf("Điểm theo ban")).value,26.5);assert.equal(summary.getCell("I4").value,34);
+ assert.equal(summary.getCell(4,headers.indexOf("Điểm riêng")).value,7.5);assert.equal(summary.getCell(4,headers.indexOf("Điểm theo ban")).value,26.5);assert.equal(summary.getCell(4,headers.indexOf("Tổng điểm")).value,34);
  assert.ok(!headers.some(h=>h?.includes("Hoạt động C2")||h?.includes("Hoạt động dự án")));
  const rows:number[]=[];detail.eachRow((r,i)=>{if(i>3)rows.push(Number(r.getCell(8).value));});assert.deepEqual(rows,[7.5,13.25,13.25]);
  assert.equal(detail.getCell("E5").value,"Chuyên môn");assert.equal(detail.getCell("E6").value,"Truyền thông");

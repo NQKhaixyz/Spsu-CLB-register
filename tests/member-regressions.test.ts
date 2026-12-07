@@ -63,7 +63,7 @@ test("Excel drops deleted criterion names and open points while keeping locked t
     await book.xlsx.load((await makeReport(report, month, "2027-01-31")).buffer);
     return book;
   }
-  const baseline = (await workbook("2026-11")).getWorksheet("Tổng hợp tháng")!;
+  const baseline = (await workbook("2026-11")).getWorksheet("Điểm")!;
   club.scoreCriteria = [
     { id: "export-visits", name: "Hỗ trợ tuyển sinh", pointsPerOccurrence: 0.75, startsOn: "2026-12-01" },
     { id: "export-groups", name: "Phối hợp nhóm", pointsPerOccurrence: 1.5, startsOn: "2026-12-21" },
@@ -80,17 +80,17 @@ test("Excel drops deleted criterion names and open points while keeping locked t
       createdBy: author, createdAt: activityBase.updatedAt },
   ];
 
-  const reopened = (await workbook("2026-11")).getWorksheet("Tổng hợp tháng")!;
+  const reopened = (await workbook("2026-11")).getWorksheet("Điểm")!;
   assert.deepEqual(reopened.getRow(3).values, baseline.getRow(3).values);
   assert.deepEqual(reopened.getRow(4).values, baseline.getRow(4).values);
 
-  const active = (await workbook("2026-12")).getWorksheet("Tổng hợp tháng")!;
+  const active = (await workbook("2026-12")).getWorksheet("Điểm")!;
   assert.match(JSON.stringify(active.getRow(3).values), /Hỗ trợ tuyển sinh/);
-  assert.equal(active.getCell("I4").value, 4.5);
+  assert.equal(active.getCell("E4").value, 4.5);
   applyAction(club, admin, "retireScoreCriterion", { id: "export-visits" });
 
   const updated = await workbook("2026-12");
-  const summary = updated.getWorksheet("Tổng hợp tháng")!;
+  const summary = updated.getWorksheet("Điểm")!;
   const headers = summary.getRow(3).values;
   assert.ok(Array.isArray(headers));
   const criterionColumn = headers.indexOf("Phối hợp nhóm");
@@ -99,8 +99,8 @@ test("Excel drops deleted criterion names and open points while keeping locked t
     ["Phối hợp nhóm", retiredScoreCriteriaLabel, "Điểm chuyên cần", "Điểm riêng", "Điểm trừ"]);
   assert.deepEqual(Array.from({ length: 5 }, (_, offset) => summary.getCell(4, criterionColumn + offset).value),
     [0, 2.25, 0, 1.25, 0.5]);
-  assert.equal(summary.getCell("I4").value, 3);
-  assert.equal(summary.getCell("I4").value, scoreFor(club, memberId, "2026-12").points);
+  assert.equal(summary.getCell("E4").value, 3);
+  assert.equal(summary.getCell("E4").value, scoreFor(club, memberId, "2026-12").points);
 
   const detail = updated.getWorksheet("Chi tiết hoạt động")!;
   const activities = detail.getRows(4, detail.rowCount - 3)!.filter(row => row.getCell(5).text === retiredScoreCriteriaLabel);
@@ -113,9 +113,9 @@ test("Excel drops deleted criterion names and open points while keeping locked t
   assert.match(rule.getCell(3).text, /Áp dụng từ 21\/12\/2026/);
   assert.doesNotMatch(JSON.stringify(updated.worksheets.map(sheet => sheet.getSheetValues())), /Hỗ trợ tuyển sinh/);
 
-  const after = (await workbook("2027-01")).getWorksheet("Tổng hợp tháng")!;
+  const after = (await workbook("2027-01")).getWorksheet("Điểm")!;
   assert.doesNotMatch(JSON.stringify(after.getRow(3).values), /Tiêu chí đã xóa/iu);
-  assert.equal(after.getCell("I4").value, 0);
+  assert.equal(after.getCell("E4").value, 0);
 });
 
 test("BĐH can assign, move, filter and clear committees on existing and new profiles", () => {

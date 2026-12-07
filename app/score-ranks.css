@@ -1,8 +1,7 @@
 .score-rank-column { width: 1%; white-space: nowrap; }
 .scoreboard-table .score-numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .scoreboard-table .score-committee { max-width: 14rem; white-space: normal; overflow: visible; }
-.score-column-group-start { border-inline-start: 1px solid var(--line); }
-.scoreboard-table th.score-column-group-start { background: #eaf0e7; }
+.semester-score-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-right: 16px; }
 .score-frame-source {
   display: flex;
   align-items: center;

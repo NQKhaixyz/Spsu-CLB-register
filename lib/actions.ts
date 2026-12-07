@@ -72,6 +72,7 @@ import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
 import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
 import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
+import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
@@ -520,6 +521,19 @@ function applyClubAction(
     if (order.every((column, index) => column === current[index])) return;
     club.meetingColumns = order;
     note("Đổi thứ tự cột danh sách họp");
+    return;
+  }
+  if (action === "setScoreColumnOrder") {
+    const { period } = data;
+    const order = parseScoreColumnOrder(data.order);
+    check(isScoreColumnPeriod(period) && order, "Thứ tự cột điểm chưa hợp lệ.");
+    const previous = club.scoreColumnOrders?.[period] ?? [];
+    const visible = new Set(order);
+    let index = 0;
+    const merged = previous.map(key => visible.has(key) ? order[index++] : key).concat(order.slice(index));
+    if (merged.length === previous.length && merged.every((key, position) => key === previous[position])) return;
+    (club.scoreColumnOrders ??= {})[period] = merged;
+    note(`Đổi thứ tự cột ${scoreColumnPeriodLabels[period]}`);
     return;
   }
   if (action === "setSemesterScoreRange") {
