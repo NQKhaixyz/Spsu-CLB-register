@@ -6,9 +6,12 @@ import {
   creditedActivities,
   attendanceScoreLabel,
   attendanceScorePoints,
+  attendanceScoreCapAdjustment,
+  attendanceScoreMonthlyLimit,
   eventForActivity,
   registrationStatusLabel,
 } from "./activity";
+import { bulletinScoreLabel } from "./bulletin-score";
 import {
   addDays,
   dateLabel,
@@ -246,6 +249,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     participants.map((member, index) => {
       const score = scores[index];
       addReason(member.id, attendanceScoreLabel, score.creditPoints, "Đổi hạt dẻ sang điểm tháng");
+      addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score), `Giới hạn ${attendanceScoreMonthlyLimit} điểm/tháng`);
       addReason(member.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, member.id, month), "Đổi điểm tháng sang hạt dẻ");
       addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(member.id) ?? [];
@@ -411,8 +415,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      ["Xác nhận Bảng tin", "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
-      [attendanceScoreLabel, "Điểm bài tập + điểm đổi hạt dẻ + điểm vote thông báo", "Cộng theo dấu của từng khoản. Mỗi tháng đổi hạt dẻ tối đa 1 điểm và vote đủ thông báo được cộng 1 điểm"],
+      [bulletinScoreLabel, "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
+      [attendanceScoreLabel, "Điểm bài tập + điểm đổi hạt dẻ + điểm bảng tin", `Cộng theo dấu của từng khoản và tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

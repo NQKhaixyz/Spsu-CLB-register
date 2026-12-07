@@ -25,7 +25,7 @@ export default function MonthlyScoreImport({ month, rows, onApply, busy }: {
   };
   return <>
     <Button variant="secondary" disabled={busy} onClick={() => setOpen(true)}>Đối chiếu điểm tháng</Button>
-    {open && <Dialog title="Đối chiếu điểm tháng" description={monthLabel(month)} onClose={close} busy={busy}>
+    {open && <Dialog title="Đối chiếu điểm tháng" description={monthLabel(month)} onClose={close} busy={busy} portal>
       <form onSubmit={async event => {
         event.preventDefault();
         setError("");

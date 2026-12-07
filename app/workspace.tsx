@@ -1,6 +1,6 @@
 "use client";
 import Activities, { PointEntryMembers } from "./activities";
-import { activityLabels, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -946,7 +946,7 @@ export default function Workspace() {
             </div>
           </div>
           <p className="dialog-copy">
-            Rà soát các ô Vắng, Có phép và Tham gia họp trước khi chốt.
+            Rà soát trạng thái và kết quả tham gia họp trước khi chốt.
           </p>
           <div className="form-footer">
             <Button variant="secondary" onClick={closeModal}>
@@ -1682,7 +1682,7 @@ export default function Workspace() {
               <tr>
                 <th className="number-cell">STT</th>
                 {columnOrder.map(column => <th key={column} scope="col"
-                  className={["absent", "excused", "participation"].includes(column) ? "center" : undefined}>
+                  className={column === "absent" || column === "participation" ? "center" : undefined}>
                   {meetingColumnLabels[column]}
                 </th>)}
                 <th />
@@ -1724,20 +1724,6 @@ export default function Workspace() {
                       onChange={(ev) => updateEntry(e, { absent: ev.target.checked })}
                     />
                   </td>,
-                  excused: <td key="excused" className="center">
-                    <input
-                      type="checkbox"
-                      aria-label={`Có phép: ${m.name}`}
-                      checked={outcome.excused}
-                      disabled={
-                        busy ||
-                        week.cancelled ||
-                        !canEditMeetingResult ||
-                        (!outcome.absent && !["absent", "pending"].includes(outcome.status))
-                      }
-                      onChange={(ev) => updateEntry(e, { excused: ev.target.checked })}
-                    />
-                  </td>,
                   participation: <td key="participation" className="center">
                     <input
                       type="checkbox"
@@ -1776,19 +1762,29 @@ export default function Workspace() {
                                     {e.decision || "Chưa có"}
                                   </p>
                                 </div>
-                                <Button
-                                  onClick={() => {
-                                    closeModal();
-                                    updateEntry(e, {
-                                      status: "attending",
-                                      absent: false,
-                                      ...(needsConfirmation ? { passed: true } : {}),
-                                    });
-                                  }}
-                                  disabled={week.cancelled || !canEditMeetingResult}
-                                >
-                                  {needsConfirmation ? "Xác nhận tham gia họp" : "Ghi nhận có mặt"}
-                                </Button>
+                                <div className="form-footer">
+                                  {canEditMeetingResult && !week.cancelled && (outcome.absent || outcome.status === "pending") && (
+                                    <Button variant="secondary" disabled={busy} onClick={() => {
+                                      closeModal();
+                                      updateEntry(e, { excused: !outcome.excused });
+                                    }}>
+                                      {outcome.excused ? "Bỏ phép vắng" : "Xác nhận vắng có phép"}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    onClick={() => {
+                                      closeModal();
+                                      updateEntry(e, {
+                                        status: "attending",
+                                        absent: false,
+                                        ...(needsConfirmation ? { passed: true } : {}),
+                                      });
+                                    }}
+                                    disabled={busy || week.cancelled || !canEditMeetingResult}
+                                  >
+                                    {needsConfirmation ? "Xác nhận tham gia họp" : "Ghi nhận có mặt"}
+                                  </Button>
+                                </div>
                               </>
                             ),
                           })
@@ -2753,7 +2749,7 @@ export default function Workspace() {
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
-          <span>Điểm chuyên cần = điểm bài tập + điểm đổi hạt dẻ + điểm vote thông báo</span>
+          <span>Điểm chuyên cần = điểm bài tập + điểm đổi hạt dẻ + điểm bảng tin, tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>

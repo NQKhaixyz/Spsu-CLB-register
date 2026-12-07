@@ -13,7 +13,7 @@ type BulletinMonthResult = {
 
 export type BulletinMonthScores = Record<string, BulletinMonthResult[]>;
 
-export const bulletinScoreLabel = "Xác nhận Bảng tin";
+export const bulletinScoreLabel = "Điểm bảng tin";
 
 export function settleBulletinMonthScores(club: Club, now = Date.now()) {
   const currentMonth = today(new Date(now)).slice(0, 7);

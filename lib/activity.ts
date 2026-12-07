@@ -33,11 +33,20 @@ export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
 export const attendanceScoreLabel = "Điểm chuyên cần";
-export function attendanceScorePoints(score?: {
+export const attendanceScoreMonthlyLimit = 2;
+type AttendanceScoreParts = {
   creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number;
-}) {
+};
+function attendanceScoreSubtotal(score?: AttendanceScoreParts) {
   return Number(((score?.creditPoints ?? 0) + (score?.bulletinPoints ?? 0) +
     (score?.assignmentActivityPoints ?? 0)).toFixed(10));
+}
+export function attendanceScorePoints(score?: AttendanceScoreParts) {
+  return Math.min(attendanceScoreMonthlyLimit, attendanceScoreSubtotal(score));
+}
+export function attendanceScoreCapAdjustment(score: AttendanceScoreParts) {
+  const total = attendanceScoreSubtotal(score);
+  return total > attendanceScoreMonthlyLimit ? Number((attendanceScoreMonthlyLimit - total).toFixed(10)) : 0;
 }
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),

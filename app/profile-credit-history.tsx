@@ -19,6 +19,7 @@ const debtEvent: Record<CreditDebtKind, string> = {
   repayment: "Trả nợ",
   automatic: "Tự trả nợ",
   cupidSplit: "Tách dư nợ từ ví chung",
+  cleared: "Xóa dư nợ",
 };
 
 function CreditBalanceChart({ entries, balanceCents }: { entries: CreditHistoryEntry[]; balanceCents: number }) {

@@ -7,7 +7,7 @@ export type PendingCreditEntry = CreditMovement & { memberId: string; at: number
 export type CreditHistoryEntry = Omit<PendingCreditEntry, "memberId" | "kind"> & {
   kind: CreditHistoryKind; sequence: number; dayOnly?: true;
 };
-export type CreditDebtKind = "opening" | "loan" | "repayment" | "automatic" | "cupidSplit";
+export type CreditDebtKind = "opening" | "loan" | "repayment" | "automatic" | "cupidSplit" | "cleared";
 export type StoredCreditDebtKind = CreditDebtKind | "hammerAutomatic";
 type CreditDebtSnapshot = { at: number; kind: StoredCreditDebtKind; debtCents: string; repaidCents: number };
 export type CreditDebtEntry = Omit<CreditDebtSnapshot, "kind"> & { kind: CreditDebtKind; sequence: number; dayOnly?: true };

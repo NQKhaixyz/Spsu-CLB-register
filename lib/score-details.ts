@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreLabel, eventForActivity, indexActivityScores } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreMonthlyLimit, eventForActivity, indexActivityScores } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -75,6 +75,8 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
   }
   add(`${attendanceScoreLabel} · Đổi hạt dẻ`, roundSharingScore(score.creditPoints - datedCredit));
   if (!week) {
+    const capAdjustment = attendanceScoreCapAdjustment(score);
+    if (capAdjustment) add(`${attendanceScoreLabel} · Giới hạn tháng`, capAdjustment, undefined, `Tối đa ${attendanceScoreMonthlyLimit} điểm`);
     add("Đổi điểm tháng sang hạt dẻ", -monthlyPointsSpentOnCredits(club, member.id, months[0]));
     add(monthlyAdjustmentLabel, "monthlyAdjustment" in score ? score.monthlyAdjustment ?? 0 : 0);
   }

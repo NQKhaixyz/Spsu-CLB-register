@@ -411,7 +411,12 @@
 .event-approval-person { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .event-approval-name { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
 .event-approval-name small { display: block; margin-top: 1px; color: var(--muted); font-size: .75rem; font-weight: 500; }
-.event-approval-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.event-approval-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+.event-absence-action.btn { min-height: 44px; padding-inline: 10px; }
+@media (max-width: 480px) {
+  .event-approval-row:has(.event-absence-action) { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
+  .event-approval-row:has(.event-absence-action) .event-approval-actions { justify-content: flex-start; }
+}
 .event-approval-icon.btn {
   display: inline-flex;
   align-items: center;
