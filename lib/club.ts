@@ -241,6 +241,7 @@ export type View = {
   setup: boolean;
   revision: number;
   weeklyScores?: WeeklyScore[];
+  equippedGameTitles?: Record<string, import("./game-titles").GameTitleId>;
   monthlyAvatarRanks?: { month: string; memberIds: string[] };
   currentMonthScores?: { month: string; rows: ScoreStanding[] };
   feedback?: FeedbackView[];
@@ -635,31 +636,39 @@ export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" 
   return entry;
 }
 
-export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex,
-  activityIndex?: ActivityScoreIndex) {
-  const rule = rulesFor(club, month);
-  const member = club.members.find((m) => m.id === memberId);
-  const duties = member?.role === "admin" ? [] : club.schedules
+export function scoreDutyEntries(club: Club, member: Member | undefined, month: string, onlyWeek?: string) {
+  if (!member || member.role === "admin") return [];
+  return club.schedules
     .filter((s) => s.month === month)
     .flatMap((s) =>
       s.shifts
         .filter((t) => isDutyReportShift(s, t) && !t.cancelled && (!onlyWeek || weekId(t.date) === onlyWeek))
-        .flatMap((t) => t.assignments.filter((a) => a.memberId === memberId)
-          .map(assignment => ({ assignment, date: t.date }))),
+        .flatMap((shift) => shift.assignments.filter((a) => a.memberId === member.id)
+          .map(assignment => ({ assignment, shift, date: shift.date }))),
     );
+}
+
+export function scoreMeetingEntries(club: Club, member: Member | undefined, month: string, onlyWeek?: string) {
+  if (!member || member.role === "admin") return [];
   const weeks = club.weeks.filter(
     (w) =>
       !w.cancelled &&
       w.meetingDate.slice(0, 7) === month &&
       (!onlyWeek || weekId(w.meetingDate) === onlyWeek) &&
-      !!member &&
-      member.role !== "admin" &&
       isMemberOnDate(member, w.meetingDate),
   );
-  const entries = weeks.flatMap(week => {
-    const entry = week.entries.find(item => item.memberId === memberId);
+  return weeks.flatMap(week => {
+    const entry = week.entries.find(item => item.memberId === member.id);
     return entry ? [{ week, entry, outcome: meetingResultEntry(week, entry) }] : [];
   });
+}
+
+export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?: string, sharingIndex?: SharingScoreIndex,
+  activityIndex?: ActivityScoreIndex) {
+  const rule = rulesFor(club, month);
+  const member = club.members.find((m) => m.id === memberId);
+  const duties = scoreDutyEntries(club, member, month, onlyWeek);
+  const entries = scoreMeetingEntries(club, member, month, onlyWeek);
   const completed = duties.filter(({ assignment }) => assignment.result === "completed").length;
   const missedDuties = duties.filter(({ assignment }) => assignment.result === "unexcused");
   const dutyMissed = missedDuties.length;
@@ -682,7 +691,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const monthlyAdjustment = onlyWeek || member?.role !== "member" ? undefined :
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;
   const assignmentActivityPoints = onlyWeek || member?.role !== "member" ? undefined :
-    assignmentActivityTotal(club.assignmentActivityRecords, memberId, month);
+    assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
     activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0);
   const sharingAdjustment = sharingAdjustmentFor(sharingIndex ?? sharingScoreBook(club).index, memberId, month, onlyWeek);
@@ -983,6 +992,7 @@ export type WeeklyScore = ReturnType<typeof activityScoreFor> & {
   passed: number;
   lateCount: number;
   attendancePoints: AttendancePoints;
+  assignmentActivityPoints?: number;
   sharingAdjustment?: SharingAmounts;
   points: number;
 };
@@ -990,13 +1000,14 @@ export type ScoreboardRow = Omit<WeeklyScore, "week" | "activityTotal"> & {
   name: string;
   committeeNames?: string;
   monthlyAdjustment?: number;
-  assignmentActivityPoints?: number;
 };
 
 export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index,
   activityIndex?: ActivityScoreIndex): WeeklyScore {
   const months = [...new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])];
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex, activityIndex));
+  const assignmentActivityPoints = club.members.find(member => member.id === memberId)?.role === "member"
+    ? assignmentActivityTotal(club.assignmentActivityRecords, memberId, { week }) : undefined;
   const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints } = activityScoreFor(club, memberId, week, true, undefined, activityIndex);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
@@ -1016,6 +1027,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     criterionCounts,
     criterionPoints,
     creditPoints,
+    ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
     activityTotal: Number(parts.reduce((sum, score) => sum + score.activityTotal, 0).toFixed(10)),
     completed: parts.reduce((sum, score) => sum + score.completed, 0),
     dutyMissed: parts.reduce((sum, score) => sum + score.dutyMissed, 0),
@@ -1031,7 +1043,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
       passed: sumPoints("passed"),
     },
     sharingAdjustment,
-    points: roundSharingScore(parts.reduce((sum, score) => sum + score.pointsBeforeSharing, 0) +
+    points: roundSharingScore(parts.reduce((sum, score) => sum + score.pointsBeforeSharing, 0) + (assignmentActivityPoints ?? 0) +
       sharingAdjustment.cupid + sharingAdjustment.guild),
   };
 }

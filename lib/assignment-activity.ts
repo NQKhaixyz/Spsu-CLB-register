@@ -1,4 +1,5 @@
 import { AuthError } from "./password";
+import { today, weekId } from "./club";
 
 export type AssignmentActivityRule = {
   month: string;
@@ -86,11 +87,17 @@ export function readAssignmentActivityRule(value: unknown, recipients: readonly 
   };
 }
 
-export function assignmentActivityTotal(records: readonly AssignmentActivityRecord[] | undefined, memberId: string, month: string) {
+export function assignmentActivityInWeek(record: AssignmentActivityRecord, week: string) {
+  const first = record.history[0];
+  return !!first && weekId(today(new Date(first.at))) === week;
+}
+
+export function assignmentActivityTotal(records: readonly AssignmentActivityRecord[] | undefined, memberId: string,
+  period: { month: string } | { week: string }) {
   let cents = 0;
   let found = false;
   for (const record of records ?? []) {
-    if (record.memberId !== memberId || record.month !== month) continue;
+    if (record.memberId !== memberId || ("month" in period ? record.month !== period.month : !assignmentActivityInWeek(record, period.week))) continue;
     const latest = record.history.at(-1);
     if (!latest) continue;
     found = true;

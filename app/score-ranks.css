@@ -625,3 +625,28 @@ option[data-weekly-rank] { color: var(--weekly-name-ink); font-weight: 700; }
   }
   .mobile-score-name > .score-rank-title { display: block; margin-top: 2px; }
 }
+.score-detail-trigger {
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  padding: .25rem .4rem;
+  text-decoration: underline dotted;
+  text-underline-offset: .28em;
+}
+.score-detail-mobile { margin: 0 1rem 1rem; }
+.score-detail-total { margin: 0 0 .5rem; }
+.score-detail-lines { display: grid; list-style: none; padding: 0; margin: 0; }
+.score-detail-lines li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .75rem;
+  padding: .7rem 0;
+  border-top: 1px solid var(--line);
+}
+.score-detail-lines li div { min-width: 0; overflow-wrap: anywhere; }
+.score-detail-lines small { display: block; margin-top: .2rem; color: var(--muted); }
+.score-detail-lines b { flex-shrink: 0; font-variant-numeric: tabular-nums; }

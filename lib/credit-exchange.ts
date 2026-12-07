@@ -127,7 +127,7 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
       throw new GameRuleError(`Hôm nay đã dùng hết hạn mức đổi ${formatCredits(CREDIT_EXCHANGE_DAILY_LIMIT_CENTS)} hạt dẻ sang điểm`, 409);
     const pointCents = CREDIT_EXCHANGE_AWARD_CENTS;
     if (monthlyCreditPointCents(club, member.id, month) + pointCents > CREDIT_EXCHANGE_MONTHLY_POINT_LIMIT_CENTS)
-      throw new GameRuleError(`Tháng này đã dùng hết hạn mức ${formatScore(CREDIT_EXCHANGE_MONTHLY_POINT_LIMIT_CENTS / 100)} điểm tích cực`, 409);
+      throw new GameRuleError(`Tháng này đã dùng hết hạn mức đổi ${formatScore(CREDIT_EXCHANGE_MONTHLY_POINT_LIMIT_CENTS / 100)} điểm chuyên cần`, 409);
     const awards = club.monthlyCreditAwards ??= [];
     const previous = awards.find(row => row.memberId === member.id && row.month === month);
     const wallet = spendGameCredits(club, member.id, spentCents, "Đổi credits lấy điểm " + label, at);

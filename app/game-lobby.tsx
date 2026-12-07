@@ -29,7 +29,7 @@ const titles = {
   "tien-len": "Tiến lên Bắc và Nam",
   baccarat: "Baccarat Cánh Cụt & Sóc Nâu",
   blackjack: "Xì dách Sóc Nâu",
-  "mystery-box": "Roulette 3D thú cưng",
+  "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ XO gỗ xinh",
   coinflip: "Tung xu cầu vồng",
   wheel: "Vòng quay muôn màu",
@@ -120,13 +120,12 @@ const catalog: readonly GameCatalogEntry[] = [
   },
   {
     id: "mystery-box",
-    title: "Roulette 3D thú cưng",
-    subtitle: "Vòng quay hộp quà 12 ngăn 3D hồi hộp cực vui — bạn thú trụ lại cuối cùng gom trọn quỹ hạt dẻ",
+    title: "Hộp bí ẩn 3D",
+    subtitle: "Mở hộp cùng bạn bè và thú máy. Người trụ lại cuối cùng nhận quỹ hạt dẻ.",
     tag: "Tiệc 3D",
     players: "2–6 người",
     payout: "Gom trọn quỹ",
     mode: "multi",
-    cover: "/games/covers/russian-roulette-revolver.jpg",
     accent: "lavender",
   },
   {
@@ -182,7 +181,7 @@ const spotlights: readonly {
   description: string;
   cta: string;
   chips: readonly string[];
-  cover: string;
+  cover?: string;
 }[] = [
   {
     game: "plinko",
@@ -240,12 +239,11 @@ const spotlights: readonly {
   },
   {
     game: "mystery-box",
-    eyebrow: "Vòng quay 12 ngăn · Tiệc 3D",
-    title: "Roulette 3D thú cưng",
-    description: "Vòng quay tiệc thú cưng 12 ngăn 3D hồi hộp vui nhộn — xoay vòng từng lượt, bạn nào trụ lại cuối cùng ôm trọn quỹ hạt dẻ.",
-    cta: "Vào phòng Roulette 3D",
-    chips: ["2–6 người", "12 ngăn 3D", "Gom trọn quỹ"],
-    cover: "/games/covers/russian-roulette-revolver.jpg",
+    eyebrow: "Tiệc thú cưng",
+    title: "Hộp bí ẩn 3D",
+    description: "Mở những chiếc hộp bất ngờ. Hộp an toàn giúp bạn tiếp tục, còn ô nghỉ kết thúc lượt chơi trong ván.",
+    cta: "Vào phòng Hộp bí ẩn",
+    chips: ["2–6 người", "12 hộp", "Gom trọn quỹ"],
   },
 ];
 
@@ -273,7 +271,7 @@ const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
   baccarat: "Baccarat",
   "nhip-pho": "Phố Mèo",
   "co-ca-ngua": "Cá ngựa",
-  "mystery-box": "Roulette 3D",
+  "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ XO",
   off: "Trò chơi off",
 };
@@ -351,7 +349,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           <span className="game-hub-eyebrow">
             <Sparkles size={13} aria-hidden="true" /> Khu vui chơi thú cưng 3D
           </span>
-          <h1>Thế giới muôn màu của Cánh Cụt và Sóc Nâu</h1>
+          <h1>Thế giới muôn màu của Bé Cánh Cụt và Sóc Nâu</h1>
           <p className="game-hub-subtitle">
             Cùng Bé Cánh Cụt và Sóc Nâu vui hết mình với 10 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều hạt dẻ!
           </p>
@@ -392,8 +390,9 @@ export default function GameLobby({ isAdmin, onOpen }: {
     <div className="game-hub-lead">
       <section
         className="game-hub-hero"
+        data-featured-game={spotlight.game}
         aria-labelledby="game-hub-feature"
-        style={{ backgroundImage: `url("${spotlight.cover}")` }}
+        style={spotlight.cover ? { backgroundImage: `url("${spotlight.cover}")` } : undefined}
       >
         <div className="game-hub-hero-copy">
           <p className="game-hub-hero-eyebrow"><Sparkles size={13} aria-hidden="true" /> {spotlight.eyebrow}</p>
@@ -615,6 +614,8 @@ export default function GameLobby({ isAdmin, onOpen }: {
                 {item.cover ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={item.cover} alt="" loading="lazy" />
+                ) : item.id === "mystery-box" ? (
+                  <div className="mystery-tile-cover" aria-hidden="true"><i /><i /><i /></div>
                 ) : (
                   <div className="off-game-tile-cover"><PenguinAndSquirrelDuo /></div>
                 )}

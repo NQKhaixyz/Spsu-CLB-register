@@ -138,7 +138,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
       </form>}
       <form className="games-card" onSubmit={submitPoints} aria-label="Hạt dẻ sang điểm tháng">
         <h2>Hạt dẻ sang điểm tháng</h2>
-        <p className="games-caption">Mỗi lượt đổi {price} hạt dẻ lấy {award} điểm tích cực</p>
+        <p className="games-caption">Mỗi lượt đổi {price} hạt dẻ lấy {award} điểm chuyên cần</p>
         {monthlyQuota && <p className="games-caption">Điểm đã đổi từ hạt dẻ tháng này <strong>{formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)}</strong></p>}
         {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}

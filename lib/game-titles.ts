@@ -29,6 +29,21 @@ export function newGameTitleProgress(): GameTitleProgress {
   return { played: [], matches: 0, wins: 0, caroWins: 0, tienLenWins: 0, streak: 0, bestStreak: 0, closeWins: 0 };
 }
 
+export function recordGameTitleMatch(progress: GameTitleProgress, game: "xo" | "tien-len", won: boolean, close: boolean) {
+  if (!progress.played.includes(game)) progress.played.push(game);
+  progress.matches += 1;
+  if (!won) {
+    progress.streak = 0;
+    return;
+  }
+  progress.wins += 1;
+  progress.streak += 1;
+  progress.bestStreak = Math.max(progress.bestStreak, progress.streak);
+  if (game === "xo") progress.caroWins += 1;
+  else progress.tienLenWins += 1;
+  if (close) progress.closeWins += 1;
+}
+
 export function gameTitleCollection(progress?: GameTitleProgress) {
   return {
     equipped: progress?.equipped,

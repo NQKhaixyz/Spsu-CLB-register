@@ -189,11 +189,11 @@ const GAME_QUEST_TEMPLATES: readonly {
     metric: "mystery-box",
     game: "mystery-box",
     rewardCredits: 150,
-    badge: "Roulette 3D",
+    badge: "Hộp bí ẩn 3D",
     accent: "lavender",
     variants: [
-      { title: "Bữa tiệc 12 ngăn", description: "Kéo cò 2 lần trong Roulette 3D Thú Cưng", target: 2 },
-      { title: "Thử thách dũng cảm", description: "Thực hiện 3 lượt kéo cò trong Roulette 3D Thú Cưng", target: 3 },
+      { title: "Bữa tiệc 12 hộp", description: "Mở 2 hộp trong Hộp bí ẩn 3D", target: 2 },
+      { title: "Nhà khám phá", description: "Mở 3 hộp trong Hộp bí ẩn 3D", target: 3 },
     ],
   },
   {

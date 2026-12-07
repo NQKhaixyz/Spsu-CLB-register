@@ -47,8 +47,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
   const [formId, setFormId] = useState(existing?.formId ?? "");
   const [graders, setGraders] = useState(existing?.graders ?? []);
   const [activityMode, setActivityMode] = useState(!!existing?.activityRule);
-  const [scoreDefaults, setScoreDefaults] = useState(() => existing?.activityRule ?? { ...cbhtActivityRule, month: today().slice(0, 7) });
-  const [ruleRevision, setRuleRevision] = useState(0);
+  const [scoreDefaults] = useState(() => existing?.activityRule ?? { ...cbhtActivityRule, month: today().slice(0, 7) });
   const [exceptions, setExceptions] = useState<Pick<AssignmentActivityRule, "lateExempt" | "missingExempt" | "resubmit">>({
     lateExempt: existing?.activityRule?.lateExempt ?? [],
     missingExempt: existing?.activityRule?.missingExempt ?? [],
@@ -146,10 +145,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
             </select>
           </Field>
           {activityMode ? <section className="work-activity-rule">
-            <Button variant="secondary" onClick={() => { setScoreDefaults(cbhtActivityRule); setRuleRevision(value => value + 1); }}>
-              Dùng mức điểm CBHT tháng 12
-            </Button>
-            <div className="work-activity-rule-fields" key={ruleRevision}>
+            <div className="work-activity-rule-fields">
               <Field label="Tháng ghi điểm"><input name="activityMonth" type="month" defaultValue={scoreDefaults.month} required /></Field>
               {activityPointFields.map(field => <Field key={field.name} label={field.label}>
                 <ScoreInput name={field.name} defaultValue={scoreDefaults[field.name]} required />

@@ -7,6 +7,8 @@ import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { useEffect, useRef, useState } from "react";
 import type { WorkPreviewKind } from "../lib/work-files";
 import wordWorkerUrl from "./work-word-preview.worker.ts?worker&url";
+import { WorkSpreadsheetPreview } from "./work-spreadsheet-preview";
+import { WorkSlidesPreview } from "./work-slides-preview";
 
 function PreviewMessage({ failed = false }: { failed?: boolean }) {
   return <p className="work-preview-message" role={failed ? "alert" : "status"}>
@@ -191,5 +193,7 @@ function PdfPreview({ url }: { url: string }) {
 export default function WorkFilePreview({ kind, name, url }: { kind: WorkPreviewKind; name: string; url: string }) {
   if (kind === "pdf") return <PdfPreview url={url} />;
   if (kind === "word") return <WordPreview name={name} url={url} />;
+  if (kind === "spreadsheet") return <WorkSpreadsheetPreview url={url} />;
+  if (kind === "slides") return <WorkSlidesPreview url={url} />;
   return <ImagePreview name={name} url={url} />;
 }

@@ -20,6 +20,7 @@ import type { FormAnswerWrite } from "./club-forms";
 import { settleExpiredFormAttempts } from "./form-attempts";
 import { pruneExpiredGameChat } from "./game-chat";
 import { applyCurrentCbhtRule } from "./club-assignments";
+import { initializeGameTitleHistory } from "./game-title-history";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -36,6 +37,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const changedDutyNotices = settlePublishedDutyNotices(club, now);
   const removedWithdrawals = removeWithdrawnEventRegistrations(club);
   const initializedHistory = initializeCreditHistory(club, now);
+  const recoveredTitles = await initializeGameTitleHistory(db, club, revision);
   const clearedInactivity = clearLegacyInactivity(club.games);
   const settledEvents = settleEndedEventRegistrations(club, now);
   const publishedQuestEvent = publishDailyQuestEvent(club, now);
@@ -53,7 +55,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const configuredCbht = applyCurrentCbhtRule(club);
   return changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms || clearedChat || configuredCbht;
+    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms || clearedChat || configuredCbht || recoveredTitles;
 }
 
 export type ClubStateRow = { payload: string; revision: number };

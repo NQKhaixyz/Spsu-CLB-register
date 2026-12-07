@@ -36,7 +36,7 @@ const gameLabels: Record<DailyQuestGame, string> = {
   "nhip-pho": "Phố Mèo",
   baccarat: "Baccarat",
   blackjack: "Xì dách",
-  "mystery-box": "Roulette 3D",
+  "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ XO",
   coinflip: "Tung xu",
   wheel: "Vòng quay",

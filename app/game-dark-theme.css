@@ -794,7 +794,7 @@
 }
 
 /* ==========================================================================
-   Roulette 3D Thú Cưng (.roulette-*, .revolver-*)
+   Hộp bí ẩn 3D
    ========================================================================== */
 .casino-lounge[data-game-theme="dark"] .roulette-page {
   --roulette-ink: #f1f5ff;
@@ -825,7 +825,6 @@
   color: #f4f7ff;
   background:
     linear-gradient(96deg, rgba(13, 16, 36, 0.96) 10%, rgba(19, 17, 46, 0.9) 44%, rgba(28, 16, 48, 0.45) 74%, rgba(18, 14, 34, 0.18) 100%),
-    url("/games/covers/russian-roulette-revolver.jpg") right 56% / cover no-repeat,
     #131733;
 }
 

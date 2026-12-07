@@ -318,7 +318,8 @@ export default function Workspace() {
       .map((id, index) => [id, index + 1]));
     const monthScores = view?.currentMonthScores;
     const monthlyScores = new Map((monthScores?.month === currentMonth ? monthScores.rows : []).map(row => [row.memberId, row]));
-    return { members, weeklyRanks, monthlyRanks, weeklyScores, monthlyScores, rankWeek: currentMonday, rankMonth: currentMonth, openProfile };
+    return { members, weeklyRanks, monthlyRanks, weeklyScores, monthlyScores, equippedGameTitles: view?.equippedGameTitles,
+      rankWeek: currentMonday, rankMonth: currentMonth, openProfile };
   }, [view, currentMonday, currentMonth, openProfile]);
   const [avatarEditing, setAvatarEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -2762,8 +2763,7 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm tích cực + điểm riêng − điểm trừ
-            {total.some(row => row.assignmentActivityPoints !== undefined) && " + điểm bài tập"}
+            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
@@ -3627,7 +3627,7 @@ export default function Workspace() {
                   <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "mystery-box" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Roulette 3D Thú Cưng</p>}>
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Hộp bí ẩn 3D</p>}>
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "plinko" ? (
@@ -3645,7 +3645,7 @@ export default function Workspace() {
               ) : activeTab === "creditItems" ? (
                 <CreditItems key={me.id} memberId={me.id} />
               ) : (
-                <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} />
+                <CreditsLeaderboard key={me.id} memberId={me.id} workspaceRevision={view.revision} onTitleChange={() => void load()} />
               )}
             </div>
           ) : activeTab === "exchange" || activeTab === "creditLoans" ? (

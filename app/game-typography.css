@@ -38,3 +38,7 @@
 .gc-root[data-in-game] :is(.gc-launcher, .gc-send-btn, .gc-sender) {
   font-weight: var(--game-action-weight);
 }
+
+.casino-lounge :is(.games-eyebrow, .game-hub-hero-eyebrow, .game-tile-tag, .roulette-eyebrow, .roulette-hero-badge) {
+  text-transform: none;
+}

@@ -3,18 +3,16 @@
 import { Crown, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatCredits, type CreditsRanking } from "../lib/games";
-import { gameTitles, type GameTitleId } from "../lib/game-titles";
+import { gameTitles } from "../lib/game-titles";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { RankNumber } from "./scoreboard";
 import { Avatar, Button } from "./ui";
+import { GameTitleBadge } from "./game-title-badge";
 
-function GameTitleBadge({ id }: { id?: GameTitleId }) {
-  const title = gameTitles.find(item => item.id === id);
-  return title ? <small className="credits-game-title"><span aria-hidden="true">{title.icon}</span> {title.name}</small> : null;
-}
-
-export default function CreditsLeaderboard({ memberId, workspaceRevision }: { memberId: string; workspaceRevision: number }) {
+export default function CreditsLeaderboard({ memberId, workspaceRevision, onTitleChange }: {
+  memberId: string; workspaceRevision: number; onTitleChange: () => void;
+}) {
   const identity = useMemberIdentity();
   const [ranking, setRanking] = useState<CreditsRanking>();
   const [error, setError] = useState("");
@@ -64,6 +62,7 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
       const result = await response.json() as CreditsRanking & { error?: string };
       if (!response.ok) throw new Error(result.error || "Chưa lưu được danh hiệu");
       setRanking(current => current && current.revision > result.revision ? current : result);
+      onTitleChange();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Chưa lưu được danh hiệu");
     } finally {
@@ -78,7 +77,7 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
       <div className="credits-leaderboard-title">
         <PenguinMascot size={42} />
         <div>
-          <span className="games-eyebrow">KHO hạt dẻ · Vinh danh thú cưng</span>
+          <span className="games-eyebrow">Kho hạt dẻ · Vinh danh thú cưng</span>
           <h1><Trophy size={26} aria-hidden="true" /> Bảng vàng thú cưng</h1>
         </div>
         <SquirrelMascot size={42} />
@@ -100,7 +99,7 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision }: { me
           )}
         </select>
       </label>
-      <p className="games-note">Thành tích Caro và Tiến lên tính từ các ván hoàn thành với người thật sau khi mở danh hiệu.</p>
+      <p className="games-note">Thành tích Caro và Tiến lên tính từ các ván với người thật có kết quả được lưu.</p>
       <ul className="credits-title-list">
         {gameTitles.map(title => <li key={title.id}>
           <GameTitleBadge id={title.id} />

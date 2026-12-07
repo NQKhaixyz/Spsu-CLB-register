@@ -4,7 +4,7 @@ import {
   activityPointsFor,
   activityUnitPoints,
   creditedActivities,
-  creditScoreLabel,
+  attendanceScoreLabel,
   eventForActivity,
   registrationStatusLabel,
 } from "./activity";
@@ -58,7 +58,6 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex));
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
   const imported = scores.some(score => score.monthlyAdjustment !== undefined);
-  const includesAssignmentPoints = scores.some(score => score.assignmentActivityPoints !== undefined);
   const committeeColumns = committeesInScores(scores);
   const membersById = new Map(club.members.filter(m => !hidden.has(m.id)).map(m => [m.id, m]));
   const member = (id: string) => membersById.get(id);
@@ -173,11 +172,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ...committeeColumns.map(committeeScoreLabel),
   ];
   const finalColumns = [
-    creditScoreLabel,
+    attendanceScoreLabel,
     activityLabels.special,
     activityLabels.deduction,
     ...sharingColumns.map(kind => sharingScoreLabels[kind]),
-    ...(includesAssignmentPoints ? [assignmentActivityScoreLabel] : []),
     ...(imported ? [monthlyAdjustmentLabel] : []),
   ];
   const reasonColumn = "Lý do";
@@ -227,7 +225,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ],
     participants.map((m, i) => {
       const s = scores[i];
-      addReason(m.id, creditScoreLabel, s.creditPoints, "Đổi hạt dẻ sang điểm tháng");
+      addReason(m.id, attendanceScoreLabel, s.creditPoints, "Đổi hạt dẻ sang điểm tháng");
       addReason(m.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, m.id, month), "Đổi điểm tháng sang hạt dẻ");
       addReason(m.id, monthlyAdjustmentLabel, s.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(m.id) ?? [];
@@ -255,11 +253,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         s.activityPoints.committee,
         ...committeeColumns.map(committee => s.committeePoints?.[committee] ?? 0),
         ...criterionColumns.map(criterion => s.criterionPoints[criterion.id] ?? 0),
-        s.creditPoints,
+        roundSharingScore(s.creditPoints + (s.assignmentActivityPoints ?? 0)),
         s.activityPoints.special,
         -s.activityPoints.deduction || 0,
         ...sharingColumns.map(kind => roundSharingScore(s.sharingAdjustment[kind])),
-        ...(includesAssignmentPoints ? [s.assignmentActivityPoints ?? ""] : []),
         ...(imported ? [s.monthlyAdjustment ?? ""] : []),
         overflow ? "Xem đầy đủ trong Chi tiết lý do" : reasons,
       ];
@@ -411,13 +408,12 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      [creditScoreLabel, "Đổi hạt dẻ", "Điểm cộng từ các lượt đổi hạt dẻ của thành viên trong tháng"],
+      [attendanceScoreLabel, "Điểm đổi hạt dẻ + điểm bài tập", "Cộng điểm đổi hạt dẻ và kết quả mới nhất đã xác nhận của từng bài tập trong tháng"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,
         "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",
       ]] : []),
-      ...(includesAssignmentPoints ? [[assignmentActivityScoreLabel, "Điểm hoạt động đã xác nhận", "Tính theo kết quả mới nhất của từng bài tập trong tháng"]] : []),
       ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),
       [
         "Công thức",

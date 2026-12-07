@@ -46,7 +46,7 @@ import {
   tienLenRandom, tienLenRoomFor, tienLenView,
   type TienLenCommand, type TienLenFunds, type TienLenIdentity, type TienLenRoom, type TienLenView,
 } from "./tien-len";
-import { gameTitleCollection, gameTitles, newGameTitleProgress, type GameTitleId, type GameTitleProgress } from "./game-titles";
+import { gameTitleCollection, gameTitles, newGameTitleProgress, recordGameTitleMatch, type GameTitleId, type GameTitleProgress } from "./game-titles";
 import {
   BACCARAT_BET_MS, BACCARAT_CUT_CARD, BACCARAT_CYCLE_MS, BACCARAT_REVEAL_MS, BACCARAT_SHOE_SIZE,
   baccaratMaxGrossReturnCents, baccaratSameBets, baccaratTotalStake, baccaratZoneSummary,
@@ -306,6 +306,7 @@ export type GamesState = {
   chatLastMessageAt?: number;
   dailyQuests?: Record<string, StoredDailyQuestState>;
   gameTitles?: Record<string, GameTitleProgress>;
+  gameTitleHistoryRecovered?: true;
   baccaratShoe?: BaccaratShoeState;
   baccaratTable?: BaccaratLiveTable;
   mysterySettlements?: Record<string, StoredMysterySettlement>;
@@ -716,18 +717,7 @@ function trackGameTitleMatch(club: Club, players: readonly string[], game: "xo" 
   const titles = club.games!.gameTitles ??= Object.create(null) as Record<string, GameTitleProgress>;
   for (const id of players) {
     const progress = titles[id] ??= newGameTitleProgress();
-    if (!progress.played.includes(game)) progress.played.push(game);
-    progress.matches += 1;
-    if (id === winnerId) {
-      progress.wins += 1;
-      progress.streak += 1;
-      progress.bestStreak = Math.max(progress.bestStreak, progress.streak);
-      if (game === "xo") progress.caroWins += 1;
-      else progress.tienLenWins += 1;
-      if (close) progress.closeWins += 1;
-    } else {
-      progress.streak = 0;
-    }
+    recordGameTitleMatch(progress, game, id === winnerId, close);
   }
 }
 

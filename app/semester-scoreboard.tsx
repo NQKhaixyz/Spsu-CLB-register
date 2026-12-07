@@ -122,7 +122,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
               <summary>
                 <RankNumber rank={row.rank} />
                 <span className="mobile-score-name">
-                  <MemberName as="strong" memberId={row.memberId} name={row.name} />
+                  <MemberName as="strong" memberId={row.memberId} name={row.name} showGameTitle />
                   <small className="score-committee">{row.committeeNames}</small>
                 </span>
                 <strong className={`mobile-score-total${roundBoardScore(row.points) < 0 ? " score-negative" : ""}`}>
@@ -151,7 +151,7 @@ function SemesterResults({ months, rows }: ReturnType<typeof semesterScores>) {
             </tr></thead>
             <tbody>{rows.map(row => <tr key={row.memberId}>
               <td className="score-rank-column"><RankNumber rank={row.rank} /></td>
-              <td><MemberName as="strong" memberId={row.memberId} name={row.name} /><small className="score-committee">{row.committeeNames}</small></td>
+              <td><MemberName as="strong" memberId={row.memberId} name={row.name} showGameTitle /><small className="score-committee">{row.committeeNames}</small></td>
               <td className="score-numeric"><strong>{formatBoardScore(row.points)}</strong></td>
               {months.map(month => <td key={month} className="score-numeric">
                 {row.byMonth[month] === undefined ? "—" : formatBoardScore(row.byMonth[month])}

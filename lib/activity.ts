@@ -30,11 +30,11 @@ export const manualKinds = ["initiative", "ddv", "special", "committee"] as cons
 export type ManualActivityKind = (typeof manualKinds)[number] | "criterion";
 export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind =>
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
-export const creditScoreLabel = "Điểm tích cực";
+export const attendanceScoreLabel = "Điểm chuyên cần";
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
   ...committeeKinds.map(committeeScoreLabel),
-  retiredScoreCriteriaLabel, creditScoreLabel, "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
+  retiredScoreCriteriaLabel, attendanceScoreLabel, "Điểm tích cực", "Điểm bài tập", "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
   "Tham gia họp", "Điểm tham gia họp",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",

@@ -3,6 +3,8 @@ import test from "node:test";
 import { createClub, type Member } from "../lib/club";
 import { clearPendingCreditEntries, pendingCreditEntries } from "../lib/credit-history";
 import { gameLobbyView } from "../lib/game-lobby";
+import { recoverGameTitleHistory } from "../lib/game-title-history";
+import { newGameTitleProgress, type GameTitleProgress } from "../lib/game-titles";
 import {
   adjustGameCredits, applyTienLenCreditsCommand, awardGameCredits, creditLoanStatus,
   creditWalletBalance, creditsRanking, dropMemberFromGames, equipGameTitle, gamesView, mergeCupidCredits,
@@ -19,6 +21,26 @@ import {
 
 const card = (rank: TienLenRank, suit: TienLenSuit = "spades"): TienLenCard => ({ rank, suit });
 const openingBalance = 1_000_000;
+
+test("Retained finished matches restore achievements exactly once without recounting current wins", () => {
+  const { club, host, guest } = fixture();
+  const older = Date.parse("2026-12-06T22:00:00+07:00");
+  const match = { id: "old", hostId: host.id, guestId: guest.id, status: "won" as const, winnerId: host.id,
+    stake: 0, moves: [0], updatedAt: older };
+  const saved: GameTitleProgress = { ...newGameTitleProgress(), played: ["xo"], matches: 1, wins: 1, caroWins: 1, streak: 1, bestStreak: 1 };
+  club.games = { wallets: {}, rooms: [
+    ...Array.from({ length: 4 }, (_, index) => ({ ...match, id: `old-${index}`, updatedAt: older + index })),
+    { ...match, id: "forfeit", finishReason: "surrender" },
+    { ...match, id: "tracked", updatedAt: Date.parse("2026-12-07T08:00:00+07:00") },
+  ], gameTitles: { [host.id]: saved } };
+  assert.equal(recoverGameTitleHistory(club, [{ memberId: host.id, kind: "blackjack" }]), true);
+  assert.equal(saved.matches, 5);
+  assert.equal(saved.caroWins, 5);
+  assert.ok(saved.played.includes("blackjack"));
+  assert.ok(creditsRanking(club, 0, host.id).titles?.unlocked.includes("undefeated"));
+  assert.equal(recoverGameTitleHistory(club), false);
+  assert.equal(saved.wins, 5);
+});
 
 function fixture() {
   const club = createClub("test-tien-len");

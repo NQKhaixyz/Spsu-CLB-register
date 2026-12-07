@@ -150,11 +150,11 @@ test("5555-credit exchanges award exactly 0.25 points, preserving historical 0.2
   const sheet = book.worksheets[0];
   const headers = sheet.getRow(3).values as (string | undefined)[];
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm riêng")).value, 0.3);
-  assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm tích cực")).value, 0.725);
+  assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm chuyên cần")).value, 0.725);
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Tổng điểm")).value, 0.975);
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm trừ")).value, 0.05);
   const reasons = String(sheet.getRow(4).getCell(headers.indexOf("Lý do")).value);
-  assert.match(reasons, /Điểm tích cực · \+0\.725 · Đổi hạt dẻ sang điểm tháng/);
+  assert.match(reasons, /Điểm chuyên cần · \+0\.725 · Đổi hạt dẻ sang điểm tháng/);
   assert.match(reasons, /Điểm trừ · -0\.05 · Đổi điểm tháng sang hạt dẻ/);
   const next = new Date(month + "-01T12:00:00+07:00");
   next.setUTCMonth(next.getUTCMonth() + 1);
@@ -234,7 +234,7 @@ test("At most one point can be bought per month while the daily limit still appl
   const fifth = CREDIT_EXCHANGE_START_AT + 4 * day;
   const balance = creditWalletBalance(club, a.id);
   assert.equal(creditExchangeView(club, a, "2026-12-05").creditsToPointsMonth.pointCents, 100);
-  assert.throws(() => exchangeMonthlyCredits(club, a, order(), fifth), /hết hạn mức 1 điểm tích cực/);
+  assert.throws(() => exchangeMonthlyCredits(club, a, order(), fifth), /hết hạn mức đổi 1 điểm chuyên cần/);
   assert.equal(creditWalletBalance(club, a.id), balance);
   exchangeMonthlyCredits(club, a, order("2027-01"), Date.parse("2027-01-01T00:00:00+07:00"));
   assert.equal(scoreFor(club, a.id, "2027-01").creditPoints, 0.25);

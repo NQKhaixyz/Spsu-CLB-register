@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { cbhtActivityRule } from "../lib/assignment-activity";
 import { applyCurrentCbhtRule, assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
-import { closeWeek, createClub, newEntry, scoreFor, type Member, type Week } from "../lib/club";
+import { closeWeek, createClub, newEntry, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
+import { makeReport } from "../lib/excel";
+import { scoreDetails } from "../lib/score-details";
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
@@ -25,6 +28,43 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("Weekly participation combines redemptions and corrected homework once, and peer details omit private grading feedback", async () => {
+  const { club, admin, first, draft } = fixture();
+  const memberId = first.id;
+  const month = "2026-12";
+  const week = "2026-11-30";
+  club.assignmentActivityRecords = [{ assignmentId: draft.id, memberId, month, title: "Bài ôn tập",
+    history: [
+      { at: createdAt, reviewerId: admin.id, points: 0.25, delta: 0.25, errors: 0, feedback: "Nhận xét riêng tư", reason: "reviewed" },
+      { at: createdAt + 7 * 86400000, reviewerId: admin.id, points: -0.5, delta: -0.75, errors: 2, feedback: "Trao đổi riêng tư", reason: "reviewed" },
+    ] }];
+  club.monthlyCreditAwards = [{ memberId, month, pointCents: 25 }];
+  club.games = { wallets: {}, rooms: [], exchangeReceipts: [{ memberId, month, operationId: "office-credit", at: createdAt,
+    pointCents: 25, spentCents: 555500, balanceChangeCents: -555500 }] };
+  club.manualActivities = [{ memberId, id: "manual-score", week, date: "2026-12-04", kind: "special", quantity: 1,
+    points: 0.125, note: "Chuẩn bị hoạt động", updatedAt: new Date(createdAt).toISOString(), updatedBy: admin.id }];
+  const weekly = weeklyScoreFor(club, memberId, week);
+  assert.equal(weekly.assignmentActivityPoints, -0.5);
+  assert.equal(weekly.points, -0.125);
+  assert.equal(weeklyScoreFor(club, memberId, "2026-12-07").points, 0);
+  assert.equal(scoreFor(club, memberId, month).points, weekly.points);
+  for (const period of [{ month }, { week }]) {
+    const details = scoreDetails(club, first, period);
+    assert.equal(details.lines.reduce((sum, item) => sum + item.points, 0), weekly.points);
+    assert.match(JSON.stringify(details), /Bài ôn tập.*2 lỗi/);
+    assert.match(JSON.stringify(details), /Chuẩn bị hoạt động/);
+    assert.doesNotMatch(JSON.stringify(details), /riêng tư/);
+  }
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load((await makeReport(club, month, "2026-12-14")).buffer);
+  const sheet = workbook.getWorksheet("Tổng hợp tháng")!;
+  const headers = sheet.getRow(3).values as unknown[];
+  const row = sheet.getRows(4, sheet.rowCount - 3)!.find(row => row.getCell(2).value === first.studentId)!;
+  assert.ok(!headers.includes("Điểm bài tập"));
+  assert.equal(row.getCell(headers.indexOf("Điểm chuyên cần")).value, -0.25);
+  assert.match(String(row.getCell(headers.indexOf("Lý do")).value), /Bài ôn tập/);
+});
 
 test("The existing CBHT assignment receives the December rule once and retains its published work", () => {
   const { club, admin, first, second, draft } = fixture();
