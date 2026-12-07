@@ -75,7 +75,7 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
     <PanelHead title={form.title || "Form chưa có tên"} />
     {form.description && <p className="assignment-text"><WorkText text={form.description} emphasis={form.descriptionEmphasis} /></p>}
     <div className="form-status-details">
-      {form.attendance && <span>Phiếu điểm danh {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
+      {form.attendance && <span>Tham gia họp {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
         ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>}
       {form.scheduled && form.opensAt !== undefined && <span>Mở lúc {notificationClock.format(form.opensAt)}</span>}
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
@@ -190,7 +190,7 @@ function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }
     {review && <ReviewAnswer key={review} form={form} attempt={review} busy={busy} onAction={onAction} onClose={() => setReview(undefined)} />}
     {deleteTarget && <Dialog portal focusDialog title="Xóa Form" description={form.title} busy={busy} onClose={() => setDeleteTarget(undefined)}>
       <p>Toàn bộ câu trả lời và tệp của Form này sẽ bị xóa</p>
-      {form.attendance && <p>Kết quả phiếu điểm danh của tuần còn hạn chỉnh sửa sẽ được tính lại</p>}
+      {form.attendance && <p>Kết quả tham gia họp của tuần còn hạn chỉnh sửa sẽ được tính lại</p>}
       {deleteTarget.workId && (deleteTarget.deleteWork
         ? <p>Bài tập liên kết <strong>{deleteTarget.workTitle}</strong> cùng các bài nộp và điểm chấm cũng sẽ bị xóa</p>
         : <p>Bài tập <strong>{deleteTarget.workTitle}</strong> sẽ tiếp tục nhận bài bằng nội dung, liên kết hoặc tệp</p>)}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
-import { createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
+import { closeWeek, createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
@@ -15,6 +15,7 @@ import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
 import { deleteFormTemplates, formTemplateContent, formTemplateKey, recordFormTemplate, templateSummaries } from "../lib/form-templates";
 import { workFileKey } from "../lib/work-files";
+import { meetingWorkRecipients, type MeetingAudience } from "../lib/work-audience";
 
 function fixture() {
   const [admin, present, excused, absent, none] = ["admin", "present", "excused", "absent", "none"].map((id, index): Member => ({
@@ -265,12 +266,55 @@ test("Absence Forms reach only the selected meeting's excused members and score 
   publishClubForm(club, admin, slip, at);
   submitClubForm(club, excused, { id: slip.id, answers: [0, 1] }, at);
   assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).attended, 1);
   assert.equal(workspaceNotificationsFor(club, excused.id, at).length, 2);
   const afterCutoff = at + 25 * 86_400_000;
   assert.throws(() => publishClubForm(club, admin, newForm({ useAttendance: true }), afterCutoff), /hạn ghi điểm/);
   publishClubForm(club, admin, newForm({}), afterCutoff);
   week.cancelled = true;
   assert.throws(() => publishClubForm(club, admin, newForm({}), at), /Chọn buổi họp/);
+});
+
+test("Meeting recipient groups use the selected meeting and a passing Form confirms presence immediately", () => {
+  const { club, admin, present, excused, absent, none, week, at, draft } = fixture();
+  const pending = { ...none, id: "pending", userId: "u-pending" };
+  club.members.push(pending);
+  week.closed = false;
+  week.entries[0].passed = true;
+  week.entries[3] = newEntry(none.id);
+  week.entries.push({ ...newEntry(pending.id), status: "pending" });
+  const recipients = (audience: MeetingAudience) => meetingWorkRecipients(club.members, club.weeks, audience, week.id);
+  const expected: Record<MeetingAudience, string[]> = {
+    meetingAll: [present.id, excused.id, absent.id, none.id, pending.id],
+    meeting: [present.id, excused.id],
+    meetingRegistered: [present.id],
+    meetingPresent: [present.id],
+    meetingAbsent: [excused.id],
+    meetingAllAbsent: [excused.id, absent.id],
+    meetingExcused: [excused.id],
+    meetingUnexcused: [absent.id],
+    meetingUnregistered: [none.id],
+    meetingPending: [pending.id],
+  };
+  for (const [group, people] of Object.entries(expected)) assert.deepEqual(recipients(group as MeetingAudience), people);
+  const data = { ...draft, audience: "meetingUnexcused", useAttendance: true };
+  publishClubForm(club, admin, data, at);
+  const form = club.forms![0];
+  assert.deepEqual(form.recipients, [absent.id]);
+  assert.throws(() => submitClubForm(club, excused, { id: form.id, answers: [0, 1] }, at), /quyền/);
+  const entry = week.entries.find(item => item.memberId === absent.id)!;
+  submitClubForm(club, absent, { id: form.id, answers: [0, 1] }, at);
+  assert.equal(entry.status, "absent");
+  assert.equal(meetingResultEntry(week, entry).absent, false);
+  assert.equal(weeklyScoreFor(club, absent.id, week.id).attended, 1);
+  assert.equal(weeklyScoreFor(club, absent.id, week.id).points, 0.5);
+  assert.deepEqual(recipients("meetingPresent"), [present.id, absent.id]);
+  assert.deepEqual(recipients("meetingUnexcused"), []);
+  assert.deepEqual(form.recipients, [absent.id]);
+  closeWeek(week);
+  assert.deepEqual(recipients("meetingUnregistered"), [none.id]);
+  assert.deepEqual(recipients("meetingPending"), [pending.id]);
+  assert.deepEqual(recipients("meetingUnexcused"), [none.id, pending.id]);
 });
 
 test("Weekly regulation slips use each meeting's roster, threshold and independent responses", () => {
@@ -292,7 +336,7 @@ test("Weekly regulation slips use each meeting's roster, threshold and independe
   assert.equal(weeklyScoreFor(club, excused.id, next.id).points, 0);
 });
 
-test("Confirming excused absences and eligible slips after closure does not require another reason", t => {
+test("Confirming participation after closure counts as presence and a later absence correction restores the penalty", t => {
   const { club, admin, present, excused, absent, week, at } = fixture();
   t.mock.timers.enable({ apis: ["Date"], now: at });
   const actor = { userId: admin.userId!, displayName: admin.name, email: "" };
@@ -302,11 +346,16 @@ test("Confirming excused absences and eligible slips after closure does not requ
   applyAction(club, actor, "entry", tick);
   assert.equal(entry.reason, "Lịch học trùng");
   assert.ok(entry.excused && entry.absent && entry.passed);
+  assert.equal(meetingResultEntry(week, entry).status, "attending");
+  assert.equal(meetingResultEntry(week, entry).excused, false);
   assert.equal(weeklyScoreFor(club, excused.id, week.id).points, 0.25);
-  assert.match(club.logs[0].text, /phiếu điểm danh.*vắng có phép/);
+  assert.match(club.logs[0].text, /Xác nhận tham gia họp/);
   assert.throws(() => applyAction(club, actor, "entry", { ...tick, passed: false }), /lý do/);
   assert.throws(() => applyAction(club, actor, "entry", { ...tick, memberId: absent.id, excused: true }), /lý do/);
-  assert.throws(() => applyAction(club, actor, "entry", { ...tick, memberId: absent.id }), /Phiếu điểm danh/);
+  applyAction(club, actor, "entry", { ...tick, memberId: absent.id });
+  assert.equal(weeklyScoreFor(club, absent.id, week.id).points, 0.5);
+  applyAction(club, actor, "entry", { memberId: absent.id, week: week.id, absent: true, note: "Sửa lại kết quả" });
+  assert.equal(weeklyScoreFor(club, absent.id, week.id).points, -0.5);
   applyAction(club, actor, "entry", { memberId: absent.id, week: week.id, excused: true });
   assert.match(club.logs[0].text, /vắng có phép/);
   applyAction(club, actor, "entry", { ...tick, memberId: absent.id });
@@ -360,7 +409,7 @@ test("Form removal detaches unused homework and requires explicit consent for ho
   assert.deepEqual(club.clubAssignments?.map(work => work.id), [empty.id]);
 });
 
-test("Meeting Forms grade the threshold and apply the configured present and excused rates once", () => {
+test("Meeting Forms confirm presence and apply the configured present and excused rates once", () => {
   const { club, admin, present, excused, absent, none, week, at, draft } = fixture();
   publishClubForm(club, admin, draft, at);
   publishClubForm(club, admin, draft, at + 1);
@@ -428,7 +477,7 @@ test("Closing a December meeting requires a passing slip, including when the wee
     const outcome = meetingResultEntry(week, entry);
     assert.equal(outcome.status, "absent");
     assert.equal(outcome.excused, false);
-    assert.equal(outcome.reason, "Chưa đạt phiếu điểm danh");
+    assert.equal(outcome.reason, "Chưa xác nhận tham gia họp");
     const score = weeklyScoreFor(club, entry.memberId, week.id);
     assert.equal(score.attended, 0);
     assert.equal(score.attendancePoints.meetingMissed, -0.5);

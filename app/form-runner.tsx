@@ -24,7 +24,7 @@ export function EntryResult({ result, maximum }: { result: FormResult; maximum: 
     {!!result.pending && <span>Chờ chấm {result.pending} câu</span>}
     {result.pass && <Badge status={result.pass === "pass" ? "attending" : result.pass === "fail" ? "absent" : "neutral"}>{resultLabels[result.pass]}</Badge>}
     {result.attendancePassed !== undefined && <Badge status={result.attendancePassed ? "attending" : "absent"}>
-      {result.attendancePassed ? "Đạt phiếu điểm danh" : "Chưa đạt phiếu điểm danh"}
+      {result.attendancePassed ? "Đã ghi nhận có mặt" : "Chưa ghi nhận tham gia họp"}
     </Badge>}
   </>;
 }

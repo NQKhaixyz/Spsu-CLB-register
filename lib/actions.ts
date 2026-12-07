@@ -8,7 +8,7 @@ import {
   adminMemberIds,
   canAssignDutyMember,
   canEditWeeklyScore,
-  canPassMeetingSlip,
+  canConfirmMeetingParticipation,
   meetingConfirmation,
   closeWeek,
   reopenWeek,
@@ -27,6 +27,8 @@ import {
   isRosterMember,
   isUpcomingShift,
   meetingNeedsSlip,
+  meetingPass,
+  meetingSlipPolicyApplies,
   meetingSlipPolicyStartMonth,
   newEntry,
   monthDays,
@@ -69,6 +71,7 @@ import { isFontId } from "./interface-fonts";
 import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
 import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
+import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
@@ -266,7 +269,7 @@ function applyClubAction(
     const e = w.entries.find((e) => e.memberId === me.id);
     check(e, "Bạn chưa có trong danh sách tuần này.");
     check(
-      !e.attendanceVerified,
+      !e.attendanceVerified && !(meetingSlipPolicyApplies(w.meetingDate) && meetingPass(e, w.meetingDate)),
       "Kết quả đã được BĐH ghi nhận. Liên hệ BĐH nếu cần điều chỉnh.",
     );
     if (data.status === "attending") {
@@ -497,6 +500,15 @@ function applyClubAction(
     note("Đổi thứ tự các tab của Đội");
     return;
   }
+  if (action === "setMeetingColumnOrder") {
+    const order = parseMeetingColumnOrder(data.order);
+    check(order, "Thứ tự cột chưa hợp lệ. Hãy tải lại trang.");
+    const current = meetingColumnOrder(club.meetingColumns);
+    if (order.every((column, index) => column === current[index])) return;
+    club.meetingColumns = order;
+    note("Đổi thứ tự cột danh sách họp");
+    return;
+  }
   if (action === "setSemesterScoreRange") {
     const from = typeof data.from === "string" ? data.from : "";
     const through = typeof data.through === "string" ? data.through : "";
@@ -662,20 +674,23 @@ function applyClubAction(
     if (typeof data.absent === "boolean") {
       e.absent = data.absent;
       e.status = data.absent ? "absent" : "attending";
+      if (!data.absent) e.excused = false;
     }
     if (typeof data.excused === "boolean") e.excused = data.excused;
-    const meetingRule = rulesFor(club, (w.meetingDate || w.id).slice(0, 7));
     if (typeof data.passed === "boolean") {
       check(
-        !data.passed || canPassMeetingSlip(e, meetingRule, w.meetingDate),
-        "Phiếu điểm danh chỉ tính cho người có mặt hoặc được ghi nhận vắng có phép theo quy tắc tháng.",
+        !data.passed || canConfirmMeetingParticipation(e, w.meetingDate),
+        "Chỉ xác nhận tham gia họp cho người có mặt trong buổi họp này.",
       );
       e.passed = data.passed;
       delete e.formPassed;
     }
-    if (e.absent && !canPassMeetingSlip(e, meetingRule, w.meetingDate)) e.passed = false;
+    if (data.passed !== true && (data.status === "absent" || data.absent === true || data.excused === true)) {
+      e.passed = false;
+      delete e.formPassed;
+    }
     check(!(w.closed && (data.status === "attending" || data.absent === false) && meetingNeedsSlip(w, e)),
-      "Cần ghi nhận đạt phiếu điểm danh trước khi chuyển sang tham gia.");
+      "Cần xác nhận tham gia họp trước khi ghi có mặt.");
     if (
       data.status !== undefined ||
       typeof data.absent === "boolean" ||
@@ -684,7 +699,7 @@ function applyClubAction(
     )
       e.attendanceVerified = true;
     const attendanceNote = confirmation === "passed"
-      ? `Ghi nhận đạt phiếu điểm danh cho ${member.name}${e.absent && e.excused ? " vắng có phép" : ""}`
+      ? `Xác nhận tham gia họp cho ${member.name}`
       : confirmation === "excused" ? `Xác nhận vắng có phép cho ${member.name}` : `Cập nhật điểm danh ${member.name}`;
     note(attendanceNote + (data.note ? `: ${str(data.note)}` : ""));
   } else if (action === "schedule") {

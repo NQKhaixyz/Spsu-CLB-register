@@ -109,7 +109,7 @@ export async function GET(request: Request) {
     if (format !== "xlsx" && format !== "csv") return json({ questions, stats });
     const members = new Map(user.club.members.map(m => [m.id, m]));
     const anonymous = form.settings?.recordName === false;
-    const headings = ["Thành viên", "MSSV", "Giờ nộp", "Điểm", "Câu chờ chấm", "Phiếu điểm danh", "Nhận xét",
+    const headings = ["Thành viên", "MSSV", "Giờ nộp", "Điểm", "Câu chờ chấm", "Tham gia họp", "Nhận xét",
       ...form.questions.map((q, index) => `${index + 1}. ${q.prompt}`), "Lượt", "Đúng", "Sai", "Kết quả"];
     const ids = [...new Set([...(anonymous ? [] : form.recipients), ...groups.keys()])];
     const statuses = { pass: "Đạt", fail: "Chưa đạt", pending: "Chờ chấm" };

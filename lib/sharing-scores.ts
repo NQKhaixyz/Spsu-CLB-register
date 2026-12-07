@@ -74,12 +74,12 @@ function pointSources(club: Club, relevant: ReadonlySet<string>): PointSource[] 
       if (!member || !isMemberOnDate(member, meeting.meetingDate)) continue;
       const outcome = meetingResultEntry(meeting, entry);
       const absent = meetingAbsence(meeting.closed, outcome);
-      const passed = meetingPass(outcome, rule, meeting.meetingDate);
+      const passed = meetingPass(outcome, meeting.meetingDate);
       if (!absent && !passed) continue;
       sources.push({ key: sharingSourceKey("meeting", meeting.id, entry.memberId), type: "meeting",
         memberId: entry.memberId, date: meeting.meetingDate, time: meeting.time, month,
         week: weekId(meeting.meetingDate),
-        points: meetingPassPoints(outcome, rule, meeting.meetingDate) -
+        points: meetingPassPoints(entry, rule, meeting.meetingDate) -
           (absent ? rule.C * scorePenaltyMultiplier(member, meeting.meetingDate, rule.executivePenaltyMultiplier) : 0) });
     }
   }

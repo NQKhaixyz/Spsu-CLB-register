@@ -2,33 +2,32 @@
 
 import { useState } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
-import type { FormAudience } from "../lib/club-forms";
 import { committeeKinds, committeeLabels, type CommitteeKind } from "../lib/committees";
-import { workGroupMembers } from "../lib/work-audience";
+import { meetingAudienceLabels, workGroupMembers, type WorkAudience } from "../lib/work-audience";
 import { Button, Field } from "./ui";
 
 export function WorkRecipientFields({ audience, onAudience, members, committees, onCommittees, picked, onPicked,
-  allowMeeting, eligibleIds, groupCount, label = "Gửi đến" }: {
-  audience: FormAudience;
-  onAudience: (audience: FormAudience) => void;
+  eligibleIds, groupCount, label = "Gửi đến" }: {
+  audience: WorkAudience;
+  onAudience: (audience: WorkAudience) => void;
   members: Member[];
   committees: CommitteeKind[];
   onCommittees: (committees: CommitteeKind[]) => void;
   picked: string[];
   onPicked: (ids: string[]) => void;
-  allowMeeting?: boolean;
   eligibleIds?: ReadonlySet<string>;
   groupCount?: number;
   label?: string;
 }) {
   return <>
     <Field label={label}>
-      <select aria-label={label} value={audience} onChange={event => onAudience(event.target.value as FormAudience)}>
+      <select aria-label={label} value={audience} onChange={event => onAudience(event.target.value as WorkAudience)}>
         <option value="all">Tất cả thành viên</option>
         <option value="committees">Theo ban</option>
         <option value="members">Thành viên được chọn</option>
-        {allowMeeting && <option value="meeting">Người đăng ký họp</option>}
-        <option value="meetingAbsent">Thành viên xin vắng</option>
+        <optgroup label="Theo buổi họp">
+          {Object.entries(meetingAudienceLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </optgroup>
       </select>
     </Field>
     {audience === "committees" && <fieldset className="form-recipient-list">
@@ -79,7 +78,7 @@ export function WorkPeoplePicker({ label, members, picked, onPicked, eligibleIds
   </>;
 }
 
-export function AbsenceRecipientFields({ weeks, weekId, onWeek, members, recipientIds }: {
+export function MeetingRecipientFields({ weeks, weekId, onWeek, members, recipientIds }: {
   weeks: Week[]; weekId: string; onWeek: (id: string) => void; members: Member[]; recipientIds?: string[];
 }) {
   const meetings = weeks.filter(week => week.meetingDate && !week.cancelled).sort((a, b) => b.id.localeCompare(a.id));
@@ -94,8 +93,8 @@ export function AbsenceRecipientFields({ weeks, weekId, onWeek, members, recipie
       </select>
     </Field>
     {recipientIds && (recipients.size ? <details className="advanced-form-settings">
-      <summary>{recipients.size} thành viên xin vắng</summary>
+      <summary>{recipients.size} người nhận</summary>
       <ul>{members.filter(member => recipients.has(member.id)).map(member => <li key={member.id}>{member.name}</li>)}</ul>
-    </details> : <p className="hint" role="status">Buổi họp này chưa có thành viên xin vắng</p>)}
+    </details> : <p className="hint" role="status">Nhóm này chưa có người nhận</p>)}
   </>;
 }

@@ -65,7 +65,7 @@ export function formTemplateContent(club: Club, member: Member | undefined, data
   if (settings) delete settings.anyone;
   const threshold = data.threshold;
   requireForm(threshold === undefined || (mode === "quiz" && typeof threshold === "number" && Number.isInteger(threshold) &&
-    threshold >= 0 && threshold <= autoQuestionCount(questions)), "Kiểm tra lại số câu đúng để đạt phiếu điểm danh");
+    threshold >= 0 && threshold <= autoQuestionCount(questions)), "Kiểm tra lại số câu đúng để ghi nhận tham gia họp");
   const descriptionEmphasis = parseWorkEmphasis(data.description, data.descriptionEmphasis);
   return { title, description, descriptionEmphasis, mode, questions, settings, showResults: mode === "quiz" && data.showResults !== false, threshold };
 }

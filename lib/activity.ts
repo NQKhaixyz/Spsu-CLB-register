@@ -36,6 +36,7 @@ const reservedScoreCriterionNames = new Set([
   ...committeeKinds.map(committeeScoreLabel),
   retiredScoreCriteriaLabel, creditScoreLabel, "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
+  "Tham gia họp", "Điểm tham gia họp",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",
 ].map(scoreCriterionNameKey));
 // Historical awards can still reference a retired committee and its rate.

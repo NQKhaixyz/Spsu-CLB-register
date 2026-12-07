@@ -1,7 +1,24 @@
-import { isMemberOnDate, type Member, type Week } from "./club";
+import { isMeetingPresent, isMemberOnDate, meetingResultEntry, type Member, type Week } from "./club";
 import { committeeKinds, isCommitteeKind, memberCommittees, type CommitteeKind } from "./committees";
 
-export type WorkAudience = "members" | "all" | "committees" | "meetingAbsent";
+export const meetingAudienceLabels = {
+  meetingAll: "Tất cả trong danh sách họp",
+  meeting: "Người đăng ký họp",
+  meetingRegistered: "Đăng ký tham gia",
+  meetingPresent: "Có mặt",
+  meetingAbsent: "Xin vắng",
+  meetingAllAbsent: "Vắng (tất cả)",
+  meetingExcused: "Vắng có phép",
+  meetingUnexcused: "Vắng không phép",
+  meetingUnregistered: "Chưa đăng ký",
+  meetingPending: "Chưa xử lý",
+} as const;
+export type MeetingAudience = keyof typeof meetingAudienceLabels;
+export type WorkAudience = "members" | "all" | "committees" | MeetingAudience;
+export const isMeetingAudience = (value: unknown): value is MeetingAudience =>
+  typeof value === "string" && Object.hasOwn(meetingAudienceLabels, value);
+export const isWorkAudience = (value: unknown): value is WorkAudience =>
+  value === "all" || value === "committees" || value === "members" || isMeetingAudience(value);
 export const canReceiveWork = (member: Member) => member.role === "member" && member.active && !!member.userId;
 
 export function selectedWorkCommittees(value: unknown): CommitteeKind[] {
@@ -14,14 +31,33 @@ export function workGroupMembers(members: Member[], committees?: readonly Commit
     (!committees || memberCommittees(member).some(kind => committees.includes(kind))));
 }
 
-export function meetingAbsenceRecipients(members: Member[], weeks: Week[], weekId: string | undefined,
-  existing?: { audience?: string; recipientWeek?: string; recipients?: string[]; draft?: boolean }) {
+export function meetingWorkRecipients(members: Member[], weeks: Week[], audience: MeetingAudience, weekId: string | undefined,
+  existing?: { audience?: WorkAudience; recipientWeek?: string; attendance?: { week: string }; recipients?: string[]; draft?: boolean }) {
   if (!weekId) return;
-  if (existing?.audience === "meetingAbsent" && existing.recipientWeek === weekId && !existing.draft && existing.recipients)
+  if (existing?.audience === audience && (existing.recipientWeek ?? existing.attendance?.week) === weekId &&
+      !existing.draft && existing.recipients)
     return existing.recipients;
   const week = weeks.find(item => item.id === weekId);
   if (!week?.meetingDate || week.cancelled) return;
-  const excused = new Set(week.entries.filter(entry => entry.status === "absent" && entry.excused).map(entry => entry.memberId));
-  return members.filter(member => excused.has(member.id) && canReceiveWork(member) && isMemberOnDate(member, week.meetingDate))
+  const savedRegistrations = new Map(week.closingSnapshot?.before.map(entry => [entry.memberId, entry]));
+  const recipients = new Set(week.entries.filter(entry => {
+    const registration = savedRegistrations.get(entry.memberId) ?? entry;
+    const outcome = meetingResultEntry(week, entry);
+    const absent = outcome.absent || outcome.status === "absent";
+    const requestedAbsence = registration.status === "absent" && registration.excused;
+    switch (audience) {
+      case "meetingAll": return true;
+      case "meeting": return registration.status === "attending" || requestedAbsence;
+      case "meetingRegistered": return registration.status === "attending";
+      case "meetingPresent": return isMeetingPresent(week, entry);
+      case "meetingAbsent": return requestedAbsence;
+      case "meetingAllAbsent": return absent;
+      case "meetingExcused": return absent && outcome.excused;
+      case "meetingUnexcused": return absent && !outcome.excused;
+      case "meetingUnregistered": return registration.status === "unregistered";
+      case "meetingPending": return registration.status === "pending";
+    }
+  }).map(entry => entry.memberId));
+  return members.filter(member => recipients.has(member.id) && canReceiveWork(member) && isMemberOnDate(member, week.meetingDate))
     .map(member => member.id);
 }

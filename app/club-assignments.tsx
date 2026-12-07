@@ -87,7 +87,7 @@ function WorkRow({ entry, isAdmin, onNavigate }: { entry: WorkListEntry; isAdmin
   let status: string;
   if (entry.area === "form") {
     const item = entry.item;
-    const type = item.attendance ? "Phiếu điểm danh" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra";
+    const type = item.attendance ? "Tham gia họp" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra";
     description = `Form · ${type} · ${item.questions.length} câu`;
     status = isAdmin ? item.draft ? "Bản nháp" : `${item.results?.length ?? 0} lượt nộp`
       : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp";

@@ -3,7 +3,7 @@ import { assignmentActivityReason, cbhtActivityRule, previewAssignmentActivity, 
   type AssignmentActivityRecord, type AssignmentActivityRule, type AssignmentActivitySummary } from "./assignment-activity";
 import { canChangeMonthlyScore } from "./score-deadlines";
 import type { CommitteeKind } from "./committees";
-import { canReceiveWork, meetingAbsenceRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
+import { canReceiveWork, isMeetingAudience, isWorkAudience, meetingWorkRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
 import { formClosure } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
@@ -168,22 +168,23 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const existing = club.clubAssignments?.find(item => item.id === id);
   requireAssignment(!editing || existing, "Không tìm thấy bài tập.", 404);
   const audience = data.audience ?? "members";
-  requireAssignment(audience === "members" || audience === "all" || audience === "committees" || audience === "meetingAbsent", "Chọn đối tượng nhận bài tập.");
+  requireAssignment(isWorkAudience(audience), "Chọn đối tượng nhận bài tập.");
   const committees = audience === "committees" ? selectedWorkCommittees(data.committees) : undefined;
-  const recipientWeek = audience === "meetingAbsent" && typeof data.week === "string" ? data.week : undefined;
+  const byMeeting = isMeetingAudience(audience);
+  const recipientWeek = byMeeting && typeof data.week === "string" ? data.week : undefined;
   const sameGroup = existing && !existing.draft && existing.audience === audience && existing.committees?.join() === committees?.join() &&
     existing.recipientWeek === recipientWeek;
   let requested: unknown = data.recipients;
   if (audience !== "members") {
     if (existing && (!editing || sameGroup)) requested = existing.recipients;
-    else if (audience === "meetingAbsent") {
-      requested = meetingAbsenceRecipients(club.members, club.weeks, recipientWeek);
+    else if (byMeeting) {
+      requested = meetingWorkRecipients(club.members, club.weeks, audience, recipientWeek);
       requireAssignment(requested, "Chọn buổi họp đã đặt lịch và chưa hủy");
     } else requested = workGroupMembers(club.members, committees).map(member => member.id);
   }
   requireAssignment(Array.isArray(requested) && requested.every(item => typeof item === "string"), "Chọn người nhận hợp lệ");
-  requireAssignment(requested.length > 0 || (draft && audience === "meetingAbsent"), audience === "meetingAbsent"
-    ? "Buổi họp này chưa có thành viên xin vắng để giao bài" : "Chọn ít nhất một thành viên để giao bài.");
+  requireAssignment(requested.length > 0 || (draft && byMeeting), byMeeting
+    ? "Nhóm đã chọn chưa có người nhận trong buổi họp này." : "Chọn ít nhất một thành viên để giao bài.");
   const recipients = [...new Set<string>(requested)].sort();
   const requestedGraders = data.graders ?? existing?.graders ?? [];
   requireAssignment(Array.isArray(requestedGraders) && requestedGraders.every(id => typeof id === "string" &&

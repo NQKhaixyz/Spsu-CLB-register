@@ -1537,7 +1537,7 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  const summary=book.getWorksheet("Tổng hợp tháng")!;
  const headers=summary.getRow(3).values as string[];
  assert.deepEqual(headers.slice(-12),["Sáng kiến (lượt)","Điểm sáng kiến","Đồng đẳng viên (lượt)","Điểm đồng đẳng viên","Sự kiện (lượt)","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm tích cực","Điểm riêng","Điểm trừ","Lý do"]);
- assert.deepEqual(["Điểm phiếu điểm danh","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
+ assert.deepEqual(["Điểm tham gia họp","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  assert.equal(summary.getCell("H4").value,1);
  assert.equal(summary.getCell("I4").value,44);

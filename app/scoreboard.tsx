@@ -50,7 +50,7 @@ const attendanceMetrics = {
   dutyMissed: { label: "Vắng trực không phép", unit: "ca" },
   attended: { label: "Có mặt tại họp", unit: "buổi" },
   meetingMissed: { label: "Vắng họp không phép", unit: "buổi" },
-  passed: { label: "Đạt phiếu điểm danh", unit: "phiếu" },
+  passed: { label: "Tham gia họp", unit: "buổi" },
   lateCount: { label: "Đi muộn", unit: "lượt" },
 } as const;
 const weekDetailOrder = ["completed", "dutyMissed", "attended", "meetingMissed", "passed", "lateCount"] as const;
@@ -60,7 +60,7 @@ const weeklyColumns = [
   { key: "completed", label: "Trực đủ" },
   { key: "dutyMissed", label: "Vắng trực" },
   { key: "meetingMissed", label: "Vắng họp" },
-  { key: "passed", label: "Đạt phiếu điểm danh" },
+  { key: "passed", label: "Tham gia họp" },
   { key: "lateCount", label: "Đi muộn" },
 ] as const;
 const monthlyColumns = [
@@ -69,7 +69,7 @@ const monthlyColumns = [
   { key: "lateCount", label: "Đi muộn" },
   { key: "lateDeduction", label: "Trừ đi muộn" },
   { key: "meetingMissed", label: "Vắng họp không phép", start: true },
-  { key: "passed", label: "Đạt phiếu điểm danh" },
+  { key: "passed", label: "Tham gia họp" },
 ] as const;
 
 const reservedScoreHeadings = [
@@ -245,7 +245,7 @@ export function Scoreboard({ title, period, reportMonth, rows, memberId, scope, 
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}
         description={adminReport
-          ? "Điểm họp và phiếu điểm danh theo ngày họp, điểm trực theo ngày trực. Sự kiện hiển thị điểm đã duyệt"
+          ? "Điểm họp theo ngày họp, điểm trực theo ngày trực. Sự kiện hiển thị điểm đã duyệt"
           : `${rated.length ? rated.map(kind => activityLabels[kind]).join(", ") + " hiển thị số lượt. " : ""}Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`}
         action={memberId && (
           <div className="table-tabs score-scope" role="group" aria-label="Phạm vi bảng điểm">

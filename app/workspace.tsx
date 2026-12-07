@@ -14,6 +14,7 @@ import { displayMessage } from "../lib/display-message";
 import { resolveFont } from "../lib/interface-fonts";
 import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabs, sidebarTabLabels, teamSidebarOrder, type SidebarTab } from "../lib/workspace-navigation";
+import { meetingColumnLabels, meetingColumnOrder, type MeetingColumn } from "../lib/meeting-columns";
 import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabel } from "../lib/member-positions";
 import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
@@ -52,7 +53,7 @@ import CreditItems from "./credit-items";
 import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-notifications";
 import type { InboxNotification } from "../lib/feedback-notifications";
 import { AcademicWeekSettings } from "./academic-week-settings";
-import { TeamSidebarSettings } from "./team-sidebar-settings";
+import { ItemOrderForm, TeamSidebarSettings } from "./team-sidebar-settings";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import { isBulletinId } from "../lib/bulletin";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
@@ -119,13 +120,14 @@ import {
   addDays,
   canAssignDutyMember,
   canEditWeeklyScore,
-  canPassMeetingSlip,
+  canConfirmMeetingParticipation,
   meetingConfirmation,
   dateLabel,
   dutyLocationFor,
   dutyLocationLabel,
   dutyLocationLimit,
   dutyNames,
+  isMeetingPresent,
   monthDays,
   monthLabel,
   meetingNeedsSlip,
@@ -235,8 +237,8 @@ const scoreRateFields = [
   ["D", "Trừ mỗi lượt đi muộn"],
 ] as const;
 const meetingRateFields = [
-  ["E", "Có mặt và đạt phiếu · Điểm cộng"],
-  ["F", "Vắng có phép và đạt phiếu · Điểm cộng"],
+  ["E", "Tham gia họp · Điểm cộng"],
+  ["F", "Tham gia họp sau khi xin vắng có phép · Điểm cộng"],
   ["C", "Vắng không phép · Điểm trừ"],
 ] as const;
 const digits = (number: number) => String(number).padStart(2, "0");
@@ -804,7 +806,6 @@ export default function Workspace() {
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
   const meetingResultThrough = addDays(week.id, 6);
   const canEditMeetingResult = canChangeScoreThrough(meetingResultThrough);
-  const meetingRule = rulesFor(club, (week.meetingDate || week.id).slice(0, 7));
   const weeklyScores = (view.weeklyScores ?? []).filter(score => score.week === week.id);
   const currentWeek = club.weeks.find((w) => w.id === currentMonday) ?? club.weeks.at(-1)!;
   const findMember = (id: string) => memberIdentity.members.get(id);
@@ -918,7 +919,9 @@ export default function Workspace() {
   }
   function closeWeekDialog() {
     const noSlipCount = week.entries.filter(entry => meetingNeedsSlip(week, entry)).length;
-    const n = count("pending") + count("unregistered") + noSlipCount;
+    const pendingCount = week.entries.filter(entry => meetingRegistrationStatus(week, entry) === "pending").length;
+    const unregisteredCount = week.entries.filter(entry => meetingRegistrationStatus(week, entry) === "unregistered").length;
+    const n = pendingCount + unregisteredCount + noSlipCount;
     setModal({
       title: "Chốt cuộc họp",
       description: `Tuần ${dateLabel(week.id)} – ${dateLabel(addDays(week.id, 6), true)}`,
@@ -929,15 +932,14 @@ export default function Workspace() {
             <div>
               <strong>{n} thành viên sẽ chuyển sang vắng</strong>
               <p>
-                Gồm {count("pending")} yêu cầu chưa xử lý và{" "}
-                {count("unregistered")} người chưa đăng ký
+                Gồm {pendingCount} yêu cầu chưa xử lý và{" "}
+                {unregisteredCount} người chưa đăng ký
               </p>
-              {noSlipCount > 0 && <p>{noSlipCount} người đăng ký tham gia chưa đạt phiếu sẽ được ghi vắng không phép</p>}
+              {noSlipCount > 0 && <p>{noSlipCount} người chưa xác nhận tham gia họp sẽ được ghi vắng không phép</p>}
             </div>
           </div>
           <p className="dialog-copy">
-            Hãy rà soát ô vắng thực tế, có phép và đạt phiếu điểm danh trước khi chốt,
-            sau khi chốt, thành viên không thể tự sửa đăng ký
+            Rà soát các ô Vắng, Có phép và Tham gia họp trước khi chốt.
           </p>
           <div className="form-footer">
             <Button variant="secondary" onClick={closeModal}>
@@ -1587,6 +1589,7 @@ export default function Workspace() {
     );
   }
   function meetingTable(preview = false) {
+    const columnOrder = meetingColumnOrder(club.meetingColumns);
     const searchText = search.trim().toLocaleLowerCase("vi");
     const result = week.entries.filter((e) => {
       const m = findMember(e.memberId);
@@ -1614,15 +1617,22 @@ export default function Workspace() {
                 Xem danh sách
               </LinkButton>
             ) : (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setMonth((week.meetingDate || week.id).slice(0, 7));
-                  go("reports");
-                }}
-              >
-                <FileSpreadsheet size={16} /> Báo cáo
-              </Button>
+              <div className="activity-actions">
+                <Button variant="secondary" onClick={() => setModal({
+                  title: "Thứ tự cột danh sách họp",
+                  content: <ItemOrderForm order={columnOrder} labels={meetingColumnLabels} busy={busy}
+                    onSave={order => act("setMeetingColumnOrder", { order }, "Đã lưu thứ tự cột")} />,
+                })}>Thứ tự cột</Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setMonth((week.meetingDate || week.id).slice(0, 7));
+                    go("reports");
+                  }}
+                >
+                  <FileSpreadsheet size={16} /> Báo cáo
+                </Button>
+              </div>
             )
           }
         />
@@ -1668,12 +1678,10 @@ export default function Workspace() {
             <thead>
               <tr>
                 <th className="number-cell">STT</th>
-                <th>THÀNH VIÊN</th>
-                <th>MSSV</th>
-                <th>TRẠNG THÁI</th>
-                <th className="center">VẮNG</th>
-                <th className="center">CÓ PHÉP</th>
-                <th className="center">ĐẠT PHIẾU ĐIỂM DANH</th>
+                {columnOrder.map(column => <th key={column} scope="col"
+                  className={["absent", "excused", "participation"].includes(column) ? "center" : undefined}>
+                  {meetingColumnLabels[column]}
+                </th>)}
                 <th />
               </tr>
             </thead>
@@ -1683,74 +1691,64 @@ export default function Workspace() {
                 if (!m) return null;
                 const outcome = meetingResultEntry(week, e);
                 const status = outcome.absent ? "absent" : outcome.status;
-                const statusLabel = status === "absent" && week.closed ? (outcome.excused ? "Vắng có phép" : "Vắng không phép")
-                  : status === "absent" && e.attendanceVerified ? "Đã ghi nhận vắng" : statusNames[status];
+                const recorded = week.closed || outcome.attendanceVerified;
+                const statusLabel = isMeetingPresent(week, e) ? "Có mặt"
+                  : recorded && status === "absent" ? (outcome.excused ? "Vắng có phép" : "Vắng không phép") : statusNames[status];
                 const reason = status === "pending" ? e.request || e.reason : status === "absent" ? outcome.reason : "";
-                const confirmSlipWithPresence = week.closed && meetingSlipPolicyApplies(week.meetingDate) && !e.passed && !e.formPassed;
+                const needsConfirmation = meetingSlipPolicyApplies(week.meetingDate) && !meetingPass(e, week.meetingDate);
+                const cells: Record<MeetingColumn, ReactNode> = {
+                  member: <td key="member">
+                    <div className="person-cell">
+                      <Avatar memberId={m.id} name={m.name} photoId={m.avatarId} index={club.members.indexOf(m)} />
+                      <span>
+                        <MemberName as="strong" memberId={m.id} />
+                        <small>{memberRoleLabel(m)}</small>
+                      </span>
+                    </div>
+                  </td>,
+                  studentId: <td key="studentId" className="muted mono">{m.studentId}</td>,
+                  status: <td key="status">
+                    <Badge status={status}>{statusLabel}</Badge>
+                    {reason && <small className="meeting-status-reason" title={reason}>{reason}</small>}
+                  </td>,
+                  absent: <td key="absent" className="center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Vắng: ${m.name}`}
+                      checked={!!outcome.absent}
+                      disabled={busy || week.cancelled || !canEditMeetingResult || (outcome.absent && week.closed && needsConfirmation)}
+                      title={outcome.absent && week.closed && needsConfirmation ? "Tích Tham gia họp để ghi nhận có mặt" : undefined}
+                      onChange={(ev) => updateEntry(e, { absent: ev.target.checked })}
+                    />
+                  </td>,
+                  excused: <td key="excused" className="center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Có phép: ${m.name}`}
+                      checked={outcome.excused}
+                      disabled={
+                        busy ||
+                        week.cancelled ||
+                        !canEditMeetingResult ||
+                        (!outcome.absent && !["absent", "pending"].includes(outcome.status))
+                      }
+                      onChange={(ev) => updateEntry(e, { excused: ev.target.checked })}
+                    />
+                  </td>,
+                  participation: <td key="participation" className="center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Tham gia họp: ${m.name}`}
+                      checked={meetingPass(outcome, week.meetingDate)}
+                      disabled={busy || week.cancelled || !canEditMeetingResult || !canConfirmMeetingParticipation(e, week.meetingDate)}
+                      onChange={(ev) => updateEntry(e, { passed: ev.target.checked })}
+                    />
+                  </td>,
+                };
                 return (
                   <tr key={e.memberId}>
-                    <td className="number-cell">
-                      {digits(safePage * perPage + i + 1)}
-                    </td>
-                    <td>
-                      <div className="person-cell">
-                        <Avatar memberId={m.id} name={m.name} photoId={m.avatarId} index={club.members.indexOf(m)} />
-                        <span>
-                          <MemberName as="strong" memberId={m.id} />
-                          <small>{memberRoleLabel(m)}</small>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="muted mono">{m.studentId}</td>
-                    <td>
-                      <Badge status={status}>{statusLabel}</Badge>
-                      {reason && <small className="meeting-status-reason" title={reason}>{reason}</small>}
-                    </td>
-                    <td className="center">
-                      <input
-                        type="checkbox"
-                        aria-label={`Vắng: ${m.name}`}
-                        checked={!!outcome.absent}
-                        disabled={busy || week.cancelled || !canEditMeetingResult || (outcome.absent && confirmSlipWithPresence)}
-                        title={outcome.absent && confirmSlipWithPresence ? "Cần đạt phiếu điểm danh để ghi nhận có mặt" : undefined}
-                        onChange={(ev) =>
-                          updateEntry(e, { absent: ev.target.checked })
-                        }
-                      />
-                    </td>
-                    <td className="center">
-                      <input
-                        type="checkbox"
-                        aria-label={`Có phép: ${m.name}`}
-                        checked={outcome.excused}
-                        disabled={
-                          busy ||
-                          week.cancelled ||
-                          !canEditMeetingResult ||
-                          (!outcome.absent &&
-                            !["absent", "pending"].includes(e.status))
-                        }
-                        onChange={(ev) =>
-                          updateEntry(e, { excused: ev.target.checked })
-                        }
-                      />
-                    </td>
-                    <td className="center">
-                      <input
-                        type="checkbox"
-                        aria-label={`Đạt phiếu điểm danh: ${m.name}`}
-                        checked={meetingPass(outcome, meetingRule, week.meetingDate)}
-                        disabled={
-                          busy ||
-                          week.cancelled ||
-                          !canEditMeetingResult ||
-                          !canPassMeetingSlip(e, meetingRule, week.meetingDate)
-                        }
-                        onChange={(ev) =>
-                          updateEntry(e, { passed: ev.target.checked })
-                        }
-                      />
-                    </td>
+                    <td className="number-cell">{digits(safePage * perPage + i + 1)}</td>
+                    {columnOrder.map(column => cells[column])}
                     <td>
                       <button
                         className="icon-button"
@@ -1764,7 +1762,7 @@ export default function Workspace() {
                                 <div className="detail-lines">
                                   <p>
                                     <span>Lý do vắng</span>
-                                    {outcome.reason || "Chưa có"}
+                                    {e.reason || outcome.reason || "Chưa có"}
                                   </p>
                                   <p>
                                     <span>Yêu cầu đổi đăng ký</span>
@@ -1781,12 +1779,12 @@ export default function Workspace() {
                                     updateEntry(e, {
                                       status: "attending",
                                       absent: false,
-                                      ...(confirmSlipWithPresence ? { passed: true } : {}),
+                                      ...(needsConfirmation ? { passed: true } : {}),
                                     });
                                   }}
                                   disabled={week.cancelled || !canEditMeetingResult}
                                 >
-                                  {confirmSlipWithPresence ? "Ghi nhận có mặt và đạt phiếu" : "Ghi nhận có mặt"}
+                                  {needsConfirmation ? "Xác nhận tham gia họp" : "Ghi nhận có mặt"}
                                 </Button>
                               </>
                             ),
@@ -2744,9 +2742,9 @@ export default function Workspace() {
             color="purple"
           />
           <Stat
-            title="Lượt đạt phiếu điểm danh"
+            title="Lượt tham gia họp"
             value={total.reduce((a, s) => a + s.passed, 0)}
-            description={`Có mặt đạt phiếu +${formatScore(rule.E)}${rule.F === undefined ? "" : ` · Vắng có phép đạt phiếu +${formatScore(rule.F)}`}`}
+            description={`+${formatScore(rule.E)} điểm mỗi lượt`}
             icon={ClipboardCheck}
             color="amber"
           />
@@ -2764,12 +2762,12 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × trực đủ − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + điểm phiếu điểm danh + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm tích cực + điểm riêng − điểm trừ
+            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm tích cực + điểm riêng − điểm trừ
             {total.some(row => row.assignmentActivityPoints !== undefined) && " + điểm bài tập"}
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
-            A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}{rule.F === undefined ? "" : ` · F = ${formatScore(rule.F)}`}
+            A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
@@ -2834,15 +2832,12 @@ export default function Workspace() {
 
   function scoreRules() {
     const rule = rulesFor(club, month);
-    const slipPolicy = month >= meetingSlipPolicyStartMonth;
+    const meetingPolicy = month >= meetingSlipPolicyStartMonth;
     const criteria = visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1)!);
-    const rates = [
-      ...scoreRateFields,
-      ...meetingRateFields.filter(([key]) => slipPolicy || key !== "F"),
-    ].map(([key, label]) => ({
+    const rates = [...scoreRateFields, ...meetingRateFields.filter(([key]) => key !== "F" || meetingPolicy)].map(([key, label]) => ({
       id: key,
-      label: !slipPolicy && key === "E" ? "Điểm cộng mỗi phiếu đạt" : label,
-      value: key === "F" && rule.F === undefined ? "Chưa áp dụng" : `${formatScore(rule[key] ?? 0)} điểm`,
+      label,
+      value: `${formatScore(rule[key] ?? (key === "F" ? rule.E : 0))} điểm`,
     }));
     return (
       <>
@@ -2855,7 +2850,7 @@ export default function Workspace() {
               {rates.map(({ id, label, value }) => (
                 <tr key={id}><th scope="row">{label}</th><td>{value}</td></tr>
               ))}
-              {slipPolicy && <tr><th scope="row">Vắng có phép và chưa đạt phiếu</th><td>0 điểm</td></tr>}
+              {meetingPolicy && <tr><th scope="row">Vắng có phép</th><td>0 điểm</td></tr>}
               {month >= executivePenaltyStartDate.slice(0, 7) && (
                 <tr>
                   <th scope="row">Hệ số trừ điểm ban Điều hành</th>
@@ -2884,7 +2879,8 @@ export default function Workspace() {
   function settings() {
     const ruleMonth = month;
     const historicalRule = ruleMonth < currentMonth;
-    const usesExcusedSlipRate = ruleMonth >= meetingSlipPolicyStartMonth;
+    const meetingPolicy = ruleMonth >= meetingSlipPolicyStartMonth;
+    const meetingFields = meetingRateFields.filter(([key]) => key !== "F" || meetingPolicy);
     const rule = rulesFor(club, ruleMonth);
     const criteria = activeScoreCriteria(club);
     const rated = activeRatedActivities(club);
@@ -2960,14 +2956,14 @@ export default function Workspace() {
           <section className="panel settings-card">
             <PanelHead
               title="Hệ số điểm"
-              description="Mức điểm cho kết quả trực, họp và phiếu điểm danh"
+              description="Mức điểm cho kết quả trực và họp"
             />
             <form
               onSubmit={(e) => {
                 const f = getForm(e);
                 if (historicalRule) return;
-                const coefficients = Object.fromEntries([...scoreRateFields, ...meetingRateFields]
-                  .filter(([key]) => usesExcusedSlipRate || key !== "F").map(([key]) => [key, parseScoreInput(f[key])]));
+                const coefficients = Object.fromEntries([...scoreRateFields, ...meetingFields]
+                  .map(([key]) => [key, parseScoreInput(f[key])]));
                 const activities = Object.fromEntries(rated.map(k => [k, parseScoreInput(f["activity-" + k])]));
                 const executivePenaltyMultiplier = parseScoreInput(f.executivePenaltyMultiplier);
                 if (![...Object.values(coefficients), ...Object.values(activities), executivePenaltyMultiplier].every(value => value >= 0 && value <= 100000)) {
@@ -3000,15 +2996,15 @@ export default function Workspace() {
                     </Field>
                   ))}
                 </div>
-                <h3>Họp và phiếu điểm danh</h3>
+                <h3>Họp</h3>
                 <div className="rule-fields">
-                  {meetingRateFields.filter(([key]) => usesExcusedSlipRate || key !== "F").map(([key, label]) => (
-                    <Field key={key} label={!usesExcusedSlipRate && key === "E" ? "Điểm cộng mỗi phiếu đạt" : label}>
-                      <ScoreInput name={key} defaultValue={rule[key] ?? 0} required />
+                  {meetingFields.map(([key, label]) => (
+                    <Field key={key} label={label}>
+                      <ScoreInput name={key} defaultValue={rule[key] ?? (key === "F" ? rule.E : 0)} required />
                     </Field>
                   ))}
                 </div>
-                {usesExcusedSlipRate && <p className="hint">Buổi họp từ tháng 12/2026 tính có mặt khi đạt phiếu. Vắng có phép và chưa đạt phiếu tính 0 điểm</p>}
+                {meetingPolicy && <p className="hint">Đạt Form ghi nhận có mặt và cộng điểm tham gia họp. Vắng có phép tính 0 điểm.</p>}
                 <Field label="Hệ số trừ điểm ban Điều hành" hint="Áp dụng khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc bị trừ điểm do vi phạm">
                   <ScoreInput name="executivePenaltyMultiplier" defaultValue={rule.executivePenaltyMultiplier} required />
                 </Field>
@@ -3151,9 +3147,9 @@ export default function Workspace() {
       {!cancelled && meetingActivityFacts(meeting)}
       {!cancelled && ownEntry && (
         <div className="meeting-own-status">
-          {recorded ? <Badge status={ownEntry.absent ? "absent" : "attending"}>
-            {ownEntry.absent ? ownEntry.excused ? "Vắng có phép" : "Vắng không phép" : "Có mặt"}
-          </Badge> : <Badge status={ownEntry.status} />}
+          {isMeetingPresent(meeting, ownEntry) ? <Badge status="attending">Có mặt</Badge>
+            : recorded && ownEntry.absent ? <Badge status="absent">{ownEntry.excused ? "Vắng có phép" : "Vắng không phép"}</Badge>
+            : <Badge status={ownEntry.status} />}
           {ownEntry.reason && <span>{ownEntry !== registration ? ownEntry.reason : `Lý do xin vắng đã gửi: ${ownEntry.reason}`}</span>}
         </div>
       )}
@@ -3352,7 +3348,7 @@ export default function Workspace() {
               <span>TỔNG ĐIỂM THÁNG</span>
               <strong>{formatSignedBoardScore(mine.points)}</strong>
               <p>
-                {mine.completed} ca trực đủ · {mine.passed} lượt đạt phiếu điểm danh
+                {mine.completed} ca trực đủ · {mine.passed} lượt tham gia họp
               </p>
               <p>
                 {mine.dutyMissed} lượt vắng trực không phép ·{" "}
@@ -3395,22 +3391,13 @@ export default function Workspace() {
                   </div>
                   {w.cancelled ? (
                     <Badge status="neutral">Không tổ chức họp</Badge>
-                  ) : w.closed ? (
-                    <Badge status={e.absent ? "absent" : "attending"}>
-                      {e.absent
-                        ? e.excused
-                          ? "Vắng có phép"
-                          : "Vắng không phép"
-                        : "Có mặt"}
-                    </Badge>
+                  ) : isMeetingPresent(w, e) ? (
+                    <Badge status="attending">Có mặt</Badge>
+                  ) : (w.closed || e.attendanceVerified) && e.absent ? (
+                    <Badge status="absent">{e.excused ? "Vắng có phép" : "Vắng không phép"}</Badge>
                   ) : (
                     <Badge status={e.status} />
                   )}
-                  {meetingPass(e, rulesFor(club, (w.meetingDate || w.id).slice(0, 7)), w.meetingDate) ? (
-                    <span className="green-text">
-                      <Check size={14} /> Đạt phiếu điểm danh
-                    </span>
-                  ) : null}
                 </div>
               ) : null;
             })}

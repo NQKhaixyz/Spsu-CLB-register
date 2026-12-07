@@ -14,6 +14,7 @@ import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembe
 import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
 import type { StoredSidebarTab } from "./workspace-navigation";
+import type { MeetingColumn } from "./meeting-columns";
 import type { MemberPosition } from "./member-positions";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
@@ -168,6 +169,7 @@ export type AvailabilitySettings = AcademicWeekAnchor & {
 export type Club = {
   ownerId: string;
   sidebarOrder?: StoredSidebarTab[];
+  meetingColumns?: MeetingColumn[];
   semesterScoreRange?: SemesterScoreRange;
   semesterScoreDraft?: SemesterScoreRange;
   academicWeekAnchors?: AcademicWeekAnchor[];
@@ -500,7 +502,7 @@ export function closeWeek(week: Week, adminIds?: ReadonlySet<string>) {
       e.excused = false;
     }
     if (e.status === "absent") e.absent = true;
-    if (e.absent && (!e.excused || !meetingSlipPolicyApplies(week.meetingDate))) e.passed = false;
+    if (e.absent && !meetingSlipPolicyApplies(week.meetingDate)) e.passed = false;
   }
   week.closed = true;
   week.closingSnapshot = { before, after: structuredClone(week.entries) };
@@ -597,28 +599,38 @@ export function meetingConfirmation(week: Pick<Week, "meetingDate" | "cancelled"
   if (change.passed === true && change.excused === undefined) return "passed";
   if (change.excused === true && change.passed === undefined && meetingResultEntry(week, entry).absent) return "excused";
 }
-export function canPassMeetingSlip(entry: Entry, rule: Pick<Rule, "F">, meetingDate: string) {
-  return entry.absent ? entry.excused && meetingSlipPolicyApplies(meetingDate) && rule.F !== undefined
-    : entry.status === "attending";
+export function canConfirmMeetingParticipation(entry: Entry, meetingDate: string) {
+  return meetingSlipPolicyApplies(meetingDate) || (!entry.absent && entry.status === "attending");
 }
-export function meetingPass(entry: Entry | undefined, rule: Pick<Rule, "F">, meetingDate: string) {
+export function meetingPass(entry: Entry | undefined, meetingDate: string) {
   if (!entry) return false;
   if (!meetingSlipPolicyApplies(meetingDate)) return entry.passed && !entry.absent;
-  return (entry.passed && (!entry.absent || (entry.excused && rule.F !== undefined))) ||
-    (!!entry.formPassed && canPassMeetingSlip(entry, rule, meetingDate));
+  return entry.passed || !!entry.formPassed;
 }
-export const meetingPassPoints = (entry: Entry | undefined, rule: Pick<Rule, "E" | "F">, meetingDate: string) =>
-  !meetingPass(entry, rule, meetingDate) ? 0 : (entry?.absent ? rule.F : rule.E) ?? 0;
+export function meetingPassPoints(entry: Entry, rule: Pick<Rule, "E" | "F">, meetingDate: string) {
+  if (!meetingPass(entry, meetingDate)) return 0;
+  const excusedRate = entry.absent && entry.excused ? rule.F : undefined;
+  return excusedRate ?? rule.E ?? 0;
+}
+
+export function isMeetingPresent(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry) {
+  if (week.cancelled) return false;
+  if (meetingSlipPolicyApplies(week.meetingDate)) return meetingPass(entry, week.meetingDate);
+  return (week.closed || !!entry.attendanceVerified) && entry.status === "attending" && !entry.absent;
+}
 
 export function meetingNeedsSlip(week: Pick<Week, "meetingDate" | "cancelled">, entry: Entry) {
   return meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
-    entry.status === "attending" && !entry.absent && !entry.passed && !entry.formPassed;
+    entry.status === "attending" && !entry.absent && !meetingPass(entry, week.meetingDate);
 }
 
 export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry): Entry {
-  // Keep the registration available for Form delivery and late attendance corrections.
+  // Preserve the original registration so a Form correction can undo its attendance result.
+  if (!week.cancelled && meetingSlipPolicyApplies(week.meetingDate) && meetingPass(entry, week.meetingDate)) {
+    return { ...entry, status: "attending", absent: false, excused: false, reason: "", attendanceVerified: true };
+  }
   if (week.closed && meetingNeedsSlip(week, entry)) {
-    return { ...entry, status: "absent", absent: true, excused: false, reason: "Chưa đạt phiếu điểm danh" };
+    return { ...entry, status: "absent", absent: true, excused: false, reason: "Chưa xác nhận tham gia họp" };
   }
   return entry;
 }
@@ -646,28 +658,26 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   );
   const entries = weeks.flatMap(week => {
     const entry = week.entries.find(item => item.memberId === memberId);
-    return entry ? [{ closed: week.closed, date: week.meetingDate, e: meetingResultEntry(week, entry) }] : [];
+    return entry ? [{ week, entry, outcome: meetingResultEntry(week, entry) }] : [];
   });
   const completed = duties.filter(({ assignment }) => assignment.result === "completed").length;
   const missedDuties = duties.filter(({ assignment }) => assignment.result === "unexcused");
   const dutyMissed = missedDuties.length;
   const lateCount = duties.filter(({ assignment }) => isChargeableLate(assignment)).length;
   const lateDeduction = duties.reduce((sum, { assignment, date }) => sum + latePenaltyFor(assignment, rule, member, date), 0);
-  const missedMeetings = entries.filter(
-    ({ closed, e }) => meetingAbsence(closed, e),
-  );
+  const missedMeetings = entries.filter(({ week, outcome }) => meetingAbsence(week.closed, outcome));
   const meetingMissed = missedMeetings.length;
   const attended = entries.filter(
-    ({ closed, e }) => closed && e?.status === "attending" && !e.absent,
+    ({ week, entry }) => (week.closed || meetingSlipPolicyApplies(week.meetingDate)) && isMeetingPresent(week, entry),
   ).length;
-  const passed = entries.filter(({ e, date }) => meetingPass(e, rule, date)).length;
+  const passed = entries.filter(({ week, entry }) => meetingPass(entry, week.meetingDate)).length;
   const activities = activityScoreFor(club, memberId, month, false, onlyWeek, activityIndex);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
-    meetingMissed: missedMeetings.reduce((sum, { date }) => sum - rule.C * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier), 0),
+    meetingMissed: missedMeetings.reduce((sum, { week }) => sum - rule.C * scorePenaltyMultiplier(member, week.meetingDate, rule.executivePenaltyMultiplier), 0),
     lateCount: -lateDeduction || 0,
-    passed: entries.reduce((points, { e, date }) => points + meetingPassPoints(e, rule, date), 0),
+    passed: entries.reduce((points, { week, entry }) => points + meetingPassPoints(entry, rule, week.meetingDate), 0),
   };
   const monthlyAdjustment = onlyWeek || member?.role !== "member" ? undefined :
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;

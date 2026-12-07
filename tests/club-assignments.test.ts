@@ -183,7 +183,7 @@ test("Absence homework uses the selected meeting at publication and keeps that r
   const next = { ...week, id: "2026-12-07", meetingDate: "2026-12-09", entries: [] };
   club.weeks = [week, next];
   const data = { ...draft, audience: "meetingAbsent", week: week.id, recipients: [other.id] };
-  assert.throws(() => assignClubWork(club, admin, data, createdAt), /chưa có thành viên xin vắng/);
+  assert.throws(() => assignClubWork(club, admin, data, createdAt), /chưa có người nhận/);
   assert.throws(() => assignClubWork(club, admin, { ...data, week: "missing" }, createdAt), /Chọn buổi họp/);
   assignClubWork(club, admin, { ...data, draft: true }, createdAt);
   const work = club.clubAssignments![0];
@@ -211,7 +211,7 @@ test("Absence homework uses the selected meeting at publication and keeps that r
   assert.deepEqual(work.recipients, [first.id]);
   assert.equal(workspaceNotificationsFor(club, first.id, createdAt).length, 1);
   assert.throws(() => assignClubWork(club, admin, { ...data, id: crypto.randomUUID() }, createdAt), /Chọn buổi họp/);
-  assert.throws(() => assignClubWork(club, admin, { ...data, week: next.id, version: 2 }, createdAt, true), /chưa có thành viên xin vắng/);
+  assert.throws(() => assignClubWork(club, admin, { ...data, week: next.id, version: 2 }, createdAt, true), /chưa có người nhận/);
 });
 
 test("BĐH assigns work to selected members and only they receive the task and notification", t => {

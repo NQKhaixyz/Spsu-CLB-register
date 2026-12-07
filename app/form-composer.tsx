@@ -2,11 +2,11 @@
 
 import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Copy, Eye, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { addDays, dateLabel, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
+import { addDays, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
 import type { SavedFormTemplate } from "../lib/form-templates";
 import type { CommitteeKind } from "../lib/committees";
-import { canReceiveWork, meetingAbsenceRecipients } from "../lib/work-audience";
+import { canReceiveWork, isMeetingAudience, meetingWorkRecipients } from "../lib/work-audience";
 import {
   autoQuestionCount, formLimits, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
   type FormMode, type FormQuestion, type FormQuestionType,
@@ -18,7 +18,7 @@ import type { WorkTextValue } from "../lib/work-emphasis";
 import { WorkText, WorkTextField } from "./work-text";
 import { FormSettingsFields, readFormSettings } from "./form-settings-fields";
 import { DateTimeInput } from "./time-input";
-import { AbsenceRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
+import { MeetingRecipientFields, WorkRecipientFields } from "./work-recipient-fields";
 import { Button, Field, PanelHead } from "./ui";
 import { workFileBytes, workFileUrl, workImageAccept, workUploadBytes } from "../lib/work-files";
 
@@ -73,14 +73,13 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   const [locked] = useState(() => !!existing?.questionsLocked || !!existing?.results?.length);
   const eligibleWeeks = weeks.filter(week => meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
     (existing?.attendance?.week === week.id || canChangeScoreThrough(addDays(week.id, 6)))).sort((a, b) => b.id.localeCompare(a.id));
-  const [meetingWeek, setMeetingWeek] = useState(() => existing?.attendance?.week ??
-    eligibleWeeks.find(week => week.id === selectedWeek)?.id ?? eligibleWeeks[0]?.id ?? "");
-  const [recipientWeek, setRecipientWeek] = useState(existing?.recipientWeek ?? selectedWeek);
-  const [absenceSlip, setAbsenceSlip] = useState(!!existing?.attendance && existing.audience === "meetingAbsent");
-  const absentees = audience === "meetingAbsent" ? meetingAbsenceRecipients(members, weeks, recipientWeek, existing) : undefined;
-  const mayCreditAbsence = eligibleWeeks.some(week => week.id === recipientWeek);
-  const useAttendance = locked ? !!existing?.attendance : audience === "meeting" ||
-    (audience === "meetingAbsent" && mode === "quiz" && absenceSlip);
+  const [recipientWeek, setRecipientWeek] = useState(() => existing?.recipientWeek ?? existing?.attendance?.week ??
+    weeks.find(week => week.id === selectedWeek && week.meetingDate && !week.cancelled)?.id ?? eligibleWeeks[0]?.id ?? "");
+  const [attendanceEnabled, setAttendanceEnabled] = useState(!!existing?.attendance);
+  const byMeeting = isMeetingAudience(audience);
+  const meetingRecipients = byMeeting ? meetingWorkRecipients(members, weeks, audience, recipientWeek, existing) : undefined;
+  const mayCreditMeeting = eligibleWeeks.some(week => week.id === recipientWeek);
+  const useAttendance = locked ? !!existing?.attendance : byMeeting && mode === "quiz" && mayCreditMeeting && attendanceEnabled;
   const change = (id: string, values: Partial<Draft>) =>
     setQuestions(items => items.map(q => q.id === id ? { ...q, ...values } : q));
   function move(index: number, direction: number) {
@@ -126,9 +125,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         }
         return;
       }
-      if (!locked && audience === "meetingAbsent") {
-        if (!absentees) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
-        if (!absentees.length && !draft) throw new Error("Buổi họp này chưa có thành viên xin vắng để gửi Form");
+      if (!locked && byMeeting) {
+        if (!meetingRecipients) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
+        if (!meetingRecipients.length && !draft) throw new Error("Nhóm đã chọn chưa có người nhận trong buổi họp này.");
       }
       const details = locked ? {
         questionWording: questions.map(({ prompt, promptEmphasis, options }) => ({ prompt, promptEmphasis, options })),
@@ -136,8 +135,8 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         mode, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
         ...(audience === "members" ? { recipients: picked } : {}),
         ...(audience === "committees" ? { committees } : {}),
-        ...(audience === "meetingAbsent" ? { week: recipientWeek, useAttendance } : {}),
-        ...(useAttendance ? { week: fields.get("week"), threshold: Number(fields.get("threshold")) } : {}),
+        ...(byMeeting ? { week: recipientWeek, useAttendance } : {}),
+        ...(useAttendance ? { threshold: Number(fields.get("threshold")) } : {}),
       };
       const accepted = await onAction(existing ? "updateForm" : "publishForm", {
         id, title, description: description.text, descriptionEmphasis: description.emphasis, version: existing?.version ?? 0,
@@ -182,7 +181,6 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
             <select aria-label="Loại Form" value={mode} onChange={event => {
               const value = event.target.value as FormMode;
               setMode(value);
-              if (value === "survey" && audience === "meeting") setAudience("all");
             }}>
               <option value="quiz">Bài kiểm tra</option>
               <option value="survey">Khảo sát</option>
@@ -207,26 +205,18 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         </div>
         <div className="work-editor-fields work-editor-settings">
           {!locked && !editTemplate && <>
-            <WorkRecipientFields audience={audience} onAudience={setAudience} members={members.filter(canReceiveWork)}
-              picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} allowMeeting={mode === "quiz"} />
-            {audience === "meetingAbsent" && <>
-              <AbsenceRecipientFields weeks={weeks} weekId={recipientWeek} members={members} recipientIds={absentees}
-                onWeek={id => {
-                  if (!eligibleWeeks.some(week => week.id === id)) setAbsenceSlip(false);
-                  setRecipientWeek(id);
-                }} />
+            <WorkRecipientFields audience={audience} onAudience={value => {
+              setAudience(value);
+              setAttendanceEnabled(value === "meeting");
+            }} members={members.filter(canReceiveWork)}
+              picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} />
+            {byMeeting && <>
+              <MeetingRecipientFields weeks={weeks} weekId={recipientWeek} members={members} recipientIds={meetingRecipients} onWeek={setRecipientWeek} />
               {mode === "quiz" && <label className="form-answer-option"><input type="checkbox"
-                checked={useAttendance} disabled={!mayCreditAbsence && !useAttendance} onChange={event => setAbsenceSlip(event.target.checked)} />
-                Dùng làm phiếu điểm danh</label>}
+                checked={useAttendance} disabled={!mayCreditMeeting} onChange={event => setAttendanceEnabled(event.target.checked)} />
+                Ghi nhận tham gia họp khi đạt</label>}
             </>}
-            {audience === "meeting" &&
-              <Field label="Buổi họp" hint="Gửi cho người đăng ký tham gia hoặc vắng có phép">
-                <select name="week" required value={meetingWeek} onChange={event => setMeetingWeek(event.target.value)}>
-                  {eligibleWeeks.length === 0 && <option value="">Chưa có buổi họp còn hạn ghi điểm</option>}
-                  {eligibleWeeks.map(week => <option key={week.id} value={week.id}>{dateLabel(week.meetingDate, true)} · {week.time}</option>)}
-                </select>
-              </Field>}
-            {useAttendance && count > 0 && <Field label="Số câu đúng để đạt phiếu điểm danh" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
+            {useAttendance && count > 0 && <Field label="Số câu đúng để xác nhận tham gia họp" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
                 <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? template?.threshold ?? 1} required />
               </Field>}
           </>}
@@ -239,7 +229,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
             <input type="checkbox" name="showResults" defaultChecked={existing?.showResults ?? template?.showResults ?? true} /> Tự động hiện điểm và đáp án sau khi nộp
           </label>}
           <FormSettingsFields settings={existing?.settings ?? template?.settings} quiz={mode === "quiz"} meeting={useAttendance}
-            assignedOnly={audience === "meetingAbsent"} count={questions.length} />
+            assignedOnly={byMeeting} count={questions.length} />
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}

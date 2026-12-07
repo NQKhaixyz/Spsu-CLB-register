@@ -139,7 +139,7 @@ test("Sức chứa được kiểm tra; thiếu người không xếp trùng; l�
   assert.equal(shiftCapacity({ ...schedule.shifts[0], capacity: undefined }), 2);
 });
 
-test("Áp dụng file lịch rảnh nhận số người mỗi ca và xuất nhãn phiếu điểm danh", async () => {
+test("Áp dụng file lịch rảnh nhận số người mỗi ca và xuất nhãn tham gia họp", async () => {
   const { club } = fixture();
   applyAction(club, admin, "importAvailabilityDetails", {
     filename: "capacity.xlsx",
@@ -155,8 +155,8 @@ test("Áp dụng file lịch rảnh nhận số người mỗi ca và xuất nh�
   const workbook = new ExcelJS.Workbook();
   const { buffer } = await makeReport(club, "2026-11");
   await workbook.xlsx.load(buffer);
-  assert.equal(workbook.worksheets[0].getCell("H3").value, "Đạt phiếu điểm danh");
-  assert.equal(workbook.worksheets[1].getCell("I3").value, "Đạt phiếu điểm danh");
+  assert.equal(workbook.worksheets[0].getCell("H3").value, "Tham gia họp");
+  assert.equal(workbook.worksheets[1].getCell("I3").value, "Tham gia họp");
 });
 
 test("Rút lịch từ ngày bấm đến Chủ nhật bảo toàn ca trước ngày bấm và điểm đã xác minh", async (t) => {

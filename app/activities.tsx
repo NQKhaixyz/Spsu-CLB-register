@@ -827,7 +827,7 @@ export function WeeklyActivityPoints({ club, me, isAdmin, week, weeklyScores, co
   return <div className="activity-sections">
     <section className="panel"><PanelHead title={canEditPoints ? actionLabel + " trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}. ${ratedDescription}Sự kiện, điểm theo ban, điểm riêng và điểm trừ hiển thị số điểm`} />
       {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
-      <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Đạt phiếu điểm danh</th>{activityColumns.map(column => <th key={column.key}>{column.label}</th>)}
+      <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Tham gia họp</th>{activityColumns.map(column => <th key={column.key}>{column.label}</th>)}
         {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
         {members.map(m => {
           const score = scoresByMember.get(m.id);
