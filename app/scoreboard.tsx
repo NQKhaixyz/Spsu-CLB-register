@@ -48,19 +48,18 @@ type RankedScoreRow = ScoreTableRow & { rank?: number; tier?: ScoreTier };
 const attendanceMetrics = {
   completed: { label: "Trực đủ", unit: "ca" },
   dutyMissed: { label: "Vắng trực không phép", unit: "ca" },
-  attended: { label: "Có mặt tại họp", unit: "buổi" },
+  attended: { label: "Tham gia họp", unit: "buổi" },
   meetingMissed: { label: "Vắng họp không phép", unit: "buổi" },
-  passed: { label: "Tham gia họp", unit: "buổi" },
   lateCount: { label: "Đi muộn", unit: "lượt" },
 } as const;
-const weekDetailOrder = ["completed", "dutyMissed", "attended", "meetingMissed", "passed", "lateCount"] as const;
-const monthDetailOrder = ["completed", "dutyMissed", "lateCount", "attended", "meetingMissed", "passed"] as const;
+const weekDetailOrder = ["completed", "dutyMissed", "attended", "meetingMissed", "lateCount"] as const;
+const monthDetailOrder = ["completed", "dutyMissed", "lateCount", "attended", "meetingMissed"] as const;
 
 const weeklyColumns = [
   { key: "completed", label: "Trực đủ" },
   { key: "dutyMissed", label: "Vắng trực" },
   { key: "meetingMissed", label: "Vắng họp" },
-  { key: "passed", label: "Tham gia họp" },
+  { key: "attended", label: attendanceMetrics.attended.label },
   { key: "lateCount", label: "Đi muộn" },
 ] as const;
 const monthlyColumns = [
@@ -69,7 +68,7 @@ const monthlyColumns = [
   { key: "lateCount", label: "Đi muộn" },
   { key: "lateDeduction", label: "Trừ đi muộn" },
   { key: "meetingMissed", label: "Vắng họp không phép", start: true },
-  { key: "passed", label: "Tham gia họp" },
+  { key: "attended", label: attendanceMetrics.attended.label },
 ] as const;
 
 const reservedScoreHeadings = [
@@ -198,7 +197,7 @@ function MobileScoreList({ rows, memberId, period, activityColumns, onDetails }:
           </summary>
           <dl className="mobile-score-details">
             {metrics.map(key => <ScoreMetric key={key} {...attendanceMetrics[key]}
-              count={row[key]} points={key !== "attended" ? row.attendancePoints?.[key] : undefined} />)}
+              count={row[key]} points={row.attendancePoints?.[key === "attended" ? "passed" : key]} />)}
             {activityColumns.map(column => {
               const { kind, key, label } = column;
               if (kind === "committeeDetail") {
