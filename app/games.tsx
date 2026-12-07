@@ -24,10 +24,10 @@ const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyl
 const wheelDuration = 2_600;
 const wheelAutoPause = 800;
 const coinDuration = 2_800;
-const gameLabels = { coinflip: "Tung xu cầu vồng", blackjack: "Xì dách Chị Sóc Nâu", xo: "Cờ XO gỗ xinh", wheel: "Vòng quay muôn màu" } as const;
+const gameLabels = { coinflip: "Tung xu cầu vồng", blackjack: "Xì dách Sóc Nâu", xo: "Cờ XO gỗ xinh", wheel: "Vòng quay muôn màu" } as const;
 const gameEyebrows = {
   coinflip: "Tung xu 3D · Cánh cụt & Sóc nâu",
-  blackjack: "Chị sóc nâu chia bài · Trả lãi 3:2",
+  blackjack: "Sóc Nâu chia bài · Trả lãi 3:2",
   xo: "Đấu trí 2 người · THƯỞNG ×1,95",
   wheel: "Vòng quay cầu vồng · Hoàn cược 19%",
 } as const;

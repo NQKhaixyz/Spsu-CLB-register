@@ -189,7 +189,10 @@ button.assignment-work-link > span { min-width: 0; overflow-wrap: anywhere; }
 .work-question-title { font-weight: 700; }
 .work-question-title .work-styled-text, .club-form-question legend .work-styled-text { font-weight: 500; }
 .work-styled-text strong, .work-editable strong { font-weight: 750; }
-.work-styled-text em, .work-editable em { font-style: italic; }
+.work-styled-text em, .work-editable em {
+  font-style: italic;
+  font-synthesis: style;
+}
 @media (max-width: 640px) {
   .work-editable { font-size: 16px; }
   .work-emphasis-label .bulletin-rich-tool { width: 44px; min-height: 44px; }

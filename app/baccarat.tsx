@@ -72,7 +72,7 @@ const zoneMeta: Record<BaccaratZone, { label: string; short: string; odds: strin
   bankerPair: { label: "Đôi Sóc Nâu", short: "Đôi Sóc", odds: "11:1", sub: "2 lá đầu Sóc Nâu đồng hạng" },
   player: { label: "Đội Cánh Cụt (Con)", short: "Cánh Cụt", odds: "1:1", sub: "Hòa hoàn cược" },
   tie: { label: "Bắt Tay Hòa (Hòa)", short: "Hòa", odds: "8:1", sub: "Bằng điểm nhau" },
-  banker: { label: "Đội Chị Sóc Nâu (Cái)", short: "Sóc Nâu", odds: "0,95:1", sub: "Hòa hoàn cược" },
+  banker: { label: "Đội Sóc Nâu (Cái)", short: "Sóc Nâu", odds: "0,95:1", sub: "Hòa hoàn cược" },
 };
 
 const orderedZones: readonly BaccaratZone[] = ["playerPair", "bankerPair", "player", "tie", "banker"];
@@ -1125,7 +1125,7 @@ export default function BaccaratGame() {
         </div>
 
         <div className="bac-watermark" aria-hidden="true">
-          Đội cánh cụt vs chị sóc nâu · Hòa thưởng 8:1
+          Đội cánh cụt vs Sóc Nâu · Hòa thưởng 8:1
         </div>
 
         {/* Dual Card Reveal Stage + Center 60fps SVG Countdown / Verdict */}
@@ -1243,7 +1243,7 @@ export default function BaccaratGame() {
             )}
           </div>
 
-          {/* BANKER SIDE — ĐỘI CHỊ SÓC NÂU (CÁI) */}
+          {/* BANKER SIDE — ĐỘI Sóc Nâu (CÁI) */}
           <div
             className="bac-side bac-side-banker"
             data-winner={settledResult?.winner === "banker" || undefined}
@@ -1254,7 +1254,7 @@ export default function BaccaratGame() {
                 {isRevealing && activeReveal && activeReveal.bUp > 0 ? liveBankerPoints : "—"}
               </span>
               <span className="bac-side-tag">
-                <span>Đội Chị Sóc Nâu (Cái)</span>
+                <span>Đội Sóc Nâu (Cái)</span>
                 <SquirrelMascot size={28} className="bac-mascot-inline" />
               </span>
             </div>
@@ -1544,13 +1544,13 @@ export default function BaccaratGame() {
           <div className="bac-guide-body">
             <ul>
               <li><strong>Phòng chung 24/7 xoay tua 20s:</strong> Bàn tự mở cược <strong>20 giây</strong> rồi tự chia bài và lật đồng bộ <strong>8 giây</strong> cho toàn bộ thành viên trong CLB (kể cả khi không ai đặt cược).</li>
-              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chọn phỉnh và chạm vào cửa của Đội Cánh Cụt hoặc Chị Sóc Nâu — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% hạt dẻ bất kỳ lúc nào trước khi hết 20 giây!</li>
+              <li><strong>Thả phỉnh tức thì &amp; hoàn cược tự do:</strong> Chọn phỉnh và chạm vào cửa của Đội Cánh Cụt hoặc Sóc Nâu — tiền được ký quỹ ngay lên bàn. Bạn có thể <strong>Hoàn tác</strong> hoặc <strong>Xóa</strong> để nhận lại 100% hạt dẻ bất kỳ lúc nào trước khi hết 20 giây!</li>
               <li><strong>Cách tính điểm:</strong> A = 1 điểm; 2–9 = đúng số nút; 10, J, Q, K = 0 điểm. Tổng chỉ lấy hàng đơn vị (ví dụ 7 + 8 = 15 tính <strong>5 điểm</strong>), tối đa <strong>9 điểm</strong>.</li>
-              <li><strong>Thắng tự nhiên (Natural):</strong> Nếu 2 lá đầu của Đội Cánh Cụt (Con) hoặc Đội Chị Sóc Nâu (Cái) đạt <strong>8 hoặc 9 điểm</strong>, ván đấu kết thúc ngay lập tức không cần rút lá thứ 3.</li>
-              <li><strong>Rút lá thứ 3 chuẩn Punto Banco:</strong> Đội Cánh Cụt (Con) rút khi 0–5 điểm, dừng ở 6–7. Đội Chị Sóc Nâu (Cái) rút theo bảng chuẩn phụ thuộc điểm Cái và lá thứ 3 của Con.</li>
+              <li><strong>Thắng tự nhiên (Natural):</strong> Nếu 2 lá đầu của Đội Cánh Cụt (Con) hoặc Đội Sóc Nâu (Cái) đạt <strong>8 hoặc 9 điểm</strong>, ván đấu kết thúc ngay lập tức không cần rút lá thứ 3.</li>
+              <li><strong>Rút lá thứ 3 chuẩn Punto Banco:</strong> Đội Cánh Cụt (Con) rút khi 0–5 điểm, dừng ở 6–7. Đội Sóc Nâu (Cái) rút theo bảng chuẩn phụ thuộc điểm Cái và lá thứ 3 của Con.</li>
               <li><strong>Tỉ lệ trả thưởng:</strong>
                 <br />• <strong>Đội Cánh Cụt (Con):</strong> 1 ăn 1 (Hòa hoàn tiền).
-                <br />• <strong>Đội Chị Sóc Nâu (Cái):</strong> 1 ăn 0,95 (Hòa hoàn tiền).
+                <br />• <strong>Đội Sóc Nâu (Cái):</strong> 1 ăn 0,95 (Hòa hoàn tiền).
                 <br />• <strong>Bắt Tay Hòa (Hòa):</strong> 1 ăn 8 (nhận tổng ×9).
                 <br />• <strong>Đôi Cánh Cụt / Đôi Sóc Nâu:</strong> 1 ăn 11 (nhận tổng ×12) khi 2 lá đầu của đội đó cùng hạng.
               </li>

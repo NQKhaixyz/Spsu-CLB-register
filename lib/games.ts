@@ -303,6 +303,7 @@ export type GamesState = {
   ludoRooms?: LudoRoom[];
   tienLenRooms?: TienLenRoom[];
   chat?: StoredGameChatMessage[];
+  chatLastMessageAt?: number;
   dailyQuests?: Record<string, StoredDailyQuestState>;
   gameTitles?: Record<string, GameTitleProgress>;
   baccaratShoe?: BaccaratShoeState;

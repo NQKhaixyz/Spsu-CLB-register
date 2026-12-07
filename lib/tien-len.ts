@@ -141,7 +141,7 @@ const rankSet = new Set<string>(TIEN_LEN_RANKS);
 const suitSet = new Set<string>(TIEN_LEN_SUITS);
 const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const botNames = ["Bé Cánh Cụt Bot", "Chị Sóc Nâu AI", "Mèo Bông Bot"] as const;
+const botNames = ["Bé Cánh Cụt Bot", "Sóc Nâu AI", "Mèo Bông Bot"] as const;
 const idleExpiry = 24 * 60 * 60_000;
 const waitingExpiry = 4 * 60 * 60_000;
 const finishedExpiry = 45 * 60_000;
@@ -1347,6 +1347,7 @@ export function tienLenView(rooms: readonly TienLenRoom[] | undefined, memberId:
 
   const publicPlayers: TienLenPlayerView[] = room.players.map(player => {
     const { hand, ...rest } = player;
+    if (player.bot && player.id === "bot-2") rest.name = botNames[1];
     if (revealAll || player.id === memberId) {
       return { ...rest, hand: tienLenSortCards(hand) };
     }

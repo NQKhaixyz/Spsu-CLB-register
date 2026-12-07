@@ -81,11 +81,12 @@ async function workspaceAccount(request: Request, scope: "club" | "roster" | "ch
   const chatFields = ", 'games', json_object('chat', json_extract(c.payload, '$.games.chat'))";
   const payload = scope === "club" ? "c.payload"
     : `json_object(${rosterFields}${scope === "chat" ? chatFields : ""})`;
-  const row = await db().prepare(`SELECT ${accountColumns}, ${payload} AS payload, c.revision
+  const chatReadColumn = scope === "chat" ? ", a.chat_read_at AS chatReadAt" : "";
+  const row = await db().prepare(`SELECT ${accountColumns}, ${payload} AS payload, c.revision${chatReadColumn}
     ${sessionJoin} LEFT JOIN club_state c ON c.id='main'
     WHERE s.token_hash=? AND s.expires_at>? AND a.user_id<>?`)
     .bind(await tokenHash(token), Date.now(), creditIssuer.userId)
-    .first<SessionAccount & { payload: string | null; revision: number | null }>();
+    .first<SessionAccount & { payload: string | null; revision: number | null; chatReadAt?: number | null }>();
   if (!row) return null;
   if (row.payload === null || row.revision === null) throw new ClubNotReadyError();
   return { ...row, payload: row.payload, revision: row.revision };
@@ -129,7 +130,12 @@ export async function getNativeUserWithRoster(request: Request, { includeChat = 
   if (!account) return null;
   const club = withClubAccountAccess(JSON.parse(account.payload) as WorkspaceRoster);
   const member = await activeWorkspaceMember(account, club);
-  return member && { ...workspaceIdentity(account, club, member), club, member, revision: account.revision };
+  return member && { ...workspaceIdentity(account, club, member), club, member, revision: account.revision, chatReadAt: account.chatReadAt ?? 0 };
+}
+
+export async function markWorkspaceChatRead(accountId: string, at: number) {
+  await db().prepare("UPDATE auth_accounts SET chat_read_at=? WHERE id=? AND (chat_read_at IS NULL OR chat_read_at<?)")
+    .bind(at, accountId, at).run();
 }
 
 export async function getNativeUser(request: Request): Promise<(Identity & { accountId: string; login: string }) | null> {

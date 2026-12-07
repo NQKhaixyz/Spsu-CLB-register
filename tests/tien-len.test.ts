@@ -353,7 +353,7 @@ test("Solo Tiến Lên forces stake 0, fills animal bots, and completes smoothly
   assert.equal(soloRoom.stake, 0);
   assert.equal(soloRoom.potCents, undefined);
   assert.equal(soloRoom.players.length, 4);
-  assert.deepEqual(soloRoom.players.slice(1).map(p => p.name), ["Bé Cánh Cụt Bot", "Chị Sóc Nâu AI", "Mèo Bông Bot"]);
+  assert.deepEqual(soloRoom.players.slice(1).map(p => p.name), ["Bé Cánh Cụt Bot", "Sóc Nâu AI", "Mèo Bông Bot"]);
 
   // Advance via ticks (bots play at TIEN_LEN_BOT_DELAY_MS, human auto-plays/passes on timeout) until finished
   let steps = 0;

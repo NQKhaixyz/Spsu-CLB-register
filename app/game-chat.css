@@ -60,19 +60,21 @@
 }
 
 .gc-unread-badge {
-  position: absolute;
-  inset-block-start: -3px;
-  inset-inline-end: -2px;
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  min-width: 19px;
-  padding-inline: 4px;
-  border: 1px solid var(--surface-warm);
-  border-radius: 99px;
+  flex-shrink: 0;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding-inline: 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: var(--green-dark);
-  color: white;
-  font-size: .7rem;
-  line-height: 17px;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .gc-drawer {
@@ -217,6 +219,15 @@
 @media (max-width: 600px) {
   .gc-launcher { width: 44px; height: 44px; padding: 0; }
   .gc-launcher-text, .gc-send-btn span { display: none; }
+  .gc-unread-badge {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-end: -4px;
+    min-inline-size: 22px;
+    block-size: 22px;
+    border: 2px solid var(--surface-warm);
+    pointer-events: none;
+  }
   .gc-mentions > button { min-height: 44px; }
   .gc-drawer { max-height: min(78dvh, calc(100dvh - 76px)); }
   .gc-messages { min-height: min(110px, 25dvh); }

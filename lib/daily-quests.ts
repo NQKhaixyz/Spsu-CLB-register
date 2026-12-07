@@ -180,8 +180,8 @@ const GAME_QUEST_TEMPLATES: readonly {
     badge: "Xì Dách",
     accent: "honey",
     variants: [
-      { title: "Thử vận may 21 điểm", description: "Hoàn tất 2 ván Xì Dách cùng Chị Sóc Nâu (Solo hoặc Phòng)", target: 2 },
-      { title: "Tiệc bài Sóc Nâu", description: "Hoàn tất 3 ván Xì Dách Chị Sóc Nâu hôm nay", target: 3 },
+      { title: "Thử vận may 21 điểm", description: "Hoàn tất 2 ván Xì Dách cùng Sóc Nâu (Solo hoặc Phòng)", target: 2 },
+      { title: "Tiệc bài Sóc Nâu", description: "Hoàn tất 3 ván Xì Dách Sóc Nâu hôm nay", target: 3 },
     ],
   },
   {

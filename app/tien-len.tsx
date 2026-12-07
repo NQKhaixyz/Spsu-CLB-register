@@ -91,7 +91,7 @@ const seatProfiles: Record<
     chipInk: "#135280",
   },
   1: {
-    animal: "Chị Sóc Nâu",
+    animal: "Sóc Nâu",
     subtitle: "Đội hạt dẻ ấm áp",
     bg: "linear-gradient(180deg, #ffffff 0%, #fff2e2 100%)",
     border: "#f0be86",
@@ -790,7 +790,7 @@ export default function TienLen({
                 <span className="tl-hero-pill">
                   <Flame size={12} aria-hidden="true" /> {variant === "north" ? "Đồng chất · Tứ quý · 2–4 nhà" : "Chặt heo · Tới Trắng · 2–4 nhà"}
                 </span>
-                <h2>Đánh 13 Lá Cùng Bé Cánh Cụt &amp; Chị Sóc Nâu</h2>
+                <h2>Đánh 13 Lá Cùng Bé Cánh Cụt &amp; Sóc Nâu</h2>
                 <p>
                   {variant === "north" ? "Đánh sảnh đồng chất, ghép đôi cùng màu và dùng tứ quý chặt 2." : "Xếp sảnh, ba đôi thông hoặc tứ quý và đánh hết bài trước để về nhất."}
                 </p>

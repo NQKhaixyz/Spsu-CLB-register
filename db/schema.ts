@@ -24,6 +24,7 @@ export const authAccounts = sqliteTable("auth_accounts", {
   displayName: text("display_name").notNull(),
   email: text("email").notNull().default(""),
   passwordHash: text("password_hash").notNull(),
+  chatReadAt: integer("chat_read_at"),
 });
 export const authSessions = sqliteTable("auth_sessions", {
   tokenHash: text("token_hash").primaryKey(),

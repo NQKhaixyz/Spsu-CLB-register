@@ -28,10 +28,10 @@ const timeFormatter = new Intl.DateTimeFormat("vi-VN", {
 
 type OnlineMember = Pick<Member, "id" | "name" | "avatarId">;
 type ChatApiResponse = {
-  message?: GameChatMessage;
-  messages: GameChatMessage[];
+  messages?: GameChatMessage[];
   onlineMembers?: OnlineMember[];
-  serverNow: number;
+  unreadCount?: number;
+  readThrough?: number;
   revision: number;
   error?: string;
 };
@@ -97,9 +97,11 @@ export default function GameChat({
   const [showJumpBottom, setShowJumpBottom] = useState(false);
 
   const openRef = useRef(false);
-  const initializedRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
-  const latestRevisionRef = useRef(-1);
+  const messagesRevisionRef = useRef(-1);
+  const unreadRevisionRef = useRef(-1);
+  const readThroughRef = useRef(0);
+  const readInFlightRef = useRef(false);
   const getInFlightRef = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -157,65 +159,63 @@ export default function GameChat({
     setShowJumpBottom(false);
   }, []);
 
-  const applyChatPayload = useCallback((data: ChatApiResponse, source: "get" | "post") => {
-    if (source === "get" && data.revision < latestRevisionRef.current) return;
-    latestRevisionRef.current = data.revision;
-
-    const incoming = Array.isArray(data.messages) ? data.messages : [];
-
-    if (!initializedRef.current) {
-      initializedRef.current = true;
-      const seen = new Set<string>();
-      for (const msg of incoming) seen.add(msg.id);
-      seenIdsRef.current = seen;
-      setMessages(incoming);
-      setLoaded(true);
-      return;
-    }
-
-    let addedOthers = 0;
-    let addedAny = false;
-    const seen = seenIdsRef.current;
-    for (const msg of incoming) {
-      if (!seen.has(msg.id)) {
-        seen.add(msg.id);
-        addedAny = true;
-        if (msg.memberId !== memberId) addedOthers += 1;
+  const applyChatPayload = useCallback((data: ChatApiResponse) => {
+    if (data.readThrough !== undefined && data.readThrough >= readThroughRef.current) {
+      readThroughRef.current = data.readThrough;
+      if (data.unreadCount !== undefined && data.revision >= unreadRevisionRef.current) {
+        unreadRevisionRef.current = data.revision;
+        setUnreadCount(data.unreadCount);
       }
     }
-    // Keep seen set compact around recent messages
-    if (seen.size > 240) {
-      const nextSeen = new Set<string>();
-      for (const msg of incoming) nextSeen.add(msg.id);
-      seenIdsRef.current = nextSeen;
-    }
-
+    if (!Array.isArray(data.messages) || data.revision < messagesRevisionRef.current) return;
+    messagesRevisionRef.current = data.revision;
+    const incoming = data.messages;
+    const addedOthers = incoming.some(msg => msg.memberId !== memberId && !seenIdsRef.current.has(msg.id));
+    seenIdsRef.current = new Set(incoming.map(msg => msg.id));
     setMessages(incoming);
     setLoaded(true);
+    if (addedOthers && openRef.current && !nearBottomRef.current) setShowJumpBottom(true);
+  }, [memberId]);
 
-    if (addedOthers > 0 && !openRef.current) {
-      setUnreadCount(prev => Math.min(999, prev + addedOthers));
-    } else if (addedAny && openRef.current) {
-      const latest = incoming[incoming.length - 1];
-      if (nearBottomRef.current || latest?.memberId === memberId) {
-        window.requestAnimationFrame(() => scrollToBottom(false));
-      } else {
-        setShowJumpBottom(true);
-      }
+  const markRead = useCallback(async (message?: GameChatMessage) => {
+    if (!message || !openRef.current || document.hidden || message.at <= readThroughRef.current || readInFlightRef.current) return;
+    readInFlightRef.current = true;
+    try {
+      const response = await fetch(chatEndpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: message.id }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (response.ok) applyChatPayload(await response.json() as ChatApiResponse);
+    } catch {
+      // The next refresh can retry the read update.
+    } finally {
+      readInFlightRef.current = false;
     }
-  }, [memberId, scrollToBottom]);
+  }, [applyChatPayload]);
+
+  useEffect(() => {
+    if (!open || !messages.length) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (document.hidden || !nearBottomRef.current) return;
+      scrollToBottom();
+      void markRead(messages.at(-1));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, messages, markRead, scrollToBottom]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (getInFlightRef.current) return;
     getInFlightRef.current = true;
     const includeOnline = openRef.current;
     try {
-      const res = await fetch(includeOnline ? chatEndpoint + "?online=1" : chatEndpoint, { cache: "no-store", signal });
+      const res = await fetch(chatEndpoint + (includeOnline ? "?online=1" : "?summary=1"), { cache: "no-store", signal });
       const data = await res.json() as ChatApiResponse;
       if (!res.ok) throw new Error(data.error || "Chưa tải được Chat");
       if (!signal?.aborted) {
         if (includeOnline) setOnlineMembers(data.onlineMembers);
-        applyChatPayload(data, "get");
+        applyChatPayload(data);
         setError(prev => (prev.startsWith("Chưa tải được") ? "" : prev));
       }
     } catch (problem) {
@@ -274,12 +274,14 @@ export default function GameChat({
     };
     document.addEventListener("visibilitychange", onWake);
     window.addEventListener("focus", onWake);
+    window.addEventListener("online", onWake);
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onWake);
       window.removeEventListener("focus", onWake);
+      window.removeEventListener("online", onWake);
       controller.abort();
     };
   }, [open, load, currentGame]);
@@ -303,11 +305,10 @@ export default function GameChat({
       const messageId = (event as CustomEvent<{ messageId?: string }>).detail?.messageId;
       openRef.current = true;
       setOpen(true);
-      setUnreadCount(0);
       setError("");
       setShowJumpBottom(false);
       setMessageFocus(messageId ? { id: messageId } : undefined);
-      if (messageId) nearBottomRef.current = false;
+      nearBottomRef.current = !messageId;
       void load();
       if (messageId) return;
       window.requestAnimationFrame(() => {
@@ -339,7 +340,7 @@ export default function GameChat({
     setOpen(next);
     if (next) {
       setMessageFocus(undefined);
-      setUnreadCount(0);
+      nearBottomRef.current = true;
       setError("");
       setShowJumpBottom(false);
       void load();
@@ -360,7 +361,10 @@ export default function GameChat({
     if (!el) return;
     const isNear = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
     nearBottomRef.current = isNear;
-    if (isNear && showJumpBottom) setShowJumpBottom(false);
+    if (isNear) {
+      if (showJumpBottom) setShowJumpBottom(false);
+      void markRead(messages.at(-1));
+    }
   };
 
   const insertEmoji = (emoji: string) => {
@@ -400,7 +404,7 @@ export default function GameChat({
       setDraft("");
       setMentionDraft(undefined);
       if (soundEnabled) playSound("click");
-      applyChatPayload(data, "post");
+      applyChatPayload(data);
       window.requestAnimationFrame(() => scrollToBottom(true));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Chưa gửi được tin nhắn");
@@ -617,7 +621,7 @@ export default function GameChat({
           aria-expanded={open}
           aria-label={
             unreadCount > 0 && !open
-              ? `Mở Chat (${unreadCount} tin nhắn mới)`
+              ? `Mở Chat, ${unreadCount} tin nhắn chưa đọc`
               : open
                 ? "Thu gọn Chat"
                 : "Mở Chat"

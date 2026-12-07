@@ -227,6 +227,9 @@ export function applyGameChatMessage(
   }
 
   const mentions = parseGameChatMentions(text, club, memberId);
+  // Use message order even if two saves arrive in the same millisecond.
+  const lastAt = games.chatLastMessageAt ?? chat.reduce((max, message) => Math.max(max, message.at), 0);
+  const at = Math.max(now, lastAt + 1, (chat.at(-1)?.at ?? 0) + 1);
   const message: GameChatMessage = {
     id: crypto.randomUUID(),
     memberId: member.id,
@@ -235,11 +238,20 @@ export function applyGameChatMessage(
     ...(game ? { game } : {}),
     ...(mentions.length ? { mentions } : {}),
     text,
-    at: now,
+    at,
   };
   chat.push(message);
+  games.chatLastMessageAt = at;
   trackDailyQuest(club, memberId, "chat", now);
   return message;
+}
+
+export function gameChatUnreadCount(
+  club: { games?: Pick<GamesState, "chat"> }, memberId: string, readThrough: number, now = Date.now(),
+) {
+  const cutoff = Math.max(readThrough, now - GAME_CHAT_RETENTION_MS);
+  return (club.games?.chat ?? []).reduce((count, message) =>
+    count + (message.at > cutoff && message.memberId !== memberId ? 1 : 0), 0);
 }
 
 export function gameChatView(club: Pick<Club, "members"> & { games?: Pick<GamesState, "chat"> }, now = Date.now()): GameChatView {

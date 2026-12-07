@@ -28,7 +28,7 @@ const titles = {
   "co-ca-ngua": "Cờ cá ngựa cute",
   "tien-len": "Tiến lên Bắc và Nam",
   baccarat: "Baccarat Cánh Cụt & Sóc Nâu",
-  blackjack: "Xì dách Chị Sóc Nâu",
+  blackjack: "Xì dách Sóc Nâu",
   "mystery-box": "Roulette 3D thú cưng",
   xo: "Cờ XO gỗ xinh",
   coinflip: "Tung xu cầu vồng",
@@ -99,7 +99,7 @@ const catalog: readonly GameCatalogEntry[] = [
   {
     id: "baccarat",
     title: "Baccarat Cánh Cụt & Sóc Nâu",
-    subtitle: "Bàn chung 24/7 xoay tua 20s/ván cùng Bé Cánh Cụt và Chị Sóc Nâu, nặn bài 3D & soi cầu sáng rõ",
+    subtitle: "Bàn chung 24/7 xoay tua 20s/ván cùng Bé Cánh Cụt và Sóc Nâu, nặn bài 3D & soi cầu sáng rõ",
     tag: "Trực tiếp 20s",
     players: "Phòng chung · Xoay tua 20s",
     payout: "Thưởng tới 11:1",
@@ -109,8 +109,8 @@ const catalog: readonly GameCatalogEntry[] = [
   },
   {
     id: "blackjack",
-    title: "Xì dách Chị Sóc Nâu",
-    subtitle: "Ngồi cùng bàn tối đa 6 ghế để Chị Sóc Nâu chia bài 21 điểm, thả chip kẹo ngọt thắng 3:2",
+    title: "Xì dách Sóc Nâu",
+    subtitle: "Ngồi cùng bàn tối đa 6 ghế để Sóc Nâu chia bài 21 điểm, thả chip kẹo ngọt thắng 3:2",
     tag: "Game bài vui",
     players: "1–6 người",
     payout: "Thắng 3:2",
@@ -188,7 +188,7 @@ const spotlights: readonly {
     game: "plinko",
     eyebrow: "Mới ra mắt · Thả nhiều xu cùng lúc",
     title: "Plinko hạt dẻ 3D",
-    description: "Chị Sóc Nâu và Bé Cánh Cụt mời bạn thả mưa xu vàng tới 20 xu mỗi lượt — tự chọn 8–16 tầng chốt, Turbo 2× và săn ô góc ×1.000!",
+    description: "Sóc Nâu và Bé Cánh Cụt mời bạn thả mưa xu vàng tới 20 xu mỗi lượt — tự chọn 8–16 tầng chốt, Turbo 2× và săn ô góc ×1.000!",
     cta: "Chơi Plinko ngay",
     chips: ["Thả 1–20 xu/lần", "Tới ×1.000", "Chế độ tự thả & Turbo"],
     cover: "/games/covers/plinko-cover.jpg",
@@ -206,7 +206,7 @@ const spotlights: readonly {
     game: "baccarat",
     eyebrow: "Trực tiếp 24/7 · Bàn chung 20 giây",
     title: "Baccarat Cánh Cụt & Sóc Nâu",
-    description: "Cổ vũ Bé Cánh Cụt hay Chị Sóc Nâu trong bàn chung xoay tua 20 giây mỗi ván — công khai tổng cược 5 cửa, nặn bài 3D và soi cầu Đường lớn.",
+    description: "Cổ vũ Bé Cánh Cụt hay Sóc Nâu trong bàn chung xoay tua 20 giây mỗi ván — công khai tổng cược 5 cửa, nặn bài 3D và soi cầu Đường lớn.",
     cta: "Vào bàn Baccarat Trực tiếp",
     chips: ["Xoay tua 20s/ván", "Nặn bài 3D", "Đôi 11:1 · Hòa 8:1"],
     cover: "/games/covers/baccarat.jpg",
@@ -232,8 +232,8 @@ const spotlights: readonly {
   {
     game: "blackjack",
     eyebrow: "Bàn bài xì dách · Trả 3:2",
-    title: "Xì dách Chị Sóc Nâu",
-    description: "Ngồi cùng bàn tối đa 6 ghế để Chị Sóc Nâu chia bài, thả chip kẹo ngọt trực tiếp trên mặt bàn và chạm mốc 21 điểm.",
+    title: "Xì dách Sóc Nâu",
+    description: "Ngồi cùng bàn tối đa 6 ghế để Sóc Nâu chia bài, thả chip kẹo ngọt trực tiếp trên mặt bàn và chạm mốc 21 điểm.",
     cta: "Vào bàn Xì dách",
     chips: ["Trả lãi 3:2", "1–6 ghế cược", "Tách & gấp đôi"],
     cover: "/games/covers/blackjack.jpg",
@@ -351,9 +351,9 @@ export default function GameLobby({ isAdmin, onOpen }: {
           <span className="game-hub-eyebrow">
             <Sparkles size={13} aria-hidden="true" /> Khu vui chơi thú cưng 3D
           </span>
-          <h1>Thế giới muôn màu của Cánh Cụt và Chị Sóc Nâu</h1>
+          <h1>Thế giới muôn màu của Cánh Cụt và Sóc Nâu</h1>
           <p className="game-hub-subtitle">
-            Cùng Bé Cánh Cụt và Chị Sóc Nâu vui hết mình với 10 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều hạt dẻ!
+            Cùng Bé Cánh Cụt và Sóc Nâu vui hết mình với 10 trò chơi thú cưng 3D đáng yêu và thu thập thật nhiều hạt dẻ!
           </p>
         </div>
       </div>
@@ -426,7 +426,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
       <nav className="game-hub-credits" aria-label="Kho hạt dẻ · Quà và tiện ích">
         <div className="game-hub-credits-head">
           <div>
-            <span>Tiện ích Chị Sóc Nâu</span>
+            <span>Tiện ích Sóc Nâu</span>
             <h2>Kho hạt dẻ · Quà và tiện ích</h2>
           </div>
           <SquirrelMascot size={46} className="game-hub-dock-mascot" />

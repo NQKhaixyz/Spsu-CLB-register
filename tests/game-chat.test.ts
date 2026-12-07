@@ -9,6 +9,7 @@ import {
   GAME_CHAT_RETENTION_MS,
   GAME_CHAT_QUICK_REACTIONS,
   GameChatError,
+  gameChatUnreadCount,
   gameChatView,
   gameChatMentionOptions,
   findGameChatMentions,
@@ -194,9 +195,24 @@ test("Chat expires at 48 hours, prunes stored messages and stops producing expir
   assert.ok(workspaceNotificationsFor(club, bob.id, deadline - 1).some(notice => notice.id === expired.id));
   assert.ok(!workspaceNotificationsFor(club, bob.id, deadline).some(notice => notice.id === expired.id));
   assert.deepEqual(gameChatView(club, deadline).messages.map(message => message.id), [recent.id]);
+  assert.equal(gameChatUnreadCount(club, alice.id, 0, deadline), 1);
+  assert.equal(gameChatUnreadCount(club, bob.id, 0, deadline), 0);
   assert.equal(pruneExpiredGameChat(club, deadline), true);
   assert.deepEqual(club.games?.chat?.map(message => message.id), [recent.id]);
   assert.equal(pruneExpiredGameChat(club, deadline), false);
+});
+
+test("Chat unread counts exclude the sender and advance through the displayed message in write order", () => {
+  const { club, alice, bob } = chatFixture();
+  const now = Date.parse("2026-12-07T10:00:00Z");
+  const first = applyGameChatMessage(club, alice.id, { text: "Tin thứ nhất" }, now);
+  const second = applyGameChatMessage(club, bob.id, { text: "Tin thứ hai" }, now);
+  const third = applyGameChatMessage(club, alice.id, { text: "Tin thứ ba" }, now);
+  assert.ok(first.at < second.at && second.at < third.at);
+  assert.equal(gameChatUnreadCount(club, alice.id, first.at, now), 1);
+  assert.equal(gameChatUnreadCount(club, alice.id, second.at, now), 0);
+  assert.equal(gameChatUnreadCount(club, bob.id, second.at, now), 1);
+  assert.equal(gameChatUnreadCount(club, bob.id, third.at, now), 0);
 });
 
 test("Global Games Chat displays the most recent 80 messages and purges erased member messages", () => {
@@ -210,6 +226,7 @@ test("Global Games Chat displays the most recent 80 messages and purges erased m
   const view = gameChatView(club, at);
   assert.equal(view.messages.length, GAME_CHAT_HISTORY_LIMIT);
   assert.equal(club.games?.chat?.length, GAME_CHAT_HISTORY_LIMIT + 15);
+  assert.equal(gameChatUnreadCount(club, "observer", 0, at), GAME_CHAT_HISTORY_LIMIT + 15);
   assert.equal(view.messages[0].text, "Tin nhắn #16");
   assert.equal(view.messages.at(-1)!.text, `Tin nhắn #${GAME_CHAT_HISTORY_LIMIT + 15}`);
 

@@ -1,0 +1,1 @@
+ALTER TABLE `auth_accounts` ADD `chat_read_at` integer;
