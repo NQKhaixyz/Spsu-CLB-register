@@ -2737,7 +2737,8 @@
 .credits-rank-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   color: #3c261c;
 }
 

@@ -9,7 +9,7 @@ export type GameTitleProgress = {
   streak: number;
   bestStreak: number;
   closeWins: number;
-  equipped?: GameTitleId;
+  equipped?: GameTitleId | null;
 };
 
 export const gameTitles = [
@@ -49,4 +49,9 @@ export function gameTitleCollection(progress?: GameTitleProgress) {
     equipped: progress?.equipped,
     unlocked: progress ? gameTitles.filter(title => title.unlocked(progress)).map(title => title.id) : [],
   };
+}
+
+export function displayedGameTitle(progress?: GameTitleProgress) {
+  if (!progress || progress.equipped === null) return;
+  return progress.equipped ?? gameTitles.findLast(title => title.unlocked(progress))?.id;
 }

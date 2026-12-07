@@ -9,6 +9,7 @@ import { clubAssignmentsFor } from "./club-assignments";
 import { eventRosterForTeam, indexActivityScores } from "./activity";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
+import { displayedGameTitle } from "./game-titles";
 
 // Show current organization and role wording in the interface and reports,
 // while keeping logins, IDs, and stored history as recorded.
@@ -102,7 +103,7 @@ export function workspaceView(
   const eventRoster = me?.active ? eventRosterForTeam(club, adminIds) : undefined;
   const isAdmin = !!me?.active && isDesignatedAdministrator(club, me);
   const equippedGameTitles = me?.active ? Object.fromEntries(club.members.flatMap(member => {
-    const title = club.games?.gameTitles?.[member.id]?.equipped;
+    const title = displayedGameTitle(club.games?.gameTitles?.[member.id]);
     return title ? [[member.id, title] as const] : [];
   })) : undefined;
   const sharingReport = isAdmin && club.sharing ? {

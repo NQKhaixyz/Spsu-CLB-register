@@ -46,7 +46,7 @@ import {
   tienLenRandom, tienLenRoomFor, tienLenView,
   type TienLenCommand, type TienLenFunds, type TienLenIdentity, type TienLenRoom, type TienLenView,
 } from "./tien-len";
-import { gameTitleCollection, gameTitles, newGameTitleProgress, recordGameTitleMatch, type GameTitleId, type GameTitleProgress } from "./game-titles";
+import { displayedGameTitle, gameTitleCollection, gameTitles, newGameTitleProgress, recordGameTitleMatch, type GameTitleId, type GameTitleProgress } from "./game-titles";
 import {
   BACCARAT_BET_MS, BACCARAT_CUT_CARD, BACCARAT_CYCLE_MS, BACCARAT_REVEAL_MS, BACCARAT_SHOE_SIZE,
   baccaratMaxGrossReturnCents, baccaratSameBets, baccaratTotalStake, baccaratZoneSummary,
@@ -696,7 +696,7 @@ export function creditsRanking(club: Club, revision: number, memberId?: string):
   let rank = 0;
   const rows = sorted.map((row, index) => {
     if (sorted[index - 1]?.balanceCents !== row.balanceCents) rank = index + 1;
-    const title = club.games?.gameTitles?.[row.memberId]?.equipped;
+    const title = displayedGameTitle(club.games?.gameTitles?.[row.memberId]);
     return { ...row, rank, ...(title ? { title } : {}) };
   });
   return { revision, rows, ...(memberId ? { titles: gameTitleCollection(club.games?.gameTitles?.[memberId]) } : {}) };
@@ -704,8 +704,15 @@ export function creditsRanking(club: Club, revision: number, memberId?: string):
 
 export function equipGameTitle(club: Club, memberId: string, title: unknown) {
   const progress = club.games?.gameTitles?.[memberId];
-  if (title === null) {
+  if (title === "auto") {
     if (progress) delete progress.equipped;
+    return;
+  }
+  if (title === null) {
+    const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+    const titles = games.gameTitles ??= Object.create(null) as Record<string, GameTitleProgress>;
+    const memberProgress = titles[memberId] ??= newGameTitleProgress();
+    memberProgress.equipped = null;
     return;
   }
   const selected = gameTitles.find(item => item.id === title);

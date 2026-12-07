@@ -4,10 +4,11 @@ import { applyAction, type Identity } from "../lib/actions";
 import { createClub, syncWeeks, type Member } from "../lib/club";
 import {
   adjustGameCredits, applyCoinFlip, applyGameCommand, creditRecipients, creditsRanking, drawWheelFactor, formatCredits, gamesView, parseCreditAdjustment,
-  clearLegacyInactivity, parseCreditAmount, parseGameCommand,
+  clearLegacyInactivity, equipGameTitle, parseCreditAmount, parseGameCommand,
   wheelFactorForRoll, WHEEL_FACTORS, WHEEL_REFUND_EVERY, wheelNetCents, xoBoard, xoWinningLine, XO_BOARD_SIZE,
   type CoinFlipCommand, type GameCommand, type Mark, type WheelFactor,
 } from "../lib/games";
+import { newGameTitleProgress } from "../lib/game-titles";
 import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -118,9 +119,39 @@ test("Credits ranking includes active accounts, shares ranks for equal balances,
   ]);
   assert.equal(formatCredits(view(host.id).wallet.balanceCents), "10.000,95");
   run(guest.id, { kind: "spin", id: spinId, stake: 1, walletVersion: view(guest.id).wallet.version }, 6);
-  assert.deepEqual(creditsRanking(club, 10).rows[0], { memberId: guest.id, name: guest.name, balanceCents: 1_000_400, rank: 1 });
+  assert.deepEqual(creditsRanking(club, 10).rows[0], { memberId: guest.id, name: guest.name, balanceCents: 1_000_400, rank: 1, title: "rookie" });
   applyAction(club, identity(owner), "member", { memberId: guest.id, active: false });
   assert.deepEqual(creditsRanking(club, 11).rows.map(row => row.memberId), [host.id, owner.id, spectator.id]);
+});
+
+test("Unlocked titles appear automatically in both rankings unless a member chooses a title or hides it", () => {
+  const { club, host, guest, identity, run } = fixture();
+  club.games = {
+    wallets: {}, rooms: [], gameTitles: {
+      [host.id]: { ...newGameTitleProgress(), played: ["xo"], matches: 18, wins: 10, caroWins: 10 },
+    },
+  };
+  const rankTitle = (id = host.id) => creditsRanking(club, 1, guest.id).rows.find(row => row.memberId === id)?.title;
+  const scoreTitle = () => workspaceView(club, identity(guest), 1).equippedGameTitles?.[host.id];
+  assert.equal(rankTitle(), "caro-master");
+  assert.equal(scoreTitle(), "caro-master");
+  assert.equal(rankTitle(guest.id), undefined);
+
+  equipGameTitle(club, host.id, "rookie");
+  assert.equal(rankTitle(), "rookie");
+  assert.equal(scoreTitle(), "rookie");
+  equipGameTitle(club, host.id, null);
+  assert.equal(creditsRanking(club, 1, host.id).titles?.equipped, null);
+  assert.equal(rankTitle(), undefined);
+  assert.equal(scoreTitle(), undefined);
+
+  equipGameTitle(club, guest.id, null);
+  run(guest.id, { kind: "spin", id: spinId, stake: 1, walletVersion: 0 }, 6);
+  assert.ok(creditsRanking(club, 1, guest.id).titles?.unlocked.includes("rookie"));
+  assert.equal(rankTitle(guest.id), undefined);
+  equipGameTitle(club, host.id, "auto");
+  assert.equal(rankTitle(), "caro-master");
+  assert.equal(scoreTitle(), "caro-master");
 });
 
 test("Issuer wallet adjustments are idempotent and preserve rewards, exact credits and concurrent play", () => {

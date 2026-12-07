@@ -92,8 +92,10 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision, onTitl
       <summary>Danh hiệu của tôi · {ranking.titles.unlocked.length}/{gameTitles.length}</summary>
       <label className="credits-title-picker">
         Danh hiệu đang hiển thị
-        <select value={ranking.titles.equipped ?? ""} disabled={savingTitle} onChange={event => void selectTitle(event.currentTarget.value)}>
-          <option value="">Không đeo danh hiệu</option>
+        <select value={ranking.titles.equipped === null ? "" : ranking.titles.equipped ?? "auto"}
+          disabled={savingTitle} onChange={event => void selectTitle(event.currentTarget.value)}>
+          <option value="auto">Tự động · danh hiệu cao nhất</option>
+          <option value="">Ẩn danh hiệu</option>
           {gameTitles.filter(title => ranking.titles?.unlocked.includes(title.id)).map(title =>
             <option key={title.id} value={title.id}>{title.icon} {title.name}</option>
           )}
