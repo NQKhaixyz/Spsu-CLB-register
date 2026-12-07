@@ -6,7 +6,7 @@ import { addDays, meetingSlipPolicyApplies, uid, type Member, type Week } from "
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
 import type { SavedFormTemplate } from "../lib/form-templates";
 import type { CommitteeKind } from "../lib/committees";
-import { canReceiveWork, isMeetingAudience, meetingWorkRecipients } from "../lib/work-audience";
+import { canReceiveWork, defaultsToMeetingAttendance, isMeetingAudience, meetingWorkRecipients } from "../lib/work-audience";
 import {
   autoQuestionCount, formLimits, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
   type FormMode, type FormQuestion, type FormQuestionType,
@@ -79,7 +79,10 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   const byMeeting = isMeetingAudience(audience);
   const meetingRecipients = byMeeting ? meetingWorkRecipients(members, weeks, audience, recipientWeek, existing) : undefined;
   const mayCreditMeeting = eligibleWeeks.some(week => week.id === recipientWeek);
-  const useAttendance = locked ? !!existing?.attendance : byMeeting && mode === "quiz" && mayCreditMeeting && attendanceEnabled;
+  const mayLinkSubmittedForm = locked && !existing?.attendance && defaultsToMeetingAttendance(audience) &&
+    existing?.settings?.recordName !== false && !existing?.settings?.practice && mayCreditMeeting;
+  const chooseAttendance = mode === "quiz" && ((!locked && byMeeting) || mayLinkSubmittedForm);
+  const useAttendance = (locked && !!existing?.attendance) || (chooseAttendance && mayCreditMeeting && attendanceEnabled);
   const change = (id: string, values: Partial<Draft>) =>
     setQuestions(items => items.map(q => q.id === id ? { ...q, ...values } : q));
   function move(index: number, direction: number) {
@@ -128,6 +131,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
       if (!locked && byMeeting && !meetingRecipients) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
       const details = locked ? {
         questionWording: questions.map(({ prompt, promptEmphasis, options }) => ({ prompt, promptEmphasis, options })),
+        ...(mayLinkSubmittedForm && useAttendance ? { useAttendance: true, threshold: Number(fields.get("threshold")) } : {}),
       } : {
         mode, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
         ...(audience === "members" ? { recipients: picked } : {}),
@@ -204,19 +208,20 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
           {!locked && !editTemplate && <>
             <WorkRecipientFields audience={audience} onAudience={value => {
               setAudience(value);
-              setAttendanceEnabled(value === "meeting");
+              setAttendanceEnabled(defaultsToMeetingAttendance(value));
             }} members={members.filter(canReceiveWork)}
               picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} />
-            {byMeeting && <>
-              <MeetingRecipientFields weeks={weeks} weekId={recipientWeek} members={members} recipientIds={meetingRecipients} onWeek={setRecipientWeek} />
-              {mode === "quiz" && <label className="form-answer-option"><input type="checkbox"
-                checked={useAttendance} disabled={!mayCreditMeeting} onChange={event => setAttendanceEnabled(event.target.checked)} />
-                Ghi nhận tham gia họp khi đạt</label>}
-            </>}
-            {useAttendance && count > 0 && <Field label="Số câu đúng để xác nhận tham gia họp" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
-                <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? template?.threshold ?? 1} required />
-              </Field>}
+            {byMeeting && <MeetingRecipientFields weeks={weeks} weekId={recipientWeek} members={members}
+              recipientIds={meetingRecipients} onWeek={setRecipientWeek} />}
           </>}
+          {chooseAttendance && <label className="form-answer-option"><input type="checkbox"
+            checked={useAttendance} disabled={!mayCreditMeeting} onChange={event => setAttendanceEnabled(event.target.checked)} />
+            Ghi nhận tham gia họp khi đạt</label>}
+          {chooseAttendance && useAttendance && count > 0 &&
+            <Field label="Số câu đúng để xác nhận tham gia họp" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
+              <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? template?.threshold ?? 1} required />
+            </Field>}
+          {mayLinkSubmittedForm && useAttendance && <p className="hint">Khi lưu, hệ thống sẽ tính kết quả họp từ cả những bài đã nộp.</p>}
           {!editTemplate && <>
             <DateTimeInput name="opensAt" label="Mở nhận bài" hint="Để trống để mở ngay" defaultValue={localTime(existing?.opensAt)} />
             <DateTimeInput name="endsAt" label="Hạn nộp" hint="Để trống để BĐH đóng nhận bài thủ công" defaultValue={localTime(existing?.endsAt)} />

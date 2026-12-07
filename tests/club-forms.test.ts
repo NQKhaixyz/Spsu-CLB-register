@@ -294,9 +294,9 @@ test("The regulation template can be sent to overlapping committees again with i
   assert.equal(copies[1].maxPoints, 23);
 });
 
-test("Absence Forms reach only the selected meeting's excused members and score attendance only when requested", () => {
+test("A Form for excused members can be sent without recording attendance", () => {
   const { club, admin, present, absent, excused, none, week, at, draft } = fixture();
-  const data = { ...draft, audience: "meetingAbsent", recipients: [present.id] };
+  const data = { ...draft, audience: "meetingAbsent", recipients: [present.id], useAttendance: false };
   const newForm = (extra: Record<string, unknown>) => ({ ...data, id: crypto.randomUUID(), ...extra });
   assert.throws(() => publishClubForm(club, admin, newForm({ settings: { anyone: true } }), at), /chỉ gửi/);
   const pending = week.entries.find(entry => entry.memberId === none.id)!;
@@ -330,6 +330,56 @@ test("Absence Forms reach only the selected meeting's excused members and score 
   publishClubForm(club, admin, newForm({}), afterCutoff);
   week.cancelled = true;
   assert.throws(() => publishClubForm(club, admin, newForm({}), at), /Chọn buổi họp/);
+});
+
+test("An excused absence followed by a passing Form confirms attendance after the meeting closes", t => {
+  const { club, admin, excused, none, week, draft } = fixture();
+  const before = Date.parse("2026-12-02T17:00:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: before });
+  week.closed = false;
+  week.entries = [excused, none].map(member => newEntry(member.id));
+  publishClubForm(club, admin, { ...draft, audience: "meetingAbsent", endsAt: "2026-12-02T21:00" }, before);
+  const form = club.forms![0];
+  assert.deepEqual(form.attendance, { week: week.id, threshold: 2 });
+  assert.deepEqual(form.recipients, []);
+  for (const member of [excused, none]) {
+    applyAction(club, { userId: member.userId!, displayName: member.name, email: "" }, "register", {
+      status: "absent", reason: "Trùng giờ học",
+    });
+  }
+  assert.equal(syncMeetingFormRecipients(club, before), true);
+  assert.deepEqual(form.recipients, [excused.id, none.id]);
+  const afterClose = meetingAutoCloseAt(week)! + 60_000;
+  settleScheduledMeetings(club, afterClose);
+  assert.equal(week.closed, true);
+  submitClubForm(club, excused, { id: form.id, answers: [0, 1] }, afterClose);
+  submitClubForm(club, none, { id: form.id, answers: [0, 0] }, afterClose);
+  const passed = meetingResultEntry(week, week.entries[0]);
+  assert.equal(passed.status, "attending");
+  assert.equal(passed.absent, false);
+  assert.equal(week.entries[0].excused, true);
+  assert.equal(formEntryView(club, form, excused, afterClose).official?.attendancePassed, true);
+  assert.equal(scoreFor(club, excused.id, "2026-12").attendancePoints.passed, 0.25);
+  assert.equal(meetingResultEntry(week, week.entries[1]).excused, true);
+  assert.equal(scoreFor(club, none.id, "2026-12").points, 0);
+});
+
+test("BĐH can link an already submitted Form for excused members and credit only passing answers in the open period", () => {
+  const { club, admin, excused, none, week, draft, at } = fixture();
+  publishClubForm(club, admin, { ...draft, audience: "meetingExcused", useAttendance: false }, at);
+  const form = club.forms![0];
+  submitClubForm(club, excused, { id: form.id, answers: [0, 1] }, at + 1);
+  submitClubForm(club, none, { id: form.id, answers: [0, 0] }, at + 1);
+  assert.equal(scoreFor(club, excused.id, "2026-12").points, 0);
+  const link = { id: form.id, title: form.title, useAttendance: true, threshold: 2 };
+  assert.throws(() => updateClubForm(club, admin, { ...link, threshold: 3 }, at + 2), /số câu đúng/);
+  assert.throws(() => updateClubForm(club, admin, link, Date.parse("2026-12-21T00:00:00+07:00")), /hạn ghi điểm/);
+  assert.equal(form.attendance, undefined);
+  updateClubForm(club, admin, link, at + 3);
+  assert.deepEqual(form.attendance, { week: week.id, threshold: 2 });
+  assert.equal(form.responses.length, 2);
+  assert.equal(scoreFor(club, excused.id, "2026-12").attendancePoints.passed, 0.25);
+  assert.equal(scoreFor(club, none.id, "2026-12").points, 0);
 });
 
 test("Meeting recipient groups use the selected meeting and a passing Form confirms presence immediately", () => {

@@ -20,6 +20,8 @@ export const isMeetingAudience = (value: unknown): value is MeetingAudience =>
 export const isWorkAudience = (value: unknown): value is WorkAudience =>
   value === "all" || value === "committees" || value === "members" || isMeetingAudience(value);
 export const canReceiveWork = (member: Member) => member.role === "member" && member.active && !!member.userId;
+export const defaultsToMeetingAttendance = (audience: WorkAudience) =>
+  audience === "meeting" || audience === "meetingAbsent" || audience === "meetingExcused";
 
 export function selectedWorkCommittees(value: unknown): CommitteeKind[] {
   if (!Array.isArray(value) || !value.length || !value.every(isCommitteeKind)) throw new Error("Chọn ít nhất một ban hợp lệ");
