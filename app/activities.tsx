@@ -3,7 +3,7 @@
 import { TimeInput } from "./time-input";
 import { CalendarDays, Check, ChevronDown, ListOrdered, MapPin, MoreHorizontal, Paperclip, Pencil, Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDays, canEditWeeklyScore, dateLabel, today, uid, weekday, weekId, type Club, type Member, type WeeklyScore } from "../lib/club";
+import { addDays, dateLabel, today, uid, weekday, weekId, type Club, type Member } from "../lib/club";
 import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
@@ -12,17 +12,15 @@ import {
   eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, hasMemberEventRegistration, isEventOpen, isEventRoundQuantity, isPointAmount, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind, type PointDeduction,
 } from "../lib/activity";
-import { committeeKinds, committeeLabels, committeeScoreLabel, committeesInScores, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
+import { committeeKinds, committeeLabels, committeeScoreLabel, isCommitteeKind, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
-import { activeRatedActivities, activeScoreCriteria, retiredScoreCriteriaKey, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
+import { activeRatedActivities, activeScoreCriteria, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
-import { formatBoardScore, formatScore, parseScoreInput } from "../lib/score-format";
-import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
+import { formatScore, parseScoreInput } from "../lib/score-format";
 import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
 import { Avatar, Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
-import { activityScoreColumns, formatActivityScoreColumnValue } from "./scoreboard";
 import { EventRoundField } from "./event-round-field";
 import { EventDescription } from "./event-description";
 import { TitleField } from "./title-field";
@@ -802,53 +800,41 @@ function eventEvidenceButton(row: ActivityRegistration, evidence: ReturnType<typ
   if (row.status === "declined" && evidence.canUpload) return "Gửi lại minh chứng";
   return evidence.evidence ? "Xem minh chứng" : "Gửi minh chứng";
 }
-export function WeeklyActivityPoints({ club, me, isAdmin, week, weeklyScores, committeeFilter = "all", busy,
-  onAction, lockedManualKeys, mode }: ActivityProps & {
-  weeklyScores: WeeklyScore[]; committeeFilter?: CommitteeFilter; lockedManualKeys?: string[]; mode?: "add" | "deduct";
+export function PointEntryMembers({ club, week, eligibleMemberIds, committeeFilter, canEdit, busy, onAction, lockedManualKeys, mode }: {
+  club: Club; week: string; eligibleMemberIds: string[]; committeeFilter: CommitteeFilter; canEdit: boolean;
+  busy: boolean; onAction: Act; lockedManualKeys?: string[]; mode: "add" | "deduct";
 }) {
   const [member, setMember] = useState<Member | null>(null);
   const [search, setSearch] = useState("");
   const close = useCallback(() => setMember(null), []);
-  const canEditPoints = isAdmin && !!mode && canEditWeeklyScore(week);
   const deducting = mode === "deduct";
   const actionLabel = deducting ? "Trừ điểm" : "Cộng điểm";
-  const scoresByMember = new Map(weeklyScores.map(score => [score.memberId, score]));
-  const roster = club.members.filter(m => scoresByMember.has(m.id) && (isAdmin || m.id === me.id) && matchesCommittee(m, committeeFilter));
+  const eligible = new Set(eligibleMemberIds);
+  const roster = club.members.filter(m => eligible.has(m.id) && matchesCommittee(m, committeeFilter));
   const rosterIds = new Set(roster.map(m => m.id));
-  const deductions = (club.pointDeductions ?? []).filter(r => r.points > 0 && r.week === week && rosterIds.has(r.memberId));
+  const deductions = deducting ? (club.pointDeductions ?? []).filter(r => r.points > 0 && r.week === week && rosterIds.has(r.memberId)) : [];
   const query = search.trim().toLocaleLowerCase("vi");
-  const members = roster.filter(m => (m.name+" "+m.studentId).toLocaleLowerCase("vi").includes(query));
-  const sharingColumns = sharingKinds.filter(kind => members.some(member => scoresByMember.get(member.id)?.sharingAdjustment?.[kind]));
-  const includeRetired = members.some(member => !!scoresByMember.get(member.id)?.criterionPoints?.[retiredScoreCriteriaKey]);
-  const rated = activeRatedActivities(club);
-  const activityColumns = activityScoreColumns(visibleScoreCriteriaForRange(club, week, addDays(week, 6)), includeRetired, rated,
-    committeesInScores(members.map(member => scoresByMember.get(member.id))), true);
+  const members = roster.filter(m => `${m.name} ${m.studentId}`.toLocaleLowerCase("vi").includes(query));
   return <div className="activity-sections">
-    <section className="panel"><PanelHead title={canEditPoints ? actionLabel + " trong tuần" : isAdmin ? "Chi tiết điểm trong tuần" : "Điểm của tôi trong tuần"} description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week, 6))}`} />
-      {isAdmin?<div className="activity-search"><input aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV" value={search} onChange={e=>setSearch(e.target.value)}/></div>:null}
-      <div className="table-scroll"><table><thead><tr><th>Thành viên</th><th>Tham gia họp</th>{activityColumns.map(column => <th key={column.key}>{column.label}</th>)}
-        {sharingColumns.map(kind => <th key={kind}>{sharingScoreLabels[kind]}</th>)}</tr></thead><tbody>
-        {members.map(m => {
-          const score = scoresByMember.get(m.id);
-          return <tr key={m.id}>
-            <td><MemberName as="strong" memberId={m.id} /><small className="score-committee">{memberCommitteeNames(m)}</small>{canEditPoints ? <div className="member-point-actions">
-              <Button variant={deducting ? "danger" : "secondary"} aria-label={`${actionLabel} · ${m.name}`}
-                disabled={busy} onClick={() => setMember(m)}>{actionLabel}</Button>
-            </div> : null}</td>
-            <td className="center">{formatBoardScore(score?.attendancePoints.passed ?? 0)}</td>
-            {activityColumns.map(column => <td className="center" key={column.key}>{formatActivityScoreColumnValue(score, column)}</td>)}
-            {sharingColumns.map(kind => <td className="center" key={kind}>{formatBoardScore(score?.sharingAdjustment?.[kind] ?? 0)}</td>)}
-          </tr>;
-        })}
-      </tbody></table></div>
-      {isAdmin && !members.length && <p className="activity-search" role="status">Không có thành viên phù hợp trong tuần này</p>}
+    <section className="panel">
+      <PanelHead title="Thành viên" />
+      <div className="activity-search"><input type="search" aria-label="Tìm thành viên" placeholder="Tìm tên hoặc MSSV"
+        value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <ul className="point-entry-members activity-list" role="list">
+        {members.map(m => <li key={m.id}>
+          <div><MemberName as="strong" memberId={m.id} /><small className="score-committee">{memberCommitteeNames(m)}</small></div>
+          {canEdit && <Button variant={deducting ? "danger" : "secondary"} aria-label={`${actionLabel} · ${m.name}`}
+            disabled={busy} onClick={() => setMember(m)}>{actionLabel}</Button>}
+        </li>)}
+      </ul>
+      {!members.length && <p className="activity-search" role="status">Không có thành viên phù hợp trong tuần này</p>}
     </section>
-    {mode !== "add" && deductions.length > 0 ? <section className="panel"><PanelHead title={isAdmin?"Các khoản trừ điểm trong tuần":"Các khoản trừ điểm của tôi"} description="Điểm được trừ trực tiếp, lý do chỉ hiển thị cho BĐH và thành viên liên quan" />
+    {deductions.length > 0 ? <section className="panel"><PanelHead title="Lịch sử trừ điểm" />
       <div className="activity-list">{deductions.map(row => <article className="activity-item" key={row.id}>
         <div><MemberName as="strong" memberId={row.memberId} /><DeductionDetails club={club} row={row} /></div>
       </article>)}</div>
     </section> : null}
-    {canEditPoints && member ? <Dialog title={<>{actionLabel} · <MemberName memberId={member.id} /></>}
+    {canEdit && member ? <Dialog title={<>{actionLabel} · <MemberName memberId={member.id} /></>}
       description={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week,6))}`} onClose={close} busy={busy}>
       {deducting ? <DeductionForm club={club} member={member} week={week} busy={busy} onAction={onAction} onClose={close}/> :
         <ManualForm club={club} member={member} committeeFilter={committeeFilter} week={week} busy={busy} onAction={onAction}

@@ -22,7 +22,7 @@ export function ScoreColumnOrderButton({ columns, busy = false, onSave }: {
       <ListOrdered size={16} aria-hidden="true" /> Thứ tự cột
     </Button>
     {open && <Dialog title="Thứ tự cột điểm" description="Áp dụng cho bảng điểm của toàn Đội."
-      busy={busy} onClose={() => setOpen(false)} portal>
+      busy={busy} onClose={() => setOpen(false)} className="item-order-dialog" portal>
       <ItemOrderForm order={columns.map(column => column.key)}
         labels={Object.fromEntries(columns.map(column => [column.key, column.label]))}
         busy={busy} onSave={async order => {

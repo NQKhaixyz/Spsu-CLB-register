@@ -10,10 +10,8 @@ type MemberIdentity = {
   members: ReadonlyMap<string, Member>;
   weeklyRanks: ReadonlyMap<string, number>;
   monthlyRanks: ReadonlyMap<string, number>;
-  weeklyScores: ReadonlyMap<string, ScoreStanding>;
   monthlyScores: ReadonlyMap<string, ScoreStanding>;
   equippedGameTitles?: Readonly<Record<string, GameTitleId>>;
-  rankWeek: string;
   rankMonth: string;
   openProfile: (memberId: string) => void;
 };

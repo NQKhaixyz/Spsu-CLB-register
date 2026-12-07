@@ -2,12 +2,12 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { activityLabels, attendanceScoreLabel, attendanceScorePoints, visibleActivityKinds } from "../lib/activity";
-import { addDays, dateLabel, monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
+import { monthLabel, type ScoreboardRow, type WeeklyScore } from "../lib/club";
 import { committeeKinds, committeeScoreLabel, type CommitteeKind } from "../lib/committees";
 import { isRatedActivityKind, ratedActivityKinds, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreCriterionColumnLabels } from "../lib/score-criterion-labels";
 import { attendanceColumnLabels, orderedScoreColumns } from "../lib/score-columns";
-import { formatBoardScore, formatScore, formatSignedBoardScore, roundBoardScore } from "../lib/score-format";
+import { formatBoardScore, formatSignedBoardScore, roundBoardScore } from "../lib/score-format";
 import { monthlyAdjustmentLabel } from "../lib/monthly-score-import";
 import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { Avatar, Button, Empty, PanelHead } from "./ui";
@@ -42,7 +42,6 @@ type ScoreCriteriaProps = {
   criteria?: readonly Pick<ScoreCriterion, "id" | "name" | "startsOn">[];
   rated?: readonly RatedActivityKind[];
 };
-type ScorePeriod = "tuần" | "tháng";
 type ScoreTier = NonNullable<ReturnType<typeof monthlyScoreTier>>;
 type ScoreTableRow = ScoreboardRow & { studentId?: string; avatarId?: string };
 type RankedScoreRow = ScoreTableRow & { rank?: number; tier?: ScoreTier };
@@ -108,14 +107,6 @@ export function activityScoreColumnValue(
   return row?.activityPoints[column.kind] ?? 0;
 }
 
-export function formatActivityScoreColumnValue(
-  row: Parameters<typeof activityScoreColumnValue>[0],
-  column: ActivityScoreColumn,
-) {
-  const value = activityScoreColumnValue(row, column);
-  return column.kind === "committeeDetail" ? formatScore(value) : formatBoardScore(value);
-}
-
 function ScoreMetric({ label, points }: { label: string; points?: number }) {
   const shown = roundBoardScore(points ?? 0);
   return <div className="score-metric">
@@ -148,12 +139,12 @@ function ScoreAvatar({ row, index, showNumber = false }: {
   </span>;
 }
 
-function MobileScoreList({ rows, memberId, period, columns, onDetails }: {
-  rows: RankedScoreRow[]; memberId?: string; period: ScorePeriod; columns: ScoreValueColumn[];
+function MobileScoreList({ rows, memberId, columns, onDetails }: {
+  rows: RankedScoreRow[]; memberId?: string; columns: ScoreValueColumn[];
   onDetails: (row: RankedScoreRow) => void;
 }) {
   const group = useId();
-  return <ul className="mobile-score-list ranked-score-list" role="list" aria-label={`Bảng điểm ${period}`}>
+  return <ul className="mobile-score-list ranked-score-list" role="list" aria-label="Bảng điểm tháng">
     {rows.map((row, index) => (
       <li key={row.memberId}>
         <details name={group}>
@@ -182,20 +173,16 @@ function MobileScoreList({ rows, memberId, period, columns, onDetails }: {
   </ul>;
 }
 
-export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, memberId, scope, onScopeChange, criteria,
+export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeChange, criteria,
   rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
-  title: string; period: ScorePeriod; rows: ScoreTableRow[];
-  scoreWeek?: string; reportMonth?: string; adminReport?: boolean;
+  title: string; reportMonth: string; rows: ScoreTableRow[]; adminReport?: boolean;
 }) {
   const identity = useMemberIdentity();
   const [detail, setDetail] = useState<Pick<ScoreTableRow, "memberId" | "name">>();
-  const detailPeriod = scoreWeek ? { week: scoreWeek } : reportMonth ? { month: reportMonth } : undefined;
-  const weekly = period === "tuần";
   const onlyMine = !!memberId && scope === "mine";
   const frameMonth = identity?.rankMonth;
   const ranked = rankScoreRows(rows).map(({ rank, ...row }) => {
-    const rankForLabel = weekly ? identity?.monthlyRanks.get(row.memberId) ?? 0 : rank;
-    const tier = monthlyScoreTier(rankForLabel);
+    const tier = monthlyScoreTier(rank);
     return { ...row, tier, rank: tier ? undefined : rank };
   });
   const visible = onlyMine ? ranked.filter(row => row.memberId === memberId) : ranked;
@@ -205,7 +192,7 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
     criteria, visible.some(row => !!row.criterionPoints?.[retiredScoreCriteriaKey]), rated, [], true,
   );
   const columns = orderedScoreColumns<ScoreValueColumn>([
-    { key: "total", label: `Tổng điểm ${period}`, value: row => row.points },
+    { key: "total", label: "Tổng điểm tháng", value: row => row.points },
     ...attendanceColumns,
     ...activityColumns.map(column => ({ ...column, value: (row: ScoreTableRow) => activityScoreColumnValue(row, column) })),
     ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: ScoreTableRow) => row.sharingAdjustment?.[kind] ?? 0 })),
@@ -227,17 +214,17 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
           </div>
         )}
       />
-      {frameMonth && (weekly || reportMonth !== frameMonth) &&
+      {frameMonth && reportMonth !== frameMonth &&
         <div className="score-frame-source">Khung avatar theo {monthLabel(frameMonth).toLowerCase()}</div>}
       {memberId && !onlyMine && rows.length > 0 && (
         <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10)))} · {rows.length} thành viên</p>
       )}
       {visible.length ? (
         <>
-        <MobileScoreList key={`${title}:${onlyMine}`} rows={visible} period={period} columns={detailsColumns}
+        <MobileScoreList key={`${title}:${onlyMine}`} rows={visible} columns={detailsColumns}
           memberId={onlyMine ? undefined : memberId} onDetails={setDetail} />
         <div className="table-scroll score-desktop-table">
-          <table className="scoreboard-table" aria-label={`Bảng điểm ${period}`}>
+          <table className="scoreboard-table" aria-label="Bảng điểm tháng">
             <thead><tr>
               <th className="score-rank-column" scope="col">Hạng</th>
               <th scope="col">Thành viên</th>
@@ -274,8 +261,8 @@ export function Scoreboard({ title, period, scoreWeek, reportMonth, rows, member
           </table>
         </div>
         </>
-      ) : <Empty title={onlyMine ? `Bạn chưa có trong bảng điểm ${period} này` : `Chưa có thành viên trong ${period} này`} />}
-      {detail && detailPeriod && <ScoreDetailsDialog member={detail} period={detailPeriod} onClose={() => setDetail(undefined)} />}
+      ) : <Empty title={onlyMine ? "Bạn chưa có trong bảng điểm tháng này" : "Chưa có thành viên trong tháng này"} />}
+      {detail && <ScoreDetailsDialog member={detail} period={{ month: reportMonth }} onClose={() => setDetail(undefined)} />}
     </section>
   );
 }
@@ -308,13 +295,6 @@ function useMonthlyScores(month: string) {
   return { result, retry };
 }
 
-export function WeeklyScoreboard({ week, rows, ...scopeProps }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
-  week: string; rows: ScoreTableRow[];
-}) {
-  return <Scoreboard title={`Tuần ${dateLabel(week)} – ${dateLabel(addDays(week, 6))}`}
-    period="tuần" scoreWeek={week} rows={rows} {...scopeProps} />;
-}
-
 export function MemberMonthlyScoreboard({ month, avatarForMember, ...scopeProps }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
   month: string; avatarForMember: (memberId: string) => string | undefined;
 }) {
@@ -326,5 +306,5 @@ export function MemberMonthlyScoreboard({ month, avatarForMember, ...scopeProps 
     </div>
   );
   const rows = result.rows.map(row => ({ ...row, avatarId: avatarForMember(row.memberId) }));
-  return <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={rows} {...scopeProps} />;
+  return <Scoreboard title={monthLabel(month)} reportMonth={month} rows={rows} {...scopeProps} />;
 }

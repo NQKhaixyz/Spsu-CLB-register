@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
-  DAILY_QUEST_MAX_CREDITS,
+  DAILY_GAME_QUEST_COUNT,
   type DailyQuestClaimReceipt,
   type DailyQuestGame,
   type DailyQuestItemView,
@@ -169,10 +169,11 @@ export default function DailyQuestsPanel({
   });
 
   const earnedCredits = view?.earnedCredits ?? 0;
-  const maxCredits = view?.maxCredits ?? DAILY_QUEST_MAX_CREDITS;
-  const capPct = Math.min(100, Math.round((earnedCredits / maxCredits) * 100));
+  const maxCredits = view?.maxCredits ?? 0;
+  const capPct = maxCredits ? Math.round((earnedCredits / maxCredits) * 100) : 0;
   const playedSet = new Set(view?.playedGames ?? []);
   const allGames = view?.allGames ?? (Object.keys(gameLabels) as DailyQuestGame[]);
+  const hasGameMilestones = quests.some(quest => quest.game === "all");
   const resetText = view ? formatResetCountdown(view.resetAt - nowMs) : "00:00 Vn";
 
   return (
@@ -184,18 +185,14 @@ export default function DailyQuestsPanel({
           </div>
           <div className="dq-title-wrap">
             <span className="dq-eyebrow">
-              <Gift size={13} aria-hidden="true" /> Thử thách mỗi ngày · Đủ 9 trò
+              <Gift size={13} aria-hidden="true" /> {view?.totalCount ?? DAILY_GAME_QUEST_COUNT} nhiệm vụ hôm nay
             </span>
             <div className="dq-heading-row">
-              <h2 id="dq-heading">Nhiệm Vụ Hằng Ngày</h2>
+              <h2 id="dq-heading">Nhiệm vụ hằng ngày</h2>
               <span className="dq-reset-pill" title="Tự làm mới lúc 00:00 giờ Việt Nam">
                 <Clock size={12} aria-hidden="true" /> Làm mới sau {resetText}
               </span>
             </div>
-            <p className="dq-subtitle">
-              Vui chơi qua đủ <strong>9 trò thú cưng</strong> và nhắn Chat để gom tối đa{" "}
-              <strong>{numberFormat.format(maxCredits)} hạt dẻ</strong> mỗi ngày!
-            </p>
           </div>
         </div>
 
@@ -203,16 +200,14 @@ export default function DailyQuestsPanel({
           <div className="dq-cap-card" aria-label="Hạn mức thưởng hôm nay">
             <div className="dq-cap-top">
               <span><Coins size={14} aria-hidden="true" /> Quà hôm nay</span>
-              <strong>{numberFormat.format(earnedCredits)} / {numberFormat.format(maxCredits)} cr</strong>
+              <strong>{view ? `${numberFormat.format(earnedCredits)} / ${numberFormat.format(maxCredits)} hạt dẻ` : "Đang tải…"}</strong>
             </div>
             <div className="dq-cap-track" aria-hidden="true">
               <div className="dq-cap-fill" style={{ width: `${capPct}%` }} />
             </div>
-            <small>
-              {view && view.remainingCredits === 0
-                ? "Đã gom trọn 2.000 hạt dẻ hôm nay!"
-                : `Còn nhận thêm được ${numberFormat.format(view?.remainingCredits ?? maxCredits)} cr`}
-            </small>
+            {view && <small>{view.remainingCredits === 0
+              ? "Đã nhận hết thưởng hôm nay"
+              : `Còn ${numberFormat.format(view.remainingCredits)} hạt dẻ`}</small>}
           </div>
 
           <div className="dq-head-buttons">
@@ -225,7 +220,7 @@ export default function DailyQuestsPanel({
                 <Sparkles size={15} aria-hidden="true" />
                 {busyId === "__all__"
                   ? "Đang nhận…"
-                  : `Nhận tất cả (+${numberFormat.format(view?.readyCredits ?? 0)} cr)`}
+                  : `Nhận tất cả (+${numberFormat.format(view?.readyCredits ?? 0)} hạt dẻ)`}
               </Button>
             )}
             <button
@@ -258,8 +253,7 @@ export default function DailyQuestsPanel({
       {error && <p className="dq-alert dq-alert-error" role="alert">{error}</p>}
       {notice && <p className="dq-alert dq-alert-success" role="status"><Sparkles size={15} aria-hidden="true" /> {notice}</p>}
 
-      {/* 9-Game Tour Strip */}
-      <div className="dq-tour-strip" aria-label="Tiến độ 9 trò chơi hôm nay">
+      {hasGameMilestones && <div className="dq-tour-strip" aria-label="Tiến độ trò chơi hôm nay">
         <div className="dq-tour-head">
           <span className="dq-tour-label">
             <Award size={15} aria-hidden="true" />
@@ -284,7 +278,7 @@ export default function DailyQuestsPanel({
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {!collapsed && (
         <>
@@ -329,7 +323,7 @@ export default function DailyQuestsPanel({
                     <div className="dq-card-top">
                       <span className="dq-card-badge" data-category={quest.category}>{quest.badge}</span>
                       <span className="dq-reward-pill" data-claimed={quest.claimed || undefined}>
-                        <Coins size={12} aria-hidden="true" /> +{numberFormat.format(quest.rewardCredits)} cr
+                        <Coins size={12} aria-hidden="true" /> +{numberFormat.format(quest.rewardCredits)} hạt dẻ
                       </span>
                     </div>
 
@@ -359,7 +353,7 @@ export default function DailyQuestsPanel({
                           onClick={() => handleClaim({ kind: "claim", questId: quest.id })}
                         >
                           <Gift size={14} aria-hidden="true" />
-                          {busyId === quest.id ? "Đang nhận…" : `Nhận +${numberFormat.format(quest.rewardCredits)} cr`}
+                          {busyId === quest.id ? "Đang nhận…" : `Nhận +${numberFormat.format(quest.rewardCredits)} hạt dẻ`}
                         </Button>
                       ) : quest.game === "chat" ? (
                         <Button

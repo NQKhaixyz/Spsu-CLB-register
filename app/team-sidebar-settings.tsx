@@ -31,11 +31,11 @@ export function ItemOrderForm<Item extends string>({ order, labels, busy, onSave
     setDraft(next);
   }
 
-  return <form onSubmit={event => {
+  return <form className="item-order-form" onSubmit={event => {
       event.preventDefault();
       if (changed && !busy) void onSave(draft);
     }}>
-      <ol className="team-sidebar-order">
+      <ol className="item-order-list" role="list">
         {draft.map((tab, index) => <li key={tab}>
           <span>{labels[tab]}</span>
           <Button variant="secondary" disabled={busy || index === 0}

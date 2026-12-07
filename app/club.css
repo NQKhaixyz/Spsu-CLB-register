@@ -2134,6 +2134,51 @@ tbody tr:hover {
   color: #9ca88e;
   margin: 14px 0;
 }
+.item-order-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+.item-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.item-order-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  align-items: center;
+  gap: 6px;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.item-order-list .btn {
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.item-order-form > .btn {
+  align-self: flex-end;
+  flex: none;
+}
+.dialog.item-order-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90dvh, calc(100dvh - 28px));
+  padding: clamp(14px, 4vw, 24px);
+  overflow: hidden;
+}
+.item-order-dialog .dialog-heading {
+  flex: none;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.item-order-dialog .dialog-heading h2 { margin: 0; }
+.item-order-dialog .dialog-heading p { margin: 4px 0 0; line-height: 1.5; }
+.item-order-dialog .dialog-heading > .icon-button { width: 44px; height: 44px; margin: 0; flex: none; }
+.item-order-dialog .item-order-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .field {
   display: flex;
   flex-direction: column;
@@ -2360,6 +2405,7 @@ tbody tr:hover {
 .form-add-question { align-items: end; }
 .form-question-tools .btn { padding-inline: 10px; }
 .form-question-editor {
+  grid-template-columns: minmax(0, 1fr);
   margin: 2px 0 0;
 }
 .form-question-editor .field, .work-editor-settings .field { margin-block: 0; }
@@ -3098,6 +3144,10 @@ tbody tr:hover {
   }
   .breadcrumb strong {
     font-size: 13px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .topbar-role {
     display: none;
@@ -4336,7 +4386,6 @@ td {
 .activity-item { display: flex; justify-content: space-between; gap: 20px; padding: 20px 0; border-top: 1px solid #e9edde; }
 .activity-item p { margin: 7px 0; overflow-wrap: anywhere; }
 .activity-actions { display: flex; flex-wrap: wrap; align-content: center; gap: 8px; }
-.weekly-score-note { margin: 0 0 20px; }
 .event-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; padding: 0 24px 20px; }
 .event-history { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #65745c; }
 .event-history input { width: 17px; height: 17px; accent-color: #17674a; }
@@ -4355,8 +4404,17 @@ td {
 .member-section-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
 .member-section-nav { display: flex; gap: 10px; flex-wrap: wrap; }
 .member-committee-filter { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.875rem; }
-.member-own-points { display: grid; gap: 16px; margin: 24px 0; }
-.member-own-points > .heading-actions { justify-content: flex-end; }
+.point-entry-members { margin: 0; list-style: none; }
+.point-entry-members > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+}
+.point-entry-members > li > div { min-width: 0; overflow-wrap: anywhere; }
+.point-entry-members .btn { flex: none; }
 
 .member-point-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .member-point-actions .btn { padding: 7px 10px; font-size: 13px; }

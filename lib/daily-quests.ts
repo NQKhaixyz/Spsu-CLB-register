@@ -1,5 +1,7 @@
 export const DAILY_QUEST_MAX_CREDITS = 2_000;
 export const DAILY_QUEST_MAX_CENTS = DAILY_QUEST_MAX_CREDITS * 100;
+export const DAILY_GAME_QUEST_COUNT = 5;
+const rotatingGameQuestsFrom = "2026-12-07";
 
 export const DAILY_QUEST_GAMES = [
   "tien-len",
@@ -239,10 +241,6 @@ const CHAT_VARIANTS: readonly Variant[] = [
   { title: "Tiếng nói Muôn Màu", description: "Gửi 3 tin nhắn giao lưu ở Chat", target: 3 },
 ];
 
-/**
- * Generates today's 12 diverse daily quests (all 9 games + Chat + 2 multi-game milestones),
- * guaranteed to sum to exactly DAILY_QUEST_MAX_CREDITS (2,000 credits).
- */
 export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
   const seed = hashDay(day);
   const quests: DailyQuestDefinition[] = GAME_QUEST_TEMPLATES.map((tpl, idx) => {
@@ -260,6 +258,13 @@ export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
       accent: tpl.accent,
     };
   });
+
+  // Keep the original set for historical challenge scoring. Rotate five games each new day.
+  if (day >= rotatingGameQuestsFrom) {
+    const elapsed = (Date.parse(day) - Date.parse(rotatingGameQuestsFrom)) / DAY_MS;
+    const start = (elapsed * DAILY_GAME_QUEST_COUNT) % quests.length;
+    return [...quests.slice(start), ...quests.slice(0, start)].slice(0, DAILY_GAME_QUEST_COUNT);
+  }
 
   const chatPick = CHAT_VARIANTS[(seed + 9) % CHAT_VARIANTS.length];
   quests.push({
@@ -357,7 +362,9 @@ export function buildDailyQuestsView(
   const claimedSet = new Set(active?.claimedIds ?? []);
   const earnedCents = Math.min(DAILY_QUEST_MAX_CENTS, Math.max(0, active?.claimedCents ?? 0));
   const earnedCredits = Math.floor(earnedCents / 100);
-  const remainingCredits = Math.max(0, DAILY_QUEST_MAX_CREDITS - earnedCredits);
+  const unclaimedCredits = defs.reduce((sum, quest) => sum + (claimedSet.has(quest.id) ? 0 : quest.rewardCredits), 0);
+  const maxCredits = Math.min(DAILY_QUEST_MAX_CREDITS, earnedCredits + unclaimedCredits);
+  const remainingCredits = maxCredits - earnedCredits;
 
   const quests: DailyQuestItemView[] = defs.map(def => {
     const rawProgress = questProgress(active, def.metric, playedGames.length);
@@ -381,7 +388,7 @@ export function buildDailyQuestsView(
     resetAt: nextVietnamMidnightMs(now),
     serverNow: now,
     balanceCents,
-    maxCredits: DAILY_QUEST_MAX_CREDITS,
+    maxCredits,
     earnedCredits,
     earnedCents,
     remainingCredits,

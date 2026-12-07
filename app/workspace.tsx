@@ -1,5 +1,5 @@
 "use client";
-import Activities, { WeeklyActivityPoints } from "./activities";
+import Activities, { PointEntryMembers } from "./activities";
 import { activityLabels, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
@@ -21,7 +21,7 @@ import { isMemberPosition, memberPositions, memberPositionLabels, memberRoleLabe
 import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
-import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, WeeklyScoreboard, type ScoreScope } from "./scoreboard";
+import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
 import { ScoreInput } from "./score-input";
 import { TimeInput } from "./time-input";
@@ -176,7 +176,6 @@ import {
 } from "./ui";
 
 type Tab =
-  | "weeklyScores"
   | "meetings"
   | "requests"
   | "assignments"
@@ -211,10 +210,11 @@ type Modal = {
   title: ReactNode;
   description?: ReactNode;
   wide?: boolean;
+  className?: string;
   content: ReactNode;
 };
 const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [Tab, ...Tab[]] }> = {
-  scoreboard: { icon: ClipboardCheck, sections: ["weeklyScores", "reports", "semesterScores"] },
+  scoreboard: { icon: ClipboardCheck, sections: ["reports", "semesterScores"] },
   activity: { icon: CalendarDays, sections: ["meetings", "duties", "requests"] },
   assignments: { icon: ClipboardList, sections: ["assignments"] },
   bulletin: { icon: Newspaper, sections: ["bulletin", "links", "bulletinArchive"] },
@@ -286,7 +286,7 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [weeklyPointsMode, setWeeklyPointsMode] = useState<"add" | "deduct" | "detail">();
+  const [pointEntry, setPointEntry] = useState<{ mode: "add" | "deduct"; week: string }>();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
@@ -314,14 +314,13 @@ export default function Workspace() {
     const scores = (view?.weeklyScores ?? []).filter(row => row.week === currentMonday && members.has(row.memberId));
     const weeklyStandings = rankScoreRows(scores.map(row => ({ ...row, name: members.get(row.memberId)?.name ?? "" })));
     const weeklyRanks = new Map(weeklyStandings.slice(0, 5).map(row => [row.memberId, row.rank]));
-    const weeklyScores = new Map(weeklyStandings.map(({ memberId, points, rank }) => [memberId, { memberId, points, rank }]));
     const monthRanking = view?.monthlyAvatarRanks;
     const monthlyRanks = new Map((monthRanking?.month === currentMonth ? monthRanking.memberIds : [])
       .map((id, index) => [id, index + 1]));
     const monthScores = view?.currentMonthScores;
     const monthlyScores = new Map((monthScores?.month === currentMonth ? monthScores.rows : []).map(row => [row.memberId, row]));
-    return { members, weeklyRanks, monthlyRanks, weeklyScores, monthlyScores, equippedGameTitles: view?.equippedGameTitles,
-      rankWeek: currentMonday, rankMonth: currentMonth, openProfile };
+    return { members, weeklyRanks, monthlyRanks, monthlyScores, equippedGameTitles: view?.equippedGameTitles,
+      rankMonth: currentMonth, openProfile };
   }, [view, currentMonday, currentMonth, openProfile]);
   const [avatarEditing, setAvatarEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -354,8 +353,7 @@ export default function Workspace() {
     }
   }, []);
   const activeSession = Boolean(view?.me?.active);
-  const visibleActivityWeek = tab === "weeklyScores" ? selectedWeek
-    : tab === "duties" ? dutyWeek : tab === "meetings" ? meetingFocusWeek : undefined;
+  const visibleActivityWeek = tab === "duties" ? dutyWeek : tab === "meetings" ? meetingFocusWeek : undefined;
   const workspaceRevision = view?.revision;
   const noticeRevision = notificationState.revision;
   const meetingOrAssignments = tab === "meetings" || tab === "assignments";
@@ -371,7 +369,7 @@ export default function Workspace() {
       noticeRevision === undefined || workspaceRevision < noticeRevision) return;
     const ids = notifications.flatMap(notice => {
       if (notice.read) return [];
-      if (tab === "weeklyScores" && notice.kind === "score" && notice.week === selectedWeek) return [notice.id];
+      if (tab === "reports" && notice.kind === "score" && addDays(notice.week, 6).slice(0, 7) === month) return [notice.id];
       if (tab === "duties" && (notice.kind === "duty" && notice.week === dutyWeek ||
         notice.kind === "activity" && notice.target.area === "duty" && notice.target.week === dutyWeek)) return [notice.id];
       if (tab === "meetings" && notice.kind === "activity" && notice.target.area === "meeting" &&
@@ -379,7 +377,7 @@ export default function Workspace() {
       return [];
     });
     void readNotices(ids);
-  }, [view?.me?.role, workspaceRevision, noticeRevision, notifications, tab, selectedWeek, dutyWeek, meetingFocusWeek, currentMonday, readNotices]);
+  }, [view?.me?.role, workspaceRevision, noticeRevision, notifications, tab, month, dutyWeek, meetingFocusWeek, currentMonday, readNotices]);
   useEffect(() => {
     if (!activeSession) return;
     const nextDay = Date.parse(`${addDays(currentDate, 1)}T00:00:00+07:00`);
@@ -640,7 +638,7 @@ export default function Workspace() {
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
     setTab(next);
-    setWeeklyPointsMode(undefined);
+    setPointEntry(undefined);
     setFilter("all");
     setSearch("");
     setPage(0);
@@ -662,8 +660,8 @@ export default function Workspace() {
   }
   function openScoreFromNotification(week: string) {
     closeProfile();
-    go("weeklyScores");
-    setSelectedWeek(week);
+    go("reports");
+    setMonth(addDays(week, 6).slice(0, 7));
     setScoreScope("mine");
   }
   function openDutyFromNotification(week: string, shiftId: string) {
@@ -695,7 +693,7 @@ export default function Workspace() {
       return showNoticeDetail(notice, eventId ? { label: "Xem sự kiện", open: () => {
         go("requests");
         setEventFocus({ id: eventId });
-      } } : { label: "Xem điểm tuần", open: () => openScoreFromNotification(notice.week) });
+      } } : { label: "Xem điểm tháng", open: () => openScoreFromNotification(notice.week) });
     }
     if (notice.kind === "duty") return openDutyFromNotification(notice.week, notice.shiftId);
     if (notice.kind === "chat") {
@@ -817,7 +815,6 @@ export default function Workspace() {
     club.weeks.find((w) => w.id === selectedWeek) ?? club.weeks.at(-1)!;
   const meetingResultThrough = addDays(week.id, 6);
   const canEditMeetingResult = canChangeScoreThrough(meetingResultThrough);
-  const weeklyScores = (view.weeklyScores ?? []).filter(score => score.week === week.id);
   const currentWeek = club.weeks.find((w) => w.id === currentMonday) ?? club.weeks.at(-1)!;
   const findMember = (id: string) => memberIdentity.members.get(id);
   const profileMember = profileId ? findMember(profileId) : undefined;
@@ -844,7 +841,6 @@ export default function Workspace() {
     { id: "links", label: "Link" },
     { id: "bulletinArchive", label: "Lưu trữ" },
   ] : activeSidebarTab === "scoreboard" ? [
-    { id: "weeklyScores", label: "Điểm tuần" },
     { id: "reports", label: "Điểm tháng" },
     { id: "semesterScores", label: "Học kỳ" },
   ] : activeSidebarTab === "activity" ? [
@@ -1223,7 +1219,7 @@ export default function Workspace() {
                 <option value="true">Đang hoạt động</option>
                 <option value="false">Tạm nghỉ</option>
               </select>
-              <small className="hint">Thành viên vẫn có tên trong bảng điểm tuần bấm tạm nghỉ, từ thứ Hai kế tiếp, bảng điểm và Excel sẽ ẩn thành viên này</small>
+              <small className="hint">Từ thứ Hai kế tiếp sau khi tạm nghỉ, thành viên sẽ được ẩn khỏi bảng điểm và Excel</small>
             </Field>
           ) : null}
           <label className="checkbox-label">
@@ -1484,15 +1480,12 @@ export default function Workspace() {
       ),
     });
   }
-  const weekSelect = (
+  const weekSelect = (value: string, onSelect: (id: string) => void) => (
     <select
       className="week-select"
       aria-label="Chọn tuần"
-      value={week.id}
-      onChange={(e) => {
-        setSelectedWeek(e.target.value);
-        setPage(0);
-      }}
+      value={value}
+      onChange={(e) => onSelect(e.target.value)}
     >
       {[...club.weeks].reverse().map((w) => (
         <option key={w.id} value={w.id}>
@@ -1629,6 +1622,7 @@ export default function Workspace() {
               <div className="activity-actions">
                 <Button variant="secondary" onClick={() => setModal({
                   title: "Thứ tự cột danh sách họp",
+                  className: "item-order-dialog",
                   content: <ItemOrderForm order={columnOrder} labels={meetingColumnLabels} busy={busy}
                     onSave={order => act("setMeetingColumnOrder", { order }, "Đã lưu thứ tự cột")} />,
                 })}>Thứ tự cột</Button>
@@ -2431,7 +2425,7 @@ export default function Workspace() {
               icon={CalendarDays}
             >
               {isAdmin
-                ? "Bấm Xếp lịch tuần để hệ thống gợi ý phân công"
+                ? "Bấm Xếp ca nháp để hệ thống gợi ý phân công"
                 : "BĐH sẽ công bố lịch trực sau khi kiểm tra bản nháp"}
             </Empty>
           </section>
@@ -2487,17 +2481,6 @@ export default function Workspace() {
     };
   }
 
-  function weekScoreTable() {
-    return <WeeklyScoreboard week={week.id} criteria={visibleScoreCriteriaForRange(club, week.id, addDays(week.id, 6))}
-      rated={activeRatedActivities(club)}
-      rows={weeklyScores.map(row => {
-        const member = findMember(row.memberId);
-        return { ...row, name: member?.name ?? "", committeeNames: memberCommitteeNames(member), avatarId: member?.avatarId };
-      })}
-      memberId={isAdmin ? undefined : me!.id} scope={scoreScope} onScopeChange={setScoreScope}
-      {...scoreColumnSettings("weekly")} />;
-  }
-
   function committeeSelect() {
     return (
       <label className="member-committee-filter">
@@ -2511,42 +2494,11 @@ export default function Workspace() {
     );
   }
 
-  function weeklyScorePage() {
-    const canEditPoints = canEditWeeklyScore(week.id);
-    const mode = canEditPoints && weeklyPointsMode !== "detail" ? weeklyPointsMode : undefined;
-    return (
-      <>
-        <ScorePageHeader title="Điểm tuần" actions={<>
-          {weekSelect}
-          {isAdmin && canEditPoints && <>
-            <Button variant={mode === "add" ? "primary" : "secondary"} aria-pressed={mode === "add"}
-              onClick={() => setWeeklyPointsMode("add")}>Cộng điểm</Button>
-            <Button variant={mode === "deduct" ? "danger" : "secondary"} aria-pressed={mode === "deduct"}
-              onClick={() => setWeeklyPointsMode("deduct")}>Trừ điểm</Button>
-          </>}
-          {isAdmin && (weeklyPointsMode || !canEditPoints) && (
-            <Button variant="secondary" onClick={() => setWeeklyPointsMode(weeklyPointsMode ? undefined : "detail")}>
-              {weeklyPointsMode ? "Xem bảng điểm tuần" : "Xem chi tiết điểm"}
-            </Button>
-          )}
-        </>}>
-          {isAdmin && <p className="activity-action-hint">
-            {canEditPoints ? `BĐH có thể chỉnh điểm đến hết ${dateLabel(weeklyScoreEditUntil(week.id), true)} theo giờ Việt Nam`
-              : week.id > currentMonday ? "Chưa đến tuần này để nhập điểm"
-                : `Đã hết hạn chỉnh điểm tuần vào ${dateLabel(weeklyScoreEditUntil(week.id), true)}`}
-          </p>}
-        </ScorePageHeader>
-        {isAdmin && weeklyPointsMode ? <>
-          <div className="member-section-tools">{committeeSelect()}</div>
-          <WeeklyActivityPoints key={week.id + weeklyPointsMode} club={club} me={me!} isAdmin week={week.id} mode={mode}
-            weeklyScores={weeklyScores} committeeFilter={committeeFilter} busy={busy} onAction={act}
-            lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
-        </> : <>
-          <p className="notice green weekly-score-note">Tuần mới bắt đầu từ 0, điểm đã ghi được cộng vào báo cáo tháng theo ngày tính điểm, điểm sự kiện chỉ cộng sau khi BĐH duyệt</p>
-          {weekScoreTable()}
-        </>}
-      </>
-    );
+  function openPointEntry(mode: "add" | "deduct") {
+    const date = month === currentMonth ? currentDate : monthDays(month).at(-1)!;
+    const targetWeek = weekId(date);
+    setPointEntry({ mode, week: club.weeks.some(item => item.id === targetWeek) ? targetWeek : currentWeek.id });
+    window.scrollTo(0, 0);
   }
 
   function members() {
@@ -2730,6 +2682,26 @@ export default function Workspace() {
   }
 
   function reports() {
+    if (pointEntry) {
+      const canEdit = canEditWeeklyScore(pointEntry.week);
+      const deadline = dateLabel(weeklyScoreEditUntil(pointEntry.week), true);
+      return <>
+        <ScorePageHeader title={pointEntry.mode === "add" ? "Cộng điểm" : "Trừ điểm"} actions={<>
+          {weekSelect(pointEntry.week, value => setPointEntry({ ...pointEntry, week: value }))}
+          <Button variant="secondary" onClick={() => setPointEntry(undefined)}>Về điểm tháng</Button>
+        </>}>
+          <p className="activity-action-hint">
+            {canEdit ? `BĐH có thể ghi nhận đến hết ${deadline} theo giờ Việt Nam`
+              : pointEntry.week > currentMonday ? "Chưa mở thời gian ghi nhận"
+                : `Đã hết hạn chỉnh điểm vào ${deadline}`}
+          </p>
+        </ScorePageHeader>
+        <div className="member-section-tools">{committeeSelect()}</div>
+        <PointEntryMembers key={pointEntry.week + pointEntry.mode} club={club} week={pointEntry.week} mode={pointEntry.mode}
+          eligibleMemberIds={(view!.weeklyScores ?? []).filter(score => score.week === pointEntry.week).map(score => score.memberId)}
+          committeeFilter={committeeFilter} canEdit={canEdit} busy={busy} onAction={act} lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
+      </>;
+    }
     const participants = reportMembers(club, month);
     const participantIds = new Set(participants.map(m => m.id));
     const total = participants.map((m) => ({
@@ -2794,13 +2766,15 @@ export default function Workspace() {
       <>
         <ScorePageHeader title="Điểm tháng" actions={<>
           {monthSelect}
+          <Button variant="secondary" onClick={() => openPointEntry("add")}>Cộng điểm</Button>
+          <Button variant="danger" onClick={() => openPointEntry("deduct")}>Trừ điểm</Button>
           {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
             onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
           <Button disabled={busy} onClick={exportReport}>
             <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
           </Button>
         </>} />
-        <Scoreboard title={monthLabel(month)} period="tháng" reportMonth={month} rows={total} adminReport
+        <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           rated={activeRatedActivities(club)}
           scope={scoreScope} onScopeChange={setScoreScope} {...scoreColumnSettings("monthly")} />
@@ -2813,7 +2787,7 @@ export default function Workspace() {
     const id = uid();
     setModal({
       title: "Thêm tiêu chí",
-      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Bảng điểm tuần",
+      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Cộng điểm",
       content: <form onSubmit={event => {
         const fields = getForm(event);
         const pointsPerOccurrence = parseScoreInput(fields.pointsPerOccurrence);
@@ -3199,7 +3173,7 @@ export default function Workspace() {
       <section className="panel activity-panel meeting-action-panel">
         <div className="activity-panel-title">
           <h1>Họp hằng tuần</h1>
-          {weekSelect}
+          {weekSelect(week.id, id => { setSelectedWeek(id); setPage(0); })}
         </div>
         {meetingActivityFacts(week)}
         <div className="meeting-own-status">
@@ -3260,7 +3234,7 @@ export default function Workspace() {
           </div>
           <div className="heading-actions">
             <Badge status="neutral">MSSV {me!.studentId}</Badge>
-            {!isAdmin && <Button variant="secondary" onClick={() => { setScoreScope("team"); go("weeklyScores"); }}>Xem điểm toàn Đội</Button>}
+            {!isAdmin && <Button variant="secondary" onClick={() => { setScoreScope("team"); go("reports"); }}>Xem điểm toàn Đội</Button>}
           </div>
         </div>
       </section>
@@ -3380,10 +3354,6 @@ export default function Workspace() {
               Điểm trực tính theo kết quả xác minh. Điểm họp tính theo kết quả chốt. Đi muộn tính theo lịch đã công bố.
             </p>
           </section>
-        </div>
-        <div className="member-own-points">
-          <div className="heading-actions">{weekSelect}</div>
-          <WeeklyActivityPoints key={week.id} club={club} me={me!} isAdmin={false} week={week.id} weeklyScores={weeklyScores} busy={busy} onAction={act}/>
         </div>
         <section className="panel">
           <PanelHead title="Lịch sử đăng ký" />
@@ -3517,7 +3487,7 @@ export default function Workspace() {
             </button>
             <span>Không gian Đội</span>
             <ChevronRight size={14} aria-hidden="true" />
-            <strong>{headerTitle}</strong>
+            <strong title={headerTitle}>{headerTitle}</strong>
           </div>
           <details className="topbar-calendar"
             onBlur={event => {
@@ -3670,8 +3640,6 @@ export default function Workspace() {
               : <CreditLoans key={me.id} />
           ) : activeTab === "meetings" ? (
             isAdmin ? meetingManagement() : meetingRegistration()
-          ) : activeTab === "weeklyScores" ? (
-            weeklyScorePage()
           ) : activeTab === "requests" ? (
             <Activities club={club} me={me} eventRoster={view.eventRoster} isAdmin={isAdmin} busy={busy} onAction={act} onEvidenceSaved={load} focusEvent={eventFocus}
               onOpenQuests={gameplayEnabled ? () => go("games") : undefined}
@@ -3757,6 +3725,7 @@ export default function Workspace() {
           title={modal.title}
           description={modal.description}
           wide={modal.wide}
+          className={modal.className}
           onClose={closeModal}
           busy={busy}
         >

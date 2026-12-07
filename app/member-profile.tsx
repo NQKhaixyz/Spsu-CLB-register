@@ -2,7 +2,7 @@
 
 import { ImagePlus, X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { addDays, dateLabel, monthLabel, type Member, type AvailabilityDetail } from "../lib/club";
+import { dateLabel, monthLabel, type Member, type AvailabilityDetail } from "../lib/club";
 import type { FeedbackView } from "../lib/feedback";
 import { memberCommitteeNames } from "../lib/committees";
 import { memberRoleLabel } from "../lib/member-positions";
@@ -52,17 +52,9 @@ function ProfileDetails({ member, details, scheduleOnly }: {
 function ProfileScores({ memberId }: { memberId: string }) {
   const identity = useMemberIdentity();
   if (!identity) return null;
-  const week = identity.weeklyScores.get(memberId);
   const month = identity.monthlyScores.get(memberId);
   const tier = month ? monthlyScoreTier(month.rank) : undefined;
   return <dl className="profile-scores" aria-label="Điểm và hạng hiện tại">
-    <div>
-      <dt title={`${dateLabel(identity.rankWeek, true)} – ${dateLabel(addDays(identity.rankWeek, 6), true)}`}>Điểm tuần</dt>
-      <dd>
-        <strong>{week ? formatBoardScore(week.points) : "—"}</strong>
-        <span>{week ? `Hạng ${week.rank}` : "Chưa xếp hạng"}</span>
-      </dd>
-    </div>
     <div>
       <dt title={monthLabel(identity.rankMonth)}>Điểm tháng</dt>
       <dd>

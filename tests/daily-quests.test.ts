@@ -139,6 +139,54 @@ test("Daily Quests cover all 9 games + chat + milestones and sum to exactly 2,00
   assert.throws(() => parseDailyQuestCommand(null), err => err instanceof DailyQuestError && err.status === 400);
 });
 
+test("Five game quests rotate daily from Vietnam midnight after the December challenge", () => {
+  const start = Date.parse("2026-12-07T00:00:00+07:00");
+  assert.equal(dailyQuestsForDay(vietnamDayKey(start - 1)).length, 12);
+  const gamesSeen = new Set<string>();
+  let previous: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    const day = vietnamDayKey(start + i * 86_400_000);
+    const quests = dailyQuestsForDay(day);
+    assert.equal(quests.length, 5);
+    assert.equal(new Set(quests.map(quest => quest.game)).size, 5);
+    assert.ok(quests.every(quest => quest.category === "game"));
+    const order = quests.map(quest => quest.id);
+    assert.notDeepEqual(order, previous);
+    previous = order;
+    for (const quest of quests) gamesSeen.add(quest.game);
+  }
+  assert.deepEqual(gamesSeen, new Set(DAILY_QUEST_GAMES));
+});
+
+test("The five-quest rollout counts previous same-day claims and pays only unclaimed tasks", () => {
+  const { club, alice } = questFixture();
+  const now = Date.parse("2026-12-07T15:00:00+07:00");
+  for (const quest of dailyQuestsForDay(vietnamDayKey(now))) {
+    if (quest.metric === "distinctGames") continue;
+    for (let i = 0; i < quest.target; i++) trackDailyQuest(club, alice.id, quest.metric, now);
+  }
+  const before = dailyQuestsView(club, alice.id, now);
+  const [first, ...others] = before.quests;
+  assert.equal(before.completedCount, 5);
+  assert.equal(before.readyCount, 5);
+  const record = club.games!.dailyQuests![alice.id];
+  record.claimedIds = [first.id, "chat-say"];
+  record.claimedCents = (first.rewardCredits + 60) * 100;
+  const expectedReward = others.reduce((sum, quest) => sum + quest.rewardCredits, 0);
+  const after = dailyQuestsView(club, alice.id, now);
+  assert.equal(after.readyCount, 4);
+  assert.equal(after.remainingCredits, expectedReward);
+  assert.equal(after.maxCredits, before.maxCredits + 60);
+  assert.throws(() => applyDailyQuestCommand(club, alice.id, { kind: "claim", questId: first.id }, now),
+    err => err instanceof DailyQuestError && err.status === 409);
+  assert.throws(() => applyDailyQuestCommand(club, alice.id, { kind: "claim", questId: "chat-say" }, now),
+    err => err instanceof DailyQuestError && err.status === 404);
+  const receipt = applyDailyQuestCommand(club, alice.id, { kind: "claimAll" }, now);
+  assert.deepEqual(receipt.claimedIds, others.map(quest => quest.id));
+  assert.equal(receipt.claimedCredits, expectedReward);
+  assert.equal(dailyQuestsView(club, alice.id, now).remainingCredits, 0);
+});
+
 test("All 9 games + Global Chat progress daily quests, enforce 2,000 credits cap, support 50% loan repay, and reset at Vietnam midnight", () => {
   const { club, alice, bob, paused } = questFixture();
   const baseNow = Date.parse("2026-11-30T10:00:00Z"); // 17:00 VN on 2026-11-30

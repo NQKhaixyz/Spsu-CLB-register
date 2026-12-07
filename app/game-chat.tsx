@@ -103,6 +103,7 @@ export default function GameChat({
   const readThroughRef = useRef(0);
   const readInFlightRef = useRef(false);
   const getInFlightRef = useRef(false);
+  const rootRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -158,6 +159,35 @@ export default function GameChat({
     nearBottomRef.current = true;
     setShowJumpBottom(false);
   }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!open || !root) return;
+    const viewport = window.visualViewport;
+    const updatePosition = () => {
+      const layoutHeight = document.documentElement.clientHeight;
+      // The keyboard may resize only the visual viewport on mobile browsers.
+      const visible = viewport?.scale === 1 ? viewport : undefined;
+      const height = visible?.height ?? layoutHeight;
+      const bottom = Math.max(0, layoutHeight - height - (visible?.offsetTop ?? 0));
+      root.style.setProperty("--gc-viewport-height", `${Math.floor(height)}px`);
+      root.style.setProperty("--gc-viewport-bottom", `${Math.ceil(bottom)}px`);
+      root.toggleAttribute("data-short-viewport", height <= 460);
+      if (nearBottomRef.current) scrollToBottom();
+    };
+    updatePosition();
+    viewport?.addEventListener("resize", updatePosition);
+    viewport?.addEventListener("scroll", updatePosition);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      viewport?.removeEventListener("resize", updatePosition);
+      viewport?.removeEventListener("scroll", updatePosition);
+      window.removeEventListener("resize", updatePosition);
+      root.style.removeProperty("--gc-viewport-height");
+      root.style.removeProperty("--gc-viewport-bottom");
+      root.removeAttribute("data-short-viewport");
+    };
+  }, [open, scrollToBottom]);
 
   const applyChatPayload = useCallback((data: ChatApiResponse) => {
     if (data.readThrough !== undefined && data.readThrough >= readThroughRef.current) {
@@ -420,7 +450,7 @@ export default function GameChat({
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   return (
-    <aside className="gc-root" data-in-game={!!currentGame || undefined} aria-label="Chat">
+    <aside ref={rootRef} className="gc-root" data-in-game={!!currentGame || undefined} aria-label="Chat">
       {open && (
         <section
           className="gc-drawer"
@@ -557,15 +587,15 @@ export default function GameChat({
             ))}
           </div>
 
-          {!!suggestions.length && <div className="gc-mentions" id="gc-mentions" role="listbox" aria-label="Gợi ý nhắc tên">
-            {suggestions.map((option, index) => <button type="button" key={option.memberId ?? "all"}
-              id={"gc-mention-" + index} role="option" tabIndex={-1} aria-selected={selectedMention === index}
-              onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(option)}>
-              <strong>{option.memberId ? "@" + option.label : "@ALL"}</strong>
-              {option.token !== option.label && <small>{option.memberId ? option.token.slice(option.label.length).trim() : option.label}</small>}
-            </button>)}
-          </div>}
           <form className="gc-form" onSubmit={handleSubmit}>
+            {!!suggestions.length && <div className="gc-mentions" id="gc-mentions" role="listbox" aria-label="Gợi ý nhắc tên">
+              {suggestions.map((option, index) => <button type="button" key={option.memberId ?? "all"}
+                id={"gc-mention-" + index} role="option" tabIndex={-1} aria-selected={selectedMention === index}
+                onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(option)}>
+                <strong>{option.memberId ? "@" + option.label : "@ALL"}</strong>
+                {option.token !== option.label && <small>{option.memberId ? option.token.slice(option.label.length).trim() : option.label}</small>}
+              </button>)}
+            </div>}
             <div className="gc-input-wrap">
               <input
                 ref={inputRef}
