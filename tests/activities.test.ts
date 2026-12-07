@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
-import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eraseEventFromHistory, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, removeWithdrawnEventRegistrations, reviewEventRegistration, settleEndedEventRegistrations } from "../lib/activity";
+import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, rulesFor, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eraseEventFromHistory, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, removeWithdrawnEventRegistrations, restorePeerSupportCriterion, reviewEventRegistration, settleEndedEventRegistrations, type ManualActivity } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { activeRatedActivities, activeScoreCriteria, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, scoreCriteriaForRange } from "../lib/score-criteria";
 import { removeEventNotices, workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -25,6 +25,51 @@ function fixture(){
 }
 
 const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>({id,name:"Ngày hội C2",points,startDate,endDate});
+
+test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
+  const club = fixture();
+  const criterion = { id: "custom-peer-support", name: "Hỗ trợ đồng đẳng", pointsPerOccurrence: 0.5, startsOn: "2026-12-07" };
+  club.scoreCriteria = [criterion, { id: "tech-support", name: "Hỗ trợ kỹ thuật", pointsPerOccurrence: 1, startsOn: "2026-12-07" }];
+  club.retiredRatedActivities = { ddv: "2026-12-07" };
+  const row = (date: string, fields: Partial<ManualActivity> = {}): ManualActivity => ({
+    id: `peer-${date}`, memberId: "a1", kind: "ddv", date, week: weekId(date), quantity: 1,
+    note: "Ghi nhận hỗ trợ", updatedAt: date, updatedBy: "a0", ...fields,
+  });
+  club.manualActivities = [
+    row("2026-10-18"),
+    row("2026-11-26", { quantity: 2, voidedByCriterionRetirement: true }),
+    row("2026-12-02"),
+    row("2026-12-07", { quantity: 3, kind: "criterion", criterionId: criterion.id }),
+  ];
+  const now = new Date("2026-12-07T20:00:00+07:00");
+  assert.equal(restorePeerSupportCriterion(club, now), true);
+  assert.equal(restorePeerSupportCriterion(club, now), false);
+  assert.ok(activeRatedActivities(club).includes("ddv"));
+  assert.deepEqual(activeScoreCriteria(club, "2026-12-07").map(item => item.id), ["tech-support"]);
+  assert.equal(rulesFor(club, "2026-12").activities?.ddv, 0.5);
+  assert.equal(scoreFor(club, "a1", "2026-10").criterionPoints[retiredScoreCriteriaKey], 5);
+  assert.equal(scoreFor(club, "a1", "2026-11").activityPoints.ddv, 10);
+  assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.ddv, 6.5);
+  assert.equal(scoreFor(club, "a1", "2026-12").activityCounts.ddv, 4);
+  assert.equal(club.manualActivities[3].id, "peer-2026-12-07");
+  assert.equal(club.manualActivities[3].note, "Ghi nhận hỗ trợ");
+
+  for (const [month, count, points] of [["2026-11", 2, 10], ["2026-12", 4, 6.5]] as const) {
+    const book = new ExcelJS.Workbook();
+    const { buffer } = await makeReport(club, month, "2026-12-07");
+    await book.xlsx.load(buffer);
+    for (const [name, label, expected] of [
+      ["Lượt", "Hỗ trợ đồng đẳng", count], ["Điểm", "Điểm hỗ trợ đồng đẳng", points],
+    ] as const) {
+      const sheet = book.getWorksheet(name)!;
+      const headers = sheet.getRow(3).values as string[];
+      const column = headers.indexOf(label);
+      assert.ok(column > 0);
+      assert.equal(sheet.getCell(4, column).value, expected);
+    }
+  }
+});
+
 const resultVersion = (club: ReturnType<typeof fixture>, eventId: string, memberId: string) =>
   eventMemberResultVersion(club.events!.find(event => event.id === eventId)!, memberEventRegistrations(club, eventId, memberId));
 
@@ -1387,13 +1432,13 @@ test("Each built-in per-round criterion can be removed from current inputs and r
   await workbook.xlsx.load(buffer as any);
   const summary = workbook.getWorksheet("Điểm")!;
   const headers = summary.getRow(3).values as string[];
-  assert.equal(headers.some(label => /sáng kiến|đồng đẳng viên/i.test(label ?? "")), false);
+  assert.equal(headers.some(label => /sáng kiến|hỗ trợ đồng đẳng/i.test(label ?? "")), false);
   assert.equal(summary.getCell(4, headers.indexOf(retiredScoreCriteriaLabel)).value, 24);
   const detail = workbook.getWorksheet("Chi tiết hoạt động")!;
   assert.deepEqual([detail.getCell("E4").value, detail.getCell("E5").value], [retiredScoreCriteriaLabel, retiredScoreCriteriaLabel]);
   assert.equal(detail.rowCount, 5);
   const rules = workbook.getWorksheet("Quy tắc điểm")!;
-  assert.equal(rules.getColumn(1).values.some(label => /sáng kiến|đồng đẳng viên/i.test(String(label ?? ""))), false);
+  assert.equal(rules.getColumn(1).values.some(label => /sáng kiến|hỗ trợ đồng đẳng/i.test(String(label ?? ""))), false);
 
   applyAction(club, admin, "addScoreCriterion", add);
   assert.equal(activeScoreCriteria(club)[0].pointsPerOccurrence, 0.25);
@@ -1536,13 +1581,13 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Điểm")!;
  const headers=summary.getRow(3).values as string[];
- assert.deepEqual(headers.slice(-9),["Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm chuyên cần","Điểm riêng","Điểm trừ","Lý do"]);
- assert.deepEqual(["Điểm tham gia họp","Điểm sáng kiến","Điểm đồng đẳng viên","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
+ assert.deepEqual(headers.slice(-9),["Điểm sáng kiến","Điểm hỗ trợ đồng đẳng","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm chuyên cần","Điểm riêng","Điểm trừ","Lý do"]);
+ assert.deepEqual(["Điểm tham gia họp","Điểm sáng kiến","Điểm hỗ trợ đồng đẳng","Điểm sự kiện","Điểm theo ban","Điểm riêng","Điểm trừ"]
    .map(label => summary.getCell(4,headers.indexOf(label)).value),[2.75,21,10,6,3.25,2.5,1.5]);
  const counts = book.getWorksheet("Lượt")!;
  const countHeaders = counts.getRow(3).values as string[];
  assert.equal(counts.getCell(4, countHeaders.indexOf("Tham gia họp")).value, 1);
- assert.deepEqual(["Sáng kiến", "Đồng đẳng viên", "Sự kiện"]
+ assert.deepEqual(["Sáng kiến", "Hỗ trợ đồng đẳng", "Sự kiện"]
    .map(label => counts.getCell(4, countHeaders.indexOf(label)).value),
    [3, 2, 1]);
  assert.equal(countHeaders.includes("Tổng điểm"), false);
@@ -1552,7 +1597,7 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  assert.match(reasons, /Điểm riêng · \+2\.5 · Hỗ trợ ngoài lịch/);
  assert.doesNotMatch(reasons, /Bản cũ/);
  assert.match(reasons, /Sáng kiến · \+21 · Đề xuất mẫu mới/);
- assert.match(reasons, /Đồng đẳng viên · \+10 · Tư vấn thành viên/);
+ assert.match(reasons, /Hỗ trợ đồng đẳng · \+10 · Tư vấn thành viên/);
  assert.match(reasons, /Chuyên môn · \+3\.25 · Soạn tài liệu/);
  assert.match(reasons, /-1\.5 · Điều chỉnh điểm/);
  assert.equal(weeklyScoreFor(c,"a1",weekId()).points,44);

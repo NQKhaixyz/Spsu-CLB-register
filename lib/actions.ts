@@ -638,6 +638,10 @@ function applyClubAction(
       return;
     }
     check(/^([01]\d|2[0-3]):[0-5]\d$/.test(data.time), "Giờ họp không hợp lệ.");
+    if (date !== w.meetingDate || data.time !== w.time) {
+      delete w.reopenedForCorrection;
+      delete w.autoClosePaused;
+    }
     Object.assign(w, {
       meetingDate: date,
       time: data.time,

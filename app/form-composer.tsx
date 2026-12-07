@@ -125,10 +125,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         }
         return;
       }
-      if (!locked && byMeeting) {
-        if (!meetingRecipients) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
-        if (!meetingRecipients.length && !draft) throw new Error("Nhóm đã chọn chưa có người nhận trong buổi họp này.");
-      }
+      if (!locked && byMeeting && !meetingRecipients) throw new Error("Chọn buổi họp đã đặt lịch và chưa hủy");
       const details = locked ? {
         questionWording: questions.map(({ prompt, promptEmphasis, options }) => ({ prompt, promptEmphasis, options })),
       } : {

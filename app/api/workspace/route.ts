@@ -7,7 +7,7 @@ import { purgeTestData } from "../../../lib/maintenance";
 import { deleteEvent } from "../../../lib/delete-event";
 import { deleteMember } from "../../../lib/delete-member";
 import { AuthError, tokenHash } from "../../../lib/password";
-import { formStoredKeys, submitClubForm } from "../../../lib/club-forms";
+import { formStoredKeys, submitClubForm, syncMeetingFormRecipients } from "../../../lib/club-forms";
 import { deleteFormTemplates, formTemplateContent, formTemplateKey, recordFormTemplate } from "../../../lib/form-templates";
 import { removeDutyMember } from "../../../lib/remove-duty-member";
 import { deleteQueuedPhotos } from "../../../lib/photo-deletion";
@@ -95,7 +95,11 @@ export async function POST(request: Request) {
     const { club, revision, removedObjects } = await mutate(
       user,
       (c) => {
-        if (!templateDefinitionId && action !== "deleteFormTemplates") return applyAction(c, user, action, data);
+        if (!templateDefinitionId && action !== "deleteFormTemplates") {
+          const result = applyAction(c, user, action, data);
+          syncMeetingFormRecipients(c);
+          return result;
+        }
         const member = c.members.find(person => person.userId === user.userId);
         return templateDefinitionId ? recordFormTemplate(c, member, data, templateDefinitionId) : deleteFormTemplates(c, member, data);
       },

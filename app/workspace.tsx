@@ -11,6 +11,7 @@ import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput 
 import { activeRatedActivities, activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
 import { displayMessage } from "../lib/display-message";
+import { vietnamInputTime } from "../lib/vietnam-date-time";
 import { resolveFont } from "../lib/interface-fonts";
 import { defaultInterfaceTheme, interfaceThemePalette, resolveInterfaceTheme } from "../lib/interface-themes";
 import { sidebarTabs, sidebarTabLabels, teamSidebarOrder, type SidebarTab } from "../lib/workspace-navigation";
@@ -130,6 +131,7 @@ import {
   isMeetingPresent,
   monthDays,
   monthLabel,
+  meetingAutoCloseAt,
   meetingNeedsSlip,
   meetingPass,
   meetingResultEntry,
@@ -356,6 +358,14 @@ export default function Workspace() {
     : tab === "duties" ? dutyWeek : tab === "meetings" ? meetingFocusWeek : undefined;
   const workspaceRevision = view?.revision;
   const noticeRevision = notificationState.revision;
+  const meetingOrAssignments = tab === "meetings" || tab === "assignments";
+  useEffect(() => {
+    if (!meetingOrAssignments || !activeSession || busy || workspaceRevision === undefined ||
+      noticeRevision === undefined || noticeRevision <= workspaceRevision) return;
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [meetingOrAssignments, activeSession, busy, workspaceRevision, noticeRevision, load]);
   useEffect(() => {
     if (view?.me?.role !== "member" || workspaceRevision === undefined ||
       noticeRevision === undefined || workspaceRevision < noticeRevision) return;
@@ -970,9 +980,7 @@ export default function Workspace() {
             {week.closingSnapshot
               ? " Các đăng ký chưa được BĐH sửa sẽ được khôi phục về trước khi chốt; kết quả BĐH đã xác minh được giữ lại"
               : " Cuộc họp này chưa có bản lưu trước khi chốt; dữ liệu điểm danh hiện tại sẽ được giữ nguyên để BĐH rà soát"}
-            {week.id < weekId()
-              ? " Đây là tuần đã qua: BĐH cần chốt lại sau khi chỉnh sửa; hệ thống không tự chốt lại tuần đang mở để sửa"
-              : " Tuần hiện tại vẫn được tự chốt khi hết tuần"}
+            {" BĐH chốt lại sau khi rà soát xong."}
           </p>
           <Field label="Lý do hủy chốt">
             <textarea name="note" required minLength={3} maxLength={500} placeholder="Ví dụ: Cần rà soát lại danh sách điểm danh" />
@@ -2767,12 +2775,13 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × tham gia trực − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm đồng đẳng viên + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
+            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm hỗ trợ đồng đẳng + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
+          <span>Điểm chuyên cần = điểm bài tập + điểm đổi hạt dẻ + điểm vote thông báo</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>
@@ -3184,6 +3193,8 @@ export default function Workspace() {
   }
 
   function meetingManagement() {
+    const editingAfterClose = week.reopenedForCorrection || week.autoClosePaused;
+    const closesAt = !week.closed && !editingAfterClose ? vietnamInputTime(meetingAutoCloseAt(week)) : "";
     return <>
       <section className="panel activity-panel meeting-action-panel">
         <div className="activity-panel-title">
@@ -3193,9 +3204,11 @@ export default function Workspace() {
         {meetingActivityFacts(week)}
         <div className="meeting-own-status">
           <Badge status={week.cancelled || week.closed ? "neutral" : "attending"}>
-            {week.cancelled ? "Không tổ chức họp" : week.closed ? "Đã chốt" : "Đang mở đăng ký"}
+            {week.cancelled ? "Không tổ chức họp" : week.autoClosedAt ? "Đã tự chốt" : week.closed ? "Đã chốt" : "Đang mở đăng ký"}
           </Badge>
           {!week.cancelled && <span>{count("attending")} thành viên đã đăng ký</span>}
+          {closesAt && <span>Tự chốt lúc {closesAt.slice(11)}{closesAt.slice(0, 10) === week.meetingDate ? "" :
+            ` ngày ${dateLabel(closesAt.slice(0, 10), true)}`}</span>}
         </div>
         <p className="activity-action-hint">
           {canEditMeetingResult
@@ -3222,7 +3235,7 @@ export default function Workspace() {
             requests?.scrollIntoView({ block: "start" });
           }}>Yêu cầu chờ duyệt <span className="activity-count">{pending.length}</span></Button>}
         </div>
-        {week.reopenedForCorrection && !week.closed && <p className="activity-action-hint">
+        {editingAfterClose && !week.closed && <p className="activity-action-hint">
           Tuần đã mở lại để chỉnh sửa, BĐH cần chốt lại khi hoàn tất
         </p>}
       </section>

@@ -5,7 +5,6 @@ import {
   activityUnitPoints,
   creditedActivities,
   attendanceScoreLabel,
-  attendanceScoreLimitReason,
   attendanceScorePoints,
   eventForActivity,
   registrationStatusLabel,
@@ -39,7 +38,7 @@ import {
 import { committeeScoreLabel, committeesInScores, executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
 import { assignmentActivityReason, assignmentActivityScoreLabel } from "./assignment-activity";
-import { activeRatedActivities, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
+import { activeRatedActivities, isPeerSupportBeforeRestoration, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, visibleScoreCriteriaForRange } from "./score-criteria";
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { attendanceColumnLabels, orderedScoreColumns } from "./score-columns";
 import { formatScore } from "./score-format";
@@ -50,7 +49,7 @@ import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
 export async function makeReport(club: Club, month: string, asOf = today(),
   sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
-  const rated = activeRatedActivities(club);
+  const rated = activeRatedActivities(club).filter(kind => !isPeerSupportBeforeRestoration(club, kind, month));
   const countedActivities = [...rated, "event"] as const;
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
@@ -247,7 +246,6 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     participants.map((member, index) => {
       const score = scores[index];
       addReason(member.id, attendanceScoreLabel, score.creditPoints, "Đổi hạt dẻ sang điểm tháng");
-      addReason(member.id, attendanceScoreLabel, score.attendanceCapAdjustment ?? 0, attendanceScoreLimitReason);
       addReason(member.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, member.id, month), "Đổi điểm tháng sang hạt dẻ");
       addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(member.id) ?? [];
@@ -414,7 +412,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
       ["Xác nhận Bảng tin", "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
-      [attendanceScoreLabel, "Tối đa 2 điểm mỗi tháng", "Tối đa 1 điểm từ đổi hạt dẻ và 1 điểm từ Bảng tin. Điểm bài tập theo kết quả mới nhất đã xác nhận và được tính trong giới hạn chuyên cần"],
+      [attendanceScoreLabel, "Điểm bài tập + điểm đổi hạt dẻ + điểm vote thông báo", "Cộng theo dấu của từng khoản. Mỗi tháng đổi hạt dẻ tối đa 1 điểm và vote đủ thông báo được cộng 1 điểm"],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

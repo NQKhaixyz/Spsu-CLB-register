@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
-import { closeWeek, createClub, meetingResultEntry, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
+import { closeWeek, createClub, meetingAutoCloseAt, meetingResultEntry, newEntry, reopenWeek, rulesFor, scoreFor,
+  settleScheduledMeetings, syncWeeks, weeklyScoreFor, type Member, type Week } from "../lib/club";
+import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm,
+  submitClubForm, syncMeetingFormRecipients, updateClubForm } from "../lib/club-forms";
 import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
 import { checkFormProgress, guestFormMember, saveFormProgress, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
@@ -45,6 +47,61 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("The attendance Form follows registration and still credits an on-time submission after the automatic meeting close", () => {
+  const { club, admin, present, excused, absent, none, week, draft } = fixture();
+  const before = Date.parse("2026-12-02T17:00:00+07:00");
+  const deadline = Date.parse("2026-12-02T19:00:00+07:00");
+  week.closed = false;
+  week.entries = [present, excused, absent, none].map(member => newEntry(member.id));
+  publishClubForm(club, admin, { ...draft, audience: "meetingRegistered", useAttendance: true,
+    opensAt: "2026-12-02T18:30", endsAt: "2026-12-02T20:00" }, before);
+  const form = club.forms![0];
+  assert.deepEqual(form.recipients, []);
+  for (const entry of week.entries.slice(0, 3)) entry.status = "attending";
+  assert.equal(syncMeetingFormRecipients(club, before + 1), true);
+  assert.deepEqual(form.recipients, [present.id, excused.id, absent.id]);
+  assert.equal(clubFormsFor(club, present, before + 1).length, 1);
+  assert.equal(syncMeetingFormRecipients(club, before + 2), false);
+  assert.equal(workspaceNotificationsFor(club, present.id, before + 2).filter(item => item.kind === "activity").length, 1);
+  Object.assign(week.entries[1], { status: "absent", excused: true, absent: true });
+  assert.equal(syncMeetingFormRecipients(club, before + 3), true);
+  assert.deepEqual(form.recipients, [present.id, absent.id]);
+  assert.equal(clubFormsFor(club, excused, before + 3).length, 0);
+  assert.equal(workspaceNotificationsFor(club, excused.id, before + 3).some(item => item.kind === "activity"), false);
+  submitClubForm(club, present, { id: form.id, answers: [0, 1] }, deadline - 1);
+
+  assert.equal(meetingAutoCloseAt(week), deadline);
+  assert.equal(settleScheduledMeetings(club, deadline - 1), false);
+  assert.equal(settleScheduledMeetings(club, deadline), true);
+  assert.equal(week.autoClosedAt, deadline);
+  assert.equal(settleScheduledMeetings(club, deadline + 1), false);
+  assert.equal(meetingResultEntry(week, week.entries[2]).absent, true);
+  assert.equal(syncMeetingFormRecipients(club, deadline + 1), false);
+  assert.equal(clubFormsFor(club, absent, deadline + 1)[0].closed, false);
+
+  submitClubForm(club, absent, { id: form.id, answers: [0, 1] }, deadline + 15 * 60_000);
+  assert.equal(meetingResultEntry(week, week.entries[2]).status, "attending");
+  assert.equal(week.entries[2].formPassed, true);
+  assert.equal(week.closed, true);
+  assert.throws(() => submitClubForm(club, none, { id: form.id, answers: [0, 1] }, deadline + 1), /không có quyền/);
+  reopenWeek(week);
+  assert.equal(settleScheduledMeetings(club, deadline + 15 * 60_000 + 1), false);
+  assert.equal(week.closed, false);
+  assert.equal(week.entries[2].formPassed, true);
+});
+
+test("A late Sunday meeting waits until 30 minutes after start even when the next week becomes active", t => {
+  const { club, week } = fixture();
+  const before = Date.parse("2026-12-07T00:05:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: before });
+  Object.assign(week, { meetingDate: "2026-12-06", time: "23:50", closed: false });
+  syncWeeks(club);
+  assert.equal(week.closed, false);
+  assert.equal(settleScheduledMeetings(club, before + 14 * 60_000), false);
+  assert.equal(settleScheduledMeetings(club, before + 15 * 60_000), true);
+  assert.equal(week.closed, true);
+});
 
 test("Form emphasis survives trimming, template reuse, member and public entry, and can be cleared", () => {
   const { club, admin, present, at, draft } = fixture();

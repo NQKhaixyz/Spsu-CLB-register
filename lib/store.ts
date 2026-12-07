@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { withClubAccountAccess } from "./access";
-import { createClub, removeInactiveDutyAssignments, syncWeeks, weekId, today, type Club } from "./club";
+import { createClub, removeInactiveDutyAssignments, settleScheduledMeetings, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { settleBulletinMonthScores } from "./bulletin-score";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
@@ -8,7 +8,7 @@ import { queuePhotoDeletions } from "./photo-deletion";
 import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms, settleExpiredWaitingBets } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
 import { settlePublishedDutyNotices } from "./activity-notifications";
-import { removeWithdrawnEventRegistrations, settleEndedEventRegistrations } from "./activity";
+import { removeWithdrawnEventRegistrations, restorePeerSupportCriterion, settleEndedEventRegistrations } from "./activity";
 import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
 import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-submissions";
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
@@ -17,7 +17,7 @@ import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemRec
 import { retireSharingRoles } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
-import type { FormAnswerWrite } from "./club-forms";
+import { syncMeetingFormRecipients, type FormAnswerWrite } from "./club-forms";
 import { settleExpiredFormAttempts } from "./form-attempts";
 import { pruneExpiredGameChat } from "./game-chat";
 import { applyCurrentCbhtRule } from "./club-assignments";
@@ -25,6 +25,9 @@ import { initializeGameTitleHistory } from "./game-title-history";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
+  const restoredPeerSupport = restorePeerSupportCriterion(club, new Date(now));
+  const closedMeetings = settleScheduledMeetings(club, now);
+  const updatedFormRecipients = syncMeetingFormRecipients(club, now);
   const closedBulletinMonth = settleBulletinMonthScores(club, now);
   const changedHistoricalHours = applyHistoricalDutyMorningStartCorrection(club).changed;
   const inheritedHours = initializeDutyTimeInheritance(club, weekId(today(new Date(now))));
@@ -56,7 +59,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const settledForms = await settleExpiredFormAttempts(db, club, now);
   const clearedChat = pruneExpiredGameChat(club, now);
   const configuredCbht = applyCurrentCbhtRule(club);
-  return closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
+  return restoredPeerSupport || closedMeetings || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     closedWaitingBets || advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat ||
     initializedDebt || settledForms || clearedChat || configuredCbht || recoveredTitles;

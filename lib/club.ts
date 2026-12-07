@@ -1,4 +1,4 @@
-import { activityKinds, activityScoreFor, attendanceScorePoints, monthlyAttendanceScoreLimit, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
+import { activityKinds, activityScoreFor, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
 import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement } from "./notification-types";
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
@@ -25,6 +25,7 @@ import type { SemesterScoreRange } from "./semester-scores";
 import type { MonthlyScoreAdjustment } from "./monthly-score-import";
 import type { RatedActivityKind, ScoreCriterion } from "./score-criteria";
 import { canChangeScoreThrough, scoreChangeThrough } from "./score-deadlines";
+import { parseVietnamDateTime } from "./vietnam-date-time";
 import { assignmentActivityTotal, type AssignmentActivityRecord } from "./assignment-activity";
 import { roundSharingScore, sharingAdjustmentFor, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import type { SharingAdjustment, SharingAmounts, SharingState } from "./sharing-types";
@@ -85,6 +86,8 @@ export type Week = {
   entries: Entry[];
   closingSnapshot?: { before: Entry[]; after: Entry[] };
   reopenedForCorrection?: boolean;
+  autoClosedAt?: number;
+  autoClosePaused?: true;
 };
 export type Assignment = {
   memberId: string;
@@ -214,6 +217,7 @@ export type Club = {
   manualActivities?: ManualActivity[];
   scoreCriteria?: ScoreCriterion[];
   retiredRatedActivities?: Partial<Record<RatedActivityKind, string>>;
+  peerSupportRestored?: { previouslyRetired: boolean };
   monthlyScoreAdjustments?: MonthlyScoreAdjustment[];
   assignmentActivityRecords?: AssignmentActivityRecord[];
   cityGame?: CityState;
@@ -395,8 +399,11 @@ export function syncWeeks(club: Club, date = today()) {
       });
       changed = true;
     }
+  const now = new Date();
+  const actualDate = today(now);
   for (const w of club.weeks)
     if (!w.closed && addDays(w.id, 7) <= date && (!w.reopenedForCorrection || date > weeklyScoreEditUntil(w.id))) {
+      if (date === actualDate && (meetingAutoCloseAt(w) ?? 0) > now.getTime()) continue;
       closeWeek(w, adminIds);
       club.logs.unshift({
         at: new Date().toISOString(),
@@ -512,6 +519,30 @@ export function closeWeek(week: Week, adminIds?: ReadonlySet<string>) {
   week.closed = true;
   week.closingSnapshot = { before, after: structuredClone(week.entries) };
   delete week.reopenedForCorrection;
+  delete week.autoClosePaused;
+}
+
+export function meetingAutoCloseAt(week: Pick<Week, "meetingDate" | "time" | "cancelled">) {
+  if (!week.meetingDate || week.cancelled) return;
+  const startsAt = parseVietnamDateTime(`${week.meetingDate}T${week.time}`);
+  if (startsAt !== undefined && Number.isFinite(startsAt)) return startsAt + 30 * 60_000;
+}
+
+export function settleScheduledMeetings(club: Club, at = Date.now()) {
+  const now = new Date(at);
+  const due = club.weeks.flatMap(week => {
+    if (week.closed || week.reopenedForCorrection || week.autoClosePaused) return [];
+    const deadline = meetingAutoCloseAt(week);
+    return deadline !== undefined && deadline <= at && canChangeScoreThrough(addDays(week.id, 6), now) ? [{ week, deadline }] : [];
+  });
+  if (!due.length) return false;
+  const adminIds = adminMemberIds(club);
+  for (const { week, deadline } of due) {
+    closeWeek(week, adminIds);
+    week.autoClosedAt = deadline;
+    club.logs.unshift({ at: now.toISOString(), actor: "Hệ thống", text: `Tự chốt cuộc họp tuần ${week.id}` });
+  }
+  return true;
 }
 export function reopenWeek(week: Week) {
   // Undo only the automatic close changes; preserve any subsequent BĐH edits.
@@ -531,8 +562,10 @@ export function reopenWeek(week: Week) {
     });
   }
   week.closed = false;
-  // Past weeks need to stay open for admin correction until explicitly closed.
   if (week.id < weekId()) week.reopenedForCorrection = true;
+  const deadline = meetingAutoCloseAt(week);
+  if (deadline !== undefined && deadline <= Date.now()) week.autoClosePaused = true;
+  delete week.autoClosedAt;
   delete week.closingSnapshot;
 }
 export const shiftCapacity = (shift: Shift) => shift.capacity ?? 2;
@@ -696,19 +729,8 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;
   const assignmentActivityPoints = onlyWeek || member?.role !== "member" ? undefined :
     assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
-  const monthEndWeek = onlyWeek && onlyWeek.slice(0, 7) <= month && addDays(onlyWeek, 7).slice(0, 7) > month;
-  let attendanceCapAdjustment = 0;
-  if (member?.role === "member" && (!onlyWeek || monthEndWeek)) {
-    // In the weekly report, book any cap adjustment in the week containing the last day of the month.
-    const monthAttendance = onlyWeek ? attendanceScorePoints({
-      creditPoints: monthlyCreditPointCents(club, memberId, month) / 100,
-      bulletinBonusPoints: activities.bulletinBonusPoints,
-      assignmentActivityPoints: assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month }),
-    }) : attendanceScorePoints({ ...activities, assignmentActivityPoints });
-    attendanceCapAdjustment = Math.min(0, roundSharingScore(monthlyAttendanceScoreLimit - monthAttendance));
-  }
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
-    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + attendanceCapAdjustment;
+    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0);
   const sharingAdjustment = sharingAdjustmentFor(sharingIndex ?? sharingScoreBook(club).index, memberId, month, onlyWeek);
   return {
     ...activities,
@@ -721,7 +743,6 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     lateCount,
     lateDeduction,
     pointsBeforeSharing,
-    ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
     ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
     ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
     sharingAdjustment,
@@ -1009,7 +1030,6 @@ export type WeeklyScore = ReturnType<typeof activityScoreFor> & {
   lateCount: number;
   attendancePoints: AttendancePoints;
   assignmentActivityPoints?: number;
-  attendanceCapAdjustment?: number;
   sharingAdjustment?: SharingAmounts;
   points: number;
 };
@@ -1025,8 +1045,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
   const parts = months.map(month => scoreFor(club, memberId, month, week, sharingIndex, activityIndex));
   const assignmentActivityPoints = club.members.find(member => member.id === memberId)?.role === "member"
     ? assignmentActivityTotal(club.assignmentActivityRecords, memberId, { week }) : undefined;
-  const attendanceCapAdjustment = roundSharingScore(parts.reduce((sum, score) => sum + (score.attendanceCapAdjustment ?? 0), 0));
-  const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinBonusPoints } =
+  const { activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinPoints } =
     activityScoreFor(club, memberId, week, true, undefined, activityIndex);
   for (const kind of activityKinds) {
     activityPoints[kind] = Number(parts.reduce((sum, score) => sum + score.activityPoints[kind], 0).toFixed(10));
@@ -1046,8 +1065,7 @@ export function weeklyScoreFor(club: Club, memberId: string, week: string, shari
     criterionCounts,
     criterionPoints,
     creditPoints,
-    ...(bulletinBonusPoints ? { bulletinBonusPoints } : {}),
-    ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
+    ...(bulletinPoints ? { bulletinPoints } : {}),
     ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
     activityTotal: Number(parts.reduce((sum, score) => sum + score.activityTotal, 0).toFixed(10)),
     completed: parts.reduce((sum, score) => sum + score.completed, 0),

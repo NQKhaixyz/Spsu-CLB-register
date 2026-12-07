@@ -43,18 +43,17 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
   return reportMembers(club, month, asOf).map(member => {
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
-      activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinBonusPoints,
-      attendancePoints, monthlyAdjustment, assignmentActivityPoints, attendanceCapAdjustment, sharingAdjustment,
+      activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinPoints,
+      attendancePoints, monthlyAdjustment, assignmentActivityPoints, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, criterionCounts, criterionPoints, creditPoints, attendancePoints,
-      ...(bulletinBonusPoints ? { bulletinBonusPoints } : {}),
+      ...(bulletinPoints ? { bulletinPoints } : {}),
       ...(committeePoints ? { committeePoints } : {}),
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
-      ...(attendanceCapAdjustment ? { attendanceCapAdjustment } : {}),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
   });

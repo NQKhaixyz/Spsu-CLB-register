@@ -60,7 +60,7 @@ test("BĐH can choose each confirmation mode, and members receive only their con
   assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
 });
 
-test("Bảng tin confirms monthly rewards within the attendance limit and preserves deductions and reasons in exports", async () => {
+test("Bảng tin adds signed monthly confirmation scores to attendance once and includes the reasons in exports", async () => {
   const admin = member("admin", { role: "admin" });
   const all = member("all");
   const one = member("one");
@@ -109,15 +109,15 @@ test("Bảng tin confirms monthly rewards within the attendance limit and preser
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
   assert.equal(attendanceScorePoints(scoreFor(club, all.id, month)), 2);
-  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinBonusPoints, 1);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinPoints, 1);
   assert.equal(scoreFor(club, one.id, month).points, 0);
   assert.equal(scoreFor(club, two.id, month).points, 0);
-  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").activityPoints.deduction, -0.75);
+  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, -0.75);
   assert.equal(scoreFor(club, none.id, month).points, -2);
   assert.equal(scoreFor(club, newMember.id, month).points, 0);
   assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
   assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {
-    label: "Điểm trừ · Xác nhận Bảng tin", date: "2026-12-31", points: -0.75,
+    label: "Điểm chuyên cần · Xác nhận Bảng tin", date: "2026-12-31", points: -0.75,
     reason: "Đã xác nhận 6/9 thông báo · Thiếu 3",
   });
 
@@ -132,12 +132,11 @@ test("Bảng tin confirms monthly rewards within the attendance limit and preser
     }] }];
   const monthly = scoreFor(club, all.id, month);
   assert.equal(monthly.assignmentActivityPoints, 0.25);
-  assert.equal(monthly.attendanceCapAdjustment, -0.25);
-  assert.equal(attendanceScorePoints(monthly), 2);
-  assert.equal(monthly.points, 2);
+  assert.equal(attendanceScorePoints(monthly), 2.25);
+  assert.equal(monthly.points, 2.25);
   assert.equal(weeklyScoreFor(club, all.id, "2026-11-30").points, 1.25);
-  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").points, 0.75);
-  assert.equal(scoreDetails(club, all, { month }).lines.reduce((sum, line) => sum + line.points, 0), 2);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").points, 1);
+  assert.equal(scoreDetails(club, all, { month }).lines.reduce((sum, line) => sum + line.points, 0), 2.25);
 
   applyAction(club, identity(admin), "setScoreColumnOrder", { period: "monthly", order: ["attendance", "total", "completed"] });
   applyAction(club, identity(admin), "setScoreColumnOrder", { period: "weekly", order: ["completed", "total"] });
@@ -156,14 +155,14 @@ test("Bảng tin confirms monthly rewards within the attendance limit and preser
   const row = (person: Member) => sheet.getRows(4, sheet.rowCount)!.find(entry => entry.getCell(2).value === person.studentId)!;
   assert.deepEqual(headings.slice(5, 8), ["Điểm chuyên cần", "Tổng điểm", "Điểm tham gia trực"]);
   assert.equal(row(all).getCell(headings.indexOf("Điểm riêng")).value, 0);
-  assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
+  assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2.25);
   assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Xác nhận Bảng tin.*9\/9/);
-  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn 2 điểm chuyên cần/);
-  assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0.75);
+  assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, -0.75);
+  assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0);
   assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Xác nhận Bảng tin.*Thiếu 3/);
 
   club.bulletinPosts = club.bulletinPosts.filter(post => post.id === "future-announcement");
   assert.equal(settleBulletinMonthScores(club, cutoff + 86_400_000), false);
-  assert.equal(scoreFor(club, all.id, month).points, 2);
+  assert.equal(scoreFor(club, all.id, month).points, 2.25);
   assert.equal(scoreFor(club, three.id, month).points, -0.75);
 });

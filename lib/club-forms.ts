@@ -174,8 +174,8 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
     requireForm(people.length === selected.size, "Có thành viên đã ngừng hoạt động hoặc chưa có tài khoản.");
   }
   const recipients = meetingRecipients ?? people.map(person => person.id);
-  requireForm(recipients.length > 0 || advanced?.anyone || data.draft === true, byMeeting
-    ? "Nhóm đã chọn chưa có người nhận trong buổi họp này." : "Không có thành viên phù hợp để nhận Form.");
+  requireForm(byMeeting || recipients.length > 0 || advanced?.anyone || data.draft === true,
+    "Không có thành viên phù hợp để nhận Form.");
   return { ...settings, mode, audience, committees, recipientWeek, questions, attendance, settings: advanced,
     draft: data.draft === true ? true : undefined, recipients };
 }
@@ -202,12 +202,43 @@ function acceptFormResponses(form: ClubForm, data: Record<string, unknown>, at: 
   if (data.acceptResponses === true) delete form.closedAt;
 }
 
-function notifyFormRecipients(club: Club, actor: Member, form: ClubForm, members: string[], at: number) {
-  appendActivityNotices(club, actor.id, members.map(memberId => ({
+function notifyFormRecipients(club: Club, actorId: string | undefined, form: ClubForm, members: string[], at: number) {
+  appendActivityNotices(club, actorId, members.map(memberId => ({
     kind: "activity", memberId, title: "Form mới · " + form.title,
     body: form.attendance ? "Trả lời Form để ghi nhận tham gia họp" : "Bạn có Form mới cần trả lời",
     target: { area: "form", formId: form.id },
   })), at);
+}
+
+export function syncMeetingFormRecipients(club: Club, at = Date.now()) {
+  const changedForms = new Map<string, Set<string>>();
+  const now = new Date(at);
+  for (const form of club.forms ?? []) {
+    if (form.draft || !isMeetingAudience(form.audience)) continue;
+    const assignment = linkedAssignment(club, form.id);
+    if (formClosure(form, at, assignment && assignmentClosingTime(assignment))) continue;
+    const week = form.recipientWeek ?? form.attendance?.week;
+    const meeting = club.weeks.find(item => item.id === week);
+    if (!meeting || !canChangeScoreThrough(addDays(meeting.id, 6), now)) continue;
+    const current = meetingWorkRecipients(club.members, club.weeks, form.audience, week) ?? [];
+    const next = new Set([
+      ...current,
+      ...(assignment?.recipients ?? []),
+      ...form.responses.map(response => response.memberId),
+      ...(form.sessions ?? []).map(session => session.memberId),
+    ]);
+    const previous = new Set(form.recipients);
+    if (form.recipients.length === next.size && next.size === previous.size && [...next].every(memberId => previous.has(memberId))) continue;
+    form.recipients = [...next];
+    changedForms.set(form.id, next);
+    notifyFormRecipients(club, form.authorId, form, form.recipients.filter(memberId => !previous.has(memberId)), at);
+  }
+  if (changedForms.size && club.activityNotices) {
+    club.activityNotices = club.activityNotices.filter(notice =>
+      notice.kind !== "activity" || notice.target.area !== "form" ||
+      (changedForms.get(notice.target.formId)?.has(notice.memberId) ?? true));
+  }
+  return changedForms.size > 0;
 }
 
 function requireFormAdmin(actor: Member) {
@@ -221,7 +252,7 @@ export function publishClubForm(club: Club, actor: Member, data: Record<string, 
   const form: ClubForm = { id, ...formDefinition(club, data, at), createdAt: at, authorId: actor.id, responses: [] };
   acceptFormResponses(form, data, at);
   (club.forms ??= []).push(form);
-  if (!form.draft) notifyFormRecipients(club, actor, form, form.recipients, at);
+  if (!form.draft) notifyFormRecipients(club, actor.id, form, form.recipients, at);
 }
 export function updateClubForm(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
   requireFormAdmin(actor);
@@ -257,7 +288,7 @@ export function updateClubForm(club: Club, actor: Member, data: Record<string, u
   const current = new Set(form.recipients);
   if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
     notice.kind !== "activity" || notice.target.area !== "form" || notice.target.formId !== form.id || current.has(notice.memberId));
-  if (!form.draft) notifyFormRecipients(club, actor, form, form.recipients.filter(memberId => !previous.has(memberId)), at);
+  if (!form.draft) notifyFormRecipients(club, actor.id, form, form.recipients.filter(memberId => !previous.has(memberId)), at);
 }
 
 export function submitClubForm(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now(),

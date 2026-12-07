@@ -98,8 +98,8 @@ export function activityScoreColumns(
 }
 
 export function activityScoreColumnValue(
-  row: Pick<WeeklyScore, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinBonusPoints" |
-    "assignmentActivityPoints" | "attendanceCapAdjustment" | "committeePoints"> | undefined,
+  row: Pick<WeeklyScore, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinPoints" |
+    "assignmentActivityPoints" | "committeePoints"> | undefined,
   column: ActivityScoreColumn,
 ) {
   if (column.kind === "criterion") return row?.criterionPoints?.[column.criterionId] ?? 0;

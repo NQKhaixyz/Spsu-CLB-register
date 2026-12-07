@@ -11,6 +11,7 @@ export type ScoreCriterion = {
 export const scoreCriterionNameLimit = 80;
 export const retiredScoreCriteriaKey = "retired-score-criteria";
 export const retiredScoreCriteriaLabel = "Điểm đã chốt từ tiêu chí đã xóa";
+export const peerSupportReportStart = "2026-11";
 
 export const ratedActivityKinds = ["initiative", "ddv"] as const;
 export type RatedActivityKind = (typeof ratedActivityKinds)[number];
@@ -23,6 +24,9 @@ export const isRetiredRatedActivity = (club: Pick<Club, "retiredRatedActivities"
 
 export const activeRatedActivities = (club: Pick<Club, "retiredRatedActivities">) =>
   ratedActivityKinds.filter(kind => !isRetiredRatedActivity(club, kind));
+
+export const isPeerSupportBeforeRestoration = (club: Pick<Club, "peerSupportRestored">, kind: unknown, date: string) =>
+  kind === "ddv" && club.peerSupportRestored?.previouslyRetired === true && date.slice(0, 7) < peerSupportReportStart;
 
 export const isScoreCriterionId = (id: unknown): id is string =>
   typeof id === "string" && id !== retiredScoreCriteriaKey && /^[a-zA-Z0-9_-]{8,80}$/.test(id) &&

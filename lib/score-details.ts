@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreLabel, attendanceScoreLimitReason, eventForActivity, indexActivityScores } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreLabel, eventForActivity, indexActivityScores } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -45,7 +45,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     const label = activityName(club, row);
     const points = activityPointsFor(club, row);
     if ("source" in row) {
-      add(`${row.kind === "special" ? attendanceScoreLabel : activityLabels.deduction} · ${label}`, points, row.date, row.reason);
+      add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
     } else if (row.kind === "event") {
       if (row.quantity > 0) add(label, points, row.date, `Đã duyệt ${row.quantity} lượt`);
     } else if (row.kind === "deduction" && "reason" in row) {
@@ -64,8 +64,6 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
       `${assignmentActivityReason[result.reason]} · ${result.errors} lỗi`;
     add(`${attendanceScoreLabel} · ${row.title}`, result.points, today(new Date(row.history[0].at)), reason);
   }
-  if (score.attendanceCapAdjustment)
-    add(attendanceScoreLabel, score.attendanceCapAdjustment, undefined, attendanceScoreLimitReason);
   let datedCredit = 0;
   for (const row of club.games?.exchangeReceipts ?? []) {
     if (!("pointCents" in row) || row.memberId !== member.id || row.resetAt !== undefined || row.refundedAt !== undefined || !months.includes(row.month)) continue;
