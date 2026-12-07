@@ -4,6 +4,7 @@ import {
   activityPointsFor,
   activityUnitPoints,
   creditedActivities,
+  attendanceScoreFormula,
   attendanceScoreLabel,
   attendanceScorePoints,
   attendanceScoreCapAdjustment,
@@ -11,7 +12,8 @@ import {
   eventForActivity,
   registrationStatusLabel,
 } from "./activity";
-import { bulletinScoreLabel } from "./bulletin-score";
+import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
+import { vietnamInputTime } from "./vietnam-date-time";
 import {
   addDays,
   dateLabel,
@@ -222,17 +224,18 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   const activityHeading = (row: (typeof activityRows)[number]) =>
     ("criterionId" in row && row.criterionId ? criterionLabels.get(row.criterionId) : undefined) ?? activityName(club, row);
   const reasonsByMember = new Map<string, string[]>();
-  function addReason(memberId: string, label: string, points: number, reason?: string, date?: string) {
+  function addReason(memberId: string, label: string, points: number, reason?: string, date?: string, time?: string) {
     if (!points || !reason) return;
     const reasons = reasonsByMember.get(memberId) ?? [];
     const amount = (points > 0 ? "+" : "") + formatScore(points);
-    reasons.push([date && dateLabel(date, true), label, amount, reason].filter(Boolean).join(" · "));
+    const when = date && [dateLabel(date, true), time].filter(Boolean).join(" ");
+    reasons.push([when, label, amount, reason].filter(Boolean).join(" · "));
     reasonsByMember.set(memberId, reasons);
   }
   for (const row of activityRows) {
     const reason = ("reason" in row ? row.reason : "updatedBy" in row ? row.note :
       row.kind === "event" && row.contributionPoints !== undefined ? row.decision : undefined)?.trim();
-    addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, row.date);
+    addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, row.date, "time" in row ? row.time : undefined);
   }
   for (const record of club.assignmentActivityRecords ?? []) {
     if (record.month !== month || hidden.has(record.memberId)) continue;
@@ -376,7 +379,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ),
   );
   addSheet("Chi tiết hoạt động",
-    ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt", "Điểm/lượt", "Điểm cuối cùng", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh kết quả", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc"],
+    ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt", "Điểm/lượt", "Điểm cuối cùng", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh kết quả", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc", "Giờ thực tế", "Ngày giờ nhập (giờ Việt Nam)"],
     activityRows.map(r => {
       const event = eventForActivity(club, r);
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
@@ -385,6 +388,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
         : r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
       const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
+      const enteredAt = "updatedAt" in r ? Date.parse(r.updatedAt) : "createdAt" in r ? Date.parse(r.createdAt) : NaN;
+      const enteredLocal = Number.isFinite(enteredAt) ? vietnamInputTime(enteredAt) : "";
       return [
         r.week, dateLabel(r.date, true), member(r.memberId)?.studentId ?? "", member(r.memberId)?.name ?? "",
         activityHeading(r), fixedPoints ? "" : r.quantity,
@@ -392,6 +397,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         activityPointsFor(club, r), state, "reason" in r ? r.reason : r.note,
         actor ? member(actor)?.name ?? "" : "", "decision" in r ? r.decision ?? "" : "",
         event?.startDate ?? "", event?.endDate ?? "", memberCommitteeNames(member(r.memberId)),
+        "time" in r ? r.time ?? "" : "", enteredLocal ? `${dateLabel(enteredLocal.slice(0, 10), true)} ${enteredLocal.slice(11)}` : "",
       ];
     }),
   );
@@ -415,8 +421,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      [bulletinScoreLabel, "+1 đến −2", "Cuối tháng, xác nhận đủ được cộng 1 điểm, thiếu 1–2 bài được 0 điểm, thiếu từ 3 bài trừ 0,25 điểm mỗi bài và tối đa 2 điểm"],
-      [attendanceScoreLabel, "Điểm bài tập + điểm đổi hạt dẻ + điểm bảng tin", `Cộng theo dấu của từng khoản và tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],
+      [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicy],
+      [attendanceScoreLabel, attendanceScoreFormula, `Tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

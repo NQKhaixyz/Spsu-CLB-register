@@ -2,6 +2,7 @@ export const DAILY_QUEST_MAX_CREDITS = 2_000;
 export const DAILY_QUEST_MAX_CENTS = DAILY_QUEST_MAX_CREDITS * 100;
 export const DAILY_GAME_QUEST_COUNT = 5;
 const rotatingGameQuestsFrom = "2026-12-07";
+const fullQuestRewardsFrom = "2026-12-08";
 
 export const DAILY_QUEST_GAMES = [
   "tien-len",
@@ -65,6 +66,7 @@ export type DailyQuestsView = {
   remainingCredits: number;
   readyCount: number;
   readyCredits: number;
+  rewardAdjustmentCents: number;
   completedCount: number;
   totalCount: number;
   playedGames: DailyQuestGame[];
@@ -263,7 +265,10 @@ export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
   if (day >= rotatingGameQuestsFrom) {
     const elapsed = (Date.parse(day) - Date.parse(rotatingGameQuestsFrom)) / DAY_MS;
     const start = (elapsed * DAILY_GAME_QUEST_COUNT) % quests.length;
-    return [...quests.slice(start), ...quests.slice(0, start)].slice(0, DAILY_GAME_QUEST_COUNT);
+    const selected = [...quests.slice(start), ...quests.slice(0, start)].slice(0, DAILY_GAME_QUEST_COUNT);
+    return day < fullQuestRewardsFrom ? selected : selected.map(quest => ({
+      ...quest, rewardCredits: DAILY_QUEST_MAX_CREDITS / DAILY_GAME_QUEST_COUNT,
+    }));
   }
 
   const chatPick = CHAT_VARIANTS[(seed + 9) % CHAT_VARIANTS.length];
@@ -363,8 +368,11 @@ export function buildDailyQuestsView(
   const earnedCents = Math.min(DAILY_QUEST_MAX_CENTS, Math.max(0, active?.claimedCents ?? 0));
   const earnedCredits = Math.floor(earnedCents / 100);
   const unclaimedCredits = defs.reduce((sum, quest) => sum + (claimedSet.has(quest.id) ? 0 : quest.rewardCredits), 0);
-  const maxCredits = Math.min(DAILY_QUEST_MAX_CREDITS, earnedCredits + unclaimedCredits);
+  const maxCredits = day >= fullQuestRewardsFrom ? DAILY_QUEST_MAX_CREDITS :
+    Math.min(DAILY_QUEST_MAX_CREDITS, earnedCredits + unclaimedCredits);
   const remainingCredits = maxCredits - earnedCredits;
+  const rewardAdjustmentCents = canClaim && day >= fullQuestRewardsFrom
+    ? Math.max(0, DAILY_QUEST_MAX_CENTS - unclaimedCredits * 100 - earnedCents) : 0;
 
   const quests: DailyQuestItemView[] = defs.map(def => {
     const rawProgress = questProgress(active, def.metric, playedGames.length);
@@ -393,7 +401,8 @@ export function buildDailyQuestsView(
     earnedCents,
     remainingCredits,
     readyCount: ready.length,
-    readyCredits: Math.min(remainingCredits, ready.reduce((sum, q) => sum + q.rewardCredits, 0)),
+    readyCredits: Math.min(remainingCredits, ready.reduce((sum, q) => sum + q.rewardCredits, rewardAdjustmentCents / 100)),
+    rewardAdjustmentCents,
     completedCount: quests.filter(q => q.completed).length,
     totalCount: quests.length,
     playedGames,

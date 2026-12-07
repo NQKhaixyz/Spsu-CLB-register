@@ -148,6 +148,7 @@ test("Five game quests rotate daily from Vietnam midnight after the December cha
     const day = vietnamDayKey(start + i * 86_400_000);
     const quests = dailyQuestsForDay(day);
     assert.equal(quests.length, 5);
+    if (day >= "2026-12-08") assert.ok(quests.every(quest => quest.rewardCredits === 400));
     assert.equal(new Set(quests.map(quest => quest.game)).size, 5);
     assert.ok(quests.every(quest => quest.category === "game"));
     const order = quests.map(quest => quest.id);
@@ -156,6 +157,28 @@ test("Five game quests rotate daily from Vietnam midnight after the December cha
     for (const quest of quests) gamesSeen.add(quest.game);
   }
   assert.deepEqual(gamesSeen, new Set(DAILY_QUEST_GAMES));
+});
+
+test("Five daily quests can earn 2,000 credits and top up rewards already claimed today", () => {
+  const { club, alice } = questFixture();
+  const now = Date.parse("2026-12-08T10:00:00+07:00");
+  const quests = dailyQuestsForDay(vietnamDayKey(now));
+  for (const quest of quests) {
+    if (quest.metric === "distinctGames") continue;
+    for (let i = 0; i < quest.target; i++) trackDailyQuest(club, alice.id, quest.metric, now);
+  }
+  const bucket = club.games!.dailyQuests![alice.id];
+  bucket.claimedIds = quests.map(quest => quest.id);
+  bucket.claimedCents = 69_000;
+  const before = dailyQuestsView(club, alice.id, now);
+  assert.equal(before.maxCredits, 2_000);
+  assert.equal(before.readyCount, 0);
+  assert.equal(before.readyCredits, 1_310);
+  const result = applyDailyQuestCommand(club, alice.id, { kind: "claimAll" }, now);
+  assert.deepEqual(result.claimedIds, []);
+  assert.equal(result.claimedCredits, 1_310);
+  assert.equal(dailyQuestsView(club, alice.id, now).earnedCredits, 2_000);
+  assert.throws(() => applyDailyQuestCommand(club, alice.id, { kind: "claimAll" }, now), /đã đạt giới hạn/);
 });
 
 test("The five-quest rollout counts previous same-day claims and pays only unclaimed tasks", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { assignmentActivityReason, previewAssignmentActivity } from "../lib/assignment-activity";
 import { assignmentLimits, type AssignmentAnswer, type AssignmentReceipt, type ClubAssignmentView } from "../lib/club-assignments";
@@ -130,9 +130,7 @@ export function AssignmentSubmissionContent({ workId, formId, memberId, submissi
     {detail.link && <a className="assignment-work-link" href={detail.link} target="_blank" rel="noopener noreferrer">
       <ExternalLink size={17} aria-hidden="true" /> {detail.link}
     </a>}
-    {detail.file && <a className="assignment-work-link" href={url + "&file=1"} download={detail.file.name}>
-      <Download size={17} aria-hidden="true" /> {detail.file.name}
-    </a>}
+    {detail.file && !detail.files?.length && <WorkFileLinks files={[{ ...detail.file, id: "legacy" }]} href={() => url + "&file=1"} />}
     <WorkFileLinks files={detail.files} href={id => workFileUrl(id, { assignment: workId, member: memberId, submission: submissionId })} />
   </div>;
 }

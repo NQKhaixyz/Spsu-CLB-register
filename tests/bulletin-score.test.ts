@@ -104,7 +104,7 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   assert.deepEqual(club.bulletinMonthScores?.[month], [
     { memberId: all.id, required: 9, confirmed: 9, points: 1 },
     { memberId: three.id, required: 9, confirmed: 6, points: -0.75 },
-    { memberId: none.id, required: 9, confirmed: 0, points: -2 },
+    { memberId: none.id, required: 9, confirmed: 0, points: -2.25 },
   ]);
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
@@ -113,7 +113,7 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   assert.equal(scoreFor(club, one.id, month).points, 0);
   assert.equal(scoreFor(club, two.id, month).points, 0);
   assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, -0.75);
-  assert.equal(scoreFor(club, none.id, month).points, -2);
+  assert.equal(scoreFor(club, none.id, month).points, -2.25);
   assert.equal(scoreFor(club, newMember.id, month).points, 0);
   assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
   assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {

@@ -14,6 +14,7 @@ type BulletinMonthResult = {
 export type BulletinMonthScores = Record<string, BulletinMonthResult[]>;
 
 export const bulletinScoreLabel = "Điểm bảng tin";
+export const bulletinScorePolicy = "Xác nhận đủ các thông báo theo yêu cầu được cộng 1 điểm mỗi tháng. Thiếu 1–2 bài được 0 điểm. Thiếu từ 3 bài bị trừ 0,25 điểm cho mỗi bài thiếu.";
 
 export function settleBulletinMonthScores(club: Club, now = Date.now()) {
   const currentMonth = today(new Date(now)).slice(0, 7);
@@ -60,7 +61,7 @@ export function settleBulletinMonthScores(club: Club, now = Date.now()) {
       }
       if (!required) continue;
       const missing = required - confirmed;
-      const points = missing === 0 ? 1 : missing >= 3 ? -Math.min(missing * 0.25, 2) : 0;
+      const points = missing === 0 ? 1 : missing >= 3 ? -0.25 * missing : 0;
       if (points) adjustments.push({ memberId: member.id, required, confirmed, points });
     }
     results[month] = adjustments;

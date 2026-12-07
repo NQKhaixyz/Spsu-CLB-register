@@ -1,6 +1,6 @@
 "use client";
 import Activities, { PointEntryMembers } from "./activities";
-import { activityLabels, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceScoreFormula, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -58,6 +58,7 @@ import { AcademicWeekSettings } from "./academic-week-settings";
 import { ItemOrderForm, TeamSidebarSettings } from "./team-sidebar-settings";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import { isBulletinId } from "../lib/bulletin";
+import { bulletinScorePolicy } from "../lib/bulletin-score";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
@@ -120,7 +121,6 @@ import {
 import {
   addDays,
   canAssignDutyMember,
-  canEditWeeklyScore,
   canConfirmMeetingParticipation,
   meetingConfirmation,
   dateLabel,
@@ -150,7 +150,6 @@ import {
   statusNames,
   today,
   uid,
-  weeklyScoreEditUntil,
   weekId,
   weekday,
   type Entry,
@@ -286,7 +285,7 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [pointEntry, setPointEntry] = useState<{ mode: "add" | "deduct"; week: string }>();
+  const [pointEntry, setPointEntry] = useState<"add" | "deduct">();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
@@ -2491,9 +2490,7 @@ export default function Workspace() {
   }
 
   function openPointEntry(mode: "add" | "deduct") {
-    const date = month === currentMonth ? currentDate : monthDays(month).at(-1)!;
-    const targetWeek = weekId(date);
-    setPointEntry({ mode, week: club.weeks.some(item => item.id === targetWeek) ? targetWeek : currentWeek.id });
+    setPointEntry(mode);
     window.scrollTo(0, 0);
   }
 
@@ -2678,27 +2675,27 @@ export default function Workspace() {
   }
 
   function reports() {
+    const participants = reportMembers(club, month, currentDay);
     if (pointEntry) {
-      const canEdit = canEditWeeklyScore(pointEntry.week);
-      const deadline = dateLabel(weeklyScoreEditUntil(pointEntry.week), true);
+      const canEdit = canChangeMonthlyScore(month, currentDay);
+      const deadline = dateLabel(scoreChangeThrough(monthDays(month).at(-1)!), true);
       return <>
-        <ScorePageHeader title={pointEntry.mode === "add" ? "Cộng điểm" : "Trừ điểm"} actions={<>
-          {weekSelect(pointEntry.week, value => setPointEntry({ ...pointEntry, week: value }))}
+        <ScorePageHeader title={pointEntry === "add" ? "Cộng điểm" : "Trừ điểm"} actions={<>
+          {monthSelect}
           <Button variant="secondary" onClick={() => setPointEntry(undefined)}>Về điểm tháng</Button>
         </>}>
           <p className="activity-action-hint">
             {canEdit ? `BĐH có thể ghi nhận đến hết ${deadline} theo giờ Việt Nam`
-              : pointEntry.week > currentMonday ? "Chưa mở thời gian ghi nhận"
+              : month > currentDay.slice(0, 7) ? "Chưa mở thời gian ghi nhận"
                 : `Đã hết hạn chỉnh điểm vào ${deadline}`}
           </p>
         </ScorePageHeader>
         <div className="member-section-tools">{committeeSelect()}</div>
-        <PointEntryMembers key={pointEntry.week + pointEntry.mode} club={club} week={pointEntry.week} mode={pointEntry.mode}
-          eligibleMemberIds={(view!.weeklyScores ?? []).filter(score => score.week === pointEntry.week).map(score => score.memberId)}
+        <PointEntryMembers key={month + pointEntry} club={club} month={month} mode={pointEntry}
+          roster={participants}
           committeeFilter={committeeFilter} canEdit={canEdit} busy={busy} onAction={act} lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
       </>;
     }
-    const participants = reportMembers(club, month);
     const participantIds = new Set(participants.map(m => m.id));
     const total = participants.map((m) => ({
       memberId: m.id,
@@ -2749,7 +2746,8 @@ export default function Workspace() {
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
-          <span>Điểm chuyên cần = điểm bài tập + điểm đổi hạt dẻ + điểm bảng tin, tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng</span>
+          <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+          <span>{bulletinScorePolicy}</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>
@@ -2854,6 +2852,11 @@ export default function Workspace() {
               ))}
             </tbody>
           </table>
+          <div className="formula-bar">
+            <strong>Điểm chuyên cần</strong>
+            <span>{attendanceScoreFormula}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+            <span>{bulletinScorePolicy}</span>
+          </div>
         </section>
       </>
     );

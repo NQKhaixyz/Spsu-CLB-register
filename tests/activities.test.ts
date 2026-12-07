@@ -26,6 +26,46 @@ function fixture(){
 
 const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>({id,name:"Ngày hội C2",points,startDate,endDate});
 
+test("Monthly point entry accepts dates in a closed week and exports each dated reason", async t => {
+  const now = Date.parse("2026-12-08T10:15:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const club = fixture();
+  const month = "2026-11";
+  const first = { memberId: "a1", month, kind: "special", date: "2026-11-03", time: "08:45", points: 0.25,
+    note: "Hỗ trợ buổi đầu", entryId: "november-add-01" };
+  const second = { ...first, date: "2026-11-28", time: "16:30", points: 1.5, note: "Hỗ trợ buổi cuối", entryId: "november-add-02" };
+  assert.equal(canEditWeeklyScore(weekId(first.date)), false);
+  applyAction(club, admin, "saveManualActivity", first);
+  applyAction(club, admin, "saveManualActivity", first);
+  applyAction(club, admin, "saveManualActivity", second);
+  assert.equal(club.manualActivities?.length, 2);
+  assert.throws(() => applyAction(club, user, "saveManualActivity", first), /BĐH/);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...first, month: "2026-12" }), /nằm trong tháng/);
+  const old = club.manualActivities![0];
+  const edit = { ...first, points: 0.5, entryId: "november-edit-01", previousEntryId: old.id, expectedUpdatedAt: old.updatedAt };
+  t.mock.timers.setTime(now + 1000);
+  applyAction(club, admin, "saveManualActivity", edit);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", { ...edit, points: 0.75 }), /vừa được cập nhật/);
+  const deduction = { memberId: "a1", month, date: "2026-11-04", time: "18:00", id: "november-deduct-01",
+    reason: "Khoản trừ tháng 11", points: 0.25 };
+  applyAction(club, admin, "deductPoints", deduction);
+  assert.equal(scoreFor(club, "a1", month).points, 1.75);
+
+  const { buffer } = await makeReport(club, month);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer as Parameters<typeof book.xlsx.load>[0]);
+  const sheet = book.getWorksheet("Chi tiết hoạt động")!;
+  const headings = sheet.getRow(3).values as string[];
+  const detail = sheet.getRows(4, sheet.rowCount)!.find(row => row.getCell(headings.indexOf("Ghi chú / lý do trừ điểm")).value === first.note)!;
+  assert.equal(detail.getCell(headings.indexOf("Ngày hoạt động / tính điểm")).value, "03/11/2026");
+  assert.equal(detail.getCell(headings.indexOf("Giờ thực tế")).value, "08:45");
+  assert.equal(detail.getCell(headings.indexOf("Ngày giờ nhập (giờ Việt Nam)")).value, "08/12/2026 10:15");
+  applyAction(club, admin, "cancelPointDeduction", { month, id: deduction.id, reason: "Hủy khoản trừ thử" });
+  assert.equal(scoreFor(club, "a1", month).points, 2);
+  t.mock.timers.setTime(Date.parse("2026-12-15T00:00:00+07:00"));
+  assert.throws(() => applyAction(club, admin, "deductPoints", deduction), /Tháng này đã khóa/);
+});
+
 test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
   const club = fixture();
   const criterion = { id: "custom-peer-support", name: "Hỗ trợ đồng đẳng", pointsPerOccurrence: 0.5, startsOn: "2026-12-07" };

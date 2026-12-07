@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { previewOfficeArchive } from "../lib/office-preview-archive";
-import { Button } from "./ui";
+import { useVisibleWorkPages } from "./work-preview-pages";
 
 type DeckFiles = Record<string, Uint8Array>;
 type Deck = { files: DeckFiles; paths: string[]; width: number; height: number };
@@ -117,7 +117,8 @@ function SlidePicture({ bytes, type, alt }: Extract<SlideContent, { bytes: Uint8
 export function WorkSlidesPreview({ url }: { url: string }) {
   const [deck, setDeck] = useState<Deck>();
   const [error, setError] = useState("");
-  const [index, setIndex] = useState(0);
+  const scroll = useRef<HTMLDivElement>(null);
+  const visible = useVisibleWorkPages(scroll, deck?.paths.length ?? 0);
   useEffect(() => {
     const abort = new AbortController();
     fetch(url, { signal: abort.signal }).then(async response => {
@@ -127,27 +128,28 @@ export function WorkSlidesPreview({ url }: { url: string }) {
     }).catch(problem => { if (!abort.signal.aborted) setError(problem instanceof Error ? problem.message : "Không đọc được tệp PowerPoint."); });
     return () => abort.abort();
   }, [url]);
-  const elements = useMemo(() => deck ? slideContent(deck, index) : [], [deck, index]);
   if (!deck) return <p className="work-preview-message" role={error ? "alert" : "status"}>{error || "Đang mở trang chiếu…"}</p>;
-  const positioned = elements.length > 0 && elements.every(item => !!item.box);
   return <section className="work-office-preview" aria-label="Xem PowerPoint">
-    <div className="work-office-toolbar work-office-nav">
-      <Button variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Trang trước</Button>
-      <span role="status">Trang chiếu {index + 1} / {deck.paths.length}</span>
-      <Button variant="secondary" disabled={index + 1 === deck.paths.length} onClick={() => setIndex(index + 1)}>Trang sau</Button>
-    </div>
-    <div className="work-preview-scroll" tabIndex={0} aria-label={`Nội dung trang chiếu ${index + 1}`}>
-      <article className="work-slide" data-positioned={positioned || undefined} style={{ aspectRatio: `${deck.width} / ${deck.height}` }}>
-        {elements.map((item, order) => {
-          const box = positioned ? item.box : undefined;
-          const style = box ? { left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, minHeight: `${box.height}%` } : undefined;
-          return <div className="work-slide-content" style={style} key={`${index}:${order}`}>
-            {"bytes" in item ? <SlidePicture {...item} /> : item.text.map((text, line) => item.title && line === 0
-              ? <h3 key={line}>{text}</h3> : <p key={line}>{text}</p>)}
-          </div>;
-        })}
-        {!elements.length && <p className="work-preview-message">Trang chiếu này không có nội dung xem trước</p>}
-      </article>
+    <div className="work-office-toolbar"><span>{deck.paths.length} trang chiếu</span></div>
+    <div className="work-preview-scroll work-slide-pages" ref={scroll} tabIndex={0} aria-label="Các trang chiếu PowerPoint">
+      {deck.paths.map((path, index) => <SlidePage key={path + index} deck={deck} index={index} visible={visible.has(index + 1)} />)}
     </div>
   </section>;
+}
+
+function SlidePage({ deck, index, visible }: { deck: Deck; index: number; visible: boolean }) {
+  const content = useMemo(() => visible ? slideContent(deck, index) : [], [deck, index, visible]);
+  const positioned = content.length > 0 && content.every(item => !!item.box);
+  return <article className="work-slide" data-work-page={index + 1} aria-label={`Trang chiếu ${index + 1}`}
+    data-positioned={positioned || undefined} style={{ aspectRatio: `${deck.width} / ${deck.height}` }}>
+    {content.map((item, order) => {
+      const box = positioned ? item.box : undefined;
+      const style = box ? { left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, minHeight: `${box.height}%` } : undefined;
+      return <div className="work-slide-content" style={style} key={order}>
+        {"bytes" in item ? <SlidePicture {...item} /> : item.text.map((text, line) => item.title && line === 0
+          ? <h3 key={line}>{text}</h3> : <p key={line}>{text}</p>)}
+      </div>;
+    })}
+    {visible && !content.length && <p className="work-preview-message">Trang chiếu này không có nội dung xem trước</p>}
+  </article>;
 }

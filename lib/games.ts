@@ -2984,14 +2984,14 @@ export function applyDailyQuestCommand(
       throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
     }
     toClaim = [target];
-  } else if (toClaim.length === 0) {
+  } else if (toClaim.length === 0 && !view.rewardAdjustmentCents) {
     if (bucket.claimedCents >= DAILY_QUEST_MAX_CENTS) {
       throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
     }
     throw new DailyQuestError("Chưa có nhiệm vụ nào sẵn sàng để nhận thưởng", 409);
   }
 
-  const totalRewardCents = toClaim.reduce((sum, q) => sum + q.rewardCredits * creditCents, 0);
+  const totalRewardCents = toClaim.reduce((sum, q) => sum + q.rewardCredits * creditCents, view.rewardAdjustmentCents);
   if (bucket.claimedCents + totalRewardCents > DAILY_QUEST_MAX_CENTS) {
     throw new DailyQuestError("Bạn đã đạt giới hạn tối đa 2.000 hạt dẻ nhiệm vụ hôm nay", 409);
   }
@@ -3011,6 +3011,9 @@ export function applyDailyQuestCommand(
     label: `Nhiệm vụ hằng ngày · ${quest.title}`,
     changeCents: quest.rewardCredits * creditCents,
   }));
+  if (view.rewardAdjustmentCents) movements.push({
+    kind: "quest", label: "Nhiệm vụ hằng ngày · Bổ sung thưởng đã nhận", changeCents: view.rewardAdjustmentCents,
+  });
   const { repaidCents } = updateCreditIncome(club, memberId, now, movements, totalRewardCents);
 
   return {

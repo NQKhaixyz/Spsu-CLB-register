@@ -211,7 +211,7 @@ export default function DailyQuestsPanel({
           </div>
 
           <div className="dq-head-buttons">
-            {(view?.readyCount ?? 0) > 0 && (
+            {(view?.readyCredits ?? 0) > 0 && (
               <Button
                 className="dq-claim-all-btn"
                 disabled={!!busyId}

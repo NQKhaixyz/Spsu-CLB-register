@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type UIEvent } from "react";
 import previewWorker from "./spreadsheet-preview.worker.ts?worker&url";
 import type { SpreadsheetReply, SpreadsheetRequest } from "./spreadsheet-preview.worker";
-import { Button } from "./ui";
+
+const rowHeight = 36;
+const columnWidth = 144;
+const rowLabelWidth = 52;
+const firstCell = { sheet: 0, row: 1, column: 1 };
 
 function columnName(number: number) {
   let name = "";
@@ -15,8 +19,11 @@ function columnName(number: number) {
 
 export function WorkSpreadsheetPreview({ url }: { url: string }) {
   const worker = useRef<Worker | null>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const requested = useRef(firstCell);
   const [result, setResult] = useState<SpreadsheetReply>();
   const [pending, setPending] = useState(true);
+  const [cell, setCell] = useState<{ address: string; text: string }>();
   useEffect(() => {
     const controller = new AbortController();
     const fail = () => {
@@ -29,7 +36,10 @@ export function WorkSpreadsheetPreview({ url }: { url: string }) {
       worker.current = parser;
       parser.onmessage = (event: MessageEvent<SpreadsheetReply>) => {
         if (controller.signal.aborted) return;
-        setResult(event.data);
+        const reply = event.data;
+        const target = requested.current;
+        if (!("error" in reply) && (reply.sheet !== target.sheet || reply.row !== target.row || reply.column !== target.column)) return;
+        setResult(reply);
         setPending(false);
       };
       parser.onerror = fail;
@@ -48,38 +58,54 @@ export function WorkSpreadsheetPreview({ url }: { url: string }) {
   if ("error" in result) return <p className="work-preview-message" role="alert">{result.error}</p>;
 
   function navigate(sheet: number, row: number, column: number) {
+    const target = requested.current;
+    if (target.sheet === sheet && target.row === row && target.column === column) return;
+    requested.current = { sheet, row, column };
     setPending(true);
-    worker.current?.postMessage({ sheet, row, column } satisfies SpreadsheetRequest);
+    worker.current?.postMessage(requested.current satisfies SpreadsheetRequest);
   }
   const page = result;
   const sheet = page.sheets[page.sheet];
   const columns = page.values[0]?.length ?? 0;
+  function scrollSheet(event: UIEvent<HTMLDivElement>) {
+    if (requested.current.sheet !== page.sheet) return;
+    const { scrollTop, scrollLeft } = event.currentTarget;
+    const row = Math.max(1, Math.min(Math.floor(scrollTop / (rowHeight * 12)) * 12 - 5, sheet.rows - page.rowsPerPage + 1));
+    const column = Math.max(1, Math.min(Math.floor(scrollLeft / (columnWidth * 3)) * 3, sheet.columns - page.columnsPerPage + 1));
+    navigate(page.sheet, row, column);
+  }
   return <section className="work-office-preview" aria-label="Xem bảng tính Excel" aria-busy={pending}>
     <div className="work-office-toolbar">
       <label><span>Trang tính</span> <select aria-label="Trang tính" value={page.sheet} disabled={pending}
-        onChange={event => navigate(Number(event.currentTarget.value), 1, 1)}>
+        onChange={event => {
+          navigate(Number(event.currentTarget.value), 1, 1);
+          scroll.current?.scrollTo(0, 0);
+          setCell(undefined);
+        }}>
         {page.sheets.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
       </select></label>
-      <div className="work-office-nav">
-        <Button variant="secondary" disabled={pending || page.row <= 1} onClick={() => navigate(page.sheet, page.row - page.rowsPerPage, page.column)}>Hàng trước</Button>
-        <Button variant="secondary" disabled={pending || page.row + page.rowsPerPage > sheet.rows}
-          onClick={() => navigate(page.sheet, page.row + page.rowsPerPage, page.column)}>Hàng sau</Button>
-        <Button variant="secondary" disabled={pending || page.column <= 1} onClick={() => navigate(page.sheet, page.row, page.column - page.columnsPerPage)}>Cột trước</Button>
-        <Button variant="secondary" disabled={pending || page.column + page.columnsPerPage > sheet.columns}
-          onClick={() => navigate(page.sheet, page.row, page.column + page.columnsPerPage)}>Cột sau</Button>
-      </div>
-      {page.values.length > 0 && <small role="status">Hàng {page.row}–{page.row + page.values.length - 1} / {sheet.rows}</small>}
+      {page.values.length > 0 && <small>{sheet.rows} hàng · {sheet.columns} cột</small>}
     </div>
-    <div className="work-preview-scroll" tabIndex={0} aria-label={sheet.name}>
-      {page.values.length && columns ? <table className="work-sheet-table" aria-label={sheet.name}>
-        <thead><tr><th aria-label="Hàng" />
-          {Array.from({ length: columns }, (_, index) => <th key={index} scope="col">{columnName(page.column + index)}</th>)}
-        </tr></thead>
-        <tbody>{page.values.map((row, offset) => <tr key={offset}>
-          <th scope="row">{page.row + offset}</th>
-          {row.map((cell, index) => <td key={index}>{cell}</td>)}
-        </tr>)}</tbody>
-      </table> : <p className="work-preview-message">Trang tính trống</p>}
+    <div className="work-preview-scroll work-sheet-scroll" tabIndex={0} aria-label={sheet.name} ref={scroll} onScroll={scrollSheet}>
+      {page.values.length && columns ? <div className="work-sheet-extent"
+        style={{ width: rowLabelWidth + sheet.columns * columnWidth, height: (sheet.rows + 1) * rowHeight }}>
+        <table className="work-sheet-table" aria-label={sheet.name}
+          style={{ left: (page.column - 1) * columnWidth, top: (page.row - 1) * rowHeight, width: rowLabelWidth + columns * columnWidth }}>
+          <colgroup><col style={{ width: rowLabelWidth }} />{Array.from({ length: columns }, (_, index) =>
+            <col key={index} style={{ width: columnWidth }} />)}</colgroup>
+          <thead><tr><th aria-label="Hàng" />
+            {Array.from({ length: columns }, (_, index) => <th key={index} scope="col">{columnName(page.column + index)}</th>)}
+          </tr></thead>
+          <tbody>{page.values.map((row, offset) => <tr key={page.row + offset}>
+            <th scope="row">{page.row + offset}</th>
+            {row.map((text, index) => {
+              const address = `${columnName(page.column + index)}${page.row + offset}`;
+              return <td key={address}>{text && <button type="button" title={text} onClick={() => setCell({ address, text })}>{text}</button>}</td>;
+            })}
+          </tr>)}</tbody>
+        </table>
+      </div> : <p className="work-preview-message">Trang tính trống</p>}
     </div>
+    {cell && <output className="work-sheet-cell"><strong>{cell.address}</strong> {cell.text}</output>}
   </section>;
 }
