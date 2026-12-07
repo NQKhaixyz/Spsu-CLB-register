@@ -5,7 +5,7 @@ import { pruneBulletinState } from "./bulletin";
 import { settleBulletinMonthScores } from "./bulletin-score";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
-import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms } from "./games";
+import { clearLegacyInactivity, initializeCreditHistory, settleExpiredBaccaratTable, settleExpiredBlackjackTurns, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms, settleExpiredWaitingBets } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
 import { settlePublishedDutyNotices } from "./activity-notifications";
 import { removeWithdrawnEventRegistrations, settleEndedEventRegistrations } from "./activity";
@@ -46,6 +46,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const changedRounds = settleRoundEventNotices(club, now);
   const initializedDebt = await initializeCreditDebtHistory(db, club, revision, now);
   const changedSharing = retireSharingRoles(club, now);
+  const closedWaitingBets = gameplayEnabled && settleExpiredWaitingBets(club, now);
   const advancedBlackjack = gameplayEnabled && settleExpiredBlackjackTurns(club, now);
   const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
   const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
@@ -57,7 +58,8 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const configuredCbht = applyCurrentCbhtRule(club);
   return closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat || initializedDebt || settledForms || clearedChat || configuredCbht || recoveredTitles;
+    closedWaitingBets || advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat ||
+    initializedDebt || settledForms || clearedChat || configuredCbht || recoveredTitles;
 }
 
 export type ClubStateRow = { payload: string; revision: number };

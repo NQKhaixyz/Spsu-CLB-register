@@ -1,3 +1,5 @@
+import { waitingRoomExpired } from "./game-room-timeout";
+
 export const MYSTERY_TILE_COUNT = 12;
 export const MYSTERY_ROOM_CAPACITY = 6;
 export const MYSTERY_MAX_TRAPS = 11;
@@ -18,7 +20,6 @@ export function mysteryRoomPotCents(stake: number, seats: readonly { bot?: boole
   return stake * seats.reduce((sum, seat) => sum + (seat.bot ? MYSTERY_BOT_PAYOUT_PERCENT : 100), 0);
 }
 
-const waitingLifetimeMs = 30 * 60_000;
 const recapLifetimeMs = 24 * 60 * 60_000;
 const maxActiveRooms = 60;
 const maxRecaps = 80;
@@ -152,7 +153,7 @@ function shuffleBoard(room: MysteryRoom, random: MysteryDraw) {
 }
 
 const isActiveRoom = (room: MysteryRoom) => room.status === "waiting" || room.status === "playing";
-const isWaitingExpired = (room: MysteryRoom, now: number) => now - room.updatedAt >= waitingLifetimeMs;
+const isWaitingExpired = (room: MysteryRoom, now: number) => waitingRoomExpired(room.updatedAt, now);
 const isRecapExpired = (room: MysteryRoom, now: number) => now - room.updatedAt >= recapLifetimeMs;
 const seatIn = (room: MysteryRoom, memberId: string) =>
   room.seats.find(seat => seat.memberId === memberId && !seat.departed);

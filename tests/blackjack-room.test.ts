@@ -26,7 +26,7 @@ function fixture() {
   club.members = members;
   let now = at;
   const host = members[0], guest = members[1], id = crypto.randomUUID();
-  const view = (member = host) => gamesView(club, member.id, 1);
+  const view = (member = host) => gamesView(club, member.id, 1, false, now);
   const run = (member: Member, command: BlackjackRoomCommand, deck?: BlackjackCard[]) =>
     applyBlackjackRoomCommand(club, member.id, command, now++, deck);
   const bet = (member: Member, stake: number, round = 1) =>

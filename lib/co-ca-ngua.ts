@@ -1,3 +1,5 @@
+import { waitingRoomExpired } from "./game-room-timeout";
+
 export class LudoError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
@@ -236,7 +238,6 @@ const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const botNames = ["Bé Mèo Máy", "Cáo Con Bot", "Thỏ Bông AI", "Gấu Mật AI"];
 const idleExpiry = 24 * 60 * 60_000;
-const waitingExpiry = 4 * 60 * 60_000;
 const finishedExpiry = 45 * 60_000;
 
 function requireLudo(condition: unknown, message: string, status = 409): asserts condition {
@@ -676,7 +677,7 @@ function generateRoomId(rooms: LudoRoom[], draw: (max: number) => number) {
 
 function freshRoom(room: LudoRoom, now: number) {
   if (room.status === "finished") return room.updatedAt + finishedExpiry > now;
-  if (room.status === "waiting") return room.updatedAt + waitingExpiry > now;
+  if (room.status === "waiting") return !waitingRoomExpired(room.updatedAt, now);
   return room.updatedAt + idleExpiry > now;
 }
 

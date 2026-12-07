@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import {
   applyMysteryCommand, isMysteryBot, MYSTERY_BOT_PAYOUT_PERCENT, MYSTERY_BOT_TURN_MS,
   MYSTERY_ROOM_CAPACITY, MYSTERY_TILE_COUNT, MYSTERY_TURN_MS, mysteryNeedsTick,
@@ -164,7 +165,7 @@ test("Deletion refunds once and clears all room references, while a waiting expi
   assert.deepEqual(f.transactions, ["start", "refund"]);
 
   const waiting = fixture();
-  waiting.options.now += 30 * 60_000;
+  waiting.options.now += WAITING_ROOM_TIMEOUT_MS;
   assert.deepEqual(mysteryView(waiting.rooms, "b", waiting.options.now), { open: [], room: null });
   assert.throws(() => waiting.run("b", waiting.action("join")), /hết hạn/);
   assert.equal(tickMysteryRooms(waiting.rooms, waiting.options), true);

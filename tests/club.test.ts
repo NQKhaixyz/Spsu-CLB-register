@@ -17,6 +17,7 @@ import "./workspace-notifications.test";
 import "./bulletin-score.test";
 import "./games.test";
 import "./game-lobby.test";
+import "./game-room-timeout.test";
 import "./mystery-credits.test";
 import "./blackjack.test";
 import "./blackjack-room.test";

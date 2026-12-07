@@ -27,6 +27,7 @@ import {
   type LudoCommand, type LudoFunds, type LudoIdentity, type LudoRoom, type LudoView,
 } from "./co-ca-ngua";
 import type { StoredGameChatMessage } from "./game-chat";
+import { waitingRoomExpired } from "./game-room-timeout";
 import { OffGameError, splitOffGamePot, type OffGameCommand, type OffGameRoom, type OffGameView } from "./off-game";
 import {
   buildDailyQuestsView, DAILY_QUEST_MAX_CENTS, DailyQuestError,
@@ -194,7 +195,7 @@ export type XoRoom = {
   status: "waiting" | "playing" | "won" | "draw" | "cancelled";
   winnerId?: string;
   winnerLoanRepaymentCents?: number;
-  finishReason?: "surrender" | "unavailable";
+  finishReason?: "surrender" | "unavailable" | "expired";
   updatedAt: number;
 };
 
@@ -2264,8 +2265,11 @@ export function applyBlackjackCommand(club: Club, memberId: string, command: Bla
   if (blackjackHandIndex(round) < 0) settleBlackjack(club, memberId, at);
 }
 
-function blackjackRoomsView(club: Club, memberId: string): BlackjackRoomView {
-  const rooms = club.games?.blackjackRooms ?? [];
+const blackjackRoomExpired = (room: BlackjackRoom, at: number) =>
+  room.state !== "playing" && waitingRoomExpired(room.updatedAt, at);
+
+function blackjackRoomsView(club: Club, memberId: string, now: number): BlackjackRoomView {
+  const rooms = (club.games?.blackjackRooms ?? []).filter(room => !blackjackRoomExpired(room, now));
   const room = activeBlackjackRoom(rooms, memberId) ?? rooms.filter(item =>
     item.state === "finished" && item.seats.some(seat => seat.memberId === memberId && !seat.left))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -2405,10 +2409,30 @@ function reserveBlackjackRoomBet(club: Club, seat: BlackjackSeat, stake: number,
   }
 }
 
+function closeExpiredBlackjackRooms(club: Club, at: number) {
+  const rooms = club.games?.blackjackRooms;
+  if (!rooms?.length) return false;
+  let changed = false;
+  for (let index = rooms.length - 1; index >= 0; index--) {
+    const room = rooms[index];
+    if (!blackjackRoomExpired(room, at)) continue;
+    if (room.state === "waiting") {
+      for (const seat of room.seats) {
+        if (!seat.left && seat.stake && club.members.some(member => member.id === seat.memberId))
+          reserveBlackjackRoomBet(club, seat, 0, at);
+      }
+    }
+    rooms.splice(index, 1);
+    changed = true;
+  }
+  return changed;
+}
+
 export function applyBlackjackRoomCommand(club: Club, memberId: string, command: BlackjackRoomCommand, at: number, deck?: BlackjackCard[]) {
   if (!club.members.some(member => member.id === memberId && member.active))
     throw new GameRuleError("Tài khoản đang tạm nghỉ", 403);
   const games: GamesState = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
+  closeExpiredBlackjackRooms(club, at);
   const rooms = games.blackjackRooms ??= [];
   const room = rooms.find(item => item.id === command.id);
   if (command.kind === "blackjackRoomCreate") {
@@ -2563,10 +2587,16 @@ function finishRoom(club: Club, room: XoRoom, at: number,
   trimFinishedRooms(club.games!);
 }
 
-export function offGameView(club: Club, memberId: string, revision: number): OffGameView {
+function closeExpiredXoRooms(club: Club, at: number) {
+  const expired = (club.games?.rooms ?? []).filter(room => room.status === "waiting" && waitingRoomExpired(room.updatedAt, at));
+  for (const room of expired) finishRoom(club, room, at, "cancelled", undefined, "expired");
+  return expired.length > 0;
+}
+
+export function offGameView(club: Club, memberId: string, revision: number, now = Date.now()): OffGameView {
   const wallet = walletFor(club.games, memberId);
   const rooms = (club.games?.offGameRooms ?? [])
-    .filter(room => room.status === "open" || room.memberIds.includes(memberId))
+    .filter(room => room.status === "open" ? !waitingRoomExpired(room.updatedAt, now) : room.memberIds.includes(memberId))
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const participants = new Set(rooms.flatMap(room => room.memberIds));
   const people = club.members.filter(member => participants.has(member.id))
@@ -2607,6 +2637,23 @@ function cancelOffGameRoom(club: Club, room: OffGameRoom, at: number) {
   }
 }
 
+function closeExpiredOffGameRooms(club: Club, at: number) {
+  let changed = false;
+  for (const room of club.games?.offGameRooms ?? []) {
+    if (room.status !== "open" || !waitingRoomExpired(room.updatedAt, at)) continue;
+    cancelOffGameRoom(club, room, at);
+    changed = true;
+  }
+  return changed;
+}
+
+export function settleExpiredWaitingBets(club: Club, now: number) {
+  const closedXo = closeExpiredXoRooms(club, now);
+  const closedOffGame = closeExpiredOffGameRooms(club, now);
+  const closedBlackjack = closeExpiredBlackjackRooms(club, now);
+  return closedXo || closedOffGame || closedBlackjack;
+}
+
 function settleOffGameRoom(club: Club, room: OffGameRoom, recipientIds: readonly string[], at: number) {
   const awards = splitOffGamePot(room.stakeCents * room.memberIds.length, recipientIds);
   room.status = "settled";
@@ -2631,6 +2678,7 @@ export function applyOffGameCommand(club: Club, memberId: string, command: OffGa
   const actor = club.members.find(member => member.id === memberId);
   if (!actor || !canReceiveCredits(club, actor)) throw new OffGameError("Tài khoản không thể tham gia phòng", 403);
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  closeExpiredOffGameRooms(club, at);
   const room = games.offGameRooms?.find(item => item.id === command.id);
 
   if (command.kind === "create") {
@@ -2744,12 +2792,13 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   }
 }
 
-export function gamesView(club: Club, memberId: string, revision: number, legacyOnly = false): GamesView {
+export function gamesView(club: Club, memberId: string, revision: number, legacyOnly = false, now = Date.now()): GamesView {
   const games = club.games;
   const wallet = walletFor(games, memberId);
   const { balanceCents, version, spins, wheelProgress } = wallet;
   const activeMembers = new Set(club.members.filter(member => member.active).map(member => member.id));
-  const rooms = legacyOnly ? (games?.rooms ?? []).filter(room => xoSize(room) === 3) : games?.rooms ?? [];
+  const rooms = (games?.rooms ?? []).filter(room => (!legacyOnly || xoSize(room) === 3) &&
+    (room.status !== "waiting" || !waitingRoomExpired(room.updatedAt, now)));
   return {
     revision,
     wallet: { balanceCents, version, maxWheelStake: maxWheelStake(club, memberId),
@@ -2763,7 +2812,7 @@ export function gamesView(club: Club, memberId: string, revision: number, legacy
     spins,
     flips: wallet.flips ?? [],
     blackjack: blackjackView(club, memberId),
-    blackjackRooms: blackjackRoomsView(club, memberId),
+    blackjackRooms: blackjackRoomsView(club, memberId, now),
     cupidPartnerId: cupidCreditPartnerId(club, memberId),
     wheelProgress: { spins: wheelProgress?.spins ?? 0, pendingRefundCents: wheelRefundCents(wheelProgress?.netCredits) },
   };
@@ -2824,6 +2873,7 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
     trackDailyQuest(club, memberId, "wheel", at);
     return spin;
   }
+  closeExpiredXoRooms(club, at);
   const room = games.rooms.find(room => room.id === command.id);
   if (command.kind === "create") {
     if (room) {

@@ -1,3 +1,5 @@
+import { waitingRoomExpired } from "./game-room-timeout";
+
 export class TienLenError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
@@ -143,7 +145,6 @@ const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const botNames = ["Bé Cánh Cụt Bot", "Sóc Nâu AI", "Mèo Bông Bot"] as const;
 const idleExpiry = 24 * 60 * 60_000;
-const waitingExpiry = 4 * 60 * 60_000;
 const finishedExpiry = 45 * 60_000;
 
 export function tienLenRandom(max: number) {
@@ -683,8 +684,8 @@ function makeStartingPlayers(member: TienLenIdentity, bots: number) {
 }
 
 function freshRoom(room: TienLenRoom, now: number) {
-  const limit = room.status === "finished" ? finishedExpiry : room.status === "waiting" ? waitingExpiry : idleExpiry;
-  return room.updatedAt + limit > now;
+  if (room.status === "waiting") return !waitingRoomExpired(room.updatedAt, now);
+  return room.updatedAt + (room.status === "finished" ? finishedExpiry : idleExpiry) > now;
 }
 
 function generateRoomId(rooms: readonly TienLenRoom[], draw = tienLenRandom): string {

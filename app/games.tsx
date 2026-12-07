@@ -503,6 +503,7 @@ function resultFor(room: XoRoom, memberId: string) {
       (repaid ? " · Đã trả nợ " + formatCredits(repaid) + " hạt dẻ" : "") }
     : { title: "Bạn thua", detail: "Mất " + creditNumber.format(room.stake) + " hạt dẻ đã cược" };
   if (room.status === "draw") return { title: "Hòa", detail: "Cả hai được hoàn cược" };
+  if (room.finishReason === "expired") return { title: "Phòng chờ hết hạn", detail: "Đã hoàn cược" };
   return {
     title: "Phòng đã hủy",
     detail: room.finishReason === "unavailable" ? "Một tài khoản ngừng hoạt động · Đã hoàn cược" : "Đã hoàn cược",

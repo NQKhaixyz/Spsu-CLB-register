@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub } from "../lib/club";
 import { gameLobbyView } from "../lib/game-lobby";
+import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import { applyMysteryCommand, type MysteryRoom } from "../lib/mystery-box";
 import type { CityRoom } from "../lib/nhip-pho";
 
@@ -111,7 +112,8 @@ test("Russian Roulette lobby lists waiting rooms to everyone and live rooms only
   const expected = { id: room.id, game: "mystery-box", count: 1, capacity: 6, name: "host", status: "waiting", stake: 20, meta: "2 đạn ảo" };
   assert.deepEqual(gameLobbyView(club, "viewer", 0, now).rooms, [{ ...expected, member: false }]);
   assert.deepEqual(gameLobbyView(club, "host", 0, now).rooms, [{ ...expected, member: true }]);
-  assert.deepEqual(gameLobbyView(club, "viewer", 0, now + 31 * 60_000).rooms, []);
+  assert.deepEqual(gameLobbyView(club, "viewer", 0, now + WAITING_ROOM_TIMEOUT_MS - 1).rooms, [{ ...expected, member: false }]);
+  assert.deepEqual(gameLobbyView(club, "viewer", 0, now + WAITING_ROOM_TIMEOUT_MS).rooms, []);
 
   applyMysteryCommand(mysteryRooms, "guest", {
     kind: "join", requestId: "join-roulette-test", roomId: room.id, version: room.version,

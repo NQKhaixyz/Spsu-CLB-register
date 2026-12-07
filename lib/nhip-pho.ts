@@ -2,6 +2,7 @@ import {
   cityBoard, cityCards, cityIsProperty, cityRounds, citySalary, cityStartingCash, cityUpgradeCap,
   type CityDeck, type CityProperty,
 } from "./nhip-pho-board";
+import { waitingRoomExpired } from "./game-room-timeout";
 
 export class CityError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -126,7 +127,9 @@ const current = (room: CityRoom) => room.players[room.turn];
 const addLog = (room: CityRoom, message: string) => { room.log = [message, ...room.log].slice(0, 22); };
 const makePlayer = (member: CityIdentity): CityPlayer => ({ id: member.id, name: member.name, cash: cityStartingCash, position: 0 });
 const isRunning = (room: CityRoom) => room.phase.kind !== "waiting" && room.phase.kind !== "finished";
-const fresh = (room: CityRoom, now: number) => room.updatedAt + (room.phase.kind === "finished" ? finishedExpiry : idleExpiry) > now;
+const waitingExpired = (room: CityRoom, now: number) => room.phase.kind === "waiting" && waitingRoomExpired(room.updatedAt, now);
+const fresh = (room: CityRoom, now: number) => !waitingExpired(room, now) &&
+  room.updatedAt + (room.phase.kind === "finished" ? finishedExpiry : idleExpiry) > now;
 export const cityOwned = (room: Pick<CityRoom, "holdings">, id: string) => Object.entries(room.holdings)
   .filter(([, holding]) => holding.owner === id).map(([tile]) => Number(tile));
 export const cityAuctionMin = (space: CityProperty) => Math.ceil(space.price / 20) * 10;
@@ -473,7 +476,8 @@ export function tickWageredCityRooms(
   state: CityState | undefined, available: ReadonlySet<string>, now: number, funds: CityFunds, random: Draw = cityRandom,
 ) {
   if (!state?.rooms.length) return false;
-  let changed = false;
+  let changed = state.rooms.some(room => waitingExpired(room, now));
+  if (changed) state.rooms = state.rooms.filter(room => !waitingExpired(room, now));
   for (const room of state.rooms) {
     if (!isRunning(room) || room.settled || !(room.potCents && room.potCents > 0)) continue;
     if (!fresh(room, now)) {
