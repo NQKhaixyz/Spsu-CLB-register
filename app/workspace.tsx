@@ -677,9 +677,13 @@ export default function Workspace() {
     if ("sharingId" in notice) return;
     if ("feedbackId" in notice) return openFeedbackFromNotification(notice.feedbackId);
     if (notice.kind === "bulletin") return openBulletinFromNotification(notice.postId);
-    if (notice.kind === "score") return showNoticeDetail(notice, {
-      label: "Xem điểm tuần", open: () => openScoreFromNotification(notice.week),
-    });
+    if (notice.kind === "score") {
+      const eventId = notice.eventId;
+      return showNoticeDetail(notice, eventId ? { label: "Xem sự kiện", open: () => {
+        go("requests");
+        setEventFocus({ id: eventId });
+      } } : { label: "Xem điểm tuần", open: () => openScoreFromNotification(notice.week) });
+    }
     if (notice.kind === "duty") return openDutyFromNotification(notice.week, notice.shiftId);
     if (notice.kind === "chat") {
       closeProfile();

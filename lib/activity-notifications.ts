@@ -1,4 +1,4 @@
-import { allowsMultipleEventRounds, recordedEventQuantity } from "./activity";
+import { allowsMultipleEventRounds, eventSupportDeduction, recordedEventQuantity } from "./activity";
 import {
   dateLabel, dutyLocationFor, dutyNames, isRosterMember, isShiftPublished, meetingPass, meetingResultEntry, rulesFor, statusNames, today,
   weekId, type Club, type Member, type Schedule, type Shift,
@@ -186,17 +186,22 @@ export function captureWorkspaceNotifications(
 ) {
   if (!actor?.active || actor.role !== "admin") return;
   const event = eventContext(club, action, data);
+  const supporter = action === "setEventSupport" && typeof data.memberId === "string" ? data.memberId : undefined;
+  const supportEvent = supporter ? club.events?.find(item => item.id === data.eventId) : undefined;
+  const wasSelected = !!supporter && !!supportEvent?.supportMemberIds?.includes(supporter);
   const writesScore = action === "deductPoints" || (action === "saveManualActivity" && (data.kind === "committee" || data.kind === "special"));
   const scoreRecipient = writesScore &&
     typeof data.memberId === "string" ? data.memberId : undefined;
+  const approvedSupporter = event && typeof event.memberId === "string" && eventSupportDeduction(club, event.event.id, event.memberId)
+    ? event.memberId : undefined;
   const scoreMember = action === "cancelPointDeduction"
-    ? club.pointDeductions?.find(row => row.id === data.id)?.memberId : scoreRecipient;
+    ? club.pointDeductions?.find(row => row.id === data.id)?.memberId : scoreRecipient ?? approvedSupporter;
   const tracksDuty = dutyActions.has(action) && !(action === "shift" &&
     data.result === undefined && data.late === undefined && data.replacementId === undefined);
   const roundDecision = event && (event.event.scoringMode === "perRound" || allowsMultipleEventRounds(event.event)) &&
     individualEventActions.has(action);
   const tracksStatus = (event && !roundDecision) || meetingActions.has(action);
-  if (!scoreMember && !tracksDuty && !tracksStatus) return;
+  if (!scoreMember && !tracksDuty && !tracksStatus && !supportEvent) return;
 
   const eligible = new Set(club.members.filter(member => member.active && isRosterMember(member)).map(member => member.id));
   const before = scoreMember && eligible.has(scoreMember) ? captureScoreItems(club, scoreMember) : undefined;
@@ -210,6 +215,12 @@ export function captureWorkspaceNotifications(
   return () => {
     const notices: ActivityNoticeDraft[] = [];
     if (before && scoreMember) notices.push(...scoreItemNotices(before, captureScoreItems(club, scoreMember)));
+    if (supporter && supportEvent && eligible.has(supporter)) {
+      const selected = !!supportEvent.supportMemberIds?.includes(supporter);
+      if (selected !== wasSelected) notices.push({ kind: "activity", memberId: supporter,
+        title: selected ? "Bạn được chọn hỗ trợ sự kiện" : "Đã bỏ chọn hỗ trợ sự kiện",
+        body: supportEvent.name, target: { area: "event", eventId: supportEvent.id } });
+    }
     if (tracksStatus) {
     for (const item of tracksStatus ? getActivity() : []) {
         const previous = oldActivity.get(item.key);

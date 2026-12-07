@@ -137,6 +137,8 @@ export function workspaceView(
       }),
     }));
     club.activityRegistrations = (club.activityRegistrations ?? []).filter((r) => r.memberId === me?.id);
+    club.events = club.events?.map(event => event.supportMemberIds
+      ? { ...event, supportMemberIds: event.supportMemberIds.filter(id => id === me?.id) } : event);
     club.manualActivities = (club.manualActivities ?? []).filter((r) => r.memberId === me?.id);
     club.pointDeductions = (club.pointDeductions ?? []).filter((r) => r.memberId === me?.id);
     club.logs = [];

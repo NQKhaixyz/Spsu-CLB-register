@@ -43,6 +43,7 @@ function removeFromHistory(history: MemberHistory, id: string, eventPhotos: Set<
   }
   for (const event of history.events ?? []) {
     if (event.createdBy === id) event.createdBy = "";
+    if (event.supportMemberIds) event.supportMemberIds = event.supportMemberIds.filter(memberId => memberId !== id);
   }
   for (const field of ["activityRegistrations", "registrations"] as const) {
     if (!history[field]) continue;

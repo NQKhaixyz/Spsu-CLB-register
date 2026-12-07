@@ -51,6 +51,7 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
   if (!isRosterMember(viewer)) return notifications;
   for (const { memberId, ...notice } of club.activityNotices ?? []) {
     if (memberId !== viewerId || notice.createdAt > now) continue;
+    if (notice.kind === "score" && notice.eventId && !events.has(notice.eventId)) continue;
     if (notice.kind !== "duty") {
       if (notice.kind === "activity" && notice.target.area === "event") {
         const event = events.get(notice.target.eventId);
@@ -88,7 +89,8 @@ export function removeEventNotices(club: Club, eventId: string) {
     return false;
   });
   if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice => {
-    const matches = notice.kind === "activity" && notice.target.area === "event" && notice.target.eventId === eventId;
+    const matches = notice.kind === "score" ? notice.eventId === eventId
+      : notice.kind === "activity" && notice.target.area === "event" && notice.target.eventId === eventId;
     if (matches) removed.add(notice.id);
     return !matches;
   });

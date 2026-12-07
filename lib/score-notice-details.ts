@@ -4,7 +4,7 @@ import { committeeLabels } from "./committees";
 import type { ActivityNoticeDraft, ScoreNoticeChange } from "./notification-types";
 import { roundSharingScore } from "./sharing-scores";
 
-type ScoreItem = { memberId: string; week: string; category: string; detail?: string; reason?: string; points: number };
+type ScoreItem = { memberId: string; week: string; category: string; detail?: string; reason?: string; points: number; eventId?: string };
 type Snapshot = Map<string, ScoreItem>;
 type ScoreNotice = Extract<ActivityNoticeDraft, { kind: "score" }>;
 
@@ -20,9 +20,11 @@ export function captureScoreItems(club: Club, memberId: string): Snapshot {
   }
   for (const row of club.pointDeductions ?? []) {
     if (row.memberId !== memberId) continue;
+    const event = row.eventId ? club.events?.find(item => item.id === row.eventId) : undefined;
     items.set(JSON.stringify(["deduction", row.week, row.id]), {
       memberId, week: row.week, category: activityLabels[row.committee ? "committee" : "deduction"],
-      detail: row.committee ? committeeLabels[row.committee] : undefined,
+      detail: row.committee ? committeeLabels[row.committee] : event?.name,
+      eventId: event?.id,
       points: row.cancelledAt ? 0 : activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }),
       reason: (row.cancelledAt ? row.cancelReason : row.reason)?.trim() || undefined,
     });
@@ -33,9 +35,9 @@ export function captureScoreItems(club: Club, memberId: string): Snapshot {
 export function scoreItemNotices(before: Snapshot, after: Snapshot): ScoreNotice[] {
   const byRecipient = new Map<string, ScoreNotice & { changes: ScoreNoticeChange[] }>();
   function append(item: ScoreItem, operation: ScoreNoticeChange["operation"], change: number, reason = item.reason) {
-    const { memberId, week, category, detail } = item;
-    const group = JSON.stringify([memberId, week]);
-    const notice = byRecipient.get(group) ?? { kind: "score", memberId, week, change: 0, changes: [] };
+    const { memberId, week, category, detail, eventId } = item;
+    const group = JSON.stringify([memberId, week, eventId]);
+    const notice = byRecipient.get(group) ?? { kind: "score", memberId, week, change: 0, changes: [], ...(eventId ? { eventId } : {}) };
     notice.changes.push({ operation, category, detail, reason, change });
     notice.change += change;
     byRecipient.set(group, notice);

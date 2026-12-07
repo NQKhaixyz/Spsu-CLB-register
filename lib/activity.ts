@@ -76,6 +76,7 @@ export type ClubEvent = {
   createdAt: string;
   createdBy: string;
   cancelledAt?: string;
+  supportMemberIds?: string[];
 };
 export type PointDeduction = {
   id: string;
@@ -86,6 +87,7 @@ export type PointDeduction = {
   individual?: true;
   points: number;
   reason: string;
+  eventId?: string;
   committee?: CommitteeKind;
   replacesId?: string;
   createdAt: string;
@@ -249,11 +251,13 @@ type EventHistory = {
   events?: ClubEvent[];
   activityRegistrations?: ActivityRegistration[];
   registrations?: ActivityRegistration[];
+  pointDeductions?: PointDeduction[];
 };
 
 export function eraseEventFromHistory(history: EventHistory, eventId: string) {
   const photoIds: string[] = [];
   if (history.events) history.events = history.events.filter(event => event.id !== eventId);
+  if (history.pointDeductions) history.pointDeductions = history.pointDeductions.filter(row => row.eventId !== eventId);
   for (const field of ["activityRegistrations", "registrations"] as const) {
     if (!history[field]) continue;
     history[field] = history[field].filter(row => {
@@ -283,6 +287,10 @@ export function eventRounds(club: Club, eventId: string, memberId: string) {
 export function memberEventRegistrations(club: Club, eventId: string, memberId: string) {
   return (club.activityRegistrations ?? []).filter(row =>
     row.kind === "event" && row.eventId === eventId && row.memberId === memberId);
+}
+
+export function eventSupportDeduction(club: Club, eventId: string, memberId: string) {
+  return club.pointDeductions?.find(row => row.eventId === eventId && row.memberId === memberId && !row.cancelledAt);
 }
 
 // Build from the fields shared by the admin view and storage. Notes and proof
@@ -338,6 +346,7 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   }
   if (row.kind === "special" && row.points !== undefined) return row.points;
   if (row.kind === "deduction") {
+    if (row.eventId && !club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
     const rule = rulesFor(club, row.date.slice(0, 7));
     return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
   }
@@ -395,7 +404,8 @@ export function creditedActivities(club: Club) {
       const criterion = row.criterionId && isScoreCriterionId(row.criterionId) ? criteria.get(row.criterionId) : undefined;
       return !!criterion && scoreCriterionOverlaps(criterion, row.date, row.date);
     }),
-    ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt).map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
+    ...(club.pointDeductions ?? []).filter(r => !r.cancelledAt && (!r.eventId || eventIds.has(r.eventId)))
+      .map(r => ({ ...r, kind: "deduction" as const, quantity: r.points })),
   ];
 }
 export type ActivityScoreIndex = ReadonlyMap<string, readonly ReturnType<typeof creditedActivities>[number][]>;
@@ -562,6 +572,17 @@ function writeEventDecision(row: ActivityRegistration, reviewer: Member, now: nu
   row.decision = reason;
 }
 
+function revokeDeduction(row: PointDeduction, reviewer: Member, at: string, reason: string) {
+  row.cancelledAt = at;
+  row.cancelledBy = reviewer.id;
+  row.cancelReason = reason;
+}
+
+function recordSupportAttendance(club: Club, event: ClubEvent, member: Member, reviewer: Member, at: string) {
+  const deduction = eventSupportDeduction(club, event.id, member.id);
+  if (deduction) revokeDeduction(deduction, reviewer, at, "Đã xác nhận thành viên tham gia sự kiện");
+}
+
 function saveEventRoundCount(
   club: Club, reviewer: Member, event: ClubEvent, member: Member, data: Record<string, unknown>,
   log: (message: string) => void, source: "review" | "direct" | "photo", photoRow?: ActivityRegistration, now = Date.now(),
@@ -594,6 +615,7 @@ function saveEventRoundCount(
   if (!existing) (club.activityRegistrations ??= []).push(row);
   // Keep original evidence and decisions for the old per-visit registrations.
   for (const other of current) if (other !== row) other.supersededBy = row.id;
+  if (count > 0) recordSupportAttendance(club, event, member, reviewer, at);
   log(`Ghi số lượt ${event.name} · ${member.name} · ${previous} thành ${count} lượt${reason ? " · " + reason : ""}`);
 }
 
@@ -664,6 +686,7 @@ export function reviewEventRegistration(
   writeEventDecision(row, me, now, reason);
   if (contributionPoints === undefined) delete row.contributionPoints;
   else row.contributionPoints = contributionPoints;
+  if (next === "confirmed" && row.quantity > 0) recordSupportAttendance(club, event, member, me, row.reviewedAt!);
   log(`${data.confirmed ? "Xác nhận tham gia" : "Không xác nhận"} ${event.name}: ${member.name}, ${row.quantity} lượt ngày ${row.date}${reason ? " · " + reason : ""}`);
 }
 
@@ -722,7 +745,7 @@ function configureScoreCriterion(
 }
 
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void) {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventSupport", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
   if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
     configureScoreCriterion(club, me, action, data, log);
@@ -808,11 +831,20 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         }
         Object.assign(existing, { ...scoring, requiresEvidence });
       }
+      const endChanged = existing.endDate !== endDate || existing.endTime !== schedule.endTime;
       if (existing.endDate !== endDate) {
         const week = weekId(endDate);
         for (const row of eventRows) Object.assign(row, { date: endDate, week });
       }
       Object.assign(existing, { name, ...body, location, ...schedule });
+      if (endChanged) {
+        const now = new Date();
+        for (const deduction of club.pointDeductions ?? []) {
+          if (deduction.eventId !== id || deduction.cancelledAt) continue;
+          if (now.getTime() < eventEndsAt(existing)) revokeDeduction(deduction, me, now.toISOString(), "Sự kiện đã được dời lịch");
+          else Object.assign(deduction, { date: endDate, week: weekId(endDate), time: schedule.endTime });
+        }
+      }
       if (!sameSchedule) settleEndedEventRegistrations(club, Date.now(), id);
       log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}${sameScoring ? "" : `, ${scoringLabel}`}`);
       return true;
@@ -864,15 +896,36 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireValue(row?.status === "pending" && !row.supersededBy, "Chỉ rút đăng ký của bạn khi đang chờ xác nhận.");
     const event = eventForActivity(club, row);
     requireValue(!event?.cancelledAt, "Sự kiện đã hủy.");
+    if (event?.supportMemberIds?.includes(me.id))
+      requireValue(isEventOpen(event, new Date()), "Sự kiện đã kết thúc.");
     if (event) requireEditableEventScores(event);
     const targets = event?.scoringMode === "perRound"
       ? memberEventRegistrations(club, event.id, me.id).filter(item => !item.supersededBy && item.status === "pending") : [row];
     const removed = new Set(targets.map(target => target.id));
     club.activityRegistrations = rows.filter(item => !removed.has(item.id));
+    if (event?.supportMemberIds?.includes(me.id) &&
+        !memberEventRegistrations(club, event.id, me.id).some(item => !item.supersededBy && item.status !== "withdrawn")) {
+      event.supportMemberIds = event.supportMemberIds.filter(id => id !== me.id);
+    }
     log(`Rút đăng ký ${activityName(club, row)} ngày ${row.date}`);
     return true;
   }
   requireValue(me.role === "admin", "Chỉ BĐH được xác nhận hoặc nhập điểm hoạt động.");
+  if (action === "setEventSupport") {
+    const event = club.events?.find(item => item.id === data.eventId);
+    const member = club.members.find(item => item.id === data.memberId && item.role === "member");
+    requireValue(event && !event.cancelledAt && !event.dailyQuestEvent, "Chọn sự kiện còn hiệu lực.");
+    requireValue(member && memberEventRegistrations(club, event.id, member.id)
+      .some(row => !row.supersededBy && row.status !== "withdrawn"), "Thành viên chưa đăng ký sự kiện này.");
+    requireValue(typeof data.selected === "boolean", "Chọn trạng thái hỗ trợ hợp lệ.");
+    requireEditableEventScores(event);
+    const selected = event.supportMemberIds ?? [];
+    if (selected.includes(member.id) === data.selected) return true;
+    requireValue(data.selected || !eventSupportDeduction(club, event.id, member.id), "Hủy khoản trừ điểm vắng trước khi bỏ chọn hỗ trợ.");
+    event.supportMemberIds = data.selected ? [...selected, member.id] : selected.filter(id => id !== member.id);
+    log(`${data.selected ? "Chọn hỗ trợ" : "Bỏ chọn hỗ trợ"} ${event.name} · ${member.name}`);
+    return true;
+  }
   if (action === "saveEventRounds" || action === "declineEventParticipant") {
     const event = club.events?.find(item => item.id === data.eventId);
     requireValue(event?.scoringMode === "perRound" && !event.cancelledAt, "Chỉ chỉnh kết quả lượt cho sự kiện đang tính theo số lượt.");
@@ -941,6 +994,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     writeEventDecision(row, me, now, reason);
     if (contributionPoints !== undefined) row.contributionPoints = contributionPoints;
     if (!existing) (club.activityRegistrations ??= []).push(row);
+    recordSupportAttendance(club, event, member, me, at);
     log(`Xác nhận trực tiếp ${member.name} đã tham gia ${event.name}${reason ? " · " + reason : ""}`);
     return true;
   }
@@ -968,42 +1022,53 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const member = club.members.find(m => m.id === data.memberId);
     requireValue(member, "Không tìm thấy thành viên.");
     requireValue(member.role !== "admin", "Điểm chỉ áp dụng cho tài khoản thành viên.");
-    const { week, date } = datedWeek(club, member, data);
-    const time = manualPointTime(data.time);
+    const event = data.eventId === undefined ? undefined : club.events?.find(item => item.id === data.eventId);
+    requireValue(data.eventId === undefined || event && !event.cancelledAt && !event.dailyQuestEvent, "Chọn sự kiện còn hiệu lực.");
+    if (event) {
+      const records = memberEventRegistrations(club, event.id, member.id);
+      requireEditableEventScores(event);
+      requireValue(Date.now() >= eventEndsAt(event), "Chỉ ghi nhận vắng sau khi sự kiện kết thúc.");
+      requireValue(event.supportMemberIds?.includes(member.id) && records.some(row => !row.supersededBy && row.status !== "withdrawn"),
+        "Chỉ trừ điểm vắng cho thành viên đã được chọn hỗ trợ.");
+      requireValue(recordedEventQuantity(records) === 0, "Thành viên đã có lượt tham gia được duyệt.");
+    }
+    const { week, date } = event ? { week: weekId(event.endDate), date: event.endDate } : datedWeek(club, member, data);
+    const time = event ? event.endTime : manualPointTime(data.time);
     const individual = data.individual === true ? true : undefined;
     const rawCommittee = data.committee;
     requireValue(rawCommittee === undefined || rawCommittee === "" || isCommitteeKind(rawCommittee), "Chọn ban trừ điểm hợp lệ.");
     const committee = rawCommittee || undefined;
+    requireValue(!event || !committee && !individual, "Điểm vắng hỗ trợ ghi vào Điểm trừ.");
     const { replacesId } = data;
-    requireValue(replacesId === undefined || (typeof replacesId === "string" && !!committee), "Chọn ban để điều chỉnh khoản trừ.");
-    const id = text(data.id, 80), reason = text(data.reason);
+    requireValue(replacesId === undefined || (typeof replacesId === "string" && !!(committee || event)), "Chọn khoản trừ cần điều chỉnh.");
+    const id = text(data.id, 80), note = text(data.reason);
+    const reason = event ? `Vắng hỗ trợ sự kiện ${event.name}${note ? " · " + note : ""}`.slice(0, 500) : note;
     requireValue(/^[a-zA-Z0-9_-]{8,80}$/.test(id), "Mã khoản trừ không hợp lệ. Tải lại trang và thử lại.");
-    requireValue(typeof data.points === "number" && Number.isFinite(data.points) && data.points > 0 && data.points <= 100000 && Math.abs(data.points * 100 - Math.round(data.points * 100)) < 0.000001,
+    requireValue(isPointAmount(data.points) && data.points > 0,
       "Số điểm trừ phải lớn hơn 0, tối đa 100.000 và tối đa 2 chữ số thập phân.");
     requireValue(reason.length >= 3, "Nhập lý do trừ điểm từ 3 ký tự.");
     const existing = club.pointDeductions?.find(r => r.id === id);
     if (existing) {
       requireValue(existing.memberId === member.id && existing.week === week && existing.date === date && existing.time === time &&
         existing.individual === individual && existing.points === data.points && existing.reason === reason &&
-        existing.committee === committee && existing.replacesId === replacesId,
+        existing.committee === committee && existing.replacesId === replacesId && existing.eventId === event?.id,
         "Khoản trừ đã được lưu với nội dung khác. Tải lại trang.");
       return true;
     }
     requireValue(!committee || memberCommittees(member).includes(committee), "Chỉ trừ điểm ở ban thành viên đang tham gia.");
-    const previous = replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
-    requireValue(replacesId === undefined || (previous?.committee && previous.memberId === member.id && previous.week === week && !previous.cancelledAt),
+    const previous = event ? eventSupportDeduction(club, event.id, member.id)
+      : replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
+    requireValue(event ? previous?.id === replacesId : replacesId === undefined ||
+      (previous?.committee && !previous.eventId && previous.memberId === member.id && previous.week === week && !previous.cancelledAt),
       "Khoản trừ đã thay đổi hoặc không còn hợp lệ. Tải lại để kiểm tra.");
     const createdAt = new Date().toISOString();
     const row: PointDeduction = {
       id, memberId: member.id, week, date, time, individual, points: data.points, reason, createdAt, createdBy: me.id,
+      ...(event ? { eventId: event.id } : {}),
       ...(committee ? { committee } : {}),
       ...(replacesId ? { replacesId } : {}),
     };
-    if (previous) {
-      previous.cancelledAt = createdAt;
-      previous.cancelledBy = me.id;
-      previous.cancelReason = "Đã điều chỉnh khoản trừ";
-    }
+    if (previous) revokeDeduction(previous, me, createdAt, "Đã điều chỉnh khoản trừ");
     (club.pointDeductions ??= []).push(row);
     const points = -activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points });
     const scope = committee ? " · " + committeeScoreLabel(committee) : "";
@@ -1013,13 +1078,13 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   if (action === "cancelPointDeduction") {
     const row = club.pointDeductions?.find(r => r.id === data.id);
     requireValue(row, "Không tìm thấy khoản trừ điểm.");
-    requireEditablePointsWeek(row.week);
+    const event = row.eventId ? club.events?.find(item => item.id === row.eventId) : undefined;
+    if (event) requireEditableEventScores(event);
+    else requireEditablePointsWeek(row.week);
     if (row.cancelledAt) return true;
     const reason = text(data.reason);
     requireValue(reason.length >= 3, "Nhập lý do hủy khoản trừ từ 3 ký tự.");
-    row.cancelledAt = new Date().toISOString();
-    row.cancelledBy = me.id;
-    row.cancelReason = reason;
+    revokeDeduction(row, me, new Date().toISOString(), reason);
     const member = club.members.find(m => m.id === row.memberId);
     const points = -activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points });
     const scope = row.committee ? " · " + committeeScoreLabel(row.committee) : "";
