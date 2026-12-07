@@ -177,6 +177,10 @@ const committeeRate = (club: Club, committee: StoredCommitteeKind, date: string)
   rulesFor(club, date.slice(0, 7)).committees?.[committee] ?? 0;
 export const eventForActivity = (club: Club, row: { kind: ActivityKind | "criterion"; eventId?: string }) =>
   row.kind === "event" ? club.events?.find(event => event.id === row.eventId) : undefined;
+export function eventStartsAt(event: Pick<ClubEvent, "startDate" | "startTime">) {
+  return Date.parse(`${event.startDate}T${event.startTime || "00:00"}:00+07:00`);
+}
+
 export function eventEndsAt(event: Pick<ClubEvent, "endDate" | "endTime">) {
   return event.endTime ? Date.parse(`${event.endDate}T${event.endTime}:00+07:00`)
     : Date.parse(`${addDays(event.endDate, 1)}T00:00:00+07:00`);
@@ -320,6 +324,11 @@ export function hasEventCorrectionEvidence(rows: readonly ActivityRegistration[]
 
 export function recordedEventQuantity(rows: readonly ActivityRegistration[]) {
   return rows.reduce((total, row) => total + (!row.supersededBy && row.status === "confirmed" ? row.quantity : 0), 0);
+}
+
+export function eventAbsenceReady(event: ClubEvent, rows: readonly ActivityRegistration[], now = Date.now()) {
+  return now >= eventEndsAt(event) || (now >= eventStartsAt(event) &&
+    rows.some(row => !row.supersededBy && row.status === "confirmed" && row.quantity === 0));
 }
 
 export function eventRoundRegistration(rows: readonly ActivityRegistration[]) {
@@ -840,21 +849,21 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         }
         Object.assign(existing, { ...scoring, requiresEvidence });
       }
-      const endChanged = existing.endDate !== endDate || existing.endTime !== schedule.endTime;
       if (existing.endDate !== endDate) {
         const week = weekId(endDate);
         for (const row of eventRows) Object.assign(row, { date: endDate, week });
       }
       Object.assign(existing, { name, ...body, location, ...schedule });
-      if (endChanged) {
-        const now = new Date();
+      if (!sameSchedule) {
+        const now = Date.now();
         for (const deduction of club.pointDeductions ?? []) {
           if (deduction.eventId !== id || deduction.cancelledAt) continue;
-          if (now.getTime() < eventEndsAt(existing)) revokeDeduction(deduction, me, now.toISOString(), "Sự kiện đã được dời lịch");
+          if (!eventAbsenceReady(existing, eventRows.filter(row => row.memberId === deduction.memberId), now))
+            revokeDeduction(deduction, me, new Date(now).toISOString(), "Sự kiện đã được dời lịch");
           else Object.assign(deduction, { date: endDate, week: weekId(endDate), time: schedule.endTime });
         }
+        settleEndedEventRegistrations(club, now, id);
       }
-      if (!sameSchedule) settleEndedEventRegistrations(club, Date.now(), id);
       log(`Sửa sự kiện ${name}: ${startDate} – ${endDate}${sameScoring ? "" : `, ${scoringLabel}`}`);
       return true;
     }
@@ -1018,12 +1027,14 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireValue(member.role !== "admin", "Điểm chỉ áp dụng cho tài khoản thành viên.");
     const event = data.eventId === undefined ? undefined : club.events?.find(item => item.id === data.eventId);
     requireValue(data.eventId === undefined || event && !event.cancelledAt && !event.dailyQuestEvent, "Chọn sự kiện còn hiệu lực.");
+    const records = event ? memberEventRegistrations(club, event.id, member.id) : [];
+    const previousAbsence = event ? eventAbsenceDeduction(club, event.id, member.id) : undefined;
     if (event) {
-      const records = memberEventRegistrations(club, event.id, member.id);
       requireEditableEventScores(event);
-      requireValue(Date.now() >= eventEndsAt(event), "Chỉ ghi nhận vắng sau khi sự kiện kết thúc.");
       requireValue(hasMemberEventRegistration(records), "Chỉ ghi vắng cho thành viên đã đăng ký sự kiện.");
       requireValue(recordedEventQuantity(records) === 0, "Thành viên đã có lượt tham gia được duyệt.");
+      requireValue(previousAbsence || eventAbsenceReady(event, records),
+        "Chỉ ghi vắng sau khi sự kiện kết thúc hoặc khi sự kiện đang diễn ra và đã ghi nhận 0 lượt.");
     }
     const { week, date } = event ? { week: weekId(event.endDate), date: event.endDate } : datedWeek(club, member, data);
     const time = event ? event.endTime : manualPointTime(data.time);
@@ -1049,8 +1060,9 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         "Khoản trừ đã được lưu với nội dung khác. Tải lại trang.");
       return true;
     }
+    if (event) requireCurrentEventResult(event, records, data.previousResult, false);
     requireValue(!committee || memberCommittees(member).includes(committee), "Chỉ trừ điểm ở ban thành viên đang tham gia.");
-    const previous = event ? eventAbsenceDeduction(club, event.id, member.id)
+    const previous = event ? previousAbsence
       : replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
     requireValue(event ? previous?.id === replacesId : replacesId === undefined ||
       (previous?.committee && !previous.eventId && previous.memberId === member.id && previous.week === week && !previous.cancelledAt),

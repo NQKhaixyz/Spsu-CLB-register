@@ -603,6 +603,31 @@ test("Event absences apply only to member registrations and can be corrected sep
   assert.ok(!workspaceNotificationsFor(club, "a1").some(row => row.kind === "score" && row.eventId === event.id));
 });
 
+test("A registered member with a recorded zero can be marked absent during a multi-day event", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-07T07:59:00+07:00") });
+  const club = fixture();
+  const schedule = { ...eventData("ongoing-absence-01", .25, "2026-12-07", "2026-12-09"), startTime: "08:00" };
+  const event = createEvent(club, { ...schedule, scoringMode: "perRound" });
+  const target = { eventId: event.id, memberId: "a1" };
+  const absence = { ...target, id: "ongoing-absence-deduction", points: .25 };
+  applyAction(club, user, "registerEvent", { eventId: event.id });
+  const pendingResult = resultVersion(club, event.id, "a1");
+  applyAction(club, admin, "saveEventRounds", { ...target, quantity: 0, previousQuantity: 0 });
+  assert.throws(() => applyAction(club, admin, "deductPoints", absence), /sự kiện đang diễn ra/);
+
+  t.mock.timers.setTime(Date.parse("2026-12-07T08:00:00+07:00"));
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...absence, previousResult: pendingResult }), /vừa thay đổi/);
+  applyAction(club, admin, "deductPoints", { ...absence, previousResult: resultVersion(club, event.id, "a1") });
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.id, absence.id);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -.25);
+
+  applyAction(club, admin, "editEvent", { ...event, endDate: "2026-12-10" });
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.date, "2026-12-10");
+  applyAction(club, admin, "editEvent", { ...event, startDate: "2026-12-08" });
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1"), undefined);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
+});
+
 test("A 0.5-point support criterion records two people as two occurrences", t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-07T03:00:00Z") });
   const club = fixture();
