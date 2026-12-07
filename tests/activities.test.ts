@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyAction } from "../lib/actions";
 import { canEditWeeklyScore, createClub, syncWeeks, today, weekId, addDays, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
-import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eraseEventFromHistory, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, eventSupportDeduction, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, removeWithdrawnEventRegistrations, reviewEventRegistration, settleEndedEventRegistrations } from "../lib/activity";
+import { activityName, activityScoreFor, ratedActivityKinds, visibleActivityKinds, activityUnitPoints, activityPointsFor, canChangeEventScores, eraseEventFromHistory, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventEvidenceExpiry, eventEvidenceUploadExpiry, eventMemberResultVersion, isEventOpen, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel, removeWithdrawnEventRegistrations, reviewEventRegistration, settleEndedEventRegistrations } from "../lib/activity";
 import type { BulletinRichDocument } from "../lib/bulletin-rich";
 import { activeRatedActivities, activeScoreCriteria, retiredScoreCriteriaKey, retiredScoreCriteriaLabel, scoreCriteriaForRange } from "../lib/score-criteria";
 import { removeEventNotices, workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -527,22 +527,27 @@ function createEvent(c:ReturnType<typeof fixture>, data: ReturnType<typeof event
  applyAction(c,admin,"createEvent",data);return c.events!.find(e=>e.id===data.id)!;
 }
 
-test("Supporters are selected separately from attendance and event absences are scored and reversible", async t => {
+test("Event absences apply only to member registrations and can be corrected separately from points", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-07T03:00:00Z") });
   const club = fixture();
-  const event = createEvent(club, { ...eventData("event-support-01", .25), scoringMode: "perRound" });
+  const event = createEvent(club, { ...eventData("event-absence-01", .25), scoringMode: "perRound" });
   const other = { ...user, userId: "other-activity" };
+  club.members.push({ ...club.members[2], id: "a3", userId: "direct-activity", studentId: "ACT003" });
+  club.members.push({ ...club.members[2], id: "a4", userId: "unregistered-activity", studentId: "ACT004" });
   applyAction(club, user, "registerEvent", { eventId: event.id });
   applyAction(club, other, "registerEvent", { eventId: event.id });
-  const pick = { eventId: event.id, memberId: "a1", selected: true };
-  const penalty = { id: "support-absence-first", memberId: "a1", eventId: event.id, points: .5 };
-  assert.throws(() => applyAction(club, user, "setEventSupport", pick), /Chỉ BĐH/);
-  applyAction(club, admin, "setEventSupport", pick);
-  applyAction(club, admin, "setEventSupport", pick);
-  assert.deepEqual(workspaceView(club, user, 1).club.events?.[0].supportMemberIds, ["a1"]);
-  assert.deepEqual(workspaceView(club, other, 1).club.events?.[0].supportMemberIds, []);
-  assert.equal(workspaceNotificationsFor(club, "a1").filter(row =>
-    row.kind === "activity" && row.title === "Bạn được chọn hỗ trợ sự kiện").length, 1);
+  const registration = memberEventRegistrations(club, event.id, "a1")[0];
+  assert.equal(registration.registeredByMember, true);
+  delete registration.registeredByMember; // An existing member registration predates the origin field.
+  applyAction(club, other, "withdrawActivity", { id: memberEventRegistrations(club, event.id, "a2")[0].id });
+  applyAction(club, admin, "addEventParticipant", { eventId: event.id, memberId: "a3", quantity: 1, previousQuantity: 0 });
+  applyAction(club, admin, "saveEventRounds", { eventId: event.id, memberId: "a3", quantity: 0, previousQuantity: 1,
+    previousResult: resultVersion(club, event.id, "a3"), reason: "Sửa lại số lượt có mặt" });
+  event.supportMemberIds = ["a3"];
+  assert.equal(workspaceView(club, admin, 1).club.events?.[0].supportMemberIds, undefined);
+  assert.equal(workspaceView(club, user, 1).club.events?.[0].supportMemberIds, undefined);
+  const pick = { eventId: event.id, memberId: "a1" };
+  const penalty = { ...pick, id: "event-absence-first", points: .5 };
   assert.throws(() => applyAction(club, admin, "deductPoints", penalty), /sau khi sự kiện kết thúc/);
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
 
@@ -551,11 +556,18 @@ test("Supporters are selected separately from attendance and event absences are 
     id: memberEventRegistrations(club, event.id, "a1")[0].id,
   }), /đã kết thúc|đang chờ xác nhận/);
   settleEndedEventRegistrations(club);
-  assert.throws(() => applyAction(club, admin, "deductPoints", { ...penalty, memberId: "a2" }), /đã được chọn hỗ trợ/);
+  for (const memberId of ["a2", "a3", "a4"])
+    assert.throws(() => applyAction(club, admin, "deductPoints", { ...penalty, memberId }), /đã đăng ký/);
   assert.throws(() => applyAction(club, user, "deductPoints", penalty), /Chỉ BĐH/);
-  applyAction(club, admin, "deductPoints", penalty);
-  applyAction(club, admin, "deductPoints", penalty);
-  assert.throws(() => applyAction(club, admin, "deductPoints", { ...penalty, id: "support-absence-duplicate" }), /đã thay đổi/);
+  const unscored = { ...pick, id: "event-absence-no-points", points: 0 };
+  applyAction(club, admin, "deductPoints", unscored);
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.id, unscored.id);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
+  assert.ok(!workspaceView(club, other, 1).club.pointDeductions?.some(row => row.eventId === event.id));
+  const scoring = { ...penalty, replacesId: unscored.id };
+  applyAction(club, admin, "deductPoints", scoring);
+  applyAction(club, admin, "deductPoints", scoring);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...scoring, id: "event-absence-duplicate" }), /đã thay đổi/);
   assert.equal(weeklyScoreFor(club, "a1", weekId(event.endDate)).activityPoints.deduction, -.5);
   assert.equal(scoreFor(club, "a1", "2026-12").points, -.5);
   assert.equal(scoreFor(club, "a2", "2026-12").points, 0);
@@ -564,27 +576,27 @@ test("Supporters are selected separately from attendance and event absences are 
   assert.equal(personal.changes?.[0].detail, event.name);
   assert.ok(!workspaceNotificationsFor(club, "a2").some(row => row.kind === "score" && row.eventId === event.id));
 
-  const revision = { ...penalty, id: "support-absence-adjusted", replacesId: penalty.id, points: .75 };
+  const revision = { ...penalty, id: "event-absence-adjusted", replacesId: penalty.id, points: .75 };
   applyAction(club, admin, "deductPoints", revision);
   assert.equal(scoreFor(club, "a1", "2026-12").points, -.75);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
   const summary = book.getWorksheet("Tổng hợp tháng")!;
   const row = summary.getRows(1, summary.rowCount)?.find(item => item.values.toString().includes("ACT001"));
-  assert.ok(row?.values.toString().includes("Vắng hỗ trợ sự kiện Ngày hội C2"));
+  assert.ok(row?.values.toString().includes("Vắng sự kiện Ngày hội C2"));
   applyAction(club, admin, "cancelEvent", { id: event.id });
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
   applyAction(club, admin, "restoreEvent", { id: event.id, cancelledAt: event.cancelledAt });
   assert.equal(scoreFor(club, "a1", "2026-12").points, -.75);
   applyAction(club, admin, "cancelPointDeduction", { id: revision.id, reason: "Kiểm tra lại kết quả" });
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
-  applyAction(club, admin, "deductPoints", { ...penalty, id: "support-absence-review" });
+  applyAction(club, admin, "deductPoints", { ...penalty, id: "event-absence-review" });
 
   applyAction(club, admin, "saveEventRounds", { ...pick, quantity: 2, previousQuantity: 0,
     previousResult: resultVersion(club, event.id, "a1"), reason: "Đã kiểm tra lại danh sách" });
-  assert.equal(eventSupportDeduction(club, event.id, "a1"), undefined);
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1"), undefined);
   assert.equal(scoreFor(club, "a1", "2026-12").points, .5);
-  assert.throws(() => applyAction(club, admin, "deductPoints", { ...penalty, id: "support-attended-reject" }), /đã có lượt/);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...penalty, id: "event-attended-reject" }), /đã có lượt/);
   eraseEventFromHistory(club, event.id);
   removeEventNotices(club, event.id);
   assert.equal(club.pointDeductions?.length, 0);

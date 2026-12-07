@@ -412,10 +412,7 @@
 .event-approval-name { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
 .event-approval-name small { display: block; margin-top: 1px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .event-approval-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-.event-support-row .event-approval-actions .btn { padding-inline: 8px; }
-@media (max-width: 380px) {
-  .event-support-row { grid-template-columns: minmax(0, 1fr); }
-}
+.event-absence-action.btn { min-height: 44px; padding-inline: 8px; white-space: nowrap; }
 .event-approval-icon.btn {
   display: inline-flex;
   align-items: center;

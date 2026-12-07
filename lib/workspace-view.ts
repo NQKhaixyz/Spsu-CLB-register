@@ -137,8 +137,6 @@ export function workspaceView(
       }),
     }));
     club.activityRegistrations = (club.activityRegistrations ?? []).filter((r) => r.memberId === me?.id);
-    club.events = club.events?.map(event => event.supportMemberIds
-      ? { ...event, supportMemberIds: event.supportMemberIds.filter(id => id === me?.id) } : event);
     club.manualActivities = (club.manualActivities ?? []).filter((r) => r.memberId === me?.id);
     club.pointDeductions = (club.pointDeductions ?? []).filter((r) => r.memberId === me?.id);
     club.logs = [];
@@ -164,6 +162,7 @@ export function workspaceView(
     personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments, eventRoster });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;
+  for (const event of view.club.events ?? []) delete event.supportMemberIds;
   if (view.club.activityRegistrations) {
     view.club.activityRegistrations = view.club.activityRegistrations.filter(row => !adminIds.has(row.memberId));
   }
