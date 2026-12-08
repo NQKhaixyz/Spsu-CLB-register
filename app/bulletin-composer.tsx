@@ -185,7 +185,7 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
     }
   }
 
-  return <Dialog title={original ? "Sửa tin" : "Đăng tin"} onClose={onClose} wide
+  return <Dialog title={original ? "Sửa tin" : "Đăng bài"} onClose={onClose} wide
     className={editorExpanded ? "bulletin-composer-dialog bulletin-editor-expanded" : "bulletin-composer-dialog"} busy={waiting}>
     <form onSubmit={save}>
       <div className="bulletin-compose-fields">
@@ -244,7 +244,7 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
         {(selection || status) && <p className="hint" role="status">{selection ? "Đang chuẩn bị tệp…" : status}</p>}
         {error && <p className="bulletin-picker-error" role="alert">{error}</p>}
       </div>
-      <FormFooter label={original ? "Lưu thay đổi" : "Đăng tin"} busy={waiting} disabled={!draft} onCancel={onClose} />
+      <FormFooter label={original ? "Lưu thay đổi" : "Đăng bài"} busy={waiting} disabled={!draft} onCancel={onClose} />
     </form>
   </Dialog>;
 }

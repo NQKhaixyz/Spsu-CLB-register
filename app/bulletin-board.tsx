@@ -365,7 +365,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
           <div className="bulletin-compose" data-pet-avoid>
             <Avatar memberId={me.id} name={me.name} photoId={me.avatarId} />
             <Button className="bulletin-compose-start" disabled={busy} onClick={() => setOverlay({ mode: "edit", id: uid() })}>
-              <Plus size={17} aria-hidden="true" /> Đăng tin
+              <Plus size={17} aria-hidden="true" /> Đăng bài
             </Button>
             <button className="bulletin-compose-media" type="button" disabled={busy} aria-label="Thêm ảnh" title="Thêm ảnh"
               onClick={() => quickPhoto.current?.click()}><ImagePlus size={20} aria-hidden="true" /></button>
