@@ -34,9 +34,9 @@ const bulletinClock = new Intl.DateTimeFormat("vi-VN", {
 });
 const compactCount = new Intl.NumberFormat("vi-VN", { notation: "compact" });
 const postChanges = {
-  delete: { action: "deleteBulletinPost", message: "Đã xóa bản tin", title: "Xóa bản tin", confirm: "Xóa bản tin" },
-  archive: { action: "archiveBulletinPost", message: "Đã lưu trữ bản tin", title: "Lưu trữ bản tin", confirm: "Lưu trữ" },
-  restore: { action: "restoreBulletinPost", message: "Đã khôi phục bản tin", title: "Khôi phục bản tin", confirm: "Khôi phục" },
+  delete: { action: "deleteBulletinPost", message: "Đã xóa bài đăng", title: "Xóa bài đăng", confirm: "Xóa bài đăng" },
+  archive: { action: "archiveBulletinPost", message: "Đã lưu trữ bài đăng", title: "Lưu trữ bài đăng", confirm: "Lưu trữ" },
+  restore: { action: "restoreBulletinPost", message: "Đã khôi phục bài đăng", title: "Khôi phục bài đăng", confirm: "Khôi phục" },
 } as const;
 
 function Byline({ author, time, editedAt, archivedAt, scheduled = false, small = false, profileLink = true }: {
@@ -62,18 +62,18 @@ function PostHeader({ post, archived, onEdit, onChange }: {
   post: BulletinPostView; archived: boolean; onEdit: () => void; onChange: (change: PostChange) => void;
 }) {
   const actions = archived ? [
-    { label: "Khôi phục tin", Icon: ArchiveRestore, run: () => onChange("restore") },
+    { label: "Khôi phục bài đăng", Icon: ArchiveRestore, run: () => onChange("restore") },
     { label: "Xóa vĩnh viễn", Icon: Trash2, run: () => onChange("delete") },
   ] : [
-    { label: "Sửa tin", Icon: Pencil, run: onEdit },
-    { label: "Lưu trữ tin", Icon: Archive, run: () => onChange("archive") },
-    { label: "Xóa tin", Icon: Trash2, run: () => onChange("delete") },
+    { label: "Sửa bài đăng", Icon: Pencil, run: onEdit },
+    { label: "Lưu trữ bài đăng", Icon: Archive, run: () => onChange("archive") },
+    { label: "Xóa bài đăng", Icon: Trash2, run: () => onChange("delete") },
   ];
   const scheduled = archived ? (post.publishAt ?? 0) > (post.archivedAt ?? 0) : !post.published;
   return <header className="bulletin-post-header">
     <Byline author={post.author} time={post.publishAt ?? post.createdAt} archivedAt={post.archivedAt} scheduled={scheduled} />
     {post.canManage && <details className="bulletin-post-menu">
-      <summary aria-label={`Quản lý bản tin ${post.title}`}><Ellipsis size={20} aria-hidden="true" /></summary>
+      <summary aria-label={`Quản lý bài đăng ${post.title}`}><Ellipsis size={20} aria-hidden="true" /></summary>
       <div className="bulletin-post-menu-items">
         {actions.map(({ label, Icon, run }) => <button key={label} type="button" onClick={event => {
           event.currentTarget.closest("details")?.removeAttribute("open");
@@ -87,10 +87,10 @@ function PostHeader({ post, archived, onEdit, onChange }: {
 function PostActions({ post, busy, act, onDiscuss, onShare, onLikes }: {
   post: BulletinPostView; busy: boolean; act: Act; onDiscuss: () => void; onShare: () => void; onLikes: () => void;
 }) {
-  return <div className="bulletin-actions bulletin-post-actions" aria-label="Tương tác với bản tin" role="group">
+  return <div className="bulletin-actions bulletin-post-actions" aria-label="Tương tác với bài đăng" role="group">
     <div className="bulletin-reactions">
       <button type="button" aria-pressed={post.liked} disabled={busy} aria-label="Thích" title={post.liked ? "Bỏ thích" : "Thích"}
-        onClick={() => void act("setBulletinLike", { postId: post.id, liked: !post.liked }, post.liked ? "Đã bỏ thích" : "Đã thích bản tin")}>
+        onClick={() => void act("setBulletinLike", { postId: post.id, liked: !post.liked }, post.liked ? "Đã bỏ thích" : "Đã thích bài đăng")}>
         <Heart size={19} aria-hidden="true" />
       </button>
       {post.likeCount > 0 && <button type="button" className="bulletin-like-count" onClick={onLikes}
@@ -103,7 +103,7 @@ function PostActions({ post, busy, act, onDiscuss, onShare, onLikes }: {
     </button>
     <button type="button" aria-pressed={post.saved} disabled={busy}
       aria-label={post.saved ? "Đã lưu" : "Lưu"} title={post.saved ? "Bỏ lưu" : "Lưu"}
-      onClick={() => void act("setBulletinSaved", { postId: post.id, saved: !post.saved }, post.saved ? "Đã bỏ lưu bản tin" : "Đã lưu bản tin")}>
+      onClick={() => void act("setBulletinSaved", { postId: post.id, saved: !post.saved }, post.saved ? "Đã bỏ lưu bài đăng" : "Đã lưu bài đăng")}>
       <Bookmark size={19} aria-hidden="true" />
     </button>
     <button type="button" onClick={onShare} aria-label="Chia sẻ" title="Chia sẻ"><Share2 size={19} aria-hidden="true" /></button>
@@ -227,8 +227,8 @@ function SharePost({ post, onClose }: { post: BulletinPostView; onClose: () => v
     }
   }
 
-  return <Dialog title="Chia sẻ bản tin" description={post.title} onClose={onClose}>
-    <Field label="Link bản tin">
+  return <Dialog title="Chia sẻ bài đăng" description={post.title} onClose={onClose}>
+    <Field label="Link bài đăng">
       <input ref={input} value={url.href} type="url" readOnly onFocus={event => event.currentTarget.select()} />
     </Field>
     {message && <p className="hint" role="status">{message}</p>}
@@ -302,7 +302,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
       mediaIds,
       ...(isAdmin ? { publishAt, archiveAt: fields.get("archiveAt"), confirmationMode: fields.get("confirmationMode") } : {}),
       revision: original?.revision,
-    }, original ? "Đã cập nhật bản tin" : "Đã đăng bản tin");
+    }, original ? "Đã cập nhật bài đăng" : "Đã đăng bài");
     if (saved) {
       if (!readingId) setFeed((parseBulletinDate(publishAt) ?? 0) > Date.now() ? "scheduled" : "all");
       closeOverlay();
@@ -359,7 +359,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
         </article>
         {(archived || selected.published) && <CommentThread key={selected.id} post={selected} me={me} busy={busy} act={onAction} readOnly={archived} />}
       </>
-    ) : <section className="panel"><Empty title="Bản tin không còn khả dụng" icon={Newspaper} /></section> : (
+    ) : <section className="panel"><Empty title="Bài đăng không còn khả dụng" icon={Newspaper} /></section> : (
       <>
         {!archived && <>
           <div className="bulletin-compose" data-pet-avoid>
@@ -389,7 +389,7 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
           <ul className="bulletin-list">
             {visible.map(post => <li key={post.id} className="bulletin-post">
               {postHeader(post)}
-              <button className="bulletin-post-open" type="button" aria-label={`Xem bản tin ${post.title}`} onClick={() => showPost(post.id)}>
+              <button className="bulletin-post-open" type="button" aria-label={`Xem bài đăng ${post.title}`} onClick={() => showPost(post.id)}>
                 <strong className="bulletin-post-title">{post.title}</strong>
                 {post.content && <span className="bulletin-preview" aria-hidden="true"><BulletinText {...post} preview /></span>}
                 <span className="bulletin-read" aria-hidden="true">Xem thêm</span>
@@ -401,8 +401,8 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
             </li>)}
           </ul>
         ) : <section className="panel"><Empty icon={Newspaper} title={
-          archived ? "Chưa có bản tin lưu trữ" : feed === "saved" ? "Bạn chưa lưu bản tin nào" : feed === "liked" ? "Bạn chưa thích bản tin nào" :
-          feed === "scheduled" ? "Chưa có bản tin đã hẹn" : "Chưa có bản tin"
+          archived ? "Chưa có bài đăng lưu trữ" : feed === "saved" ? "Bạn chưa lưu bài đăng nào" : feed === "liked" ? "Bạn chưa thích bài đăng nào" :
+          feed === "scheduled" ? "Chưa có bài đăng đã hẹn" : "Chưa có bài đăng"
         } /></section>}
       </>
     )}
@@ -410,12 +410,12 @@ export default function BulletinBoard({ posts, nextChangeAt, me, isAdmin, busy, 
     {overlay?.mode === "likes" && <Dialog title="Người đã thích" description={likedPost?.title} onClose={closeOverlay}>
       {likedPost?.likers?.length ? <ul className="bulletin-likers">
         {likedPost.likers.map(author => <li key={author.memberId}><Byline author={author} profileLink={false} /></li>)}
-      </ul> : <p>{likedPost ? "Chưa có lượt thích" : "Bản tin không còn khả dụng"}</p>}
+      </ul> : <p>{likedPost ? "Chưa có lượt thích" : "Bài đăng không còn khả dụng"}</p>}
     </Dialog>}
     {overlay?.mode === "edit" && <BulletinComposer key={overlay.id} postId={overlay.id} original={original}
       initialSelection={overlay.selection} isAdmin={isAdmin} busy={busy} onSave={save} onClose={closeOverlay} />}
     {overlay?.mode === "postChange" && (
-      <Dialog title={archived && overlay.change === "delete" ? "Xóa bản tin vĩnh viễn" : postChanges[overlay.change].title}
+      <Dialog title={archived && overlay.change === "delete" ? "Xóa bài đăng vĩnh viễn" : postChanges[overlay.change].title}
         onClose={closeOverlay} busy={busy}>
         <p>{overlay.change === "delete" ? <>Xóa “{overlay.original.title}” cùng tệp đính kèm, lượt thích và bình luận?</>
           : overlay.change === "archive" ? <>Chuyển “{overlay.original.title}” sang kho lưu trữ?</>

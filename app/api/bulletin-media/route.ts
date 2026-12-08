@@ -122,9 +122,9 @@ export async function POST(request: Request) {
     verifyOrigin(request);
     const { user, bucket, postId } = await context(request);
     const existing = user.club.bulletinPosts?.find(post => post.id === postId);
-    if (existing && !canManageBulletin(user.club, existing, user.member)) throw new AuthError("Bạn chỉ có thể sửa bản tin của mình", 403);
+    if (existing && !canManageBulletin(user.club, existing, user.member)) throw new AuthError("Bạn chỉ có thể sửa bài đăng của mình", 403);
     if (existing && bulletinArchivedAt(existing, Date.now()) !== undefined)
-      throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
+      throw new AuthError("Khôi phục bài đăng đang lưu trữ trước khi thêm tệp", 409);
     const type = request.headers.get("content-type")?.split(";")[0];
     if (!isBulletinMediaType(type) || !request.body) throw new AuthError("Chọn ảnh, video MP4, WebM, MOV hoặc tài liệu PDF, Word, Excel hay PowerPoint", 415);
     const bytes = Number(request.headers.get("x-upload-size"));
@@ -153,9 +153,9 @@ export async function POST(request: Request) {
       const member = club.members.find(item => item.userId === user.userId && item.id === user.member.id);
       if (!member?.active) throw new AuthError("Vui lòng đăng nhập lại", 401);
       const post = club.bulletinPosts?.find(item => item.id === postId);
-      if (post && !canManageBulletin(club, post, member)) throw new AuthError("Bạn chỉ có thể sửa bản tin của mình", 403);
+      if (post && !canManageBulletin(club, post, member)) throw new AuthError("Bạn chỉ có thể sửa bài đăng của mình", 403);
       if (post && bulletinArchivedAt(post, Date.now()) !== undefined)
-        throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
+        throw new AuthError("Khôi phục bài đăng đang lưu trữ trước khi thêm tệp", 409);
       const staged = club.bulletinUploads ??= [];
       if (staged.filter(item => item.uploaderId === member.id).length >= bulletinMediaLimit * 4)
         throw new AuthError("Có nhiều tệp chưa dùng, hãy lưu bài hiện tại rồi thử lại", 429);
@@ -184,7 +184,7 @@ export async function POST(request: Request) {
         throw new AuthError("Tệp đã hết hạn, vui lòng chọn lại", 409);
       const post = club.bulletinPosts?.find(item => item.id === postId);
       if (post && bulletinArchivedAt(post, Date.now()) !== undefined)
-        throw new AuthError("Khôi phục bản tin đang lưu trữ trước khi thêm tệp", 409);
+        throw new AuthError("Khôi phục bài đăng đang lưu trữ trước khi thêm tệp", 409);
       return json(file, 201);
     } catch (error) {
       // The unique ID hasn't been returned to a client, so it cannot have been attached.

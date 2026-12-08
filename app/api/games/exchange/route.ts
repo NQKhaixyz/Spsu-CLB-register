@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       return json({ error: creditExchangeUpdateMessage }, 409);
     return json(creditExchangeView(user.club, user.member));
   } catch {
-    return json({ error: "Chưa tải được điểm tháng" }, 503);
+    return json({ error: "Chưa tải được điểm chuyên cần" }, 503);
   }
 }
 

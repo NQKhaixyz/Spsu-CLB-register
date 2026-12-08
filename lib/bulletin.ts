@@ -90,7 +90,7 @@ export function bulletinAuthorId(club: Club, post: BulletinPost) {
   // its title and timestamp identify the author unambiguously.
   const candidates = new Set<string>();
   for (const log of club.logs) {
-    if (!log.actorId || log.text !== `Đăng bản tin ${post.title}`) continue;
+    if (!log.actorId || !["Đăng bản tin", "Đăng bài", "Đăng bài đăng"].some(prefix => log.text === `${prefix} ${post.title}`)) continue;
     const at = Date.parse(log.at);
     if (at >= created && at - created <= 1000) candidates.add(log.actorId);
   }

@@ -15,7 +15,7 @@ export function legacyEventNoticeScore(club: Club, event: ClubEvent, memberId: s
   const quantity = recordedEventQuantity(rows);
   if (!quantity) return;
   const approval = `${event.name} · ${quantity} lượt được duyệt`;
-  if (body === approval) {
+  if (body.toLocaleLowerCase("vi") === approval.toLocaleLowerCase("vi")) {
     return { ...eventNoticeScore(club, event, rows, quantity), current: true };
   }
 }

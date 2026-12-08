@@ -1,7 +1,12 @@
 .score-rank-column { width: 1%; white-space: nowrap; }
 .scoreboard-table .score-numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .scoreboard-table .score-committee { max-width: 14rem; white-space: normal; overflow: visible; }
-.semester-score-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-right: 16px; }
+.page-header-panel:has(+ .score-panel) { margin-block-end: clamp(18px, 2vw, 26px); }
+.score-panel > .score-tally.semester-score-summary {
+  margin: 0;
+  padding-block: 14px;
+  padding-inline: clamp(16px, 2vw, 22px);
+}
 .score-frame-source {
   display: flex;
   align-items: center;

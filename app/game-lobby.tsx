@@ -239,7 +239,7 @@ const spotlights: readonly {
 ];
 
 const creditsLinks = [
-  { id: "exchange", label: "Đổi điểm tháng", detail: "Quy đổi điểm Đội ↔ hạt dẻ", icon: ArrowRightLeft, tone: "sky" },
+  { id: "exchange", label: "Đổi điểm chuyên cần", detail: "Quy đổi điểm chuyên cần ↔ hạt dẻ", icon: ArrowRightLeft, tone: "sky" },
   { id: "creditLoans", label: "Vay hạt dẻ", detail: "Hạn mức 1.000.000 · Lãi 20%", icon: Landmark, tone: "honey" },
   { id: "creditItems", label: "Vật phẩm xinh", detail: "Khiên bảo vệ & Búa vui nhộn", icon: Shield, tone: "mint" },
   { id: "creditsRank", label: "Bảng vàng thú cưng", detail: "Top thành viên tích nhiều hạt dẻ", icon: Trophy, tone: "berry" },

@@ -174,8 +174,8 @@ function MobileScoreList({ rows, memberId, columns, onDetails }: {
 }
 
 export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeChange, criteria,
-  rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
-  title: string; reportMonth: string; rows: ScoreTableRow[]; adminReport?: boolean;
+  rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange, pageActions }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
+  title: string; reportMonth: string; rows: ScoreTableRow[]; adminReport?: boolean; pageActions?: ReactNode;
 }) {
   const identity = useMemberIdentity();
   const [detail, setDetail] = useState<Pick<ScoreTableRow, "memberId" | "name">>();
@@ -199,11 +199,15 @@ export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeC
     ...(imported ? [{ key: "monthlyAdjustment", label: monthlyAdjustmentLabel, value: (row: ScoreTableRow) => row.monthlyAdjustment }] : []),
   ], columnOrder);
   const detailsColumns = columns.filter(column => column.key !== "total");
+  const columnOrderButton = onColumnOrderChange &&
+    <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />;
   return (
+    <>
+    {adminReport && <ScorePageHeader title="Điểm tháng" actions={<>{pageActions}{columnOrderButton}</>} />}
     <section className={`panel score-panel${adminReport ? "" : " score-panel-standard"}`}>
       <PanelHead title={title}
         description={adminReport ? "Điểm họp và điểm trực tính theo ngày thực tế. Sự kiện hiển thị điểm đã duyệt" : undefined}
-        action={onColumnOrderChange ? <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} /> : memberId && (
+        action={memberId && (
           <div className="table-tabs score-scope" role="group" aria-label="Phạm vi bảng điểm">
             {scopes.map(item => (
               <button key={item.id} type="button" aria-pressed={scope === item.id}
@@ -264,6 +268,7 @@ export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeC
       ) : <Empty title={onlyMine ? "Bạn chưa có trong bảng điểm tháng này" : "Chưa có thành viên trong tháng này"} />}
       {detail && <ScoreDetailsDialog member={detail} period={{ month: reportMonth }} onClose={() => setDetail(undefined)} />}
     </section>
+    </>
   );
 }
 

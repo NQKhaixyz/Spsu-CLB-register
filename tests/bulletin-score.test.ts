@@ -138,6 +138,8 @@ test("Consecutive confirmations contribute to attendance once and include the re
   assert.equal(attendanceScorePoints(monthly), 2);
   assert.equal(monthly.points, 2);
   assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: -2, assignmentActivityPoints: 0.25 }), -0.75);
+  assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: -2, assignmentActivityPoints: -1.25 }), -2);
+  assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: 1, assignmentActivityPoints: 1, attendancePointsSpent: 0.25 }), 1.75);
   assert.equal(weeklyScoreFor(club, all.id, "2026-11-30").points, 1.25);
   assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").points, 1);
   const detail = scoreDetails(club, all, { month });
@@ -163,7 +165,7 @@ test("Consecutive confirmations contribute to attendance once and include the re
   assert.equal(row(all).getCell(headings.indexOf("Điểm riêng")).value, 0);
   assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
   assert.equal(row(all).getCell(headings.indexOf("Tổng điểm")).value, 2);
-  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn 2 điểm\/tháng/);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn chuyên cần · Từ −2 đến \+2 điểm mỗi tháng/);
   assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*9 bài liên tiếp/);
   assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, 1);
   assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0);

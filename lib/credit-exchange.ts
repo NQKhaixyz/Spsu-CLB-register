@@ -4,7 +4,7 @@ import { isNoticeId } from "./notification-types";
 import { formatScore } from "./score-format";
 import { canChangeMonthlyScore } from "./score-deadlines";
 import { sharingScoreBook } from "./sharing-scores";
-import { indexActivityScores } from "./activity";
+import { attendanceScorePoints, indexActivityScores } from "./activity";
 
 export const POINTS_TO_CREDITS = "points-to-credits";
 export const CREDITS_TO_POINTS = "credits-to-points";
@@ -25,6 +25,7 @@ export const CREDIT_EXCHANGE_RATE = [
   CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS,
   POINT_EXCHANGE_UNIT_CENTS, CREDITS_PER_POINT_UNIT_CENTS, POINT_EXCHANGE_STEP_CENTS,
   CREDIT_EXCHANGE_MONTHLY_POINT_LIMIT_CENTS,
+  "attendance",
 ].join("-");
 export const creditExchangeUpdateMessage = "Quy tắc đổi hạt dẻ đã cập nhật. Tải lại trang để tiếp tục";
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -35,9 +36,18 @@ export type MonthlyCreditUse = { memberId: string; month: string; units: number 
 export type MonthlyCreditAward = { memberId: string; month: string; pointCents: number };
 type ExchangeReceipt = { memberId: string; month: string; operationId: string; at: number; balanceChangeCents: number };
 export type CreditExchangeReceipt = ExchangeReceipt & (
-  | { units: number; earnedCents: number }
+  | { units: number; earnedCents: number; refundedAt?: number }
   | { spentCents: number; pointCents: number; refundedAt?: number; resetAt?: number }
 );
+export type CreditExchangePointEntry = { memberId: string; month: string; at: number; points: number };
+export function creditExchangePointEntries(club: Club): CreditExchangePointEntry[] {
+  return (club.games?.exchangeReceipts ?? []).flatMap(row => {
+    if (row.refundedAt !== undefined || ("pointCents" in row && row.resetAt !== undefined)) return [];
+    const { memberId, month, at } = row;
+    const points = "pointCents" in row ? row.pointCents / 100 : -row.units * POINT_EXCHANGE_UNIT_CENTS / 100;
+    return [{ memberId, month, at, points }];
+  });
+}
 export type CreditExchangeCommand = { month: string; operationId: string; rate?: string } & (
   | { direction: typeof POINTS_TO_CREDITS; units: number }
   | { direction: typeof CREDITS_TO_POINTS }
@@ -79,20 +89,23 @@ function creditsToPointsDay(club: Club, memberId: string, date: string) {
 
 export function creditExchangeView(club: Club, member: Member, date = today()) {
   const month = date.slice(0, 7);
+  const activityIndex = indexActivityScores(club, false);
   const dates = [...club.weeks.map(week => week.meetingDate), ...(club.manualActivities ?? []).map(row => row.date),
     ...(club.activityRegistrations ?? []).map(row => row.date), ...(club.pointDeductions ?? []).map(row => row.date)];
   const months = new Set([month, ...club.schedules.map(schedule => schedule.month), ...dates.map(day => day.slice(0, 7)),
+    ...(activityIndex.get(member.id) ?? []).filter(row => "source" in row).map(row => row.date.slice(0, 7)),
+    ...(club.assignmentActivityRecords ?? []).filter(record => record.memberId === member.id).map(record => record.month),
     ...(club.monthlyCreditUses ?? []).map(use => use.month), ...(club.monthlyCreditAwards ?? []).map(award => award.month)]);
   const { index } = sharingScoreBook(club);
-  const activityIndex = indexActivityScores(club, false);
   const availableMonths = creditableMember(member) ? [...months].sort().reverse().flatMap(candidate => {
     if (!canChangeMonthlyScore(candidate, date) || !reportMembers(club, candidate, date).some(row => row.id === member.id)) return [];
-    const { points } = scoreFor(club, member.id, candidate, undefined, index, activityIndex);
+    const points = attendanceScorePoints(scoreFor(club, member.id, candidate, undefined, index, activityIndex));
     return [{ month: candidate, points, units: exchangeUnits(points) }];
   }) : [];
   return {
     open: date >= CREDIT_EXCHANGE_START_DATE,
-    month, points: availableMonths.some(row => row.month === month) ? scoreFor(club, member.id, month, undefined, index).points : 0,
+    month, points: availableMonths.some(row => row.month === month)
+      ? attendanceScorePoints(scoreFor(club, member.id, month, undefined, index)) : 0,
     balanceCents: creditWalletBalance(club, member.id),
     cupid: !!cupidCreditPartnerId(club, member.id),
     loan: creditLoanStatus(club, member.id),
@@ -112,6 +125,8 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
       "units" in existing && existing.units === command.units;
     if (!matchesDirection || existing.month !== month || existing.memberId !== member.id)
       throw new GameRuleError("Mã đổi điểm đã được sử dụng", 409);
+    if ("units" in existing && existing.refundedAt !== undefined)
+      throw new GameRuleError("Lượt đổi này đã được hoàn điểm", 409);
     if ("spentCents" in existing && existing.refundedAt !== undefined)
       throw new GameRuleError("Lượt đổi này đã được hoàn hạt dẻ", 409);
     if ("spentCents" in existing && existing.resetAt !== undefined)
@@ -146,9 +161,9 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
     if (month <= date.slice(0, 7) && !canChangeMonthlyScore(month, date))
       throw new GameRuleError("Đã hết hạn 14 ngày để đổi điểm của tháng này", 409);
     const available = creditExchangeView(club, member, date).months.find(row => row.month === month);
-    if (!available || units > available.units) throw new GameRuleError("Điểm tháng không đủ cho số điểm muốn đổi", 409);
+    if (!available || units > available.units) throw new GameRuleError("Điểm chuyên cần không đủ cho số điểm muốn đổi", 409);
     const earnedCents = units * CREDITS_PER_POINT_UNIT_CENTS;
-    const wallet = awardGameCredits(club, member.id, earnedCents, "Đổi điểm " + label + " lấy credits", at);
+    const wallet = awardGameCredits(club, member.id, earnedCents, "Đổi điểm chuyên cần " + label + " lấy hạt dẻ", at);
     const uses = club.monthlyCreditUses ??= [];
     const previous = uses.find(row => row.memberId === member.id && row.month === month);
     if (previous) previous.units += units;

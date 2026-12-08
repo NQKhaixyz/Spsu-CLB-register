@@ -183,7 +183,7 @@ test("BĐH can edit and remove template records without changing a live Form or 
   const templates = [{ id: draft.id, version: 2 }];
   assert.equal(templateSummaries(club).length, 1);
   assert.equal(templateSummaries(club)[0].title, edit.title);
-  assert.equal(club.forms![0].title, draft.title);
+  assert.equal(club.forms![0].title, "PHIẾU HỌP");
   assert.throws(() => deleteFormTemplates(club, present, { templates }), /Chỉ BĐH/);
   assert.throws(() => deleteFormTemplates(club, admin, { templates: [{ ...templates[0], version: 1 }] }), /đã thay đổi/);
   deleteFormTemplates(club, admin, { templates, all: true });

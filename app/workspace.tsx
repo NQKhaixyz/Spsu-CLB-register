@@ -1,6 +1,6 @@
 "use client";
 import Activities, { PointEntryMembers } from "./activities";
-import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceScoreFormula, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -1334,7 +1334,7 @@ export default function Workspace() {
     setBusy(true);
     try {
       const { makeReport, saveFile } = await import("../lib/excel");
-      const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex);
+      const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex, view.creditExchangePoints);
       await saveFile(
         buffer,
         `Nhịp-Đội-${month}${warnings.length ? "-ban-tam" : ""}.xlsx`,
@@ -2740,7 +2740,7 @@ export default function Workspace() {
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
-          <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+          <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. {attendanceScoreRange}.</span>
           <span>{attendanceCreditPolicy}</span>
           <span>{attendanceAssignmentPolicy}</span>
           <span>{bulletinScorePolicyFor(month)}</span>
@@ -2754,16 +2754,16 @@ export default function Workspace() {
     );
     return (
       <>
-        <ScorePageHeader title="Điểm tháng" actions={<>
-          {monthSelect}
-          <Button variant="secondary" onClick={openPointEntry}>Ghi điểm</Button>
-          {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
-            onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
-          <Button disabled={busy} onClick={exportReport}>
-            <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
-          </Button>
-        </>} />
         <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
+          pageActions={<>
+            {monthSelect}
+            <Button variant="secondary" onClick={openPointEntry}>Ghi điểm</Button>
+            {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
+              onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
+            <Button disabled={busy} onClick={exportReport}>
+              <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
+            </Button>
+          </>}
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
           rated={activeRatedActivities(club)}
           scope={scoreScope} onScopeChange={setScoreScope} {...scoreColumnSettings("monthly")} />
@@ -2849,7 +2849,7 @@ export default function Workspace() {
           </table>
           <div className="formula-bar">
             <strong>Điểm chuyên cần</strong>
-            <span>{attendanceScoreFormula}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+            <span>{attendanceScoreFormula}. {attendanceScoreRange}.</span>
             <span>{attendanceCreditPolicy}</span>
             <span>{attendanceAssignmentPolicy}</span>
             <span>{bulletinScorePolicyFor(month)}</span>

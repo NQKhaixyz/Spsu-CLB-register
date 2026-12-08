@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreMonthlyLimit, eventForActivity, eventLatePenalty, indexActivityScores } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, eventLatePenalty, indexActivityScores } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -7,6 +7,7 @@ import {
 } from "./club";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
 import { attendanceColumnLabels } from "./score-columns";
+import { isRatedActivityKind } from "./score-criteria";
 import { roundSharingScore, sharingScoreBook } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
@@ -25,6 +26,15 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
   const add = (label: string, points: number, date?: string, reason?: string) => {
     if (points || reason) lines.push({ label, points: roundSharingScore(points), date, reason: reason?.trim() || undefined });
   };
+  const groups = new Map<string, { label: string; points: number; date?: string; quantity: number; notes: Set<string> }>();
+  function group(key: string, label: string, points: number, quantity: number, date?: string, note?: string) {
+    const entry = groups.get(key) ?? { label, points: 0, quantity: 0, notes: new Set<string>() };
+    entry.points += points;
+    entry.quantity += quantity;
+    if (date && (!entry.date || date > entry.date)) entry.date = date;
+    if (note?.trim()) entry.notes.add(note.trim());
+    groups.set(key, entry);
+  }
   for (const month of months) {
     const rule = rulesFor(club, month);
     for (const { assignment, shift, date } of scoreDutyEntries(club, member, month, week)) {
@@ -47,14 +57,20 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     if ("source" in row) {
       add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
     } else if (row.kind === "event") {
-      if (row.quantity > 0) add(label, points, row.date, `Đã duyệt ${row.quantity} lượt`);
-      if ("late" in row && row.late) add(`Đi muộn · ${label}`, -eventLatePenalty(club, row), row.date);
+      const date = row.reviewedAt ? today(new Date(row.reviewedAt)) : row.date;
+      if (row.quantity > 0) group(`event:${row.eventId}`, label, points, row.quantity, date);
+      if (row.quantity > 0 && row.late) group(`late:${row.eventId}`, `Đi muộn · ${label}`, -eventLatePenalty(club, row), 1, date);
     } else if (row.kind === "deduction" && "reason" in row) {
       const event = row.eventId && club.events?.find(item => item.id === row.eventId);
       add(event ? `Vắng sự kiện · ${event.name}` : `Điểm trừ${label === activityLabels.deduction ? "" : ` · ${label}`}`, points, row.date, row.reason);
-    } else if ("note" in row) {
+    } else if ("updatedAt" in row) {
       const title = row.kind === "committee" && label !== activityLabels.committee ? `Điểm theo ban · ${label}` : label;
-      add(title, points, row.date, row.note);
+      if (row.kind === "criterion" || isRatedActivityKind(row.kind)) {
+        const date = row.updatedAt ? today(new Date(row.updatedAt)) : row.date;
+        group(`criterion:${row.criterionId ?? row.kind}`, title, points, row.quantity, date, row.note);
+      } else {
+        add(title, points, row.date, row.note);
+      }
     }
   }
   for (const row of club.assignmentActivityRecords ?? []) {
@@ -65,21 +81,34 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
       `${assignmentActivityReason[result.reason]} · ${result.errors} lỗi`;
     add(`${attendanceScoreLabel} · ${row.title}`, result.points, today(new Date(row.history[0].at)), reason);
   }
-  let datedCredit = 0;
+  const creditAwardLabel = `${attendanceScoreLabel} · Đổi hạt dẻ lấy điểm`;
+  const creditUseLabel = `${attendanceScoreLabel} · Đổi điểm lấy hạt dẻ`;
+  let datedCredit = 0, datedSpent = 0;
   for (const row of club.games?.exchangeReceipts ?? []) {
-    if (!("pointCents" in row) || row.memberId !== member.id || row.resetAt !== undefined || row.refundedAt !== undefined || !months.includes(row.month)) continue;
+    if (row.memberId !== member.id || row.refundedAt !== undefined || !months.includes(row.month)) continue;
     const date = today(new Date(row.at));
     if (week && weekId(date) !== week) continue;
-    const points = row.pointCents / 100;
-    datedCredit += points;
-    add(`${attendanceScoreLabel} · Đổi hạt dẻ`, points, date);
+    if ("pointCents" in row && row.resetAt === undefined) {
+      datedCredit += row.pointCents / 100;
+      group("credits-earned", creditAwardLabel, row.pointCents / 100, 1, date);
+    }
+    if (!week && "units" in row) {
+      datedSpent += row.units / 20;
+      group("credits-spent", creditUseLabel, -row.units / 20, 1, date);
+    }
   }
-  add(`${attendanceScoreLabel} · Đổi hạt dẻ`, roundSharingScore(score.creditPoints - datedCredit));
+  const undatedCredit = roundSharingScore(score.creditPoints - datedCredit);
+  if (undatedCredit) group("credits-earned", creditAwardLabel, undatedCredit, 0);
   if (!week) {
+    const undatedSpent = roundSharingScore(monthlyPointsSpentOnCredits(club, member.id, months[0]) - datedSpent);
+    if (undatedSpent) group("credits-spent", creditUseLabel, -undatedSpent, 0);
     const capAdjustment = attendanceScoreCapAdjustment(score);
-    if (capAdjustment) add(`${attendanceScoreLabel} · Giới hạn tháng`, capAdjustment, undefined, `Tối đa ${attendanceScoreMonthlyLimit} điểm`);
-    add("Đổi điểm tháng sang hạt dẻ", -monthlyPointsSpentOnCredits(club, member.id, months[0]));
+    if (capAdjustment) add(`${attendanceScoreLabel} · Giới hạn tháng`, capAdjustment, undefined, attendanceScoreRange);
     add(monthlyAdjustmentLabel, "monthlyAdjustment" in score ? score.monthlyAdjustment ?? 0 : 0);
+  }
+  for (const [key, entry] of groups) {
+    const count = entry.quantity ? `${key.startsWith("event:") ? "Đã duyệt " : ""}${entry.quantity} lượt` : "";
+    add(entry.label, entry.points, entry.date, [count, ...entry.notes].filter(Boolean).join(" · "));
   }
   for (const kind of sharingKinds) add(sharingScoreLabels[kind], score.sharingAdjustment?.[kind] ?? 0);
   return { points: score.points, lines: lines.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")) };

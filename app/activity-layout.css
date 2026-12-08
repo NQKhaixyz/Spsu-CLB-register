@@ -332,7 +332,7 @@
     align-items: end;
     margin-bottom: 16px;
   }
-  .event-compose-overview > :is(.editor-title-field, .field) { margin-bottom: 0; min-width: 0; }
+  .event-compose-overview > .field { margin-bottom: 0; min-width: 0; }
   .event-compose-details .event-schedule-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .event-proof-form { display: grid; gap: 8px; }

@@ -61,7 +61,8 @@ test("Điều hành penalties double per attendance or deduction date from Decem
 
   const monthly = scoreFor(club, "executive", "2026-12");
   assert.equal(monthly.attendancePoints.passed, 0.25);
-  assert.equal(monthly.activityPoints.deduction, -0.85);
+  assert.equal(monthly.activityPoints.deduction, -0.8);
+  assert.equal(monthly.attendancePointsSpent, 0.05);
   assert.equal(monthly.points, -4.85);
   assert.equal(scoreFor(club, "admin", "2026-12").points, 0);
   assert.equal(rulesFor(club, "2026-12").B, 1.25);

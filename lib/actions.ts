@@ -65,6 +65,7 @@ import { semesterMonthLimit, validSemesterScoreRange } from "./semester-scores";
 import { saveMonthlyScoreImport } from "./monthly-score-import";
 import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorId, bulletinCommentLimit, bulletinContentLimit, bulletinTitleLimit, canManageBulletin, isBulletinConfirmationMode, isBulletinId, isBulletinPublished, parseBulletinDate } from "./bulletin";
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
+import { vietnameseUppercase } from "./text-case";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
 import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
 import { isFontId } from "./interface-fonts";
@@ -321,7 +322,7 @@ function applyClubAction(
   if (["setBulletinLike", "setBulletinSaved", "commentOnBulletin", "setBulletinCommentLike", "editBulletinComment", "deleteBulletinComment"].includes(action)) {
     const post = club.bulletinPosts?.find(item => item.id === data.postId);
     const now = Date.now();
-    check(post && isBulletinPublished(post, now), "Bản tin chưa đăng hoặc đã lưu trữ.");
+    check(post && isBulletinPublished(post, now), "Bài đăng chưa đăng hoặc đã lưu trữ.");
     if (action === "commentOnBulletin") {
       const { id, replyTo } = data;
       const content = bulletinCommentContent(data.content);
@@ -356,7 +357,7 @@ function applyClubAction(
       }
     } else {
       const selected = (ids: string[] | undefined, enabled: unknown) => {
-        check(typeof enabled === "boolean", "Thao tác với bản tin không hợp lệ.");
+        check(typeof enabled === "boolean", "Thao tác với bài đăng không hợp lệ.");
         const members = new Set(ids);
         if (enabled) members.add(me.id);
         else members.delete(me.id);
@@ -378,23 +379,23 @@ function applyClubAction(
   }
   if (["saveBulletinPost", "deleteBulletinPost", "archiveBulletinPost", "restoreBulletinPost"].includes(action)) {
     const { id, revision } = data;
-    check(isBulletinId(id), "Mã bản tin không hợp lệ. Mở lại hộp thoại rồi thử lại.");
+    check(isBulletinId(id), "Mã bài đăng không hợp lệ. Mở lại hộp thoại rồi thử lại.");
     const post = club.bulletinPosts?.find(item => item.id === id);
-    check(!post || canManageBulletin(club, post, me), "Bạn chỉ có thể quản lý bản tin của mình.");
+    check(!post || canManageBulletin(club, post, me), "Bạn chỉ có thể quản lý bài đăng của mình.");
     if (action === "deleteBulletinPost") {
       if (!post) return;
-      check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để kiểm tra trước khi xóa.");
+      check(revision === post.revision, "Bài đăng vừa được cập nhật. Tải lại để kiểm tra trước khi xóa.");
       club.bulletinPosts = club.bulletinPosts?.filter(item => item.id !== post.id);
-      note(`Xóa bản tin ${post.title}`);
+      note(`Xóa bài đăng ${post.title}`);
       return;
     }
     const now = Date.now();
     if (action === "archiveBulletinPost" || action === "restoreBulletinPost") {
-      check(post, "Không tìm thấy bản tin.");
+      check(post, "Không tìm thấy bài đăng.");
       const archive = action === "archiveBulletinPost";
       const archivedAt = bulletinArchivedAt(post, now);
       if (archive === (archivedAt !== undefined)) return;
-      check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để kiểm tra trước khi thực hiện.");
+      check(revision === post.revision, "Bài đăng vừa được cập nhật. Tải lại để kiểm tra trước khi thực hiện.");
       if (archive) {
         archiveBulletin(club, post, now);
       } else {
@@ -407,26 +408,27 @@ function applyClubAction(
         if (post.notice && post.notice.appearsAt > now) post.notice.appearsAt = now;
       }
       post.revision++;
-      note(`${archive ? "Lưu trữ" : "Khôi phục"} bản tin ${post.title}`);
+      note(`${archive ? "Lưu trữ" : "Khôi phục"} bài đăng ${post.title}`);
       return;
     }
 
-    check(!post || bulletinArchivedAt(post, now) === undefined, "Khôi phục bản tin đang lưu trữ trước khi chỉnh sửa.");
+    check(!post || bulletinArchivedAt(post, now) === undefined, "Khôi phục bài đăng đang lưu trữ trước khi chỉnh sửa.");
     check(admin || (data.publishAt === undefined && data.archiveAt === undefined && data.deleteAt === undefined),
-      "Chỉ BĐH được hẹn giờ bản tin.");
+      "Chỉ BĐH được hẹn giờ bài đăng.");
     const requestedConfirmation = data.confirmationMode;
-    check(admin || requestedConfirmation === undefined, "Chỉ BĐH được đặt cách xác nhận bản tin.");
+    check(admin || requestedConfirmation === undefined, "Chỉ BĐH được đặt cách xác nhận bài đăng.");
     check(requestedConfirmation === undefined || requestedConfirmation === "" || isBulletinConfirmationMode(requestedConfirmation),
-      "Chọn cách xác nhận bản tin hợp lệ.");
+      "Chọn cách xác nhận bài đăng hợp lệ.");
     const confirmationMode = requestedConfirmation === undefined ? post?.confirmation?.mode : requestedConfirmation || undefined;
     check(data.archiveAt === undefined || data.deleteAt === undefined, "Giờ lưu trữ được gửi nhiều lần.");
-    const title = typeof data.title === "string" ? data.title.trim() : "";
+    const enteredTitle = typeof data.title === "string" ? data.title.trim() : "";
+    const title = post?.title === enteredTitle ? enteredTitle : vietnameseUppercase(enteredTitle);
     const inputText = typeof data.content === "string" ? data.content.trim() : "";
-    check(data.contentFormat === undefined || data.contentFormat === "emphasis", "Định dạng bản tin không hợp lệ.");
+    check(data.contentFormat === undefined || data.contentFormat === "emphasis", "Định dạng bài đăng không hợp lệ.");
     const richContent = data.richContent === undefined
       ? (post?.content === inputText ? post.richContent : undefined)
       : normalizeBulletinRichDocument(data.richContent);
-    check(data.richContent === undefined || richContent !== undefined, "Định dạng bản tin không hợp lệ.");
+    check(data.richContent === undefined || richContent !== undefined, "Định dạng bài đăng không hợp lệ.");
     const content = richContent ? bulletinRichText(richContent).trim() : inputText;
     const contentFormat = richContent ? undefined : data.contentFormat ?? post?.contentFormat;
     check(title.length > 0 && title.length <= bulletinTitleLimit, `Nhập tiêu đề từ 1 đến ${bulletinTitleLimit} ký tự.`);
@@ -459,7 +461,7 @@ function applyClubAction(
       if (sameMedia && post.title === title && post.content === content && post.contentFormat === contentFormat &&
         JSON.stringify(post.richContent) === JSON.stringify(richContent) &&
         post.publishAt === publishAt && bulletinArchiveAt(post) === archiveAt && post.confirmation?.mode === confirmationMode) return;
-      check(revision === post.revision, "Bản tin vừa được cập nhật. Tải lại để xem nội dung mới.");
+      check(revision === post.revision, "Bài đăng vừa được cập nhật. Tải lại để xem nội dung mới.");
       if (post.createdBy === undefined) post.createdBy = bulletinAuthorId(club, post) ?? null;
       if (post.notice && post.notice.appearsAt > now) {
         post.notice.appearsAt = Math.max(now, publishAt ?? now);
@@ -467,7 +469,7 @@ function applyClubAction(
       Object.assign(post, fields, { revision: post.revision + 1 });
       delete post.deleteAt;
     } else {
-      check(revision === undefined, "Không tìm thấy bản tin cần sửa.");
+      check(revision === undefined, "Không tìm thấy bài đăng cần sửa.");
       (club.bulletinPosts ??= []).unshift({
         id, ...fields, createdAt: now, createdBy: me.id, revision: 1,
         notice: { id: crypto.randomUUID(), appearsAt: Math.max(now, publishAt ?? now) },
@@ -475,7 +477,7 @@ function applyClubAction(
     }
     if (club.bulletinUploads && media.length)
       club.bulletinUploads = club.bulletinUploads.filter(upload => !mediaIds.includes(upload.id));
-    note(`${post ? "Cập nhật" : "Đăng"} bản tin ${title}`);
+    note(`${post ? "Cập nhật bài đăng" : "Đăng bài"} ${title}`);
     return;
   }
   if (action === "saveDutyRecap") {

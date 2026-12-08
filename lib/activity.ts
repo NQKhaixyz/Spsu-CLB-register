@@ -11,6 +11,7 @@ import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeCutoff, scoreC
 import { formatScore } from "./score-format";
 import { attendanceColumnLabels } from "./score-columns";
 import { sharingSourceKey } from "./sharing-types";
+import { vietnameseUppercase } from "./text-case";
 
 export const activityLabels = {
   lecture: "Hoạt động giảng đường",
@@ -34,22 +35,24 @@ export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind 
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
 export const attendanceScoreLabel = "Điểm chuyên cần";
 export const attendanceScoreMonthlyLimit = 2;
-export const attendanceScoreFormula = "Điểm đổi hạt dẻ + điểm bài tập + điểm bảng tin";
+export const attendanceScoreFormula = "Điểm đổi từ hạt dẻ + điểm bài tập + điểm bảng tin − điểm đã đổi lấy hạt dẻ";
+export const attendanceScoreRange = `Từ −${attendanceScoreMonthlyLimit} đến +${attendanceScoreMonthlyLimit} điểm mỗi tháng`;
 export const attendanceCreditPolicy = "Mỗi lượt đổi 5.555 hạt dẻ lấy 0,25 điểm, tối đa 1 điểm mỗi tháng.";
 export const attendanceAssignmentPolicy = "Mặc định bài không lỗi được cộng 0,5 điểm. Khi người chấm bật Trừ điểm, mỗi lỗi bị trừ 0,25 điểm.";
 type AttendanceScoreParts = {
-  creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number;
+  creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number; attendancePointsSpent?: number;
 };
 function attendanceScoreSubtotal(score?: AttendanceScoreParts) {
   return Number(((score?.creditPoints ?? 0) + (score?.bulletinPoints ?? 0) +
     (score?.assignmentActivityPoints ?? 0)).toFixed(10));
 }
 export function attendanceScorePoints(score?: AttendanceScoreParts) {
-  return Math.min(attendanceScoreMonthlyLimit, attendanceScoreSubtotal(score));
+  const earned = Math.min(attendanceScoreMonthlyLimit, attendanceScoreSubtotal(score));
+  const balance = earned - (score?.attendancePointsSpent ?? 0);
+  return Number(Math.max(-attendanceScoreMonthlyLimit, balance).toFixed(10));
 }
 export function attendanceScoreCapAdjustment(score: AttendanceScoreParts) {
-  const total = attendanceScoreSubtotal(score);
-  return total > attendanceScoreMonthlyLimit ? Number((attendanceScoreMonthlyLimit - total).toFixed(10)) : 0;
+  return Number((attendanceScorePoints(score) - attendanceScoreSubtotal(score) + (score.attendancePointsSpent ?? 0)).toFixed(10));
 }
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
@@ -633,16 +636,16 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
       "pointCents" in row && row.refundedAt === undefined && row.resetAt === undefined && row.memberId === memberId && row.at >= start && row.at < end &&
         (weekly || row.month === period) ? points + row.pointCents : points, 0) / 100;
   }
+  const attendancePointsSpent = !admin && !weekly && !weekFilter ? monthlyPointsSpentOnCredits(club, memberId, period) : 0;
   if (!admin && !weekly && !weekFilter) {
-    const used = monthlyPointsSpentOnCredits(club, memberId, period);
     creditPoints = monthlyCreditPointCents(club, memberId, period) / 100;
-    counts.deduction = Number((counts.deduction + used).toFixed(10));
-    points.deduction = Number((points.deduction - used).toFixed(10));
   }
-  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n, creditPoints + bulletinPoints);
+  const activityTotal = [...Object.values(points), ...Object.values(criterionPoints)].reduce((sum, n) => sum + n,
+    creditPoints + bulletinPoints - attendancePointsSpent);
   return {
     activityCounts: counts, activityPoints: points, criterionCounts, criterionPoints, creditPoints, eventLateCount, eventLatePoints,
     ...(bulletinPoints ? { bulletinPoints } : {}),
+    ...(attendancePointsSpent ? { attendancePointsSpent } : {}),
     ...(Object.keys(committeePoints).length ? { committeePoints } : {}),
     activityTotal: Number(activityTotal.toFixed(10)),
   };
@@ -950,10 +953,11 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   }
   if (action === "createEvent" || action === "editEvent") {
     requireValue(me.role === "admin", "Chỉ BĐH được quản lý sự kiện.");
-    const id = text(data.id, 80), name = text(data.name, 160);
+    const id = text(data.id, 80), enteredName = text(data.name, 160);
     requireValue(/^[a-zA-Z0-9_-]{8,80}$/.test(id), "Mã sự kiện không hợp lệ. Tải lại trang và thử lại.");
-    requireValue(name.length >= 2, "Nhập tên sự kiện từ 2 ký tự.");
     const existing = club.events?.find(event => event.id === id);
+    const name = existing?.name === enteredName ? enteredName : vietnameseUppercase(enteredName);
+    requireValue(name.length >= 2 && name.length <= 160, "Nhập tên sự kiện từ 2 đến 160 ký tự.");
     if (action === "editEvent") requireValue(existing, "Không tìm thấy sự kiện.");
     const startDate = data.startDate === undefined && action === "editEvent" ? existing!.startDate : text(data.startDate, 10);
     const endDate = data.endDate === undefined && action === "editEvent" ? existing!.endDate : text(data.endDate, 10);

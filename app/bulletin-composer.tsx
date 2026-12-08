@@ -12,7 +12,6 @@ import {
 import { displayMessage } from "../lib/display-message";
 import { BulletinAttachmentView } from "./bulletin-attachments";
 import { preparePhoto } from "./prepare-photo";
-import { TitleField } from "./title-field";
 import { Button, Dialog, Field, FormFooter } from "./ui";
 
 const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
@@ -33,7 +32,7 @@ export type BulletinMediaSelection = { files: File[]; kind: "image" | "video" | 
 
 async function prepareSelection({ files, kind }: BulletinMediaSelection) {
   if (files.length > bulletinMediaLimit)
-    throw new Error(`Mỗi bản tin đính kèm tối đa ${bulletinMediaLimit} tệp`);
+    throw new Error(`Mỗi bài đăng đính kèm tối đa ${bulletinMediaLimit} tệp`);
   const prepared: { label: string; type: BulletinMediaType; body: Blob }[] = [];
   for (const file of files) {
     if (kind === "image") {
@@ -135,7 +134,7 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
     if (!picked.length || waiting) return;
     setError("");
     if (files.length + picked.length > bulletinMediaLimit) {
-      setError(`Mỗi bản tin đính kèm tối đa ${bulletinMediaLimit} tệp`);
+      setError(`Mỗi bài đăng đính kèm tối đa ${bulletinMediaLimit} tệp`);
       return;
     }
     setSelection({ files: picked, kind });
@@ -152,7 +151,7 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
     setError("");
     const fields = new FormData(event.currentTarget);
     if (!String(fields.get("title") ?? "").trim()) {
-      setError("Nhập tiêu đề cho bản tin");
+      setError("Nhập tiêu đề cho bài đăng");
       return;
     }
     if (!draft) return;
@@ -160,7 +159,7 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
       setError("Nhập nội dung hoặc thêm tệp đính kèm");
       return;
     }
-    setStatus("Đang lưu bản tin…");
+    setStatus("Đang lưu bài đăng…");
     try {
       const next = [...files];
       const mediaIds: string[] = [];
@@ -176,20 +175,23 @@ export function BulletinComposer({ postId, original, initialSelection, isAdmin, 
         setFiles([...next]);
         mediaIds.push(uploaded.id);
       }
-      setStatus("Đang lưu bản tin…");
+      setStatus("Đang lưu bài đăng…");
       await onSave(fields, mediaIds, draft);
     } catch (reason) {
-      setError(displayMessage(reason instanceof Error ? reason.message : "Chưa lưu được bản tin"));
+      setError(displayMessage(reason instanceof Error ? reason.message : "Chưa lưu được bài đăng"));
     } finally {
       setStatus("");
     }
   }
 
-  return <Dialog title={original ? "Sửa tin" : "Đăng bài"} onClose={onClose} wide
+  return <Dialog title={original ? "Sửa bài đăng" : "Đăng bài"} onClose={onClose} wide
     className={editorExpanded ? "bulletin-composer-dialog bulletin-editor-expanded" : "bulletin-composer-dialog"} busy={waiting}>
     <form onSubmit={save}>
       <div className="bulletin-compose-fields">
-        <TitleField label="Tiêu đề" name="title" value={title} onChange={setTitle} maxLength={bulletinTitleLimit} busy={waiting} />
+        <Field label="Tiêu đề">
+          <input name="title" value={title} onChange={event => setTitle(event.currentTarget.value)}
+            required maxLength={bulletinTitleLimit} />
+        </Field>
         <Suspense fallback={<div className="bulletin-editable" role="status">Đang mở trình soạn thảo</div>}>
           <BulletinRichEditor initial={initialBody} busy={waiting} expanded={editorExpanded}
             onExpand={() => setEditorExpanded(open => !open)} onDraftChange={body => {

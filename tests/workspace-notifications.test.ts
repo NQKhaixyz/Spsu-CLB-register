@@ -48,7 +48,7 @@ test("A post announces once when published and only the reader's receipt changes
   run(admin, "saveBulletinPost", { ...post, revision: 1, title: "Lịch sinh hoạt mới", publishAt: "" });
   const updated = memberNotificationsFor(club, other.id);
   assert.deepEqual(updated.map(item => item.id), [initial.id]);
-  assert.equal(updated[0].kind === "bulletin" && updated[0].postTitle, "Lịch sinh hoạt mới");
+  assert.equal(updated[0].kind === "bulletin" && updated[0].postTitle, "LỊCH SINH HOẠT MỚI");
   assert.deepEqual(memberNotificationsFor(club, other.id, false), []);
   run(admin, "deleteBulletinPost", { id: post.id, revision: 2 });
   assert.deepEqual(memberNotificationsFor(club, other.id), []);
@@ -64,7 +64,7 @@ test("Author archives and restores a post with its existing notification and soc
   run(other, "commentOnBulletin", { id: "archived-comment", postId: post.id, content: "Cảm ơn" });
   const notice = memberNotificationsFor(club, other.id)[0];
   assert.equal(notice.read, true);
-  assert.throws(() => run(other, "archiveBulletinPost", { id: post.id, revision: 1 }), /bản tin của mình/);
+  assert.throws(() => run(other, "archiveBulletinPost", { id: post.id, revision: 1 }), /bài đăng của mình/);
   run(minh, "archiveBulletinPost", { id: post.id, revision: 1 });
   run(minh, "archiveBulletinPost", { id: post.id, revision: 1 });
   assert.equal(club.bulletinPosts?.[0].revision, 2);
@@ -75,7 +75,7 @@ test("Author archives and restores a post with its existing notification and soc
   assert.deepEqual(otherView.bulletin?.archive, []);
   assert.deepEqual(otherView.bulletin?.posts, []);
   assert.ok(!JSON.stringify(otherView).includes(post.title));
-  assert.throws(() => run(other, "restoreBulletinPost", { id: post.id, revision: 2 }), /bản tin của mình/);
+  assert.throws(() => run(other, "restoreBulletinPost", { id: post.id, revision: 2 }), /bài đăng của mình/);
   assert.throws(() => run(minh, "restoreBulletinPost", { id: post.id, revision: 1 }), /vừa được cập nhật/);
   assert.throws(() => run(minh, "saveBulletinPost", { ...post, revision: 2, title: "Nội dung đổi" }), /Khôi phục/);
   assert.throws(() => run(other, "setBulletinSaved", { postId: post.id, saved: false }), /đã lưu trữ/);
@@ -332,14 +332,14 @@ test("An ordinary event decision creates one status notice for the participant",
   const activity = notices[0];
   assert.deepEqual(activity.target, { area: "event", eventId });
   assert.equal(activity.title, "Sự kiện đã duyệt");
-  assert.deepEqual(activity.eventScore, { eventName: "Sinh hoạt đầu tuần", points: 1.25, rounds: undefined });
+  assert.deepEqual(activity.eventScore, { eventName: "SINH HOẠT ĐẦU TUẦN", points: 1.25, rounds: undefined });
   assert.match(activity.body, /1 lượt được duyệt/);
   assert.deepEqual(eventDecisions(club, other.id), []);
   run(admin, "reviewActivity", { id, confirmed: false, reason: "Cập nhật kết quả duyệt",
     previousResult: eventMemberResultVersion(club.events![0], memberEventRegistrations(club, eventId, minh.id)) });
   const revoked = eventDecisions(club, minh.id).find(item => item.id !== activity.id);
   assert.equal(revoked?.title, "Kết quả sự kiện đã cập nhật");
-  assert.deepEqual(revoked?.eventScore, { eventName: "Sinh hoạt đầu tuần", points: 0, change: -1.25, rounds: undefined });
+  assert.deepEqual(revoked?.eventScore, { eventName: "SINH HOẠT ĐẦU TUẦN", points: 0, change: -1.25, rounds: undefined });
   assert.equal(activity.eventScore?.points, 1.25);
 });
 
@@ -360,7 +360,7 @@ test("Event approval snapshots the member's awarded contribution points", () => 
   const decisions = eventDecisions(club, minh.id);
   assert.equal(decisions.find(item => item.id === notice.id)?.eventScore?.points, 2.35);
   assert.deepEqual(decisions.find(item => item.id !== notice.id)?.eventScore,
-    { eventName: "Hỗ trợ tuyển sinh", points: 3.5, rounds: undefined, change: 1.15 });
+    { eventName: "HỖ TRỢ TUYỂN SINH", points: 3.5, rounds: undefined, change: 1.15 });
 });
 
 test("Earlier event approvals display current points only when their decision matches the current registration", () => {
@@ -377,7 +377,7 @@ test("Earlier event approvals display current points only when their decision ma
   assert.ok(matching.kind === "activity" && earlier.kind === "activity");
   assert.equal(matching.title, "Sự kiện đã duyệt");
   assert.equal(matching.read, true);
-  assert.deepEqual(matching.eventScore, { eventName: "Tập huấn", points: 5, rounds: 20, current: true });
+  assert.deepEqual(matching.eventScore, { eventName: "TẬP HUẤN", points: 5, rounds: 20, current: true });
   assert.equal(earlier.title, "Kết quả sự kiện đã cập nhật");
   assert.equal(earlier.eventScore, undefined);
   assert.deepEqual(eventDecisions(club, other.id), []);
@@ -396,7 +396,7 @@ test("Creating an event announces it once to the entire team with separate read 
   for (const person of [admin, minh, other]) {
     const [notice] = memberNotificationsFor(club, person.id);
     assert.ok(notice.kind === "activity");
-    assert.equal(notice.title, "Sự kiện mới · Tiếp sức mùa thi");
+    assert.equal(notice.title, "Sự kiện mới · TIẾP SỨC MÙA THI");
     assert.match(notice.body, /08:00 – 10:00\nCơ sở C1/);
     assert.deepEqual(notice.target, { area: "event", eventId: event.id });
     assert.equal("eventAnnouncements" in workspaceView(club, identity(person), 1).club, false);
@@ -444,7 +444,7 @@ test("Per-round events deliver one private notice on closure with the actual con
   run(minh, "registerEvent", { eventId });
   run(admin, "saveEventRounds", { eventId, memberId: minh.id, quantity: 3, previousQuantity: 0 });
   assert.deepEqual(eventDecisions(club, minh.id), []);
-  const approvedScore = { eventName: "Tập huấn C1", points: 0.75, rounds: 3 };
+  const approvedScore = { eventName: "TẬP HUẤN C1", points: 0.75, rounds: 3 };
   const results = (memberId: string) => workspaceNotificationsFor(club, memberId, close + 100)
     .filter(item => item.kind === "activity").filter(item => item.roundEventResult);
   assert.equal(settleRoundEventNotices(club, close - 1000), true);
@@ -452,8 +452,8 @@ test("Per-round events deliver one private notice on closure with the actual con
   assert.deepEqual(results(minh.id), []);
   assert.equal(settleRoundEventNotices(club, close), true);
   const [notice] = results(minh.id);
-  const resultCopy = "Bạn đã nhận 0.75 điểm vì tham gia sự kiện Tập huấn C1 3 lần";
-  const legacyCopy = "Bạn đã nhận 0,75 điểm vì tham gia sự kiện Tập huấn C1 3 lần";
+  const resultCopy = "Bạn đã nhận 0.75 điểm vì tham gia sự kiện TẬP HUẤN C1 3 lần";
+  const legacyCopy = "Bạn đã nhận 0,75 điểm vì tham gia sự kiện TẬP HUẤN C1 3 lần";
   assert.equal(notice?.body, resultCopy);
   assert.deepEqual(notice.eventScore, approvedScore);
   assert.equal(notice.createdAt, close);
@@ -483,11 +483,11 @@ test("Per-round events deliver one private notice on closure with the actual con
   assert.equal(settleRoundEventNotices(club, close + 30), true);
   assert.deepEqual(results(minh.id).map(item => item.id), [notice.id]);
   assert.equal(results(minh.id)[0]?.read, undefined);
-  assert.equal(results(minh.id)[0]?.body, "Bạn đã nhận 1 điểm vì tham gia sự kiện Tập huấn C1 4 lần");
-  assert.deepEqual(results(minh.id)[0]?.eventScore, { eventName: "Tập huấn C1", points: 1, rounds: 4, change: 0.25 });
+  assert.equal(results(minh.id)[0]?.body, "Bạn đã nhận 1 điểm vì tham gia sự kiện TẬP HUẤN C1 4 lần");
+  assert.deepEqual(results(minh.id)[0]?.eventScore, { eventName: "TẬP HUẤN C1", points: 1, rounds: 4, change: 0.25 });
   club.activityRegistrations!.find(row => row.eventId === eventId)!.quantity = 0;
   assert.equal(settleRoundEventNotices(club, close + 40), true);
-  assert.deepEqual(results(minh.id)[0]?.eventScore, { eventName: "Tập huấn C1", points: 0, rounds: 0, change: -1 });
+  assert.deepEqual(results(minh.id)[0]?.eventScore, { eventName: "TẬP HUẤN C1", points: 0, rounds: 0, change: -1 });
   assert.equal(settleRoundEventNotices(club, close + 50), false);
 });
 

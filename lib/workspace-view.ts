@@ -9,6 +9,7 @@ import { clubFormsFor } from "./club-forms";
 import { clubAssignmentsFor } from "./club-assignments";
 import { eventRosterForTeam, indexActivityScores } from "./activity";
 import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
+import { creditExchangePointEntries } from "./credit-exchange";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
 import { displayedGameTitle } from "./game-titles";
 
@@ -45,7 +46,7 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
     const {
       points, completed, dutyMissed, meetingMissed, attended, passed, lateCount,
       activityCounts, activityPoints, committeePoints, criterionCounts, criterionPoints, creditPoints, bulletinPoints,
-      attendancePoints, monthlyAdjustment, assignmentActivityPoints, sharingAdjustment,
+      attendancePoints, monthlyAdjustment, assignmentActivityPoints, attendancePointsSpent, sharingAdjustment,
     } = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
     return {
       memberId: member.id, name: displayText(member.name), committeeNames: memberCommitteeNames(member),
@@ -55,6 +56,7 @@ export function monthlyScoreboard(club: Club, month: string, asOf = today(),
       ...(committeePoints ? { committeePoints } : {}),
       ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
       ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
+      ...(attendancePointsSpent === undefined ? {} : { attendancePointsSpent }),
       ...(sharingAdjustment.cupid || sharingAdjustment.guild ? { sharingAdjustment } : {}),
     };
   });
@@ -170,6 +172,7 @@ export function workspaceView(
   const reportClub = isAdmin && bulletinMonthScores ? { ...visibleClub, bulletinMonthScores } : visibleClub;
   const view = currentTerminology({ club: reportClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: isAdmin ? me!.name : user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,
+    ...(isAdmin ? { creditExchangePoints: creditExchangePointEntries(club) } : {}),
     personalMonthlyScores, directoryAvailability, currentAcademicWeek, bulletin, feedback, sharingReport, forms, assignments, eventRoster, equippedGameTitles });
   delete view.club.bulletinPosts;
   delete view.club.bulletinUploads;

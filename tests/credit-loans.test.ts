@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createClub, scoreFor, today, weekId, type Member } from "../lib/club";
+import { createClub, scoreFor, today, type Member } from "../lib/club";
 import { recoverPersonalDebt } from "../lib/credit-debt-history";
 import {
   CREDITS_TO_POINTS, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT, POINTS_TO_CREDITS,
@@ -86,7 +86,7 @@ test("Personal loans accept top-ups, retry once, and block the points purchase u
 });
 
 test("Credit receipts and game profits repay half the net gain, up to the remaining principal", () => {
-  const { club, a, b, admin, at, date, month, submit, view } = fixture();
+  const { club, a, b, admin, at, month, submit, view } = fixture();
   submit(a, "borrow", 100_000);
   const flip = applyCoinFlip(club, a.id, {
     kind: "flip", id: crypto.randomUUID(), stake: 100, pick: "one", walletVersion: view(a).walletVersion,
@@ -115,8 +115,7 @@ test("Credit receipts and game profits repay half the net gain, up to the remain
     amountCents: 1_200_000, walletVersion: view(a).walletVersion }, admin.id, at);
   assert.equal(view(a).debtCents, "111050");
   assert.equal(view(a).balanceCents, "1200000");
-  club.manualActivities = [{ id: crypto.randomUUID(), memberId: a.id, week: weekId(date), date,
-    kind: "special", quantity: 1, points: .25, note: "", updatedAt: "", updatedBy: admin.id }];
+  club.monthlyCreditAwards = [{ memberId: a.id, month, pointCents: 25 }];
   const receipt = exchangeMonthlyCredits(club, a, parseCreditExchange({
     month, direction: POINTS_TO_CREDITS, rate: CREDIT_EXCHANGE_RATE, units: 5, operationId: crypto.randomUUID(),
   }), at);

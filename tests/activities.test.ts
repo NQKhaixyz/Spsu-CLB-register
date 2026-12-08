@@ -132,7 +132,7 @@ test("Unapproved event registrations become absences by round while late attenda
   const headings = scores.getRow(3).values as string[];
   const first = scores.getRows(4, scores.rowCount)!.find(row => row.getCell(2).value === "ACT001")!;
   assert.equal(first.getCell(headings.indexOf("Điểm trừ đi muộn")).value, 2);
-  assert.match(String(first.getCell(headings.indexOf("Lý do")).value), /Đi muộn.*Điểm danh sự kiện/);
+  assert.match(String(first.getCell(headings.indexOf("Lý do")).value), /Đi muộn.*ĐIỂM DANH SỰ KIỆN/);
 });
 
 test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
@@ -737,7 +737,7 @@ test("Event absences apply only to member registrations and can be corrected sep
   await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
   const summary = book.getWorksheet("Điểm")!;
   const row = summary.getRows(1, summary.rowCount)?.find(item => item.values.toString().includes("ACT001"));
-  assert.ok(row?.values.toString().includes("Vắng sự kiện Ngày hội C2"));
+  assert.ok(row?.values.toString().includes("Vắng sự kiện NGÀY HỘI C2"));
   applyAction(club, admin, "cancelEvent", { id: event.id });
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
   applyAction(club, admin, "restoreEvent", { id: event.id, cancelledAt: event.cancelledAt });
@@ -1186,7 +1186,7 @@ test("Editing an event moves existing registrations and updates the credited wee
   applyAction(c, admin, "editEvent", edit);
 
   assert.equal(c.events?.length, 1);
-  assert.equal(event.name, edit.name);
+  assert.equal(event.name, "NGÀY HỘI ĐỔI LỊCH");
   assert.equal(c.activityRegistrations?.length, 2);
   assert.deepEqual([confirmed.status, pending.status], ["confirmed", "pending"]);
   for (const row of [confirmed, pending]) assert.deepEqual([row.date, row.week], [endDate, weekId(endDate)]);
@@ -1359,7 +1359,7 @@ test("Event scores can change until Vietnam midnight at the end of day fourteen"
   assert.throws(() => applyAction(club, other, "withdrawActivity", { id: pending.id }), /đã chốt điểm/);
   applyAction(club, admin, "editEvent", { id: ordinary.id, name: "Tên đã cập nhật", description: "Thông tin mới", location: "C1" });
   assert.deepEqual([ordinary.name, ordinary.description, ordinary.location, ordinary.endDate, ordinary.points],
-    ["Tên đã cập nhật", "Thông tin mới", "C1", endDate, 1.25]);
+    ["TÊN ĐÃ CẬP NHẬT", "Thông tin mới", "C1", endDate, 1.25]);
   assert.equal(weeklyScoreFor(club, "a1", weekId(endDate)).activityPoints.event, 8.25);
   applyAction(club, admin, "editEvent", { id: ordinary.id, name: ordinary.name, startDate: "2026-12-29", endDate: "2026-12-29" });
   assert.equal(canChangeEventScores(ordinary), false);
@@ -1382,7 +1382,7 @@ test("Event scores can change until Vietnam midnight at the end of day fourteen"
 });
 test("Published event details are visible to members while others' registrations and review notes stay private",()=>{
  const c=fixture();createEvent(c);const r=register(c,"event-test-1",{...user,userId:"other-activity"});applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"private decision"});
- const v=workspaceView(c,user,1);assert.equal(v.club.events?.[0].name,"Ngày hội C2");assert.equal(v.club.activityRegistrations?.length,0);assert.ok(!JSON.stringify(v).includes("private decision"));
+ const v=workspaceView(c,user,1);assert.equal(v.club.events?.[0].name,"NGÀY HỘI C2");assert.equal(v.club.activityRegistrations?.length,0);assert.ok(!JSON.stringify(v).includes("private decision"));
  assert.equal(v.weeklyScores.find(s=>s.week===weekId()&&s.memberId==="a2")?.points,6);
  assert.equal(workspaceView(c,admin,1).club.activityRegistrations?.length,1);
 });
@@ -1687,7 +1687,7 @@ test("Excel and weekly scores agree across all active point kinds and keep priva
  const sheet=book.getWorksheet("Chi tiết hoạt động")!;assert.equal(sheet.rowCount,9);
  const points=[4,5,6,7,8,9].map(r=>Number(sheet.getCell(r,8).value));assert.equal(points.reduce((n,v)=>n+v,0),41.25);
  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes("Bản cũ"));
- assert.equal(sheet.getCell(4,5).value,"Ngày hội C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
+ assert.equal(sheet.getCell(4,5).value,"NGÀY HỘI C2");assert.equal(sheet.getCell(4,13).value,today());assert.equal(sheet.getCell(4,14).value,today());
  const summary=book.getWorksheet("Điểm")!;
  const headers=summary.getRow(3).values as string[];
  assert.deepEqual(headers.slice(-9),["Điểm sáng kiến","Điểm hỗ trợ đồng đẳng","Điểm sự kiện","Điểm theo ban","Điểm ban Chuyên môn","Điểm chuyên cần","Điểm riêng","Điểm trừ","Lý do"]);

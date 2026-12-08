@@ -43,14 +43,14 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
     function load() {
       void fetch(path, { signal: control.signal, cache: "no-store" }).then(async response => {
         const data = await response.json() as ExchangeView & { error?: string };
-        if (!response.ok) throw new Error(data.error || "Chưa tải được điểm tháng");
+        if (!response.ok) throw new Error(data.error || "Chưa tải được điểm chuyên cần");
         if (control.signal.aborted) return;
         setView(data);
         const refreshAt = data.open ? data.creditsToPointsDay.resetAt : CREDIT_EXCHANGE_START_AT;
         const untilRefresh = refreshAt - Date.now();
         timer = window.setTimeout(load, untilRefresh > 0 ? Math.min(untilRefresh, 86_400_000) : 60_000);
       }).catch(problem => {
-        if (!control.signal.aborted) setError(problem instanceof Error ? problem.message : "Chưa tải được điểm tháng");
+        if (!control.signal.aborted) setError(problem instanceof Error ? problem.message : "Chưa tải được điểm chuyên cần");
       });
     }
     load();
@@ -103,32 +103,31 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   return <section className="games-page" aria-label="Đổi điểm và hạt dẻ">
     <div className="games-heading">
       <div>
-        <h1>Đổi điểm tháng</h1>
+        <h1>Đổi điểm chuyên cần</h1>
       </div>
       {view && <div className="games-wallet"><Coins size={20} aria-hidden="true" />
         <div><span>Số dư hạt dẻ</span><strong>{formatCredits(view.balanceCents)}</strong></div></div>}
     </div>
     {error && <p className="games-message" role="alert">{error}</p>}
-    {!view && !error && <p role="status">Đang tải điểm tháng</p>}
+    {!view && !error && <p role="status">Đang tải điểm chuyên cần</p>}
     {retry && <Button variant="secondary" disabled={busy} onClick={() => void exchange(retry)}>Thử lại lượt đổi</Button>}
     {receipt && <p className="games-note credit-exchange-receipt" role="status">{"spentCents" in receipt
       ? `Đã cộng ${formatScore(receipt.pointCents / 100)} điểm chuyên cần · Số dư giảm ${formatCredits(-receipt.balanceChangeCents)} hạt dẻ`
-      : `Đã ghi ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} Điểm trừ · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} hạt dẻ`}</p>}
+      : `Đã dùng ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} điểm chuyên cần · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} hạt dẻ`}</p>}
     {view && !view.open && <p className="games-note" role="status">{creditExchangeOpeningMessage}</p>}
     {view?.loan.exchangeBlocked && <div className="games-note credit-exchange-debt">
       <span>Trả hết nợ hạt dẻ để đổi sang điểm</span>
       <Button variant="secondary" onClick={onOpenLoans}>Xem khoản vay</Button>
     </div>}
     {view?.open && <div className="credit-exchange-grid">
-      {selected && <form className="games-card" onSubmit={submitCredits} aria-label="Điểm tháng sang hạt dẻ">
-        <h2>Điểm tháng sang hạt dẻ</h2>
-        <p className="games-caption">Điểm dùng để đổi được ghi vào Điểm trừ</p>
+      {selected && <form className="games-card" onSubmit={submitCredits} aria-label="Điểm chuyên cần sang hạt dẻ">
+        <h2>Điểm chuyên cần sang hạt dẻ</h2>
         <Field label="Tháng dùng để đổi">
           <select value={selected.month} onChange={event => setMonth(event.target.value)} disabled={busy || !!retry}>
             {view.months.map(row => <option key={row.month} value={row.month}>{monthLabel(row.month)}</option>)}
           </select>
         </Field>
-        <p className="games-caption">Có thể đổi {formatScore(selected.units * POINT_EXCHANGE_UNIT_CENTS / 100)} điểm</p>
+        <p className="games-caption">Điểm chuyên cần có thể đổi <strong>{formatScore(selected.units * POINT_EXCHANGE_UNIT_CENTS / 100)}</strong></p>
         <Field label="Số điểm muốn đổi" hint={`Nhập bội của ${pointUnit}. Mỗi ${pointUnit} điểm đổi được ${formatCredits(CREDITS_PER_POINT_STEP_CENTS)} hạt dẻ.`}>
           <ScoreInput value={amount} onChange={event => setAmount(event.currentTarget.value)} required disabled={busy || !!retry} />
         </Field>
@@ -136,13 +135,13 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
         {view.loan.debtCents !== "0" && <p className="games-caption">50% hạt dẻ thực nhận được dùng để trả nợ, tối đa bằng dư nợ</p>}
         <Button type="submit" disabled={!canBuyCredits || busy || !!retry}>Đổi điểm lấy hạt dẻ</Button>
       </form>}
-      <form className="games-card" onSubmit={submitPoints} aria-label="Hạt dẻ sang điểm tháng">
-        <h2>Hạt dẻ sang điểm tháng</h2>
+      <form className="games-card" onSubmit={submitPoints} aria-label="Hạt dẻ sang điểm chuyên cần">
+        <h2>Hạt dẻ sang điểm chuyên cần</h2>
         <p className="games-caption">Mỗi lượt đổi {price} hạt dẻ lấy {award} điểm chuyên cần</p>
         {monthlyQuota && <p className="games-caption">Điểm đã đổi từ hạt dẻ tháng này <strong>{formatScore(monthlyQuota.pointCents / 100)} / {formatScore(monthlyQuota.limitCents / 100)}</strong></p>}
         {!hasMonthlyQuota && <p className="games-caption" role="status">Đã hết hạn mức tháng</p>}
         {!hasDailyQuota && <p className="games-caption" role="status">Hôm nay đã đổi · Làm mới lúc 00:00 giờ Việt Nam</p>}
-        <p className="games-caption">{monthLabel(view.month)} · Tổng điểm tháng <strong>{formatScore(view.points)}</strong></p>
+        <p className="games-caption">{monthLabel(view.month)} · Điểm chuyên cần <strong>{formatScore(view.points)}</strong></p>
         {hasDailyQuota && hasMonthlyQuota && !view.loan.exchangeBlocked && !canBuyPoints && <p className="games-caption">Cần {price} hạt dẻ để đổi</p>}
         <Button type="submit" disabled={!canBuyPoints || busy || !!retry}>Đổi {price} hạt dẻ lấy điểm</Button>
       </form>

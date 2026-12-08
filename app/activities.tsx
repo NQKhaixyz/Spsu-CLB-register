@@ -23,7 +23,6 @@ import { MemberName, MemberOption } from "./member-identity";
 import { ScoreInput } from "./score-input";
 import { EventRoundField } from "./event-round-field";
 import { EventDescription } from "./event-description";
-import { TitleField } from "./title-field";
 
 const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
 type ActivityProps = {club:Club;me:Member;isAdmin:boolean;week:string;busy:boolean;onAction:Act};
@@ -886,8 +885,10 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
     <div className="event-compose-layout">
       <div className="event-compose-details">
         <div className="event-compose-overview">
-          <TitleField label="Tên sự kiện" name="name" value={name} onChange={setName} minLength={2} maxLength={160}
-            placeholder="Ví dụ: Hỗ trợ ngày hội sinh viên" autoFocus busy={busy} />
+          <Field label="Tên sự kiện">
+            <input name="name" value={name} onChange={event => setName(event.currentTarget.value)} required minLength={2}
+              maxLength={160} placeholder="Ví dụ: Hỗ trợ ngày hội sinh viên" autoFocus />
+          </Field>
           <Field label="Địa điểm (không bắt buộc)"><input name="location" value={location} maxLength={eventLocationLimit}
             onChange={e => setLocation(e.currentTarget.value)} /></Field>
         </div>

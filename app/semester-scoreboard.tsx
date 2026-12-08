@@ -33,13 +33,15 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
     : club.semesterScoreDraft ? `Đã hủy công bố ${rangeLabel(club.semesterScoreDraft)}`
     : "Thành viên xem được khoảng tháng sau khi BĐH công bố";
   const result = useMemo(() => semesterScores(club, from, through, today(), sharingIndex), [club, from, through, sharingIndex]);
+  const columns = semesterScoreColumns(result, columnOrder);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (valid && await onSave({ from, through })) setDraft(undefined);
   }
 
   return <>
-    <ScorePageHeader title="Tổng kết học kỳ">
+    <ScorePageHeader title="Tổng kết học kỳ" actions={onColumnOrderChange &&
+      <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}>
       <form className="semester-score-filters" onSubmit={save}>
         <Field label="Từ tháng">
           <select disabled={busy} value={from} onChange={event => {
@@ -62,8 +64,7 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
       </form>
     </ScorePageHeader>
     <section className="panel score-panel">
-      <SemesterResults key={`${from}:${through}`} {...result} columnOrder={columnOrder}
-        orderBusy={orderBusy} onColumnOrderChange={onColumnOrderChange} />
+      <SemesterResults key={`${from}:${through}`} rows={result.rows} columns={columns} />
     </section>
   </>;
 }
@@ -106,7 +107,7 @@ export function MemberSemesterScoreboard({ columnOrder }: Pick<ScoreColumnOrderP
       {report && <p className="activity-action-hint">Kỳ tổng kết {rangeLabel(report.range)}</p>}
     </ScorePageHeader>
     <section className="panel score-panel">
-      {report ? <SemesterResults key={rangeLabel(report.range)} months={report.months} rows={report.rows} columnOrder={columnOrder} />
+      {report ? <SemesterResults key={rangeLabel(report.range)} rows={report.rows} columns={semesterScoreColumns(report, columnOrder)} />
         : error ? <Empty title={error}><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Thử lại</Button></Empty>
         : report === null ? <Empty title="BĐH chưa công bố bảng điểm học kỳ" />
         : <p className="hint semester-loading" role="status">Đang tải bảng điểm học kỳ…</p>}
@@ -114,22 +115,24 @@ export function MemberSemesterScoreboard({ columnOrder }: Pick<ScoreColumnOrderP
   </>;
 }
 
-function SemesterResults({ months, rows, columnOrder, orderBusy, onColumnOrderChange }: ReturnType<typeof semesterScores> & ScoreColumnOrderProps) {
+function semesterScoreColumns({ months, rows }: ReturnType<typeof semesterScores>, columnOrder?: readonly string[]) {
   const sharingColumns = sharingKinds.filter(kind => rows.some(row => row.sharingAdjustment?.[kind]));
-  const accordion = useId();
-  const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
   type Row = (typeof rows)[number];
-  const columns = orderedScoreColumns([
+  return orderedScoreColumns([
     { key: "total", label: "Tổng điểm học kỳ", value: (row: Row) => row.points },
     ...months.map(month => ({ key: `month:${month}`, label: monthLabel(month), value: (row: Row) => row.byMonth[month] })),
     ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: Row) => row.sharingAdjustment?.[kind] ?? 0 })),
   ], columnOrder);
+}
+
+function SemesterResults({ rows, columns }: {
+  rows: ReturnType<typeof semesterScores>["rows"]; columns: ReturnType<typeof semesterScoreColumns>;
+}) {
+  const accordion = useId();
+  const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
   const detailsColumns = columns.filter(column => column.key !== "total");
   return rows.length > 0 ? <>
-        <div className="semester-score-summary">
-          <p className="score-tally"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
-          {onColumnOrderChange && <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}
-        </div>
+        <p className="score-tally semester-score-summary"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
         <ul className="mobile-score-list" role="list" aria-label="Tổng kết học kỳ">
           {rows.map(row => <li key={row.memberId}>
             <details name={accordion}>

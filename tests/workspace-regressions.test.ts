@@ -187,7 +187,7 @@ test("Bulletin posts are readable by members, with author editing, safe retries 
   assert.deepEqual(c.bulletinPosts!.map(item => item.id), [second.id, post.id]);
 
   const edit = { ...published, content: "Chuyển lịch sang thứ Tư\nXem giờ trong Lịch trực C1" };
-  assert.throws(() => applyAction(c, reader, "saveBulletinPost", edit), /bản tin của mình/);
+  assert.throws(() => applyAction(c, reader, "saveBulletinPost", edit), /bài đăng của mình/);
   save(edit);
   save(edit);
   assert.throws(() => save({ ...published, content: "Không ghi đè được" }), /vừa được cập nhật/);
@@ -225,8 +225,8 @@ test("Rich bulletin bodies preserve nested formatting through edits and member r
   save({ id: post.id, title: "Đã đổi tiêu đề", revision: 1, content: plain });
   assert.equal(saved().revision, 2);
   assert.deepEqual(saved().richContent, richContent);
-  assert.throws(() => save({ ...post, revision: 2, richContent: { type: "doc", content: [{ type: "media" }] } }), /Định dạng bản tin/);
-  assert.throws(() => save({ ...post, revision: 2, richContent: bulletinEditorDocument({ content: "a".repeat(8001) }) }), /Định dạng bản tin/);
+  assert.throws(() => save({ ...post, revision: 2, richContent: { type: "doc", content: [{ type: "media" }] } }), /Định dạng bài đăng/);
+  assert.throws(() => save({ ...post, revision: 2, richContent: bulletinEditorDocument({ content: "a".repeat(8001) }) }), /Định dạng bài đăng/);
   assert.equal(saved().revision, 2);
 });
 
@@ -305,7 +305,7 @@ test("Publication and archiving use Vietnam time, with private drafts and idempo
   applyAction(c, reader, "setBulletinLike", { ...like, liked: false });
   assert.deepEqual(bulletinView(c, pending).posts.find(post => post.id === future.id)?.likers, []);
   assert.equal(bulletinView(c, pending).posts[0].likeCount, 0);
-  assert.throws(() => applyAction(c, reader, "deleteBulletinPost", { id: future.id, revision: 2 }), /bản tin của mình/);
+  assert.throws(() => applyAction(c, reader, "deleteBulletinPost", { id: future.id, revision: 2 }), /bài đăng của mình/);
   assert.throws(() => applyAction(c, owner, "deleteBulletinPost", { id: future.id, revision: 1 }), /vừa được cập nhật/);
   const copy = structuredClone(c);
   applyAction(copy, owner, "deleteBulletinPost", { id: future.id, revision: 2 });

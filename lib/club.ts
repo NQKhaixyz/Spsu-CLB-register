@@ -2,7 +2,7 @@ import { activityKinds, activityScoreFor, attendanceScoreCapAdjustment, type Act
 import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement } from "./notification-types";
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
-import type { MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
+import type { CreditExchangePointEntry, MonthlyCreditAward, MonthlyCreditUse } from "./credit-exchange";
 import type { DecemberCreditReset } from "./december-credit-reset";
 import type { ClubForm, ClubFormView } from "./club-forms";
 import type { FormTemplateRecord } from "./form-templates";
@@ -253,6 +253,7 @@ export type View = {
   equippedGameTitles?: Record<string, import("./game-titles").GameTitleId>;
   monthlyAvatarRanks?: { month: string; memberIds: string[] };
   currentMonthScores?: { month: string; rows: ScoreStanding[] };
+  creditExchangePoints?: CreditExchangePointEntry[];
   feedback?: FeedbackView[];
   sharingReport?: { adjustments: SharingAdjustment[]; lockedManualKeys: string[] };
   personalMonthlyScores?: Record<string, ReturnType<typeof scoreFor>>;
@@ -731,7 +732,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const assignmentActivityPoints = onlyWeek || member?.role !== "member" ? undefined :
     assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
   const attendanceAdjustment = onlyWeek ? 0 : attendanceScoreCapAdjustment({
-    creditPoints: activities.creditPoints, bulletinPoints: activities.bulletinPoints, assignmentActivityPoints,
+    ...activities, assignmentActivityPoints,
   });
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
     activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + attendanceAdjustment;

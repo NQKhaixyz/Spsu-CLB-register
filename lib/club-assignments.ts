@@ -8,6 +8,7 @@ import { formClosure } from "./form-schedule";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
 import { formatScore } from "./score-format";
+import { vietnameseUppercase } from "./text-case";
 import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
 import { parseVietnamDateTime, validIsoDate } from "./vietnam-date-time";
 import { appendActivityNotices } from "./workspace-notifications";
@@ -147,7 +148,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(actor.active && actor.role === "admin", "Chỉ BĐH được giao bài.", 403);
   const { id } = data;
   requireAssignment(isNoticeId(id), "Mã bài tập không hợp lệ.");
-  const title = boundedText(data.title, assignmentLimits.title, "Tiêu đề");
+  const enteredTitle = boundedText(data.title, assignmentLimits.title, "Tiêu đề");
   const instructions = boundedText(data.instructions, assignmentLimits.instructions, "Hướng dẫn");
   const instructionsEmphasis = parseWorkEmphasis(data.instructions, data.instructionsEmphasis);
   const dueOn = boundedText(data.dueOn, 10, "Hạn nộp") || undefined;
@@ -160,12 +161,14 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const maxPoints = pointsValue(data.maxPoints ?? defaultAssignmentPoints, 0.01, assignmentLimits.maxPoints,
     "Điểm tối đa phải lớn hơn 0 và không vượt quá " + assignmentLimits.maxPoints + ".");
   const formId = data.formId === "" || data.formId === undefined || data.formId === null ? undefined : data.formId;
+  const existing = club.clubAssignments?.find(item => item.id === id);
+  const title = draft || (existing && !existing.draft && existing.title === enteredTitle) ? enteredTitle : vietnameseUppercase(enteredTitle);
   requireAssignment(formId === undefined || isNoticeId(formId), "Chọn Form hợp lệ.");
   requireAssignment(title, "Nhập tiêu đề bài tập.");
+  requireAssignment(title.length <= assignmentLimits.title, `Tiêu đề tối đa ${assignmentLimits.title} ký tự.`);
   requireAssignment([dueAt, closesAt, opensAt].every(value => value === undefined || Number.isFinite(value)),
     "Chọn ngày và giờ hợp lệ.");
   requireAssignment(!dueOn || (dueAt === undefined && validIsoDate(dueOn)), "Hạn nộp không hợp lệ.");
-  const existing = club.clubAssignments?.find(item => item.id === id);
   requireAssignment(!editing || existing, "Không tìm thấy bài tập.", 404);
   const audience = data.audience ?? "members";
   requireAssignment(isWorkAudience(audience), "Chọn đối tượng nhận bài tập.");

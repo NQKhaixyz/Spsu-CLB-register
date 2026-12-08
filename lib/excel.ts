@@ -10,12 +10,13 @@ import {
   attendanceScoreLabel,
   attendanceScorePoints,
   attendanceScoreCapAdjustment,
-  attendanceScoreMonthlyLimit,
+  attendanceScoreRange,
   eventForActivity,
   eventLatePenalty,
   registrationStatusLabel,
 } from "./activity";
 import { bulletinScoreLabel, bulletinScorePolicyFor } from "./bulletin-score";
+import { creditExchangePointEntries } from "./credit-exchange";
 import { vietnamInputTime } from "./vietnam-date-time";
 import {
   addDays,
@@ -56,7 +57,7 @@ import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./s
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
 export async function makeReport(club: Club, month: string, asOf = today(),
-  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, exchangePoints = creditExchangePointEntries(club)) {
   const rated = activeRatedActivities(club).filter(kind => !isPeerSupportBeforeRestoration(club, kind, month));
   const countedActivities = [...rated, "event"] as const;
   const { default: ExcelJS } = await import("exceljs");
@@ -250,6 +251,16 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     const explanation = [assignmentActivityReason[result.reason], result.feedback.trim()].filter(Boolean).join(" · ");
     addReason(record.memberId, `${assignmentActivityScoreLabel} · ${record.title}`, result.points, explanation);
   }
+  const datedExchanges = new Map<string, { creditsEarned: number; pointsSpent: number }>();
+  for (const { memberId, month: creditedMonth, at, points } of exchangePoints) {
+    if (creditedMonth !== month || hidden.has(memberId)) continue;
+    const entry = datedExchanges.get(memberId) ?? { creditsEarned: 0, pointsSpent: 0 };
+    const reason = points > 0 ? "Đổi hạt dẻ lấy điểm" : "Đổi điểm lấy hạt dẻ";
+    if (points > 0) entry.creditsEarned += points;
+    else entry.pointsSpent -= points;
+    addReason(memberId, attendanceScoreLabel, points, reason, today(new Date(at)), vietnamInputTime(at).slice(11));
+    datedExchanges.set(memberId, entry);
+  }
   const overflowReasons: string[][] = [];
   const identityRows = participants.map((member, index) => [index + 1, member.studentId, member.name, memberCommitteeNames(member)]);
   const pointsSheet = addSheet(
@@ -257,9 +268,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     [...identityColumns, ...points.map(column => column.label), reasonColumn],
     participants.map((member, index) => {
       const score = scores[index];
-      addReason(member.id, attendanceScoreLabel, score.creditPoints, "Đổi hạt dẻ sang điểm tháng");
-      addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score), `Giới hạn ${attendanceScoreMonthlyLimit} điểm/tháng`);
-      addReason(member.id, activityLabels.deduction, -monthlyPointsSpentOnCredits(club, member.id, month), "Đổi điểm tháng sang hạt dẻ");
+      const dated = datedExchanges.get(member.id);
+      addReason(member.id, attendanceScoreLabel, roundSharingScore(score.creditPoints - (dated?.creditsEarned ?? 0)), "Đổi hạt dẻ lấy điểm");
+      addReason(member.id, attendanceScoreLabel, roundSharingScore((dated?.pointsSpent ?? 0) - monthlyPointsSpentOnCredits(club, member.id, month)), "Đổi điểm lấy hạt dẻ");
+      addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score), `Giới hạn chuyên cần · ${attendanceScoreRange}`);
       addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(member.id) ?? [];
       const reasons = entries.join("\n");
@@ -431,7 +443,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicyFor(month)],
       ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
       [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
-      [attendanceScoreLabel, attendanceScoreFormula, `Tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],
+      [attendanceScoreLabel, attendanceScoreFormula, attendanceScoreRange],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,

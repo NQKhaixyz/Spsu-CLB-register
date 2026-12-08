@@ -15,6 +15,7 @@ import { parseVietnamDateTime } from "./vietnam-date-time";
 import { appendActivityNotices } from "./workspace-notifications";
 import { workFileKey, type WorkFile } from "./work-files";
 import { parseWorkEmphasis, type WorkEmphasis } from "./work-emphasis";
+import { vietnameseUppercase } from "./text-case";
 
 export type FormAudience = WorkAudience;
 export type FormResult = {
@@ -116,8 +117,11 @@ export function formAllowsAnother(club: Club, form: ClubForm, memberId: string) 
   return work && assignmentIsVisible(work) && work.recipients.includes(memberId)
     ? assignmentAllowsAnother(work, memberId, formResponseKey(latest)) : form.settings?.oneResponse === false;
 }
-function formSettings(data: Record<string, unknown>, mode: FormMode, assignmentClose?: number) {
-  const title = formText(data.title, formLimits.title, "Nhập tiêu đề Form hợp lệ.", data.draft !== true);
+function formSettings(data: Record<string, unknown>, mode: FormMode, assignmentClose?: number, existing?: ClubForm) {
+  const enteredTitle = formText(data.title, formLimits.title, "Nhập tiêu đề Form hợp lệ.", data.draft !== true);
+  const title = data.draft === true || (existing && !existing.draft && existing.title === enteredTitle)
+    ? enteredTitle : vietnameseUppercase(enteredTitle);
+  requireForm(title.length <= formLimits.title, "Tiêu đề Form quá dài.");
   const description = formText(data.description, formLimits.description, "Mô tả Form quá dài.", false);
   const opensAt = parseVietnamDateTime(data.opensAt);
   const endsAt = parseVietnamDateTime(data.endsAt);
@@ -157,7 +161,7 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, a
   requireForm(isWorkAudience(audience), "Chọn đối tượng nhận Form.");
   const knownImages = availableQuestionImages(club, data, existing?.questions);
   const questions = parseFormQuestions(data.questions, mode, knownImages, data.draft === true);
-  const settings = formSettings(data, mode, assignmentClose);
+  const settings = formSettings(data, mode, assignmentClose, existing);
   const advanced = parseAdvancedFormSettings(data.settings, questions, mode === "quiz");
   const committees = audience === "committees" ? selectedWorkCommittees(data.committees) : undefined;
   const byMeeting = isMeetingAudience(audience);
@@ -281,7 +285,7 @@ export function updateClubForm(club: Club, actor: Member, data: Record<string, u
     requireForm(!form.attendance || (!settings?.anyone && settings?.recordName !== false && !settings?.practice), "Form ghi nhận tham gia họp cần ghi tên người nộp trong Đội.");
     requireForm(data.questions === undefined, "Đã có người bắt đầu làm. Mở lại màn hình sửa để tiếp tục.");
     const questions = updateQuestionWording(form, data.questionWording);
-    const info = formSettings(data, mode, assignmentClose);
+    const info = formSettings(data, mode, assignmentClose, form);
     let attendance = form.attendance;
     if (!attendance && data.useAttendance === true) {
       requireForm(defaultsToMeetingAttendance(form.audience) && form.settings?.recordName !== false && !form.settings?.practice,
