@@ -2,9 +2,9 @@
 
 import { Coins } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS,
+import { CREDITS_PER_POINT_STEP_CENTS, CREDITS_PER_POINT_UNIT_CENTS, CREDITS_TO_POINTS, CREDIT_EXCHANGE_AWARD_CENTS,
   CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS, CREDIT_EXCHANGE_RATE, CREDIT_EXCHANGE_START_AT,
-  POINT_EXCHANGE_UNIT_CENTS, POINTS_TO_CREDITS, creditExchangeOpeningMessage,
+  POINT_EXCHANGE_STEP_CENTS, POINT_EXCHANGE_UNIT_CENTS, POINTS_TO_CREDITS, creditExchangeOpeningMessage,
   type creditExchangeView, type CreditExchangeCommand, type CreditExchangeReceipt } from "../lib/credit-exchange";
 import { monthLabel } from "../lib/club";
 import { formatCredits, parseCreditAmount } from "../lib/games";
@@ -16,7 +16,7 @@ type ExchangeView = ReturnType<typeof creditExchangeView>;
 const path = "/api/games/exchange?rate=" + CREDIT_EXCHANGE_RATE;
 const price = formatCredits(CREDIT_EXCHANGE_COST_CENTS);
 const award = formatScore(CREDIT_EXCHANGE_AWARD_CENTS / 100);
-const pointUnit = formatScore(POINT_EXCHANGE_UNIT_CENTS / 100);
+const pointUnit = formatScore(POINT_EXCHANGE_STEP_CENTS / 100);
 
 export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchanged: () => void; onOpenLoans: () => void }) {
   const [view, setView] = useState<ExchangeView>();
@@ -30,7 +30,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
   const sending = useRef(false);
   const selected = view?.months.find(row => row.month === month) ?? view?.months[0];
   const cents = parseCreditAmount(amount);
-  const units = cents && cents % POINT_EXCHANGE_UNIT_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
+  const units = cents && cents > 0 && cents % POINT_EXCHANGE_STEP_CENTS === 0 ? cents / POINT_EXCHANGE_UNIT_CENTS : 0;
   const canBuyCredits = !!view?.open && !!selected && units > 0 && units <= selected.units;
   const hasDailyQuota = (view?.creditsToPointsDay.spentCents ?? 0) + CREDIT_EXCHANGE_COST_CENTS <= CREDIT_EXCHANGE_DAILY_LIMIT_CENTS;
   const monthlyQuota = view?.creditsToPointsMonth;
@@ -112,7 +112,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
     {!view && !error && <p role="status">Đang tải điểm tháng</p>}
     {retry && <Button variant="secondary" disabled={busy} onClick={() => void exchange(retry)}>Thử lại lượt đổi</Button>}
     {receipt && <p className="games-note credit-exchange-receipt" role="status">{"spentCents" in receipt
-      ? `Đã cộng ${formatScore(receipt.pointCents / 100)} Điểm riêng · Số dư giảm ${formatCredits(-receipt.balanceChangeCents)} hạt dẻ`
+      ? `Đã cộng ${formatScore(receipt.pointCents / 100)} điểm chuyên cần · Số dư giảm ${formatCredits(-receipt.balanceChangeCents)} hạt dẻ`
       : `Đã ghi ${formatScore(receipt.units * POINT_EXCHANGE_UNIT_CENTS / 100)} Điểm trừ · Số dư tăng ${formatCredits(receipt.balanceChangeCents)} hạt dẻ`}</p>}
     {view && !view.open && <p className="games-note" role="status">{creditExchangeOpeningMessage}</p>}
     {view?.loan.exchangeBlocked && <div className="games-note credit-exchange-debt">
@@ -129,7 +129,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
           </select>
         </Field>
         <p className="games-caption">Có thể đổi {formatScore(selected.units * POINT_EXCHANGE_UNIT_CENTS / 100)} điểm</p>
-        <Field label="Số điểm muốn đổi">
+        <Field label="Số điểm muốn đổi" hint={`Nhập bội của ${pointUnit}. Mỗi ${pointUnit} điểm đổi được ${formatCredits(CREDITS_PER_POINT_STEP_CENTS)} hạt dẻ.`}>
           <ScoreInput value={amount} onChange={event => setAmount(event.currentTarget.value)} required disabled={busy || !!retry} />
         </Field>
         {canBuyCredits && <p className="games-caption">Nhận {formatCredits(units * CREDITS_PER_POINT_UNIT_CENTS)} hạt dẻ sau phí</p>}

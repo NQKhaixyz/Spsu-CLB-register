@@ -3,6 +3,7 @@ import {
   type CityDeck, type CityProperty,
 } from "./nhip-pho-board";
 import { waitingRoomExpired } from "./game-room-timeout";
+import { secureGameIndex } from "./game-random";
 
 export class CityError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -77,12 +78,7 @@ export type CityRoomView = Omit<CityRoom, "decks" | "dismissedBy" | "wageredBy" 
 };
 export type CityView = { open: CityOpenRoom[]; room: CityRoomView | null };
 
-export function cityRandom(max: number) {
-  const sample = new Uint32Array(1);
-  const maxEven = Math.floor(2 ** 32 / max) * max;
-  do crypto.getRandomValues(sample); while (sample[0] >= maxEven);
-  return sample[0] % max;
-}
+export const cityRandom = secureGameIndex;
 type Draw = (upperExclusive: number) => number;
 const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

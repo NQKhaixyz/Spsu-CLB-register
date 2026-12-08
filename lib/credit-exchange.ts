@@ -4,11 +4,15 @@ import { isNoticeId } from "./notification-types";
 import { formatScore } from "./score-format";
 import { canChangeMonthlyScore } from "./score-deadlines";
 import { sharingScoreBook } from "./sharing-scores";
+import { indexActivityScores } from "./activity";
 
 export const POINTS_TO_CREDITS = "points-to-credits";
 export const CREDITS_TO_POINTS = "credits-to-points";
 export const POINT_EXCHANGE_UNIT_CENTS = 5;
 export const CREDITS_PER_POINT_UNIT_CENTS = 90_000;
+export const POINT_EXCHANGE_STEP_CENTS = 25;
+const pointExchangeStepUnits = POINT_EXCHANGE_STEP_CENTS / POINT_EXCHANGE_UNIT_CENTS;
+export const CREDITS_PER_POINT_STEP_CENTS = CREDITS_PER_POINT_UNIT_CENTS * pointExchangeStepUnits;
 export const CREDIT_EXCHANGE_COST_CENTS = 555_500;
 export const CREDIT_EXCHANGE_AWARD_CENTS = 25;
 export const CREDIT_EXCHANGE_DAILY_LIMIT_CENTS = CREDIT_EXCHANGE_COST_CENTS;
@@ -19,7 +23,7 @@ export const creditExchangeOpeningMessage =
   `Đổi điểm và hạt dẻ mở lúc 00:00 ngày ${dateLabel(CREDIT_EXCHANGE_START_DATE, true)} theo giờ Việt Nam`;
 export const CREDIT_EXCHANGE_RATE = [
   CREDIT_EXCHANGE_COST_CENTS, CREDIT_EXCHANGE_AWARD_CENTS, CREDIT_EXCHANGE_DAILY_LIMIT_CENTS,
-  POINT_EXCHANGE_UNIT_CENTS, CREDITS_PER_POINT_UNIT_CENTS,
+  POINT_EXCHANGE_UNIT_CENTS, CREDITS_PER_POINT_UNIT_CENTS, POINT_EXCHANGE_STEP_CENTS,
   CREDIT_EXCHANGE_MONTHLY_POINT_LIMIT_CENTS,
 ].join("-");
 export const creditExchangeUpdateMessage = "Quy tắc đổi hạt dẻ đã cập nhật. Tải lại trang để tiếp tục";
@@ -47,7 +51,7 @@ export function parseCreditExchange(input: unknown): CreditExchangeCommand {
     throw new GameRuleError("Thông tin đổi điểm chưa hợp lệ");
   if (direction === CREDITS_TO_POINTS) return { month, operationId, direction, rate };
   if (direction !== POINTS_TO_CREDITS || typeof units !== "number" || !Number.isSafeInteger(units) || units < 1 || units > maxUnits)
-    throw new GameRuleError(`Nhập số điểm dương theo bước ${formatScore(POINT_EXCHANGE_UNIT_CENTS / 100)}`);
+    throw new GameRuleError(`Nhập số điểm dương theo bước ${formatScore(POINT_EXCHANGE_STEP_CENTS / 100)}`);
   return { month, operationId, direction, units, rate };
 }
 
@@ -56,7 +60,8 @@ function creditableMember(member: Member) {
 }
 
 function exchangeUnits(points: number) {
-  return Math.max(0, Math.min(maxUnits, Math.floor((points + 1e-12) * 20)));
+  const units = Math.min(maxUnits, Math.floor((points + 1e-12) * 100 / POINT_EXCHANGE_UNIT_CENTS));
+  return Math.max(0, units - units % pointExchangeStepUnits);
 }
 
 function creditsToPointsDay(club: Club, memberId: string, date: string) {
@@ -79,14 +84,15 @@ export function creditExchangeView(club: Club, member: Member, date = today()) {
   const months = new Set([month, ...club.schedules.map(schedule => schedule.month), ...dates.map(day => day.slice(0, 7)),
     ...(club.monthlyCreditUses ?? []).map(use => use.month), ...(club.monthlyCreditAwards ?? []).map(award => award.month)]);
   const { index } = sharingScoreBook(club);
+  const activityIndex = indexActivityScores(club, false);
   const availableMonths = creditableMember(member) ? [...months].sort().reverse().flatMap(candidate => {
     if (!canChangeMonthlyScore(candidate, date) || !reportMembers(club, candidate, date).some(row => row.id === member.id)) return [];
-    const { points } = scoreFor(club, member.id, candidate, undefined, index);
+    const { points } = scoreFor(club, member.id, candidate, undefined, index, activityIndex);
     return [{ month: candidate, points, units: exchangeUnits(points) }];
   }) : [];
   return {
     open: date >= CREDIT_EXCHANGE_START_DATE,
-    month, points: availableMonths.find(row => row.month === month)?.points ?? 0,
+    month, points: availableMonths.some(row => row.month === month) ? scoreFor(club, member.id, month, undefined, index).points : 0,
     balanceCents: creditWalletBalance(club, member.id),
     cupid: !!cupidCreditPartnerId(club, member.id),
     loan: creditLoanStatus(club, member.id),
@@ -136,6 +142,7 @@ export function exchangeMonthlyCredits(club: Club, member: Member, command: Cred
     receipt = { operationId, memberId: member.id, month, at, pointCents, spentCents, balanceChangeCents: wallet.balanceCents - before };
   } else {
     const { units } = command;
+    if (units % pointExchangeStepUnits !== 0) throw new GameRuleError("Số điểm muốn đổi phải là bội của 0,25.");
     if (month <= date.slice(0, 7) && !canChangeMonthlyScore(month, date))
       throw new GameRuleError("Đã hết hạn 14 ngày để đổi điểm của tháng này", 409);
     const available = creditExchangeView(club, member, date).months.find(row => row.month === month);

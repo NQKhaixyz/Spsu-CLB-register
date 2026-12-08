@@ -88,23 +88,25 @@ test("Cupid consent shares all credits, keeps both views equal and conserves the
 
 test("A monthly exchange debits once and reconciles the monthly, semester and Excel official totals", async () => {
   const { club, admin, a, b, date, week, month, at, addPoint } = fixture(CREDIT_EXCHANGE_START_AT);
-  addPoint("special", 0.11);
-  const draft = { month, units: 2, operationId: crypto.randomUUID() };
+  addPoint("special", 0.26);
+  const draft = { month, units: 5, operationId: crypto.randomUUID() };
   assert.throws(() => exchangeMonthlyCredits(club, a, parseCreditExchange(draft), at), /Quy tắc đổi hạt dẻ đã cập nhật/);
   const command = parseCreditExchange({ ...draft, rate: CREDIT_EXCHANGE_RATE });
-  assert.equal(creditExchangeView(club, a, date).months.find(row => row.month === month)?.units, 2);
+  assert.equal(creditExchangeView(club, a, date).months.find(row => row.month === month)?.units, 5);
+  assert.equal(command.direction, "points-to-credits");
+  assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, units: 2 }, at), /bội của 0,25/);
   assert.throws(() => exchangeMonthlyCredits(club, admin, command, at), /thành viên/);
   const receipt = exchangeMonthlyCredits(club, a, command, at);
   assert.ok("earnedCents" in receipt);
-  assert.equal(receipt.earnedCents, 180_000);
-  assert.equal(creditWalletBalance(club, a.id), 1_180_000);
+  assert.equal(receipt.earnedCents, 450_000);
+  assert.equal(creditWalletBalance(club, a.id), 1_450_000);
   assert.deepEqual(exchangeMonthlyCredits(club, a, command, at + 1), receipt);
   assert.throws(() => exchangeMonthlyCredits(club, b, command, at), /đã được sử dụng/);
   assert.throws(() => exchangeMonthlyCredits(club, a, { ...command, operationId: crypto.randomUUID() }, at), /không đủ/);
   assert.equal(scoreFor(club, a.id, month).points, 0.01);
-  assert.equal(scoreFor(club, a.id, month).activityCounts.deduction, 0.1);
-  assert.equal(scoreFor(club, a.id, month).activityPoints.deduction, -0.1);
-  assert.equal(weeklyScoreFor(club, a.id, week).points, 0.11);
+  assert.equal(scoreFor(club, a.id, month).activityCounts.deduction, 0.25);
+  assert.equal(scoreFor(club, a.id, month).activityPoints.deduction, -0.25);
+  assert.equal(weeklyScoreFor(club, a.id, week).points, 0.26);
   assert.equal(semesterScores(club, month, month).rows.find(row => row.memberId === a.id)?.points, 0.01);
   const { buffer } = await makeReport(club, month);
   const book = new ExcelJS.Workbook();
@@ -112,7 +114,7 @@ test("A monthly exchange debits once and reconciles the monthly, semester and Ex
   const sheet = book.worksheets[0];
   const headers = sheet.getRow(3).values as (string | undefined)[];
   assert.equal(sheet.getRow(4).getCell(headers.indexOf("Tổng điểm")).value, 0.01);
-  assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm trừ")).value, 0.1);
+  assert.equal(sheet.getRow(4).getCell(headers.indexOf("Điểm trừ")).value, 0.25);
 });
 
 test("5555-credit exchanges award exactly 0.25 points, preserving historical 0.225 awards in Excel", async () => {
@@ -203,7 +205,7 @@ test("The daily credits quota counts successful purchases per member and resets 
   assert.equal(creditWalletBalance(club, a.id), balance);
   assert.equal(scoreFor(club, a.id, month).points, 0.25);
   exchangeMonthlyCredits(club, a, parseCreditExchange({
-    month, direction: POINTS_TO_CREDITS, units: 1, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
+    month, direction: POINTS_TO_CREDITS, units: 5, rate: CREDIT_EXCHANGE_RATE, operationId: crypto.randomUUID(),
   }), first);
   assert.equal(dayState(first).spentCents, 555_500);
 
@@ -212,7 +214,7 @@ test("The daily credits quota counts successful purchases per member and resets 
   assert.equal(dayState(midnight).spentCents, 0);
   exchangeMonthlyCredits(club, a, buyPoints(), midnight);
   assert.equal(dayState(midnight).spentCents, 555_500);
-  assert.equal(scoreFor(club, a.id, month).points, 0.45);
+  assert.equal(scoreFor(club, a.id, month).points, 0.25);
 
   const stored = club.games?.exchangeReceipts?.find(item => item.operationId === firstPurchase.operationId);
   assert.ok(stored && "spentCents" in stored);

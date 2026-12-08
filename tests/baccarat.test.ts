@@ -158,7 +158,7 @@ test("Baccarat deal updates atomic Credits, shoe, idempotency, loan repayment, a
   t.club.games.wallets[t.one.id].loanDebtCents = "10000";
   clearPendingCreditEntries(t.club.games);
 
-  // Force Banker natural 9 via deterministic shoe stacked at top
+  // Pick the first remaining card each time to give Banker a natural 9.
   t.club.games.baccaratShoe = {
     shoeNumber: 1,
     cards: [c("2"), c("4"), c("3"), c("5"), ...Array.from({ length: 60 }, () => c("A"))],
@@ -175,7 +175,7 @@ test("Baccarat deal updates atomic Credits, shoe, idempotency, loan repayment, a
     walletVersion: v0.walletVersion,
     bets: { banker: 100 },
   });
-  const round = applyBaccaratDeal(t.club, t.one.id, cmd, t.at());
+  const round = applyBaccaratDeal(t.club, t.one.id, cmd, t.at(), () => 0);
   assert.equal(round.winner, "banker");
   assert.equal(round.natural, true);
   assert.equal(round.netCents, 9_500);

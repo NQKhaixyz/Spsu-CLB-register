@@ -1,6 +1,6 @@
 "use client";
 import Activities, { PointEntryMembers } from "./activities";
-import { activityLabels, attendanceScoreFormula, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceScoreFormula, attendanceScoreMonthlyLimit, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -234,7 +234,7 @@ const getForm = (e: FormEvent<HTMLFormElement>) => {
 const scoreRateFields = [
   ["A", "Cộng mỗi ca tham gia trực"],
   ["B", "Trừ mỗi ca trực vắng không phép"],
-  ["D", "Trừ mỗi lượt đi muộn"],
+  ["D", "Trừ mỗi lượt trực đi muộn"],
 ] as const;
 const meetingRateFields = [
   ["E", "Tham gia họp · Điểm cộng"],
@@ -284,7 +284,7 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [pointEntry, setPointEntry] = useState<"add" | "deduct">();
+  const [pointEntry, setPointEntry] = useState(false);
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
@@ -633,7 +633,7 @@ export default function Workspace() {
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
     setTab(next);
-    setPointEntry(undefined);
+    setPointEntry(false);
     setFilter("all");
     setSearch("");
     setPage(0);
@@ -2485,8 +2485,8 @@ export default function Workspace() {
     );
   }
 
-  function openPointEntry(mode: "add" | "deduct") {
-    setPointEntry(mode);
+  function openPointEntry() {
+    setPointEntry(true);
     window.scrollTo(0, 0);
   }
 
@@ -2676,9 +2676,9 @@ export default function Workspace() {
       const canEdit = canChangeMonthlyScore(month, currentDay);
       const deadline = dateLabel(scoreChangeThrough(monthDays(month).at(-1)!), true);
       return <>
-        <ScorePageHeader title={pointEntry === "add" ? "Cộng điểm" : "Trừ điểm"} actions={<>
+        <ScorePageHeader title="Ghi điểm" actions={<>
           {monthSelect}
-          <Button variant="secondary" onClick={() => setPointEntry(undefined)}>Về điểm tháng</Button>
+          <Button variant="secondary" onClick={() => setPointEntry(false)}>Về điểm tháng</Button>
         </>}>
           <p className="activity-action-hint">
             {canEdit ? `BĐH có thể ghi nhận đến hết ${deadline} theo giờ Việt Nam`
@@ -2687,7 +2687,7 @@ export default function Workspace() {
           </p>
         </ScorePageHeader>
         <div className="member-section-tools">{committeeSelect()}</div>
-        <PointEntryMembers key={month + pointEntry} club={club} month={month} mode={pointEntry}
+        <PointEntryMembers key={month} club={club} month={month}
           roster={participants}
           committeeFilter={committeeFilter} canEdit={canEdit} busy={busy} onAction={act} lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
       </>;
@@ -2736,13 +2736,15 @@ export default function Workspace() {
           </span>
           <strong>
             <i>A</i> × tham gia trực − <i>B</i> × vắng trực − <i>C</i> × vắng họp −{" "}
-            <i>D</i> × đi muộn + điểm tham gia họp + điểm sáng kiến + điểm hỗ trợ đồng đẳng + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
+            điểm đi muộn + điểm tham gia họp + điểm sáng kiến + điểm hỗ trợ đồng đẳng + điểm sự kiện + điểm theo ban + điểm chuyên cần + điểm riêng − điểm trừ
             {total.some(row => row.monthlyAdjustment !== undefined) && " + điểm đối chiếu tháng"}
           </strong>
           <span>
             A = {formatScore(rule.A)} · B = {formatScore(rule.B)} · C = {formatScore(rule.C)} · D = {formatScore(rule.D ?? 0)} · E = {formatScore(rule.E)}
           </span>
           <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+          <span>{attendanceCreditPolicy}</span>
+          <span>{attendanceAssignmentPolicy}</span>
           <span>{bulletinScorePolicy}</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
@@ -2756,8 +2758,7 @@ export default function Workspace() {
       <>
         <ScorePageHeader title="Điểm tháng" actions={<>
           {monthSelect}
-          <Button variant="secondary" onClick={() => openPointEntry("add")}>Cộng điểm</Button>
-          <Button variant="danger" onClick={() => openPointEntry("deduct")}>Trừ điểm</Button>
+          <Button variant="secondary" onClick={openPointEntry}>Ghi điểm</Button>
           {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
             onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
           <Button disabled={busy} onClick={exportReport}>
@@ -2777,7 +2778,7 @@ export default function Workspace() {
     const id = uid();
     setModal({
       title: "Thêm tiêu chí",
-      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Cộng điểm",
+      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Ghi điểm → Tiêu chí và lịch sử",
       content: <form onSubmit={event => {
         const fields = getForm(event);
         const pointsPerOccurrence = parseScoreInput(fields.pointsPerOccurrence);
@@ -2851,6 +2852,8 @@ export default function Workspace() {
           <div className="formula-bar">
             <strong>Điểm chuyên cần</strong>
             <span>{attendanceScoreFormula}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
+            <span>{attendanceCreditPolicy}</span>
+            <span>{attendanceAssignmentPolicy}</span>
             <span>{bulletinScorePolicy}</span>
           </div>
         </section>

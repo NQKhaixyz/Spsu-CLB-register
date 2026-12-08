@@ -5,11 +5,14 @@ import {
   activityUnitPoints,
   creditedActivities,
   attendanceScoreFormula,
+  attendanceCreditPolicy,
+  attendanceAssignmentPolicy,
   attendanceScoreLabel,
   attendanceScorePoints,
   attendanceScoreCapAdjustment,
   attendanceScoreMonthlyLimit,
   eventForActivity,
+  eventLatePenalty,
   registrationStatusLabel,
 } from "./activity";
 import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
@@ -236,6 +239,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     const reason = ("reason" in row ? row.reason : "updatedBy" in row ? row.note :
       row.kind === "event" && row.contributionPoints !== undefined ? row.decision : undefined)?.trim();
     addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, row.date, "time" in row ? row.time : undefined);
+    if (row.kind === "event" && "late" in row && row.late) {
+      addReason(row.memberId, "Đi muộn", -eventLatePenalty(club, row), activityHeading(row), row.date);
+    }
   }
   for (const record of club.assignmentActivityRecords ?? []) {
     if (record.month !== month || hidden.has(record.memberId)) continue;
@@ -384,15 +390,16 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const event = eventForActivity(club, r);
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
         (r.kind === "special" && r.points !== undefined);
-      const state = "source" in r && r.source === "bulletin" ? "Chốt xác nhận cuối tháng"
+      const state = "source" in r && r.source === "bulletin" ? r.provisional ? "Điểm bảng tin tạm tính" : "Chốt xác nhận cuối tháng"
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
-        : r.kind === "deduction" ? "BĐH trừ điểm" : "status" in r ? registrationStatusLabel(r) : "BĐH nhập";
+        : r.kind === "deduction" ? "automaticEventAbsence" in r && r.automaticEventAbsence ? "Tự động ghi vắng" : "BĐH trừ điểm"
+        : "status" in r ? registrationStatusLabel(r) + ("late" in r && r.late ? " · Đi muộn" : "") : "BĐH nhập";
       const actor = "reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined;
       const enteredAt = "updatedAt" in r ? Date.parse(r.updatedAt) : "createdAt" in r ? Date.parse(r.createdAt) : NaN;
       const enteredLocal = Number.isFinite(enteredAt) ? vietnamInputTime(enteredAt) : "";
       return [
         r.week, dateLabel(r.date, true), member(r.memberId)?.studentId ?? "", member(r.memberId)?.name ?? "",
-        activityHeading(r), fixedPoints ? "" : r.quantity,
+        activityHeading(r), "absenceRounds" in r && r.kind === "deduction" ? r.absenceRounds ?? "" : fixedPoints ? "" : r.quantity,
         fixedPoints || event?.scoringMode === "contribution" ? "" : activityUnitPoints(club, r),
         activityPointsFor(club, r), state, "reason" in r ? r.reason : r.note,
         actor ? member(actor)?.name ?? "" : "", "decision" in r ? r.decision ?? "" : "",
@@ -408,7 +415,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["A", rule.A, "Cộng cho mỗi ca đã trực và được xác minh"],
       ["B", rule.B, "Trừ cho mỗi ca trực vắng không phép"],
       ["C", rule.C, "Trừ cho mỗi buổi họp vắng không phép đã chốt"],
-      ["D", rule.D ?? 0, "Trừ mỗi lượt BĐH tích Đến muộn trên lịch đã công bố"],
+      ["D", rule.D ?? 0, "Trừ mỗi lượt trực được tích Đến muộn. Đi muộn sự kiện mặc định trừ gấp đôi điểm cộng của sự kiện."],
       ["Tham gia họp", rule.E, "Cộng theo ngày họp"],
       ...(rule.F === undefined ? [] : [["Tham gia họp sau khi xin vắng có phép", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
@@ -421,7 +428,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicy],
+      [bulletinScoreLabel, "Tạm tính, chốt cuối tháng", bulletinScorePolicy],
+      ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
+      [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
       [attendanceScoreLabel, attendanceScoreFormula, `Tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],
       ["Điểm trừ", "Nhập trực tiếp", "BĐH nhập số điểm trừ và lý do. Khoản đang có hiệu lực được tính vào tuần và tháng của ngày ghi nhận"],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[

@@ -1,4 +1,5 @@
 import { waitingRoomExpired } from "./game-room-timeout";
+import { secureGameIndex as secureDraw } from "./game-random";
 
 export const MYSTERY_TILE_COUNT = 12;
 export const MYSTERY_ROOM_CAPACITY = 6;
@@ -121,14 +122,6 @@ export function parseMysteryCommand(raw: unknown): MysteryCommand {
     "Thao tác không hợp lệ",
   );
   return { ...command, kind: data.kind };
-}
-
-function secureDraw(limit: number) {
-  const value = new Uint32Array(1);
-  const range = 2 ** 32;
-  const cutoff = range - range % limit;
-  do { crypto.getRandomValues(value); } while (value[0] >= cutoff);
-  return value[0] % limit;
 }
 
 function selectRandom<T>(choices: readonly T[], random: MysteryDraw) {

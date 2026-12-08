@@ -194,6 +194,8 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const activityRule = readAssignmentActivityRule(data.activityRule === undefined ? existing?.activityRule : data.activityRule, recipients);
   const gradedOn = club.assignmentActivityRecords?.find(row => row.assignmentId === id)?.month;
   requireAssignment(!gradedOn || gradedOn === activityRule?.month, "Bài đã ghi điểm. Giữ hình thức chấm và tháng áp dụng.");
+  const changedActivityRule = !!existing && !!activityRule && JSON.stringify(existing.activityRule) !== JSON.stringify(activityRule);
+  requireAssignment(!gradedOn || !changedActivityRule || canChangeMonthlyScore(gradedOn, today(new Date(at))), "Điểm tháng đã khóa.", 409);
   requireAssignment(!activityRule?.missingPenalty || assignmentDeadline({ dueOn, dueAt }) !== undefined,
     "Đặt hạn nộp để tính điểm không nộp bài.");
   if (existing && !editing) {
@@ -254,6 +256,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
       notice.kind !== "activity" || notice.target.area !== "assignment" || notice.target.assignmentId !== id ||
       (recipients.includes(notice.memberId) && notice.createdAt <= at));
     Object.assign(existing, fields, { publishedAt: draft ? undefined : existing.publishedAt ?? visibleFrom, version: (existing.version ?? 0) + 1 });
+    if (changedActivityRule) recalculateAssignmentActivityGrades(club, existing, actor.id, at);
   } else {
     (club.clubAssignments ??= []).push({ id, ...fields, createdAt: at, publishedAt: draft ? undefined : visibleFrom,
       assignedBy: actor.id, submissions: [] });
@@ -351,13 +354,15 @@ export function returnAssignmentActivityGrade(club: Club, actor: Member, data: R
   requireAssignment(!submission || (typeof errors === "number" && Number.isSafeInteger(errors) && errors >= 0 && errors <= 10_000),
     "Nhập số lỗi nguyên từ 0 đến 10.000.");
   const due = assignmentDeadline(work);
+  requireAssignment(data.deduct === undefined || typeof data.deduct === "boolean", "Chọn trạng thái trừ điểm hợp lệ.");
   const result = previewAssignmentActivity(rule, memberId, { submitted: !!submission,
-    late: !!submission && due !== undefined && submission.submittedAt >= due, errors: typeof errors === "number" ? errors : undefined });
+    late: !!submission && due !== undefined && submission.submittedAt >= due, errors: typeof errors === "number" ? errors : undefined,
+    deduct: data.deduct === true });
   const feedback = boundedText(data.feedback, assignmentLimits.feedback, "Nhận xét");
   const records = club.assignmentActivityRecords ??= [];
   let record = records.find(row => row.assignmentId === work.id && row.memberId === memberId);
   const previous = record?.history.at(-1);
-  if (previous?.points === result.points && previous.reason === result.reason && previous.errors === result.errors &&
+  if (previous?.points === result.points && previous.reason === result.reason && previous.errors === result.errors && previous.deduct === result.deduct &&
       previous.feedback === feedback && previous.submissionId === submission?.id) return;
   requireAssignment(data.version === (record?.history.length ?? 0), "Kết quả vừa được người khác cập nhật. Mở lại phần chấm.", 409);
   if (!record) {
@@ -371,6 +376,39 @@ export function returnAssignmentActivityGrade(club: Club, actor: Member, data: R
     body: work.title + " · " + assignmentActivityReason[result.reason],
     target: { area: "assignment", assignmentId: work.id },
   }], at);
+}
+
+function recalculateAssignmentActivityGrades(club: Club, work: ClubAssignment, reviewerId: string, at: number) {
+  const rule = work.activityRule;
+  if (!rule) return;
+  const submissions = new Map(submissionReceipts(club, work).map(row => [row.id, row]));
+  const due = assignmentDeadline(work);
+  for (const row of club.assignmentActivityRecords ?? []) {
+    const previous = row.history.at(-1);
+    if (row.assignmentId !== work.id || !previous) continue;
+    const submission = previous.submissionId && submissions.get(previous.submissionId);
+    const result = previewAssignmentActivity(rule, row.memberId, {
+      submitted: !!previous.submissionId || previous.errors !== undefined,
+      late: submission ? due !== undefined && submission.submittedAt >= due : previous.reason === "late",
+      errors: previous.errors, deduct: previous.deduct ?? true,
+    });
+    if (result.points === previous.points && result.reason === previous.reason) continue;
+    const delta = (Math.round(result.points * 100) - Math.round(previous.points * 100)) / 100;
+    row.history.push({ ...previous, ...result, at, reviewerId, delta, rateChange: true });
+  }
+}
+
+export function applyDecemberAssignmentRates(club: Club, at: number) {
+  if (club.decemberAssignmentRatesApplied || today(new Date(at)) < "2026-12-08") return false;
+  for (const work of club.clubAssignments ?? []) {
+    const rule = work.activityRule;
+    if (!rule || rule.month !== cbhtActivityRule.month || (rule.bonus === cbhtActivityRule.bonus && rule.perError === cbhtActivityRule.perError)) continue;
+    work.activityRule = { ...rule, bonus: cbhtActivityRule.bonus, perError: cbhtActivityRule.perError };
+    work.version = (work.version ?? 0) + 1;
+    recalculateAssignmentActivityGrades(club, work, "", at);
+  }
+  club.decemberAssignmentRatesApplied = true;
+  return true;
 }
 
 export function requestAssignmentRevision(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {

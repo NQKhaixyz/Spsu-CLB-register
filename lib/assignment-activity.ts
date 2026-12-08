@@ -14,13 +14,14 @@ export type AssignmentActivityRule = {
 };
 
 export const cbhtActivityRule = {
-  month: "2026-12", perError: 0.25, maxDeduction: 2.5, bonus: 0.25, missingPenalty: 2.5, latePenalty: 2.5,
+  month: "2026-12", perError: 0.25, maxDeduction: 2.5, bonus: 0.5, missingPenalty: 2.5, latePenalty: 2.5,
 } as const;
 
 export type AssignmentActivityResult = {
   points: number;
   reason: "reviewed" | "late" | "missing" | "excusedMissing";
   errors?: number;
+  deduct?: boolean;
 };
 
 export type AssignmentActivityChange = AssignmentActivityResult & {
@@ -29,6 +30,7 @@ export type AssignmentActivityChange = AssignmentActivityResult & {
   at: number;
   reviewerId: string;
   delta: number;
+  rateChange?: true;
 };
 
 export type AssignmentActivityRecord = {
@@ -50,16 +52,16 @@ export const assignmentActivityReason = {
 };
 
 export function previewAssignmentActivity(rule: AssignmentActivityRule, memberId: string, options: {
-  submitted: boolean; late?: boolean; errors?: number;
+  submitted: boolean; late?: boolean; errors?: number; deduct?: boolean;
 }): AssignmentActivityResult {
-  const { submitted, late, errors = 0 } = options;
+  const { submitted, late, errors = 0, deduct = false } = options;
   if (!submitted) return rule.missingExempt.includes(memberId)
-    ? { points: 0, reason: "excusedMissing" }
-    : { points: -rule.missingPenalty || 0, reason: "missing" };
-  if (late && !rule.lateExempt.includes(memberId)) return { points: -rule.latePenalty || 0, errors, reason: "late" };
+    ? { points: 0, deduct, reason: "excusedMissing" }
+    : { points: deduct ? -rule.missingPenalty || 0 : 0, deduct, reason: "missing" };
+  if (deduct && late && !rule.lateExempt.includes(memberId)) return { points: -rule.latePenalty || 0, errors, deduct, reason: "late" };
   return {
-    points: errors ? -Math.min(Math.round(rule.perError * 100) * errors, Math.round(rule.maxDeduction * 100)) / 100 || 0 : rule.bonus,
-    errors, reason: "reviewed",
+    points: !errors ? rule.bonus : deduct ? -Math.min(Math.round(rule.perError * 100) * errors, Math.round(rule.maxDeduction * 100)) / 100 || 0 : 0,
+    errors, deduct, reason: "reviewed",
   };
 }
 

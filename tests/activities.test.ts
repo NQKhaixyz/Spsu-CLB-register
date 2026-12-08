@@ -66,6 +66,75 @@ test("Monthly point entry accepts dates in a closed week and exports each dated 
   assert.throws(() => applyAction(club, admin, "deductPoints", deduction), /Tháng này đã khóa/);
 });
 
+test("Signed point entry routes each amount by sign and keeps the exact reason", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-08T10:15:00+07:00") });
+  const club = fixture();
+  const fields = { memberId: "a1", month: "2026-12", date: "2026-12-08", time: "08:50", reason: "Điều chỉnh ngoài bảng" };
+  const add = { ...fields, id: "signed-adding-01", points: 0.5 };
+  const deduct = { ...fields, id: "signed-deduct-01", points: -0.25 };
+  applyAction(club, admin, "recordSignedPoints", add);
+  applyAction(club, admin, "recordSignedPoints", add);
+  applyAction(club, admin, "recordSignedPoints", deduct);
+  assert.equal(club.manualActivities?.length, 1);
+  assert.equal(club.manualActivities?.[0].note, fields.reason);
+  assert.equal(club.pointDeductions?.[0].reason, fields.reason);
+  assert.equal(scoreFor(club, "a1", fields.month).points, 0.25);
+  assert.throws(() => applyAction(club, admin, "recordSignedPoints", { ...add, points: -0.5 }), /đã dùng mã/);
+  assert.throws(() => applyAction(club, admin, "recordSignedPoints", { ...add, points: 0 }), /khác 0/);
+});
+
+test("Unapproved event registrations become absences by round while late attendance is charged in the late column", async t => {
+  const before = Date.parse("2026-12-08T10:00:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: before });
+  const club = fixture();
+  const another = { ...user, userId: "other-activity", displayName: "Other" };
+  const eventId = "automatic-absence-rounds";
+  applyAction(club, admin, "createEvent", { ...eventData(eventId, 1), name: "Điểm danh sự kiện", startTime: "08:00", endTime: "11:00",
+    scoringMode: "perRound", absencePointsPerRound: 0.25 });
+  for (const identity of [user, another]) applyAction(club, identity, "registerEvent", { eventId });
+  applyAction(club, admin, "saveEventRounds", { eventId, memberId: "a1", quantity: 1, previousQuantity: 0 });
+  const event = club.events![0];
+  const row = memberEventRegistrations(club, event.id, "a1")[0];
+  const details = { id: row.id, previousResult: eventMemberResultVersion(event, [row]), late: true };
+  assert.throws(() => applyAction(club, user, "setEventAttendanceDetails", details), /Chỉ BĐH/);
+  applyAction(club, admin, "setEventAttendanceDetails", details);
+  assert.equal(scoreFor(club, "a1", "2026-12").attendancePoints.lateCount, -2);
+  assert.equal(scoreFor(club, "a1", "2026-12").lateCount, 1);
+  assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.event, 1);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
+  assert.equal(eventAbsenceDeduction(club, event.id, "a2"), undefined);
+  const after = Date.parse("2026-12-08T11:01:00+07:00");
+  t.mock.timers.setTime(after);
+  settleEndedEventRegistrations(club, after);
+  const absentRows = memberEventRegistrations(club, event.id, "a2");
+  const absent = () => eventAbsenceDeduction(club, event.id, "a2");
+  assert.equal(absent()?.absenceRounds, 1);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.25);
+  const amend = (absenceRounds: number) => applyAction(club, admin, "setEventAttendanceDetails", {
+    id: absentRows[0].id, absenceRounds, reason: "Điều chỉnh lượt vắng", previousResult: eventMemberResultVersion(event, absentRows),
+  });
+  amend(3);
+  assert.equal(absent()?.absenceRounds, 3);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.75);
+  amend(0);
+  assert.equal(absent(), undefined);
+  amend(2);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.5);
+  assert.equal(club.pointDeductions?.length ?? 0, 0);
+  applyAction(club, admin, "saveEventRounds", { eventId, memberId: "a2", quantity: 1, previousQuantity: 0,
+    previousResult: eventMemberResultVersion(event, absentRows), reason: "Xác nhận tham gia" });
+  assert.equal(absent(), undefined);
+  assert.equal(scoreFor(club, "a2", "2026-12").points, 1);
+  const { buffer } = await makeReport(club, "2026-12");
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer as Parameters<typeof book.xlsx.load>[0]);
+  const scores = book.getWorksheet("Điểm")!;
+  const headings = scores.getRow(3).values as string[];
+  const first = scores.getRows(4, scores.rowCount)!.find(row => row.getCell(2).value === "ACT001")!;
+  assert.equal(first.getCell(headings.indexOf("Điểm trừ đi muộn")).value, 2);
+  assert.match(String(first.getCell(headings.indexOf("Lý do")).value), /Đi muộn.*Điểm danh sự kiện/);
+});
+
 test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
   const club = fixture();
   const criterion = { id: "custom-peer-support", name: "Hỗ trợ đồng đẳng", pointsPerOccurrence: 0.5, startsOn: "2026-12-07" };

@@ -1,4 +1,5 @@
 import type { Club } from "./club";
+import { secureGameIndex } from "./game-random";
 import type { CreditHistoryKind, CreditMovement, PendingCreditEntry, StoredCreditDebtKind } from "./credit-history";
 import { recordCreditDebt, recordCreditEntry } from "./credit-history";
 import { activeSharingPeriod, type SharingPeriod } from "./sharing-types";
@@ -1722,7 +1723,7 @@ export function applyBaccaratDeal(
   memberId: string,
   command: BaccaratCommand,
   at: number,
-  drawIndex = drawUniformIndex,
+  drawIndex = secureGameIndex,
 ): BaccaratRoundResult {
   const member = club.members.find(item => item.id === memberId && item.active);
   if (!member || !canReceiveCredits(club, member))
@@ -1749,7 +1750,7 @@ export function applyBaccaratDeal(
     throw new GameRuleError("Tổng thưởng tối đa vượt giới hạn ví hạt dẻ");
 
   const shoe = ensureBaccaratShoe(games, drawIndex);
-  const outcome = dealBaccaratHand(shoe.cards);
+  const outcome = dealBaccaratHand(shoe.cards, drawIndex);
   const resolution = resolveBaccaratBets(command.bets, outcome);
 
   shoe.roundSeq += 1;
@@ -1841,7 +1842,7 @@ export function baccaratNeedsTick(games: GamesState | undefined, now: number, on
   return now >= table.phaseEndsAt;
 }
 
-export function tickBaccaratTable(club: Club, now: number, drawIndex = drawUniformIndex): boolean {
+export function tickBaccaratTable(club: Club, now: number, drawIndex = secureGameIndex): boolean {
   const games = club.games ??= { rooms: [], wallets: Object.create(null) as GamesState["wallets"] };
   const existed = !!games.baccaratTable;
   const table = ensureBaccaratTable(games, now, drawIndex);
@@ -1856,7 +1857,7 @@ export function tickBaccaratTable(club: Club, now: number, drawIndex = drawUnifo
         table.cards = shuffleBaccaratShoe(drawIndex);
         table.history = [];
       }
-      const outcome = dealBaccaratHand(table.cards);
+      const outcome = dealBaccaratHand(table.cards, drawIndex);
       const summary = baccaratZoneSummary(table.bets);
       const settledBets: Record<string, BaccaratSettledBet> = {};
       const roundWinners: { round: number; name: string; netCents: number; winner: BaccaratSide }[] = [];
@@ -1967,7 +1968,7 @@ export function tickBaccaratTable(club: Club, now: number, drawIndex = drawUnifo
   return changed;
 }
 
-export function settleExpiredBaccaratTable(club: Club, now: number, drawIndex = drawUniformIndex) {
+export function settleExpiredBaccaratTable(club: Club, now: number, drawIndex = secureGameIndex) {
   return baccaratNeedsTick(club.games, now, true) && tickBaccaratTable(club, now, drawIndex);
 }
 
@@ -1976,7 +1977,7 @@ export function applyBaccaratLiveBets(
   member: { id: string; name: string },
   command: BaccaratLiveCommand,
   now: number,
-  drawIndex = drawUniformIndex,
+  drawIndex = secureGameIndex,
 ) {
   tickBaccaratTable(club, now, drawIndex);
   const memberRecord = club.members.find(item => item.id === member.id && item.active);
@@ -2079,7 +2080,7 @@ export function baccaratLiveView(club: Club, memberId: string, revision: number,
 }
 
 export function drawCoinSide(): CoinSide {
-  return COIN_SIDES[crypto.getRandomValues(new Uint8Array(1))[0] % COIN_SIDES.length];
+  return COIN_SIDES[secureGameIndex(COIN_SIDES.length)];
 }
 
 export function applyCoinFlip(club: Club, memberId: string, command: CoinFlipCommand, side: CoinSide, at: number): CoinFlip {
@@ -2122,25 +2123,16 @@ export function wheelFactorForRoll(roll: number): WheelFactor {
   return WHEEL_FACTORS[roll];
 }
 
-function drawUniformIndex(buckets: number) {
-  const sample = new Uint32Array(1);
-  const uniformLimit = Math.floor(2 ** 32 / buckets) * buckets;
-  do {
-    crypto.getRandomValues(sample);
-  } while (sample[0] >= uniformLimit);
-  return sample[0] % buckets;
-}
-
 export function drawWheelFactor(): WheelFactor {
-  return wheelFactorForRoll(drawUniformIndex(WHEEL_FACTORS.length));
+  return wheelFactorForRoll(secureGameIndex(WHEEL_FACTORS.length));
 }
 
 export function drawHammerPercent() {
-  return drawUniformIndex(hammerMaxPercent + 1);
+  return secureGameIndex(hammerMaxPercent + 1);
 }
 
 export function drawBlackjackDeck(decks = 1) {
-  return shuffleBlackjackDeck(drawUniformIndex, decks);
+  return shuffleBlackjackDeck(secureGameIndex, decks);
 }
 
 function blackjackHeadroomPerCredit(club: Club, memberId: string, payout: number) {

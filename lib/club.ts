@@ -220,6 +220,7 @@ export type Club = {
   peerSupportRestored?: { previouslyRetired: boolean };
   monthlyScoreAdjustments?: MonthlyScoreAdjustment[];
   assignmentActivityRecords?: AssignmentActivityRecord[];
+  decemberAssignmentRatesApplied?: true;
   cityGame?: CityState;
   days: number[];
   peoplePerShift?: number;
@@ -709,15 +710,15 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const completed = duties.filter(({ assignment }) => assignment.result === "completed").length;
   const missedDuties = duties.filter(({ assignment }) => assignment.result === "unexcused");
   const dutyMissed = missedDuties.length;
-  const lateCount = duties.filter(({ assignment }) => isChargeableLate(assignment)).length;
-  const lateDeduction = duties.reduce((sum, { assignment, date }) => sum + latePenaltyFor(assignment, rule, member, date), 0);
+  const { eventLateCount, eventLatePoints, ...activities } = activityScoreFor(club, memberId, month, false, onlyWeek, activityIndex);
+  const lateCount = duties.filter(({ assignment }) => isChargeableLate(assignment)).length + eventLateCount;
+  const lateDeduction = duties.reduce((sum, { assignment, date }) => sum + latePenaltyFor(assignment, rule, member, date), eventLatePoints);
   const missedMeetings = entries.filter(({ week, outcome }) => meetingAbsence(week.closed, outcome));
   const meetingMissed = missedMeetings.length;
   const attended = entries.filter(
     ({ week, entry }) => (week.closed || meetingSlipPolicyApplies(week.meetingDate)) && isMeetingPresent(week, entry),
   ).length;
   const passed = entries.filter(({ week, entry }) => meetingPass(entry, week.meetingDate)).length;
-  const activities = activityScoreFor(club, memberId, month, false, onlyWeek, activityIndex);
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
@@ -1022,7 +1023,7 @@ export function demoClub(ownerId: string, owner?: Member): Club {
   return club;
 }
 
-export type WeeklyScore = ReturnType<typeof activityScoreFor> & {
+export type WeeklyScore = Omit<ReturnType<typeof activityScoreFor>, "eventLateCount" | "eventLatePoints"> & {
   week: string;
   memberId: string;
   completed: number;

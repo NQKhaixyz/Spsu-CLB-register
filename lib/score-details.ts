@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreMonthlyLimit, eventForActivity, indexActivityScores } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreMonthlyLimit, eventForActivity, eventLatePenalty, indexActivityScores } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -48,6 +48,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
       add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
     } else if (row.kind === "event") {
       if (row.quantity > 0) add(label, points, row.date, `Đã duyệt ${row.quantity} lượt`);
+      if ("late" in row && row.late) add(`Đi muộn · ${label}`, -eventLatePenalty(club, row), row.date);
     } else if (row.kind === "deduction" && "reason" in row) {
       const event = row.eventId && club.events?.find(item => item.id === row.eventId);
       add(event ? `Vắng sự kiện · ${event.name}` : `Điểm trừ${label === activityLabels.deduction ? "" : ` · ${label}`}`, points, row.date, row.reason);

@@ -181,20 +181,20 @@ export function shuffleBaccaratShoe(drawIndex: (count: number) => number, decks 
   return shoe;
 }
 
-function drawCard(shoe: BaccaratCard[]) {
-  const card = shoe.shift();
-  if (!card) throw new BaccaratError("Hộp bài Baccarat vừa hết lá, vui lòng chia lại", 500);
-  return card;
-}
-
 /**
  * Official Macau / Punto Banco 3rd-card drawing rules.
  */
-export function dealBaccaratHand(shoe: BaccaratCard[]): BaccaratHandOutcome {
-  const p1 = drawCard(shoe);
-  const b1 = drawCard(shoe);
-  const p2 = drawCard(shoe);
-  const b2 = drawCard(shoe);
+export function dealBaccaratHand(shoe: BaccaratCard[], drawIndex: (count: number) => number = () => 0): BaccaratHandOutcome {
+  function drawCard() {
+    if (!shoe.length) throw new BaccaratError("Hộp bài Baccarat vừa hết lá, vui lòng chia lại", 500);
+    const index = drawIndex(shoe.length);
+    if (!Number.isInteger(index) || index < 0 || index >= shoe.length) throw new RangeError("Invalid Baccarat draw");
+    return shoe.splice(index, 1)[0];
+  }
+  const p1 = drawCard();
+  const b1 = drawCard();
+  const p2 = drawCard();
+  const b2 = drawCard();
 
   const playerCards: BaccaratCard[] = [p1, p2];
   const bankerCards: BaccaratCard[] = [b1, b2];
@@ -209,7 +209,7 @@ export function dealBaccaratHand(shoe: BaccaratCard[]): BaccaratHandOutcome {
   if (!natural) {
     let playerThirdValue: number | null = null;
     if (playerPoints <= 5) {
-      const p3 = drawCard(shoe);
+      const p3 = drawCard();
       playerCards.push(p3);
       playerThirdValue = baccaratCardPoints(p3);
       playerPoints = baccaratHandPoints(playerCards);
@@ -231,7 +231,7 @@ export function dealBaccaratHand(shoe: BaccaratCard[]): BaccaratHandOutcome {
     }
 
     if (bankerDraws) {
-      bankerCards.push(drawCard(shoe));
+      bankerCards.push(drawCard());
       bankerPoints = baccaratHandPoints(bankerCards);
     }
   }

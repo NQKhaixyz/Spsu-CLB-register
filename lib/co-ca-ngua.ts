@@ -1,4 +1,5 @@
 import { waitingRoomExpired } from "./game-room-timeout";
+import { secureGameIndex } from "./game-random";
 
 export class LudoError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -227,12 +228,7 @@ export type LudoFunds = {
   finish(room: LudoRoom, winnerId: string | undefined): LudoSettlement | void;
 };
 
-export function ludoRandom(max: number) {
-  const sample = new Uint32Array(1);
-  const maxEven = Math.floor(2 ** 32 / max) * max;
-  do crypto.getRandomValues(sample); while (sample[0] >= maxEven);
-  return sample[0] % max;
-}
+export const ludoRandom = secureGameIndex;
 
 const roomPattern = /^[A-HJ-NP-Z2-9]{6}$/;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -426,14 +422,12 @@ function isThreatened(room: Pick<LudoRoom, "players">, player: LudoPlayer, pos: 
   return false;
 }
 
-export function chooseLudoBotMove(room: Pick<LudoRoom, "players">, playerIndex: number, dice: number): LudoMoveOption | null {
+export function chooseLudoBotMove(room: Pick<LudoRoom, "players">, playerIndex: number, dice: number,
+  draw?: (count: number) => number): LudoMoveOption | null {
   const options = ludoLegalMoves(room, playerIndex, dice);
   if (!options.length) return null;
   const player = room.players[playerIndex];
-  let best = options[0];
-  let bestScore = -Infinity;
-
-  for (const option of options) {
+  const scored = options.map(option => {
     let score = 0;
     if (option.kind === "kick" && option.kicked) {
       const targetPlayer = room.players.find(p => p.id === option.kicked!.playerId);
@@ -450,12 +444,12 @@ export function chooseLudoBotMove(room: Pick<LudoRoom, "players">, playerIndex: 
       score += 40;
     }
     if (option.fromPos >= 0) score += option.fromPos * 0.2;
-    if (score > bestScore) {
-      bestScore = score;
-      best = option;
-    }
-  }
-  return best;
+    return { option, score };
+  });
+  const best = scored.reduce((highest, item) => item.score > highest.score ? item : highest);
+  if (!draw) return best.option;
+  const choices = scored.filter(item => item.score >= best.score - 12);
+  return choices.length > 1 ? choices[draw(choices.length)].option : best.option;
 }
 
 function nextActiveTurn(room: LudoRoom, fromIndex: number) {
@@ -723,7 +717,7 @@ export function tickLudoRoom(room: LudoRoom, now: number, draw = ludoRandom, fun
         if (auto) executeMove(room, room.turn, auto, deadline, funds);
       }
     } else if (room.step === "move" && room.dice !== undefined) {
-      const auto = chooseLudoBotMove(room, room.turn, room.dice);
+      const auto = chooseLudoBotMove(room, room.turn, room.dice, player.bot ? draw : undefined);
       if (auto) executeMove(room, room.turn, auto, deadline, funds);
       else advanceTurn(room, deadline);
     }

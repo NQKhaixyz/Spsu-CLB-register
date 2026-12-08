@@ -2,6 +2,7 @@ import { addDays, adminMemberIds, dutyLocationFor, rosterAssignments, today, wee
 import { committeeLabels, memberCommitteeNames } from "./committees";
 import { isDesignatedAdministrator, withClubAccountAccess } from "./access";
 import { bulletinView } from "./bulletin";
+import { bulletinScoresForReport } from "./bulletin-score";
 import { rankScoreRows } from "./score-ranks";
 import { memberFeedbackView } from "./feedback";
 import { clubFormsFor } from "./club-forms";
@@ -164,7 +165,8 @@ export function workspaceView(
     games: _games, cityGame: _cityGame, roundEventNoticesSince: _roundNoticesSince,
     dismissedNoticeIds: _dismissedNoticeIds, creditSharingSince: _creditSharingSince, decemberCreditReset: _decemberCreditReset,
     forms: _forms, formTemplates: _formTemplates, clubAssignments: _clubAssignments,
-    bulletinMonthScores, ...visibleClub } = club;
+    bulletinMonthScores: _settledBulletinScores, ...visibleClub } = club;
+  const bulletinMonthScores = isAdmin ? bulletinScoresForReport(club, now) : undefined;
   const reportClub = isAdmin && bulletinMonthScores ? { ...visibleClub, bulletinMonthScores } : visibleClub;
   const view = currentTerminology({ club: reportClub, me, isAdmin: !!isAdmin, setup: !me,
     identity: { name: isAdmin ? me!.name : user.displayName, email: user.email }, revision, weeklyScores, monthlyAvatarRanks, currentMonthScores,

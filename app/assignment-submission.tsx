@@ -145,11 +145,12 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
 }) {
   const previous = work.activityScores?.find(row => row.memberId === memberId);
   const [errors, setErrors] = useState(() => previous?.errors === undefined ? "" : String(previous.errors));
+  const [deduct, setDeduct] = useState(() => previous?.deduct ?? !!previous);
   const [error, setError] = useState("");
   const rule = work.activityRule!;
   const count = errors.trim() ? Number(errors) : NaN;
   const ready = !submission || (Number.isInteger(count) && count >= 0 && count <= 10_000);
-  const preview = ready ? previewAssignmentActivity(rule, memberId, { submitted: !!submission, late: submission?.late, errors: count }) : undefined;
+  const preview = ready ? previewAssignmentActivity(rule, memberId, { submitted: !!submission, late: submission?.late, errors: count, deduct }) : undefined;
   const delta = preview ? Math.round((preview.points - (previous?.points ?? 0)) * 100) / 100 : undefined;
   const signed = (value: number) => (value > 0 ? "+" : "") + formatScore(value);
 
@@ -162,7 +163,7 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
         {!!previous?.history?.length && <details className="advanced-form-settings">
           <summary>Lịch sử ghi điểm</summary>
           <ul className="assignment-review-audit">{previous.history.map((entry, index) => <li key={index}>
-            <strong>{signed(entry.points)} điểm</strong> · {assignmentActivityReason[entry.reason]}
+            <strong>{signed(entry.points)} điểm</strong> · {entry.rateChange ? "Cập nhật hệ số" : assignmentActivityReason[entry.reason]}
             {entry.errors === undefined ? "" : ` · ${entry.errors} lỗi`} ·
             {notificationClock.format(entry.at)}{entry.reviewerId && <> · <MemberName memberId={entry.reviewerId} /></>}
             {entry.feedback && <p className="assignment-text">{entry.feedback}</p>}
@@ -174,13 +175,15 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
         if (!work.canGradeActivity || !preview) return;
         const fields = new FormData(event.currentTarget);
         if (await onAction("returnAssignmentActivityGrade", {
-          id: work.id, memberId, submissionId: submission?.id ?? null, errors: submission ? count : undefined,
+          id: work.id, memberId, submissionId: submission?.id ?? null, errors: submission ? count : undefined, deduct,
           feedback: fields.get("feedback"), version: previous?.version ?? 0, assignmentVersion: work.version ?? 0,
         }, "Đã ghi điểm bài tập", false, setError)) onClose();
       }}>
         {submission && <Field label="Số lỗi sai">
           <input type="number" min={0} max={10000} step={1} required value={errors} onChange={event => setErrors(event.currentTarget.value)} />
         </Field>}
+        <label className="work-keep-file"><input type="checkbox" checked={deduct}
+          onChange={event => setDeduct(event.currentTarget.checked)} /> Trừ điểm</label>
         <Field label="Nhận xét">
           <textarea name="feedback" rows={4} defaultValue={previous?.feedback} maxLength={assignmentLimits.feedback} />
         </Field>

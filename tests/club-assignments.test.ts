@@ -3,7 +3,7 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { cbhtActivityRule } from "../lib/assignment-activity";
-import { applyCurrentCbhtRule, assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
+import { applyCurrentCbhtRule, applyDecemberAssignmentRates, assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { closeWeek, createClub, newEntry, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { makeReport } from "../lib/excel";
@@ -121,18 +121,18 @@ test("CBHT grading previews exact deductions, confirms once and retains monthly 
   assignClubWork(club, admin, config, createdAt);
   const firstAttempt = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: deadline };
   recordAssignmentSubmission(club, first, draft.id, firstAttempt);
-  const target = { id: draft.id, memberId: first.id, submissionId: firstAttempt.id, version: 0, assignmentVersion: 0 };
+  const target = { id: draft.id, memberId: first.id, submissionId: firstAttempt.id, version: 0, assignmentVersion: 0, deduct: true };
   assert.throws(() => returnAssignmentActivityGrade(club, second, { ...target, errors: 0 }, deadline + 1), /không được chấm/);
   assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, memberId: second.id, submissionId: null }, createdAt + 1), /Chờ đến hạn/);
   returnAssignmentActivityGrade(club, other, { ...target, errors: 0, feedback: "Đủ yêu cầu" }, deadline + 1);
   returnAssignmentActivityGrade(club, other, { ...target, errors: 0, feedback: "Đủ yêu cầu" }, deadline + 2);
-  assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, 0.25);
+  assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, 0.5);
   assert.equal(scoreFor(club, first.id, "2026-11").assignmentActivityPoints, undefined);
   assert.equal(club.assignmentActivityRecords?.[0].history.length, 1);
   assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, errors: 3 }, deadline + 3), /vừa được người khác cập nhật/);
   returnAssignmentActivityGrade(club, other, { ...target, errors: 11, version: 1 }, deadline + 3);
   assert.equal(scoreFor(club, first.id, "2026-12").assignmentActivityPoints, -2.5);
-  assert.deepEqual(club.assignmentActivityRecords?.[0].history.map(row => row.delta), [0.25, -2.75]);
+  assert.deepEqual(club.assignmentActivityRecords?.[0].history.map(row => row.delta), [0.5, -3]);
   returnAssignmentActivityGrade(club, other, { ...target, memberId: second.id, submissionId: null }, deadline + 4);
   assert.equal(scoreFor(club, second.id, "2026-12").assignmentActivityPoints, -2.5);
   const secondAttempt = { ...firstAttempt, id: crypto.randomUUID(), operationId: crypto.randomUUID(), submittedAt: deadline + 5 };
@@ -153,6 +153,38 @@ test("CBHT grading previews exact deductions, confirms once and retains monthly 
   assert.equal(workspaceView(club, identity(first), 1).club.assignmentActivityRecords, undefined);
   assert.throws(() => returnAssignmentActivityGrade(club, other, { ...target, submissionId: secondAttempt.id, errors: 2, version: 3 },
     Date.parse("2027-01-15T00:00:00+07:00")), /đã khóa/);
+});
+
+test("Grading can record errors without a deduction and rate changes immediately recalculate posted scores", () => {
+  const { club, admin, first, second, draft } = fixture();
+  const config = { ...draft, activityRule: { ...cbhtActivityRule, bonus: 0.25, perError: 0.5 } };
+  assignClubWork(club, admin, config, createdAt);
+  const gradeOne = (memberId: string, errors: number, deduct: boolean) => {
+    const submission = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId, submittedAt: createdAt + 1 };
+    recordAssignmentSubmission(club, club.members.find(member => member.id === memberId)!, draft.id, submission);
+    const payload = { id: draft.id, memberId, submissionId: submission.id, errors, deduct, version: 0, assignmentVersion: 0 };
+    returnAssignmentActivityGrade(club, admin, payload, createdAt + 2);
+    return { ...payload, version: 1 };
+  };
+  const clean = gradeOne(first.id, 0, false);
+  const withErrors = gradeOne(second.id, 3, false);
+  const latest = (memberId: string) => club.assignmentActivityRecords!.find(record => record.memberId === memberId)!.history.at(-1)!;
+  assert.equal(latest(first.id).points, 0.25);
+  assert.equal(latest(second.id).points, 0);
+  assert.equal(latest(second.id).errors, 3);
+  const rollout = Date.parse("2026-12-08T10:00:00+07:00");
+  assert.equal(applyDecemberAssignmentRates(club, rollout), true);
+  assert.equal(applyDecemberAssignmentRates(club, rollout + 1), false);
+  assert.equal(latest(first.id).points, 0.5);
+  assert.equal(latest(first.id).rateChange, true);
+  assert.equal(latest(second.id).deduct, false);
+  returnAssignmentActivityGrade(club, admin, { ...withErrors, deduct: true, assignmentVersion: 1 }, rollout + 2);
+  assert.equal(latest(second.id).points, -0.75);
+  assignClubWork(club, admin, { ...config, version: 1, activityRule: { ...config.activityRule, bonus: 1, perError: 0.1 } }, rollout + 3, true);
+  assert.equal(latest(first.id).points, 1);
+  assert.equal(latest(second.id).points, -0.3);
+  assert.equal(latest(second.id).submissionId, withErrors.submissionId);
+  assert.equal(latest(first.id).submissionId, clean.submissionId);
 });
 
 test("Assignment formatting is preserved for recipients, survives a retry and can be removed on edit", () => {

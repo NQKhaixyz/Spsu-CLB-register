@@ -1,4 +1,5 @@
 import { waitingRoomExpired } from "./game-room-timeout";
+import { secureGameIndex } from "./game-random";
 
 export class TienLenError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -147,12 +148,7 @@ const botNames = ["Bé Cánh Cụt Bot", "Sóc Nâu AI", "Mèo Bông Bot"] as co
 const idleExpiry = 24 * 60 * 60_000;
 const finishedExpiry = 45 * 60_000;
 
-export function tienLenRandom(max: number) {
-  const sample = new Uint32Array(1);
-  const maxEven = Math.floor(2 ** 32 / max) * max;
-  do crypto.getRandomValues(sample); while (sample[0] >= maxEven);
-  return sample[0] % max;
-}
+export const tienLenRandom = secureGameIndex;
 
 export function tienLenCardPower(card: TienLenCard): number {
   return rankIndexMap[card.rank] * 4 + suitIndexMap[card.suit];
@@ -976,6 +972,15 @@ export function tienLenNeedsTick(room: TienLenRoom | undefined, now: number): bo
   return !!room && room.status === "playing" && room.deadline !== undefined && now >= room.deadline;
 }
 
+function chooseTienLenBotMove(room: TienLenRoom, hand: readonly TienLenCard[]) {
+  const { tableHand, mustInclude, variant } = room;
+  const preferred = findTienLenHint(hand, tableHand, mustInclude, variant);
+  if (!preferred || preferred.length === hand.length || mustInclude || tienLenRandom(2) === 0) return preferred;
+  const heldCard = tienLenCardId(preferred[tienLenRandom(preferred.length)]);
+  const alternate = findTienLenHint(hand.filter(card => tienLenCardId(card) !== heldCard), tableHand, mustInclude, variant);
+  return alternate?.length === preferred.length ? alternate : preferred;
+}
+
 export function tickTienLenRoom(room: TienLenRoom, now: number, funds?: TienLenFunds): boolean {
   let changed = false;
   let guard = 0;
@@ -991,11 +996,11 @@ export function tickTienLenRoom(room: TienLenRoom, now: number, funds?: TienLenF
     const at = room.deadline;
     changed = true;
     if (room.tableHand === null) {
-      const hint = findTienLenHint(player.hand, null, room.mustInclude, room.variant);
+      const hint = player.bot ? chooseTienLenBotMove(room, player.hand) : findTienLenHint(player.hand, null, room.mustInclude, room.variant);
       if (hint) executePlay(room, room.turn, hint, at, funds);
       else break;
     } else if (player.bot) {
-      const hint = findTienLenHint(player.hand, room.tableHand, room.mustInclude, room.variant);
+      const hint = chooseTienLenBotMove(room, player.hand);
       if (hint) executePlay(room, room.turn, hint, at, funds);
       else executePass(room, room.turn, at);
     } else {

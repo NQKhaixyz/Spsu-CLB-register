@@ -60,7 +60,7 @@ test("BĐH can choose each confirmation mode, and members receive only their con
   assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
 });
 
-test("Bảng tin adds signed monthly confirmation scores to attendance once and includes the reasons in exports", async () => {
+test("Bảng tin adds signed monthly confirmation scores to attendance once and includes the reasons in exports", async t => {
   const admin = member("admin", { role: "admin" });
   const all = member("all");
   const one = member("one");
@@ -98,8 +98,11 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
 
   const month = "2026-12";
   const cutoff = Date.parse("2027-01-01T00:00:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: cutoff - 1 });
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
-  assert.equal(scoreFor(club, all.id, month).points, 1);
+  assert.equal(scoreFor(club, all.id, month).points, 2);
+  assert.equal(scoreFor(club, three.id, month).points, 0);
+  assert.match(scoreDetails(club, all, { month }).lines[0].reason ?? "", /Tạm tính/);
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [
     { memberId: all.id, required: 9, confirmed: 9, points: 1 },
