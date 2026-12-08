@@ -313,7 +313,7 @@ export type GamesState = {
   mysterySettlements?: Record<string, StoredMysterySettlement>;
   creditHistorySince?: number;
   creditDebtHistorySince?: number;
-  debtClearReceipt?: { at: number; borrowers: number; clearedCents: string };
+  debtClearReceipt?: { operation?: string; at: number; borrowers: number; clearedCents: string };
   exchangeReceipts?: CreditExchangeReceipt[];
   loanOperations?: CreditLoanOperation[];
 };

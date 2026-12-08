@@ -4,8 +4,9 @@ import { allDailyQuestsCompleted, vietnamDayKey, type StoredDailyQuestState } fr
 
 const eventId = "nhiem-vu-hang-ngay-2026-12-01";
 const startDate = "2026-12-01";
-const endDate = "2026-12-04";
-const pointsPerDay = 1;
+const endDate = "2026-12-09";
+const pointsPerDay = 0.25;
+const description = "Hoàn thành tất cả nhiệm vụ hằng ngày để nhận 0,25 điểm sự kiện cho ngày đó. Từ 01 đến hết 09/12 theo giờ Việt Nam.";
 
 function eligibleMember(club: Club, memberId: string, day: string) {
   return club.members.some(member => member.id === memberId &&
@@ -39,7 +40,17 @@ export function awardDailyQuestEventPoint(club: Club, memberId: string, bucket: 
 
 export function publishDailyQuestEvent(club: Club, now: number) {
   const day = vietnamDayKey(now);
-  if (day < startDate || day > endDate || club.publishedDailyQuestEventId === eventId || club.demo) return false;
+  if (club.demo) return false;
+  const published = club.events?.find(event => event.id === eventId && event.dailyQuestEvent);
+  if (published) {
+    if (published.points === pointsPerDay && published.endDate === endDate) return false;
+    Object.assign(published, { points: pointsPerDay, endDate, description, descriptionFormat: undefined, richDescription: undefined });
+    for (const [memberId, bucket] of Object.entries(club.games?.dailyQuests ?? {})) {
+      awardDailyQuestEventPoint(club, memberId, bucket, now);
+    }
+    return true;
+  }
+  if (day < startDate || day > endDate || club.publishedDailyQuestEventId === eventId) return false;
   const admin = club.members.find(member => member.role === "admin" && member.active && member.userId === club.ownerId)
     ?? club.members.find(member => member.role === "admin" && member.active);
   if (!admin) return false;
@@ -47,7 +58,7 @@ export function publishDailyQuestEvent(club: Club, now: number) {
   const event: ClubEvent = {
     id: eventId,
     name: "Thử thách Nhiệm vụ hằng ngày",
-    description: "Hoàn thành đủ 12 nhiệm vụ trong mục Trò chơi để tự nhận 1 điểm sự kiện cho ngày đó. Mỗi ngày tính riêng theo giờ Việt Nam. Sự kiện diễn ra từ 01 đến hết 04/12, tối đa 4 điểm",
+    description,
     location: "Trò chơi trên Nhịp Đội",
     startDate,
     endDate,

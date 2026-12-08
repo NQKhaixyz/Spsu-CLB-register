@@ -23,7 +23,7 @@ import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
 import { Button } from "./ui";
 
-export const gameWorldName = "Bé cánh cụt và chị sóc nâu";
+export const gameWorldName = "Bé Cánh Cụt và Chị Sóc Nâu";
 
 const titles = {
   "nhip-pho": "Phố Mèo tỷ phú",
@@ -353,7 +353,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           </span>
           <h1>{gameWorldName}</h1>
           <p className="game-hub-subtitle">
-            Chơi cùng bé cánh cụt và chị sóc nâu để thu thập hạt dẻ.
+            Chơi cùng {gameWorldName} để thu thập hạt dẻ.
           </p>
         </div>
       </div>

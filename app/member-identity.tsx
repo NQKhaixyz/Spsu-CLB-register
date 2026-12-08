@@ -8,7 +8,6 @@ import { GameTitleBadge } from "./game-title-badge";
 
 type MemberIdentity = {
   members: ReadonlyMap<string, Member>;
-  weeklyRanks: ReadonlyMap<string, number>;
   monthlyRanks: ReadonlyMap<string, number>;
   monthlyScores: ReadonlyMap<string, ScoreStanding>;
   equippedGameTitles?: Readonly<Record<string, GameTitleId>>;
@@ -24,9 +23,9 @@ export function MemberName({ memberId, name, as: Tag = "span", className, showGa
 }) {
   const identity = useMemberIdentity();
   const member = memberId ? identity?.members.get(memberId) : undefined;
-  const rank = memberId ? identity?.weeklyRanks.get(memberId) : undefined;
+  const rank = memberId ? identity?.monthlyRanks.get(memberId) : undefined;
   return <Tag className={className ? `member-identity ${className}` : "member-identity"}>
-    <span className="member-name" data-weekly-rank={rank}>{name ?? member?.name ?? "Thành viên"}</span>
+    <span className="member-name" data-name-rank={rank && rank <= 5 ? rank : undefined}>{name ?? member?.name ?? "Thành viên"}</span>
     {showGameTitle && memberId && <GameTitleBadge id={identity?.equippedGameTitles?.[memberId]} />}
   </Tag>;
 }
@@ -50,8 +49,8 @@ export function MemberNames({ memberIds, fallback, separator = ", ", short = fal
 export function MemberOption({ memberId, children }: { memberId: string; children?: ReactNode }) {
   const identity = useMemberIdentity();
   const name = identity?.members.get(memberId)?.name ?? "Thành viên";
-  const rank = identity?.weeklyRanks.get(memberId);
-  return <option value={memberId} data-weekly-rank={rank}>
+  const rank = identity?.monthlyRanks.get(memberId);
+  return <option value={memberId} data-name-rank={rank && rank <= 5 ? rank : undefined}>
     {name}{children}
   </option>;
 }

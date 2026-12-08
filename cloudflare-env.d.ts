@@ -6,6 +6,7 @@ declare namespace Cloudflare {
     YOUTUBE_API_KEY?: string;
     RESEND_API_KEY?: string;
     FORM_MAIL_FROM?: string;
+    NHIP_DEBT_CLEAR_AUTH?: string;
     DB?: D1Database;
     BUCKET?: R2Bucket;
   }

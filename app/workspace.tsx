@@ -6,7 +6,6 @@ import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
 import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
-import { rankScoreRows } from "../lib/score-ranks";
 import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { activeRatedActivities, activeScoreCriteria, scoreCriterionNameLimit, visibleScoreCriteriaForRange, type ScoreCriterion } from "../lib/score-criteria";
 import { canChangeMonthlyScore, canChangeScoreThrough, scoreChangeThrough } from "../lib/score-deadlines";
@@ -310,17 +309,14 @@ export default function Workspace() {
   const sharingIndex = useMemo(() => indexSharingAdjustments(view?.sharingReport?.adjustments), [view?.sharingReport?.adjustments]);
   const memberIdentity = useMemo(() => {
     const members = new Map((view?.club.members ?? []).map(member => [member.id, member]));
-    const scores = (view?.weeklyScores ?? []).filter(row => row.week === currentMonday && members.has(row.memberId));
-    const weeklyStandings = rankScoreRows(scores.map(row => ({ ...row, name: members.get(row.memberId)?.name ?? "" })));
-    const weeklyRanks = new Map(weeklyStandings.slice(0, 5).map(row => [row.memberId, row.rank]));
     const monthRanking = view?.monthlyAvatarRanks;
     const monthlyRanks = new Map((monthRanking?.month === currentMonth ? monthRanking.memberIds : [])
       .map((id, index) => [id, index + 1]));
     const monthScores = view?.currentMonthScores;
     const monthlyScores = new Map((monthScores?.month === currentMonth ? monthScores.rows : []).map(row => [row.memberId, row]));
-    return { members, weeklyRanks, monthlyRanks, monthlyScores, equippedGameTitles: view?.equippedGameTitles,
+    return { members, monthlyRanks, monthlyScores, equippedGameTitles: view?.equippedGameTitles,
       rankMonth: currentMonth, openProfile };
-  }, [view, currentMonday, currentMonth, openProfile]);
+  }, [view, currentMonth, openProfile]);
   const [avatarEditing, setAvatarEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);

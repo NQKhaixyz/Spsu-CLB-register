@@ -21,7 +21,7 @@
   color: var(--roulette-ink);
 }
 
-.roulette-page .member-name[data-weekly-rank] {
+.roulette-page .member-name[data-name-rank] {
   filter: none;
 }
 
@@ -1004,7 +1004,7 @@
   flex: none;
 }
 
-.roulette-stage .member-name[data-weekly-rank] {
+.roulette-stage .member-name[data-name-rank] {
   background-image: none;
   color: #6b244e;
 }
