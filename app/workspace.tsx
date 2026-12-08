@@ -1334,7 +1334,7 @@ export default function Workspace() {
     setBusy(true);
     try {
       const { makeReport, saveFile } = await import("../lib/excel");
-      const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex, view.creditExchangePoints);
+      const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex, view?.creditExchangePoints);
       await saveFile(
         buffer,
         `Nhịp-Đội-${month}${warnings.length ? "-ban-tam" : ""}.xlsx`,
