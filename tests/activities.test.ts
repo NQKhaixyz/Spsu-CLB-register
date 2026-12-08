@@ -1871,20 +1871,19 @@ test("Settings preserve old committee rates without accepting new committee coef
  applyAction(c,admin,"settings",{rule:{month:"2099-12",A:10,B:10,C:5,D:5}});
  assert.deepEqual(c.rules.at(-1)?.committees,committees);
 });
-test("Committee deductions affect only that committee, with safe edits, audit, and exact points in Excel", async t => {
+test("Committee scoring allows any active committee and preserves safe edits, audit, and exact Excel totals", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-02T09:00:00+07:00") });
   const club = fixture();
   const member = club.members[1];
-  member.committees = ["tt", "cm"];
+  member.committees = ["cm"];
   const week = weekId();
   const date = "2026-12-02";
-  const identity = { memberId: member.id, week, date };
+  const identity = { memberId: member.id, month: "2026-12", date };
   const deduction = { ...identity, id: "committee-deduction", committee: "tt", time: "09:05", points: 0.5, reason: "Bàn giao trễ" };
-  for (const committee of member.committees) {
-    applyAction(club, admin, "saveManualActivity", { ...identity, committee, kind: "committee", points: 1.5 });
+  for (const committee of ["tt", "cm"]) {
+    applyAction(club, admin, "addPoints", { ...identity, id: `committee-add-${committee}`, committee, points: 1.5, reason: "Hỗ trợ công việc" });
   }
   assert.throws(() => applyAction(club, user, "deductPoints", deduction), /BĐH/);
-  assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "sk" }), /đang tham gia/);
   assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "hc" }), /ban trừ điểm hợp lệ/);
   applyAction(club, admin, "deductPoints", { ...identity, id: "deduction-team-general", points: 0.25, reason: "Điểm trừ chung" });
   applyAction(club, admin, "deductPoints", deduction);

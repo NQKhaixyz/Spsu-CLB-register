@@ -1,7 +1,7 @@
 import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, monthDays, monthlyCreditPointCents, monthlyPointsSpentOnCredits, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { bulletinScoreActivities, bulletinScoreLabel } from "./bulletin-score";
-import { committeeKinds, committeeLabels, committeeScoreLabel, isCommitteeKind, memberCommittees, type CommitteeKind, type CommitteePoints } from "./committees";
+import { committeeKinds, committeeLabels, committeeScoreLabel, isCommitteeKind, type CommitteeKind, type CommitteePoints } from "./committees";
 import {
   activeRatedActivities, activeScoreCriteria, isPeerSupportBeforeRestoration, isRatedActivityKind, isRetiredRatedActivity,
   isScoreCriterionId, retiredScoreCriteriaKey, retiredScoreCriteriaLabel,
@@ -1400,7 +1400,6 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         "Cập nhật tổng điểm trừ trong mục Điểm chung.");
     }
     if (event) requireCurrentEventResult(event, records, data.previousResult, false);
-    requireValue(!committee || memberCommittees(member).includes(committee), "Chỉ trừ điểm ở ban thành viên đang tham gia.");
     const previous = event ? previousAbsence
       : replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
     requireValue(event ? previous?.id === replacesId : replacesId === undefined ||

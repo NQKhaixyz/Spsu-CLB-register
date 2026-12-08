@@ -12,7 +12,7 @@ import {
   eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, isCommonPointEntry, isEventOpen, isEventRoundQuantity, isPointAmount, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind, type PointDeduction,
 } from "../lib/activity";
-import { committeeLabels, committeeScoreLabel, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
+import { committeeKinds, committeeLabels, committeeScoreLabel, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { activeRatedActivities, activeScoreCriteria, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
@@ -991,7 +991,6 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
   const valid = isPointAmount(points) && (monthly || points > 0);
   const adding = pointMode === "add";
   const dates = manualEntryDates(member, month);
-  const committees = memberCommittees(member);
   if (!dates.min) return <p className="hint">Thành viên không có ngày hoạt động trong tháng này.</p>;
   return <form onSubmit={async event => {
     const fields = formData(event);
@@ -1010,16 +1009,16 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
       : await onAction("deductPoints", { ...entry, replacesId: deduction?.id }, deduction ? "Đã lưu điều chỉnh điểm trừ" : "Đã trừ điểm", false);
     if (saved) onClose();
   }}>
-    {committees.length > 0 && <Field label="Phạm vi điểm">
+    <Field label="Phạm vi điểm">
       <select name="committee" required={!!deduction} value={committee} onChange={event => {
         const scope = event.target.value as CommitteeKind | "";
         if (!deduction && Boolean(scope) !== Boolean(committee)) setValue(scope ? "" : commonValue);
         setCommittee(scope);
       }}>
         <option value="" disabled={!!deduction}>{deduction ? "Chọn ban" : "Điểm chung"}</option>
-        {committees.map(committee => <option key={committee} value={committee}>{committeeLabels[committee]}</option>)}
+        {committeeKinds.map(committee => <option key={committee} value={committee}>{committeeLabels[committee]}</option>)}
       </select>
-    </Field>}
+    </Field>
     <Field label={monthly ? adding ? "Tổng điểm cộng của tháng" : "Tổng điểm trừ của tháng" : adding ? "Số điểm cộng" : "Số điểm trừ"}
       hint={monthly ? "Nhập tổng điểm chung cho tháng đã chọn. Nhập 0 để xóa số điểm này."
         : adding ? "Ví dụ 0,25 hoặc 1,5." : "Hệ số trừ áp dụng theo ngày ghi nhận."}>
@@ -1112,7 +1111,7 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
     ...allowedKinds.flatMap(kind => editableManualActivities(club, member.id, { month }, kind, locked)),
     ...criteria.flatMap(criterion => editableManualActivities(club, member.id, { month }, "criterion", locked, criterion.id)),
   ].map(row => row.id));
-  const canEditByCommittee = !!manualEntryDates(member, month).min && memberCommittees(member).length > 0;
+  const hasEntryDates = !!manualEntryDates(member, month).min;
   const close = () => setEditing(undefined);
   const form = { member, month, busy, onAction, onClose: close };
   return <details className="advanced-form-settings">
@@ -1130,7 +1129,7 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
         const actor = manual?.updatedBy ?? deduction?.createdBy;
         const cancelled = !!deduction?.cancelledAt;
         const replaced = !!monthly && isCommonPointEntry(row);
-        const canEdit = !replaced && (deduction ? !cancelled && !!deduction.committee && !deduction.eventId && canEditByCommittee
+        const canEdit = !replaced && (deduction ? !cancelled && !!deduction.committee && !deduction.eventId && hasEntryDates
           : !!manual && editableRows.has(row.id) && (manual.kind !== "committee" || !!committee));
         const mode = editing?.key === key ? editing.action : undefined;
         return <li key={key}>
