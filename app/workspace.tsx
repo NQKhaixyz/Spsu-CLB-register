@@ -196,7 +196,6 @@ type Tab =
   | "xo"
   | "wheel"
   | "plinko"
-  | "off"
   | "members"
   | "reports"
   | "semesterScores"
@@ -219,14 +218,13 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", "off", "exchange", "creditLoans", "creditItems", "creditsRank"];
+const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", "exchange", "creditLoans", "creditItems", "creditsRank"];
 const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
 const TienLen = lazy(() => import("./tien-len"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const Plinko = lazy(() => import("./plinko"));
-const OffGame = lazy(() => import("./off-game"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -3617,10 +3615,6 @@ export default function Workspace() {
               ) : activeTab === "plinko" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Plinko hạt dẻ 3D</p>}>
                   <Plinko key={me.id} />
-                </Suspense>
-              ) : activeTab === "off" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Trò chơi off</p>}>
-                  <OffGame key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "exchange" ? (
                 <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />

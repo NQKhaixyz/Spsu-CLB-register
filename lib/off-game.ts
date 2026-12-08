@@ -1,5 +1,3 @@
-import type { Member } from "./club";
-
 export const OFF_GAME_TITLE_LIMIT = 80;
 export const DEFAULT_OFF_GAME_TITLE = "Trò chơi off";
 
@@ -21,14 +19,6 @@ export type OffGameCommand =
   | { kind: "join"; id: string; stakeCents: number; walletVersion: number }
   | { kind: "settle"; id: string; roomRevision: number; recipientIds: string[] }
   | { kind: "cancel"; id: string; roomRevision: number };
-
-export type OffGameView = {
-  revision: number;
-  balanceCents: number;
-  walletVersion: number;
-  rooms: OffGameRoom[];
-  people: Pick<Member, "id" | "name" | "avatarId">[];
-};
 
 export class OffGameError extends Error {
   constructor(message: string, readonly status = 400) {

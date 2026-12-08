@@ -5,7 +5,7 @@ import { pendingCreditEntries } from "../lib/credit-history";
 import { gameLobbyView } from "../lib/game-lobby";
 import {
   applyBlackjackRoomCommand, applyCityCreditsCommand, applyGameCommand, applyLudoCreditsCommand,
-  applyMysteryBoxCommand, applyOffGameCommand, applyTienLenCreditsCommand, creditWalletBalance,
+  applyMysteryBoxCommand, applyOffGameCommand, applyTienLenCreditsCommand, closeOffGameRooms, creditWalletBalance,
   gamesView, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns,
   settleExpiredTienLenRooms, settleExpiredWaitingBets,
 } from "../lib/games";
@@ -54,12 +54,12 @@ test("Idle wagered rooms close and return held stakes once, keeping a playing ma
     walletVersion: wallet(guest.id).version }, lastJoinAt);
 
   const waitingRooms = (now: number) => gameLobbyView(club, viewer.id, 0, now).rooms.filter(room => room.status === "waiting");
-  assert.equal(waitingRooms(closesAt - 1).length, 4);
+  assert.equal(waitingRooms(closesAt - 1).length, 3);
   assert.equal(settleExpiredWaitingBets(club, closesAt - 1), false);
   assert.equal(wallet(host.id).balanceCents, openingBalance - 22_000);
   assert.equal(wallet(guest.id).balanceCents, openingBalance - 33_000);
 
-  assert.deepEqual(waitingRooms(closesAt).map(room => room.id), [offId]);
+  assert.deepEqual(waitingRooms(closesAt), []);
   assert.equal(settleExpiredWaitingBets(club, closesAt), true);
   assert.equal(club.games!.rooms.find(room => room.id === xoId)?.finishReason, "expired");
   assert.equal(club.games!.rooms.find(room => room.id === playingXoId)?.status, "playing");
@@ -79,6 +79,31 @@ test("Idle wagered rooms close and return held stakes once, keeping a playing ma
   assert.equal(wallet(guest.id).balanceCents, openingBalance - 3_000);
   assert.equal(wallet(viewer.id).balanceCents, openingBalance - 3_000);
   assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.changeCents > 0).length, 5);
+});
+
+test("Retiring Off Game refunds each open stake once and preserves settled results", () => {
+  const { club, host, guest } = fixture();
+  const wallet = (id: string) => gamesView(club, id, 0, false, openedAt).wallet;
+  const stakeCents = 100_000;
+  const create = (at: number) => {
+    const id = crypto.randomUUID();
+    applyOffGameCommand(club, host.id, { kind: "create", id, title: "Phòng thử", stakeCents,
+      walletVersion: wallet(host.id).version }, at);
+    applyOffGameCommand(club, guest.id, { kind: "join", id, stakeCents, walletVersion: wallet(guest.id).version }, at);
+    return id;
+  };
+  const settledId = create(openedAt);
+  applyOffGameCommand(club, host.id, { kind: "settle", id: settledId, roomRevision: 2, recipientIds: [host.id] }, openedAt + 1);
+  const original = [wallet(host.id).balanceCents, wallet(guest.id).balanceCents];
+  const openId = create(openedAt + 2);
+  assert.equal(gameLobbyView(club, host.id, 0, openedAt + 2).rooms.some(room => room.id === openId), false);
+  assert.deepEqual([wallet(host.id).balanceCents, wallet(guest.id).balanceCents], original.map(amount => amount - stakeCents));
+  assert.equal(closeOffGameRooms(club, openedAt + 3, "all"), true);
+  assert.equal(closeOffGameRooms(club, openedAt + 4, "all"), false);
+  assert.equal(club.games?.offGameRooms?.find(room => room.id === openId)?.status, "cancelled");
+  assert.deepEqual(club.games?.offGameRooms?.find(room => room.id === settledId)?.awards, [{ memberId: host.id, amountCents: 200_000 }]);
+  assert.deepEqual([wallet(host.id).balanceCents, wallet(guest.id).balanceCents], original);
+  assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.label === "Trò chơi off · Hoàn cược").length, 2);
 });
 
 test("Idle rooms in games that collect stakes at start close without changing wallets", () => {

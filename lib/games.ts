@@ -29,7 +29,7 @@ import {
 } from "./co-ca-ngua";
 import type { StoredGameChatMessage } from "./game-chat";
 import { waitingRoomExpired } from "./game-room-timeout";
-import { OffGameError, splitOffGamePot, type OffGameCommand, type OffGameRoom, type OffGameView } from "./off-game";
+import { OffGameError, splitOffGamePot, type OffGameCommand, type OffGameRoom } from "./off-game";
 import {
   buildDailyQuestsView, DAILY_QUEST_MAX_CENTS, DailyQuestError,
   ensureDailyQuestBucket, recordDailyQuestMetric,
@@ -2586,17 +2586,6 @@ function closeExpiredXoRooms(club: Club, at: number) {
   return expired.length > 0;
 }
 
-export function offGameView(club: Club, memberId: string, revision: number, now = Date.now()): OffGameView {
-  const wallet = walletFor(club.games, memberId);
-  const rooms = (club.games?.offGameRooms ?? [])
-    .filter(room => room.status === "open" ? !waitingRoomExpired(room.updatedAt, now) : room.memberIds.includes(memberId))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-  const participants = new Set(rooms.flatMap(room => room.memberIds));
-  const people = club.members.filter(member => participants.has(member.id))
-    .map(({ id, name, avatarId }) => ({ id, name, avatarId }));
-  return { revision, balanceCents: wallet.balanceCents, walletVersion: wallet.version, rooms, people };
-}
-
 function reserveOffGameStake(club: Club, memberId: string, walletVersion: number, room: OffGameRoom, at: number) {
   const games = club.games!;
   const wallet = walletFor(games, memberId);
@@ -2630,10 +2619,10 @@ function cancelOffGameRoom(club: Club, room: OffGameRoom, at: number) {
   }
 }
 
-function closeExpiredOffGameRooms(club: Club, at: number) {
+export function closeOffGameRooms(club: Club, at: number, scope: "expired" | "all" = "expired") {
   let changed = false;
   for (const room of club.games?.offGameRooms ?? []) {
-    if (room.status !== "open" || !waitingRoomExpired(room.updatedAt, at)) continue;
+    if (room.status !== "open" || (scope === "expired" && !waitingRoomExpired(room.updatedAt, at))) continue;
     cancelOffGameRoom(club, room, at);
     changed = true;
   }
@@ -2642,7 +2631,7 @@ function closeExpiredOffGameRooms(club: Club, at: number) {
 
 export function settleExpiredWaitingBets(club: Club, now: number) {
   const closedXo = closeExpiredXoRooms(club, now);
-  const closedOffGame = closeExpiredOffGameRooms(club, now);
+  const closedOffGame = closeOffGameRooms(club, now);
   const closedBlackjack = closeExpiredBlackjackRooms(club, now);
   return closedXo || closedOffGame || closedBlackjack;
 }
@@ -2671,7 +2660,7 @@ export function applyOffGameCommand(club: Club, memberId: string, command: OffGa
   const actor = club.members.find(member => member.id === memberId);
   if (!actor || !canReceiveCredits(club, actor)) throw new OffGameError("Tài khoản không thể tham gia phòng", 403);
   const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
-  closeExpiredOffGameRooms(club, at);
+  closeOffGameRooms(club, at);
   const room = games.offGameRooms?.find(item => item.id === command.id);
 
   if (command.kind === "create") {

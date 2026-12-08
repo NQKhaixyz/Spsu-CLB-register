@@ -18,7 +18,6 @@ import {
   Sparkles,
   Sun,
   Trophy,
-  Users,
   Volume2,
   VolumeX,
   type LucideIcon,
@@ -39,7 +38,6 @@ export type GameNavTab =
   | "coinflip"
   | "wheel"
   | "plinko"
-  | "off"
   | "exchange"
   | "creditLoans"
   | "creditItems"
@@ -58,7 +56,6 @@ const playItems: readonly NavItem[] = [
   { id: "coinflip", label: "Tung xu", icon: Coins },
   { id: "wheel", label: "Vòng quay", icon: RotateCw },
   { id: "plinko", label: "Plinko", icon: Sparkles },
-  { id: "off", label: "Trò chơi off", icon: Users },
 ];
 
 const economyItems: readonly NavItem[] = [

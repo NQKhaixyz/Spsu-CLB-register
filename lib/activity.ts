@@ -511,9 +511,10 @@ export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity
   if (row.kind === "event") {
     const points = eventQuantityPoints(unit, row.quantity);
     const event = eventForActivity(club, row);
-    if (!points || !event?.dailyQuestEvent || !row.memberId || !row.id) return points;
+    const rowId = row.id;
+    if (!points || !event?.dailyQuestEvent || !row.memberId || !rowId) return points;
     const earlier = eventRounds(club, event.id, row.memberId)
-      .filter(approved => approved.date < row.date || (approved.date === row.date && approved.id < row.id));
+      .filter(approved => approved.date < row.date || (approved.date === row.date && approved.id < rowId));
     const before = recordedEventQuantity(earlier);
     return eventPointsForRounds(event, before + row.quantity) - eventPointsForRounds(event, before);
   }

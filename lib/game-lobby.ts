@@ -1,7 +1,6 @@
 import { BLACKJACK_ROOM_CAPACITY } from "./blackjack-room";
 import type { Club } from "./club";
 import { gamesView, xoSize } from "./games";
-import { waitingRoomExpired } from "./game-room-timeout";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
 import { cityView } from "./nhip-pho";
@@ -9,7 +8,7 @@ import { tienLenVariantName, tienLenView } from "./tien-len";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "blackjack" | "baccarat" | "xo" | "mystery-box" | "off";
+  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "blackjack" | "baccarat" | "xo" | "mystery-box";
   name: string;
   count: number;
   capacity: number;
@@ -139,15 +138,6 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
     rooms.push({ id: room.id, game: "mystery-box", name: nameFor(room.hostId),
       count: room.count, capacity: MYSTERY_ROOM_CAPACITY, status: "waiting", member: false,
       stake: room.stake, meta: `${room.traps} đạn ảo` });
-  }
-
-  const offGameCapacity = club.members.filter(member => member.active && member.userId &&
-    !(club.testAccountsDisabled && member.userId === "native:test-member")).length;
-  for (const room of club.games?.offGameRooms ?? []) {
-    if (room.status !== "open" || waitingRoomExpired(room.updatedAt, now)) continue;
-    rooms.push({ id: room.id, game: "off", name: room.title, count: room.memberIds.length,
-      capacity: offGameCapacity, status: "waiting", member: room.memberIds.includes(memberId),
-      stake: room.stakeCents / 100, meta: "Chủ phòng · " + nameFor(room.hostId) });
   }
 
   return { balanceCents: games.wallet.balanceCents, rooms };
