@@ -58,7 +58,7 @@ function questFixture() {
   return { club, alice, bob, paused };
 }
 
-test("The 1–4 December quest event awards one point for all tasks each day, including progress before publication", () => {
+test("The December quest event records all completed days and caps each member at one point", () => {
   const { club, alice, bob, paused } = questFixture();
   const admin: Member = { ...alice, id: "admin", userId: club.ownerId, role: "admin" };
   club.members.push(admin);
@@ -83,6 +83,7 @@ test("The 1–4 December quest event awards one point for all tasks each day, in
   assert.deepEqual([event.startDate, event.endDate, event.points], ["2026-12-01", "2026-12-09", 0.25]);
   assert.equal(club.eventAnnouncements!.length, 1);
   assert.equal(dailyQuestsView(club, alice.id, firstDay).event?.earnedPoints, 0.25);
+  assert.equal(dailyQuestsView(club, alice.id, firstDay).event?.maxPoints, 1);
   assert.equal(dailyQuestsView(club, bob.id, firstDay).completedCount, 11);
   assert.equal(dailyQuestsView(club, bob.id, firstDay).event?.earnedPoints, 0);
   assert.equal(dailyQuestsView(club, paused.id, firstDay).event, undefined);
@@ -103,13 +104,18 @@ test("The 1–4 December quest event awards one point for all tasks each day, in
   }
   assert.deepEqual(club.activityRegistrations!.filter(row => row.memberId === alice.id).map(row => row.date),
     Array.from({ length: 9 }, (_, offset) => vietnamDayKey(firstDay + offset * oneDay)));
-  assert.equal(weeklyScoreFor(club, alice.id, "2026-11-30").activityPoints.event, 1.5);
-  assert.equal(scoreFor(club, alice.id, "2026-12").activityPoints.event, 2.25);
+  club.activityRegistrations!.reverse();
+  const fifthDay = dailyQuestsView(club, alice.id, firstDay + 4 * oneDay);
+  assert.equal(fifthDay.event?.earnedPoints, 1);
+  assert.equal(fifthDay.event?.awardedToday, false);
+  assert.equal(weeklyScoreFor(club, alice.id, "2026-11-30").activityPoints.event, 1);
+  assert.equal(weeklyScoreFor(club, alice.id, "2026-12-07").activityPoints.event, 0);
+  assert.equal(scoreFor(club, alice.id, "2026-12").activityPoints.event, 1);
   assert.equal(scoreFor(club, bob.id, "2026-12").activityPoints.event, 0.25);
   settleRoundEventNotices(club, firstDay);
   settleRoundEventNotices(club, firstDay + 9 * oneDay);
   assert.ok(workspaceNotificationsFor(club, alice.id, firstDay + 9 * oneDay).some(notice =>
-    notice.kind === "activity" && notice.eventScore?.points === 2.25 && notice.eventScore.rounds === 9));
+    notice.kind === "activity" && notice.eventScore?.points === 1 && notice.eventScore.rounds === 9));
 });
 
 test("Daily Quests cover all 9 games + chat + milestones and sum to exactly 2,000 credits every day", () => {

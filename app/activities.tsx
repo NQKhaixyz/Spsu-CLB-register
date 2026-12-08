@@ -8,7 +8,7 @@ import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
   activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
-  defaultEventLateMultiplier, editableManualActivities, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLatePenalty, eventLocationLimit, eventMemberResultVersion, eventQuantityPoints, eventRoundRegistration,
+  dailyQuestEventPointLimit, defaultEventLateMultiplier, editableManualActivities, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLatePenalty, eventLocationLimit, eventMemberResultVersion, eventPointsForRounds, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind, type PointDeduction,
 } from "../lib/activity";
@@ -53,7 +53,7 @@ function EventEndDate({ date }: { date: string }) {
 }
 
 function eventPointsLabel(event: ClubEvent) {
-  if (event.dailyQuestEvent) return `${formatScore(event.points)} điểm mỗi ngày hoàn thành đủ nhiệm vụ`;
+  if (event.dailyQuestEvent) return `${formatScore(event.points)} điểm mỗi ngày hoàn thành đủ nhiệm vụ · Tối đa ${dailyQuestEventPointLimit} điểm/người`;
   if (event.scoringMode === "contribution") return "BĐH chấm điểm theo đóng góp từng thành viên";
   if (event.scoringMode === "perRound") return `${formatScore(event.points)} điểm × số lượt đã duyệt`;
   if (event.participationMultiplier !== undefined) return `${formatScore(event.points)} điểm lượt đầu · Hệ số ×${formatScore(event.participationMultiplier)}`;
@@ -392,7 +392,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         const recorded = recordedEventQuantity(group);
         const participant = club.members.find(m => m.id === r.memberId);
         const points = cancelled || r.status !== "confirmed" ? 0
-          : perRound ? eventQuantityPoints(event.points, recorded) : activityPointsFor(club, r);
+          : perRound ? eventPointsForRounds(event, recorded) : activityPointsFor(club, r);
         const proofButton = ({ row, view }: (typeof proofs)[number], index?: number) => <div className="event-proof-entry" key={row.id}>
           <Button variant={view.canReview || (view.canUpload && (!view.evidence || row.status === "declined")) ? "primary" : "secondary"}
             disabled={busy} onClick={() => setProof({ row, event })}>
@@ -529,7 +529,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
             ? `${recorded} ${event.dailyQuestEvent ? "ngày hoàn thành" : "lượt"}` : eventRegistrationLabel(row, evidence, now, scoringOpen);
           const points = absence?.points ? activityPointsFor(club, { ...absence, kind: "deduction", quantity: absence.points })
             : !absence && row.status === "confirmed" && !event.cancelledAt
-            ? perRound ? eventQuantityPoints(event.points, recorded) : activityPointsFor(club, row) : undefined;
+            ? perRound ? eventPointsForRounds(event, recorded) : activityPointsFor(club, row) : undefined;
           const showStatus = !!absence || currentTab !== "pending" || (event.requiresEvidence && !proofPending);
           const approveLabel = perRound ? "Nhập số lượt" : "Duyệt tham gia";
           return <li className="event-approval-row" key={row.id}>

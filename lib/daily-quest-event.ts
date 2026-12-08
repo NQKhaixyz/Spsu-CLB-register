@@ -1,4 +1,4 @@
-import type { ClubEvent } from "./activity";
+import { dailyQuestEventPointLimit, eventPointsForRounds, type ClubEvent } from "./activity";
 import { isMemberOnDate, weekId, type Club } from "./club";
 import { allDailyQuestsCompleted, vietnamDayKey, type StoredDailyQuestState } from "./daily-quests";
 
@@ -6,7 +6,8 @@ const eventId = "nhiem-vu-hang-ngay-2026-12-01";
 const startDate = "2026-12-01";
 const endDate = "2026-12-09";
 const pointsPerDay = 0.25;
-const description = "Hoàn thành tất cả nhiệm vụ hằng ngày để nhận 0,25 điểm sự kiện cho ngày đó. Từ 01 đến hết 09/12 theo giờ Việt Nam.";
+const previousDescription = "Hoàn thành tất cả nhiệm vụ hằng ngày để nhận 0,25 điểm sự kiện cho ngày đó. Từ 01 đến hết 09/12 theo giờ Việt Nam.";
+const description = `Hoàn thành tất cả nhiệm vụ hằng ngày để nhận 0,25 điểm sự kiện mỗi ngày, tối đa ${dailyQuestEventPointLimit} điểm mỗi thành viên. Từ 01 đến hết 09/12 theo giờ Việt Nam.`;
 
 function eligibleMember(club: Club, memberId: string, day: string) {
   return club.members.some(member => member.id === memberId &&
@@ -43,7 +44,11 @@ export function publishDailyQuestEvent(club: Club, now: number) {
   if (club.demo) return false;
   const published = club.events?.find(event => event.id === eventId && event.dailyQuestEvent);
   if (published) {
-    if (published.points === pointsPerDay && published.endDate === endDate) return false;
+    if (published.points === pointsPerDay && published.endDate === endDate) {
+      if (published.description !== previousDescription || published.descriptionFormat || published.richDescription) return false;
+      published.description = description;
+      return true;
+    }
     Object.assign(published, { points: pointsPerDay, endDate, description, descriptionFormat: undefined, richDescription: undefined });
     for (const [memberId, bucket] of Object.entries(club.games?.dailyQuests ?? {})) {
       awardDailyQuestEventPoint(club, memberId, bucket, now);
@@ -84,16 +89,18 @@ export function dailyQuestEventView(club: Club, memberId: string, day: string) {
     candidate.startDate <= day && day <= candidate.endDate);
   if (!event || !eligibleMember(club, memberId, day)) return undefined;
   const earnedDays = new Set((club.activityRegistrations ?? [])
-    .filter(row => row.eventId === event.id && row.memberId === memberId && row.status === "confirmed")
+    .filter(row => row.eventId === event.id && row.memberId === memberId && row.status === "confirmed" && !row.supersededBy)
     .map(row => row.date));
   const days = (Date.parse(event.endDate) - Date.parse(event.startDate)) / 86_400_000 + 1;
+  const priorDays = [...earnedDays].filter(date => date < day).length;
+  const maxPoints = eventPointsForRounds(event, days);
   return {
     name: event.name,
     startDate: event.startDate,
     endDate: event.endDate,
     pointsPerDay: event.points,
-    maxPoints: days * event.points,
-    earnedPoints: earnedDays.size * event.points,
-    awardedToday: earnedDays.has(day),
+    maxPoints,
+    earnedPoints: eventPointsForRounds(event, earnedDays.size),
+    awardedToday: earnedDays.has(day) && eventPointsForRounds(event, priorDays) < maxPoints,
   };
 }

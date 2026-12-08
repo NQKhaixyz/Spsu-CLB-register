@@ -246,7 +246,8 @@ export default function DailyQuestsPanel({
         </div>
         <div className="dq-event-progress">
           <strong>{view.event.earnedPoints}/{view.event.maxPoints} điểm sự kiện</strong>
-          <small>{view.event.awardedToday ? "Đã cộng điểm hôm nay" : `Hôm nay hoàn thành ${view.completedCount}/${view.totalCount} nhiệm vụ`}</small>
+          <small>{view.event.awardedToday ? "Đã cộng điểm hôm nay" : view.event.earnedPoints >= view.event.maxPoints
+            ? "Đã đạt điểm tối đa của thử thách" : `Hôm nay hoàn thành ${view.completedCount}/${view.totalCount} nhiệm vụ`}</small>
         </div>
       </aside>}
 

@@ -67,7 +67,12 @@ export const eventDescriptionLimit = 1000;
 export const eventLocationLimit = 200;
 export const defaultEventPoints = 0.25;
 export const defaultEventLateMultiplier = 2;
+export const dailyQuestEventPointLimit = 1;
 export const eventQuantityPoints = (points: number, count: number) => Math.round(points * 100) * count / 100;
+export function eventPointsForRounds(event: Pick<ClubEvent, "points" | "dailyQuestEvent">, count: number) {
+  const points = eventQuantityPoints(event.points, count);
+  return event.dailyQuestEvent ? Math.min(points, dailyQuestEventPointLimit) : points;
+}
 export const eventRoundQuantityLimit = 10000;
 export const isEventRoundQuantity = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= eventRoundQuantityLimit;
@@ -503,7 +508,16 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
 export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity: number }) {
   const unit = activityUnitPoints(club, row);
   if ((row.kind === "committee" || row.kind === "special") && row.points !== undefined) return unit;
-  return row.kind === "event" || row.kind === "criterion" ? eventQuantityPoints(unit, row.quantity) : row.quantity * unit;
+  if (row.kind === "event") {
+    const points = eventQuantityPoints(unit, row.quantity);
+    const event = eventForActivity(club, row);
+    if (!points || !event?.dailyQuestEvent || !row.memberId || !row.id) return points;
+    const earlier = eventRounds(club, event.id, row.memberId)
+      .filter(approved => approved.date < row.date || (approved.date === row.date && approved.id < row.id));
+    const before = recordedEventQuantity(earlier);
+    return eventPointsForRounds(event, before + row.quantity) - eventPointsForRounds(event, before);
+  }
+  return row.kind === "criterion" ? eventQuantityPoints(unit, row.quantity) : row.quantity * unit;
 }
 
 export function eventLatePenalty(club: Club, row: ActivityRegistration) {
