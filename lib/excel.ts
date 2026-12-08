@@ -15,7 +15,7 @@ import {
   eventLatePenalty,
   registrationStatusLabel,
 } from "./activity";
-import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
+import { bulletinScoreLabel, bulletinScorePolicyFor } from "./bulletin-score";
 import { vietnamInputTime } from "./vietnam-date-time";
 import {
   addDays,
@@ -428,7 +428,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập trực tiếp", "BĐH nhập số điểm cho từng thành viên trong tuần, không nhân số lượt; dữ liệu cũ giữ cách tính đã lưu"],
-      [bulletinScoreLabel, "Tạm tính, chốt cuối tháng", bulletinScorePolicy],
+      [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicyFor(month)],
       ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
       [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
       [attendanceScoreLabel, attendanceScoreFormula, `Tính tối đa ${attendanceScoreMonthlyLimit} điểm mỗi tháng`],

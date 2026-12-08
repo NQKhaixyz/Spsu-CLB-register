@@ -4396,10 +4396,10 @@ td {
 .event-own-status { display: inline-block; margin-left: 8px; }
 @media (max-width: 700px) { .activity-item { flex-direction: column; } .activity-form > form, .activity-search, .activity-list { padding-left: 16px; padding-right: 16px; } }
 
-.deduction-history { border-top: 1px solid #e5eadf; margin-top: 22px; padding-top: 18px; }
-.deduction-row { margin-top: 18px; padding: 16px; background: #faf7f1; border: 1px solid #ece4d6; border-radius: 10px; }
-.deduction-row > strong { color: #975d42; }
-.deduction-row p { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.point-entry-options { display: grid; gap: 10px; margin-top: 14px; }
+.point-history-list { list-style: none; padding: 0; margin: 0; }
+.point-history-list > li { border-top: 1px solid var(--line); padding: 12px 0; }
+.point-history-list p { margin: 5px 0; overflow-wrap: anywhere; }
 
 .member-section-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
 .member-section-nav { display: flex; gap: 10px; flex-wrap: wrap; }

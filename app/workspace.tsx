@@ -57,7 +57,7 @@ import { AcademicWeekSettings } from "./academic-week-settings";
 import { ItemOrderForm, TeamSidebarSettings } from "./team-sidebar-settings";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import { isBulletinId } from "../lib/bulletin";
-import { bulletinScorePolicy } from "../lib/bulletin-score";
+import { bulletinScorePolicyFor } from "../lib/bulletin-score";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
@@ -2745,7 +2745,7 @@ export default function Workspace() {
           <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
           <span>{attendanceCreditPolicy}</span>
           <span>{attendanceAssignmentPolicy}</span>
-          <span>{bulletinScorePolicy}</span>
+          <span>{bulletinScorePolicyFor(month)}</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>
@@ -2778,7 +2778,7 @@ export default function Workspace() {
     const id = uid();
     setModal({
       title: "Thêm tiêu chí",
-      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Ghi điểm → Tiêu chí và lịch sử",
+      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Ghi điểm → Theo tiêu chí",
       content: <form onSubmit={event => {
         const fields = getForm(event);
         const pointsPerOccurrence = parseScoreInput(fields.pointsPerOccurrence);
@@ -2854,7 +2854,7 @@ export default function Workspace() {
             <span>{attendanceScoreFormula}. Tối đa {attendanceScoreMonthlyLimit} điểm mỗi tháng.</span>
             <span>{attendanceCreditPolicy}</span>
             <span>{attendanceAssignmentPolicy}</span>
-            <span>{bulletinScorePolicy}</span>
+            <span>{bulletinScorePolicyFor(month)}</span>
           </div>
         </section>
       </>

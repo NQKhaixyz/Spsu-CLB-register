@@ -60,7 +60,7 @@ test("BĐH can choose each confirmation mode, and members receive only their con
   assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
 });
 
-test("Bảng tin adds signed monthly confirmation scores to attendance once and includes the reasons in exports", async t => {
+test("Consecutive confirmations contribute to attendance once and include the reason in Excel", async t => {
   const admin = member("admin", { role: "admin" });
   const all = member("all");
   const one = member("one");
@@ -75,6 +75,7 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   club.bulletinPosts = Array.from({ length: 9 }, (_, index): BulletinPost => {
     const createdAt = Date.parse(`2026-12-0${index + 1}T12:00:00+07:00`);
     const likedBy = [all, one, two, three].slice(0, Math.min(4, 9 - index)).map(person => person.id);
+    if (index >= 7) likedBy.push(three.id);
     return {
       id: `bulletin-december-${index}`, content: "Thông báo", title: "Thông báo", revision: 1,
       createdAt, createdBy: admin.id, likedBy, confirmation: { mode: "like", startsAt: createdAt },
@@ -101,13 +102,12 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   t.mock.timers.enable({ apis: ["Date"], now: cutoff - 1 });
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, three.id, month).points, 0);
+  assert.equal(scoreFor(club, three.id, month).points, 1);
   assert.match(scoreDetails(club, all, { month }).lines[0].reason ?? "", /Tạm tính/);
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [
-    { memberId: all.id, required: 9, confirmed: 9, points: 1 },
-    { memberId: three.id, required: 9, confirmed: 6, points: -0.75 },
-    { memberId: none.id, required: 9, confirmed: 0, points: -2.25 },
+    { memberId: all.id, required: 9, confirmed: 9, points: 1, consecutive: 9 },
+    { memberId: three.id, required: 9, confirmed: 8, points: 1, consecutive: 2 },
   ]);
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
@@ -115,13 +115,13 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinPoints, 1);
   assert.equal(scoreFor(club, one.id, month).points, 0);
   assert.equal(scoreFor(club, two.id, month).points, 0);
-  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, -0.75);
-  assert.equal(scoreFor(club, none.id, month).points, -2.25);
+  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, 1);
+  assert.equal(scoreFor(club, none.id, month).points, 0);
   assert.equal(scoreFor(club, newMember.id, month).points, 0);
   assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
   assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {
-    label: "Điểm chuyên cần · Điểm bảng tin", date: "2026-12-31", points: -0.75,
-    reason: "Đã xác nhận 6/9 thông báo · Thiếu 3",
+    label: "Điểm chuyên cần · Điểm bảng tin", date: "2026-12-31", points: 1,
+    reason: "Đã xác nhận 2 bài liên tiếp",
   });
 
   const awardedAt = Date.parse("2026-12-04T12:00:00+07:00");
@@ -164,13 +164,50 @@ test("Bảng tin adds signed monthly confirmation scores to attendance once and 
   assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
   assert.equal(row(all).getCell(headings.indexOf("Tổng điểm")).value, 2);
   assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn 2 điểm\/tháng/);
-  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*9\/9/);
-  assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, -0.75);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*9 bài liên tiếp/);
+  assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, 1);
   assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0);
-  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Thiếu 3/);
+  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*2 bài liên tiếp/);
 
   club.bulletinPosts = club.bulletinPosts.filter(post => post.id === "future-announcement");
   assert.equal(settleBulletinMonthScores(club, cutoff + 86_400_000), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, three.id, month).points, -0.75);
+  assert.equal(scoreFor(club, three.id, month).points, 1);
+});
+
+test("Two consecutive posts award one point, the next missed post resets it, and a new month starts a new streak", t => {
+  const admin = member("admin", { role: "admin" });
+  const viewer = member("viewer");
+  const club = createClub(admin.userId!);
+  club.members = [admin, viewer];
+  const november = "2026-11", december = "2026-12", january = "2027-01";
+  const at = (date: string) => Date.parse(date + "T00:00:00+07:00");
+  const post = (id: string, date: string, liked: boolean): BulletinPost => ({
+    id, title: id, content: id, revision: 1, createdBy: admin.id, createdAt: at(date),
+    likedBy: liked ? [viewer.id] : [], confirmation: { mode: "like", startsAt: at(date) },
+  });
+  const decemberPosts = [true, true, false, true, true].map((liked, index) =>
+    post("december-" + index, `2026-12-0${index + 1}`, liked));
+  const previousMonthPost = post("november", "2026-11-30", false);
+  previousMonthPost.confirmation!.startsAt = at("2026-12-02");
+  const scheduled = { ...post("january-scheduled", "2027-01-01", true), createdAt: at("2026-12-31"), publishAt: at("2027-01-01") };
+  const nextPost = post("january-next", "2027-01-02", true);
+  club.bulletinPosts = [nextPost, scheduled, ...decemberPosts.slice().reverse(), previousMonthPost];
+  club.bulletinMonthScores = { [november]: [{ memberId: viewer.id, required: 3, confirmed: 0, points: -0.75 }] };
+
+  t.mock.timers.enable({ apis: ["Date"], now: at("2026-12-01") });
+  const points = (month = december) => scoreFor(club, viewer.id, month).bulletinPoints ?? 0;
+  for (const [offset, expected] of [0, 1, 0, 0, 1].entries()) {
+    t.mock.timers.setTime(at(`2026-12-0${offset + 1}`));
+    assert.equal(points(), expected, `day ${offset + 1}`);
+  }
+  assert.equal(points(november), -0.75);
+
+  t.mock.timers.setTime(at("2027-01-01"));
+  assert.equal(settleBulletinMonthScores(club, Date.now()), true);
+  assert.equal(points(january), 0);
+  decemberPosts[4].likedBy = [];
+  assert.equal(points(), 1);
+  t.mock.timers.setTime(at("2027-01-02"));
+  assert.equal(points(january), 1);
 });
