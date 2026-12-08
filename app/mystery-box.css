@@ -21,10 +21,6 @@
   color: var(--roulette-ink);
 }
 
-.roulette-page .member-name[data-name-rank] {
-  filter: none;
-}
-
 .roulette-heading {
   display: flex;
   min-height: 44px;
@@ -1002,11 +998,6 @@
 .roulette-turn strong svg {
   color: #d88a0c;
   flex: none;
-}
-
-.roulette-stage .member-name[data-name-rank] {
-  background-image: none;
-  color: #6b244e;
 }
 
 .roulette-turn small {

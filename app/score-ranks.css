@@ -90,7 +90,6 @@
   .credits-rank-name .score-self { display: block; margin-left: 0; }
 }
 
-.member-name[data-name-rank="1"] { --name-frame-accent: #a37537; }
 .member-identity-with-title {
   display: inline-grid;
   justify-items: start;
@@ -99,68 +98,6 @@
 }
 .member-identity-with-title .credits-game-title,
 .credits-rank-name > .credits-game-title { margin-inline: 0; }
-.member-name[data-name-rank="2"] { --name-frame-accent: #a3667b; }
-.member-name[data-name-rank="3"] { --name-frame-accent: #786298; }
-.member-name[data-name-rank="4"] { --name-frame-accent: #537d91; }
-.member-name[data-name-rank="5"] { --name-frame-accent: #4e8065; }
-
-.member-name[data-name-rank] {
-  display: inline-flex;
-  align-items: center;
-  gap: .35em;
-  box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  padding-block: .09em;
-  padding-inline: .48em;
-  white-space: normal;
-  vertical-align: middle;
-  border: 1px solid color-mix(in srgb, var(--name-frame-accent) 31%, transparent);
-  border-radius: .47em;
-  background-color: color-mix(in srgb, var(--name-frame-accent) 9%, transparent);
-}
-
-.score-panel .member-name[data-name-rank] {
-  color: var(--ink);
-}
-
-.member-name[data-name-rank]::after {
-  content: "";
-  flex: none;
-  inline-size: .53em;
-  block-size: .53em;
-  background: var(--name-frame-accent);
-  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
-}
-
-.member-name[data-name-rank]:hover,
-.ranked-score-list summary:focus-visible .member-name[data-name-rank] {
-  border-color: color-mix(in srgb, var(--name-frame-accent) 55%, transparent);
-  background-color: color-mix(in srgb, var(--name-frame-accent) 14%, transparent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .member-name[data-name-rank]::after {
-    animation: name-frame-sparkle 12s ease-in-out infinite;
-  }
-
-  @keyframes name-frame-sparkle {
-    0%, 6%, 100% { scale: 1; }
-    3% { scale: 1.23; }
-  }
-}
-
-@media (forced-colors: active) {
-  .member-name[data-name-rank] {
-    color: CanvasText;
-    border-color: CanvasText;
-  }
-
-  .member-name[data-name-rank]::after {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-}
 
 option[data-name-rank] { font-weight: 700; }
 

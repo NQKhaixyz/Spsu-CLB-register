@@ -1,5 +1,5 @@
 import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, creditedActivitiesForMonth,
-  eventLatePenalty, indexActivityScores, isCommonPointEntry, isMonthlyPointEntry, pointRecordedAt } from "./activity";
+  eventLatePenalty, indexActivityScores, isMonthlyPointEntry, monthlyPointScope, pointRecordedAt } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -56,11 +56,13 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
   for (const row of rows) {
     const label = activityName(club, row);
     const points = activityPointsFor(club, row);
+    const scope = week ? undefined : monthlyPointScope(row);
     if ("source" in row) {
       add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
-    } else if (!week && isCommonPointEntry(row) && ("reason" in row || "updatedAt" in row)) {
+    } else if (scope !== undefined && ("reason" in row || "updatedAt" in row)) {
       const reason = "reason" in row ? row.reason : row.note;
-      group(`common:${row.kind}`, label, points, 0, today(new Date(pointRecordedAt(row))), reason);
+      const title = scope ? `${row.kind === "deduction" ? "Điểm trừ" : "Điểm theo ban"} · ${label}` : label;
+      group(`monthly:${row.kind}:${scope}`, title, points, 0, today(new Date(pointRecordedAt(row))), reason);
     } else if (row.kind === "event") {
       const date = row.reviewedAt ? today(new Date(row.reviewedAt)) : row.date;
       if (row.quantity > 0) group(`event:${row.eventId}`, label, points, row.quantity, date);

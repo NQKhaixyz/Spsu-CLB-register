@@ -408,7 +408,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
         (r.kind === "special" && r.points !== undefined);
       const monthlyEdit = isMonthlyPointEntry(r) ? r.monthlyPointEdits.at(-1) : undefined;
-      const state = monthlyEdit ? "Điểm chung tháng"
+      const state = monthlyEdit ? ("committee" in r && r.committee ? "Điểm theo ban tháng" : "Điểm chung tháng")
         : "source" in r && r.source === "bulletin" ? r.provisional ? "Điểm bảng tin tạm tính" : "Chốt xác nhận cuối tháng"
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
         : r.kind === "deduction" ? "automaticEventAbsence" in r && r.automaticEventAbsence ? "Tự động ghi vắng" : "BĐH trừ điểm"
@@ -441,7 +441,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...(rule.F === undefined ? [] : [["Tham gia họp sau khi xin vắng có phép", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
-      ["Điểm theo ban", "Nhập trực tiếp", "Điểm theo ban là tổng điểm ròng của các ban. Các cột từng ban giải thích tổng này"],
+      ["Điểm theo ban", "Nhập tổng theo tháng", "BĐH nhập tổng cộng và tổng trừ theo từng ban. Ngày ghi nhận là ngày cập nhật gần nhất."],
       ...criteria.map(criterion => [
         criterion.label,
         criterion.pointsPerOccurrence,
@@ -453,7 +453,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
       [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
       [attendanceScoreLabel, attendanceScoreFormula, attendanceScoreRange],
-      ["Điểm trừ", "Nhập trực tiếp", "Điểm trừ chung nhập tổng theo tháng. Điểm trừ theo ban và điểm vắng sự kiện ghi theo ngày hoạt động."],
+      ["Điểm trừ", "Nhập tổng theo tháng", "Điểm trừ chung và điểm trừ theo ban nhập theo tháng. Điểm vắng sự kiện ghi theo ngày hoạt động."],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,
         "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",

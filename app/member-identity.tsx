@@ -23,11 +23,10 @@ export function MemberName({ memberId, name, as: Tag = "span", className, showGa
 }) {
   const identity = useMemberIdentity();
   const member = memberId ? identity?.members.get(memberId) : undefined;
-  const rank = memberId ? identity?.monthlyRanks.get(memberId) : undefined;
   const gameTitle = showGameTitle && memberId ? identity?.equippedGameTitles?.[memberId] : undefined;
   return <Tag className={["member-identity", gameTitle && "member-identity-with-title", className].filter(Boolean).join(" ")}>
     {gameTitle && <GameTitleBadge id={gameTitle} />}
-    <span className="member-name" data-name-rank={rank && rank <= 5 ? rank : undefined}>{name ?? member?.name ?? "Thành viên"}</span>
+    <span className="member-name">{name ?? member?.name ?? "Thành viên"}</span>
   </Tag>;
 }
 

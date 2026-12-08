@@ -14,7 +14,7 @@ import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { publishedSemesterScores, semesterScores } from "../lib/semester-scores";
 import { makeReport } from "../lib/excel";
-import { commonPointsForMonth } from "../lib/activity";
+import { monthlyPointsFor } from "../lib/activity";
 import { scoreDetails } from "../lib/score-details";
 import ExcelJS from "exceljs";
 const admin={userId:"owner-activity",displayName:"Admin",email:""};
@@ -40,17 +40,17 @@ test("Editing a common monthly total replaces dated entries while keeping the mo
   }
   const action = "saveMonthlyCommonPoints";
   const first = { memberId: member.id, month, mode: "add", points: 2.5, reason: "Điểm chung tháng",
-    operationId: "monthly-add-1", expectedRevision: commonPointsForMonth(club, member.id, month, "add").revision };
+    operationId: "monthly-add-1", expectedRevision: monthlyPointsFor(club, member.id, month, "add").revision };
   assert.throws(() => applyAction(club, user, action, first), /Chỉ BĐH/);
   applyAction(club, admin, action, first);
   applyAction(club, admin, action, first);
   const deduction = { ...first, mode: "deduct", points: 0.75, operationId: "monthly-deduct-1",
-    expectedRevision: commonPointsForMonth(club, member.id, month, "deduct").revision };
+    expectedRevision: monthlyPointsFor(club, member.id, month, "deduct").revision };
   applyAction(club, admin, action, deduction);
   t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
   assert.throws(() => applyAction(club, admin, action, { ...first, operationId: "monthly-add-stale" }), /vừa thay đổi/);
   applyAction(club, admin, action, { ...first, points: 3, reason: "Tổng tháng đã sửa", operationId: "monthly-add-2",
-    expectedRevision: commonPointsForMonth(club, member.id, month, "add").revision });
+    expectedRevision: monthlyPointsFor(club, member.id, month, "add").revision });
   applyAction(club, admin, action, first);
   assert.equal(club.manualActivities?.length, 3);
   assert.equal(club.pointDeductions?.length, 3);
@@ -67,6 +67,46 @@ test("Editing a common monthly total replaces dated entries while keeping the mo
   const details = excel.getWorksheet("Chi tiết hoạt động");
   assert.equal(details?.actualRowCount, 5);
   assert.match(JSON.stringify(details?.getSheetValues()), /10\/12\/2026 12:30/);
+});
+
+test("Monthly totals are independent for each committee and preserve the last edit in reports", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  member.committees = ["cm"];
+  const month = "2026-11";
+  const fields = { memberId: member.id, month, date: "2026-11-10", points: 0.5, reason: "Điểm tháng trước" };
+  applyAction(club, admin, "addPoints", { ...fields, committee: "cm", id: "legacy-committee-cm" });
+  applyAction(club, admin, "addPoints", { ...fields, committee: "tt", id: "legacy-committee-tt" });
+  applyAction(club, admin, "addPoints", { ...fields, id: "legacy-common" });
+  applyAction(club, admin, "deductPoints", { ...fields, committee: "tt", id: "legacy-deduction-tt" });
+  const save = (mode: "add" | "deduct", points: number, reason: string, operationId: string) =>
+    applyAction(club, admin, "saveMonthlyPoints", {
+      memberId: member.id, month, committee: "tt", mode, points, reason, operationId,
+      expectedRevision: monthlyPointsFor(club, member.id, month, mode, "tt").revision,
+    });
+  assert.equal(monthlyPointsFor(club, member.id, month, "add", "tt").points, 0.5);
+  save("add", 2, "Cộng ban theo tháng", "monthly-committee-add");
+  save("deduct", 0.75, "Trừ ban theo tháng", "monthly-committee-deduct");
+  assert.deepEqual(scoreFor(club, member.id, month).committeePoints, { cm: 0.5, tt: 1.25 });
+  const original = monthlyPointsFor(club, member.id, month, "add", "tt").statement;
+  t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
+  save("add", 1.25, "Đã sửa tổng điểm ban", "monthly-committee-edit");
+  save("deduct", 0, "Bỏ khoản điểm trừ", "monthly-committee-clear");
+  const edited = monthlyPointsFor(club, member.id, month, "add", "tt");
+  assert.equal(edited.statement?.id, original?.id);
+  assert.equal(edited.statement?.monthlyPointEdits?.length, 2);
+  assert.equal(edited.recordedAt, "2026-12-10T05:30:00.000Z");
+  assert.deepEqual(scoreFor(club, member.id, month).committeePoints, { cm: 0.5, tt: 1.25 });
+  assert.equal(scoreFor(club, member.id, month).activityPoints.special, 0.5);
+  assert.equal(scoreFor(club, member.id, "2026-12").committeePoints, undefined);
+  assert.throws(() => applyAction(club, admin, "addPoints", { ...fields, committee: "tt", id: "late-legacy-committee" }),
+    /Cập nhật tổng điểm/);
+  assert.deepEqual(scoreDetails(club, member, { month }).lines.filter(row => row.label === "Điểm theo ban · Truyền thông"),
+    [{ label: "Điểm theo ban · Truyền thông", points: 1.25, date: "2026-12-10", reason: "Đã sửa tổng điểm ban" }]);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, month)).buffer);
+  assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Đã sửa tổng điểm ban.+10\/12\/2026 12:30/);
 });
 
 test("Monthly point entry accepts dates in a closed week and exports each dated reason", async t => {

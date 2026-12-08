@@ -7,16 +7,17 @@ import { addDays, dateLabel, isMemberOnDate, monthDays, monthLabel, today, uid, 
 import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
-  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, commonPointsForMonth, compareEventEnd, defaultEventPoints,
+  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, defaultEventPoints,
   dailyQuestEventPointLimit, defaultEventLateMultiplier, editableManualActivities, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLatePenalty, eventLocationLimit, eventMemberResultVersion, eventPointsForRounds, eventQuantityPoints, eventRoundRegistration,
-  eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, isCommonPointEntry, isEventOpen, isEventRoundQuantity, isPointAmount, memberEventRegistrations, recordedEventQuantity, registrationStatusLabel,
-  type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type ManualActivityKind, type PointDeduction,
+  eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, memberEventRegistrations, monthlyPointScope, monthlyPointsFor, recordedEventQuantity, registrationStatusLabel,
+  type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type MonthlyPointScope, type PointDeduction,
 } from "../lib/activity";
-import { committeeKinds, committeeLabels, committeeScoreLabel, memberCommitteeNames, matchesCommittee, type CommitteeFilter, type CommitteeKind } from "../lib/committees";
+import { committeeKinds, committeeLabels, committeeScoreLabel, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
-import { activeRatedActivities, activeScoreCriteria, type ScoreCriterion } from "../lib/score-criteria";
+import { activeRatedActivities, activeScoreCriteria, isRatedActivityKind, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
 import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
 import { formatScore, parseScoreInput } from "../lib/score-format";
+import { vietnamInputTime } from "../lib/vietnam-date-time";
 import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
 import { Avatar, Badge, Button, Dialog, Empty, Field, FormFooter, PanelHead } from "./ui";
 import { MemberName, MemberOption } from "./member-identity";
@@ -978,59 +979,46 @@ function manualEntryDates(member: Member, month: string, criterion?: ScoreCriter
   return { min: eligible[0], max: eligible.at(-1), initial: eligible.findLast(date => date <= day) ?? eligible[0] };
 }
 
-function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, onClose, deduction }: PointFormProps & {
-  club: Club; pointMode: PointEntryMode; deduction?: PointDeduction;
+function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, onClose }: PointFormProps & {
+  club: Club; pointMode: PointEntryMode;
 }) {
-  const [id] = useState(uid);
-  const [common] = useState(() => commonPointsForMonth(club, member.id, month, pointMode));
-  const [committee, setCommittee] = useState<CommitteeKind | "">(activeScoreCommittee(deduction?.committee) ?? "");
-  const commonValue = common.statement || common.points > 0 ? formatScore(common.points) : "";
-  const [value, setValue] = useState(deduction ? formatScore(deduction.points) : commonValue);
-  const monthly = !committee && !deduction;
-  const points = parseScoreInput(value);
-  const valid = isPointAmount(points) && (monthly || points > 0);
+  const entryFor = (scope: MonthlyPointScope) => {
+    const saved = monthlyPointsFor(club, member.id, month, pointMode, scope);
+    return { ...saved, scope, operationId: uid(), value: saved.statement || saved.points > 0 ? formatScore(saved.points) : "" };
+  };
+  const [entry, setEntry] = useState(() => entryFor(""));
+  const points = parseScoreInput(entry.value);
+  const valid = isPointAmount(points);
   const adding = pointMode === "add";
-  const dates = manualEntryDates(member, month);
-  if (!dates.min) return <p className="hint">Thành viên không có ngày hoạt động trong tháng này.</p>;
+  const recordedAt = entry.recordedAt && vietnamInputTime(Date.parse(entry.recordedAt));
+  if (!manualEntryDates(member, month).min) return <p className="hint">Thành viên không có ngày hoạt động trong tháng này.</p>;
   return <form onSubmit={async event => {
     const fields = formData(event);
-    if (!valid) return;
-    if (monthly) {
-      const saved = await onAction("saveMonthlyCommonPoints", {
-        memberId: member.id, month, mode: pointMode, points, reason: fields.reason,
-        expectedRevision: common.revision, operationId: id,
-      }, "Đã lưu tổng điểm chung của tháng", false);
-      if (saved) onClose();
-      return;
-    }
-    const entry = { ...fields, id, month, memberId: member.id, points };
-    const saved = adding
-      ? await onAction("addPoints", entry, "Đã cộng điểm", false)
-      : await onAction("deductPoints", { ...entry, replacesId: deduction?.id }, deduction ? "Đã lưu điều chỉnh điểm trừ" : "Đã trừ điểm", false);
+    if (!valid || busy) return;
+    const saved = await onAction("saveMonthlyPoints", {
+      memberId: member.id, month, committee: entry.scope, mode: pointMode, points, reason: fields.reason,
+      expectedRevision: entry.revision, operationId: entry.operationId,
+    }, adding ? "Đã lưu tổng điểm cộng của tháng" : "Đã lưu tổng điểm trừ của tháng", false);
     if (saved) onClose();
   }}>
     <Field label="Phạm vi điểm">
-      <select name="committee" required={!!deduction} value={committee} onChange={event => {
-        const scope = event.target.value as CommitteeKind | "";
-        if (!deduction && Boolean(scope) !== Boolean(committee)) setValue(scope ? "" : commonValue);
-        setCommittee(scope);
-      }}>
-        <option value="" disabled={!!deduction}>{deduction ? "Chọn ban" : "Điểm chung"}</option>
-        {committeeKinds.map(committee => <option key={committee} value={committee}>{committeeLabels[committee]}</option>)}
+      <select name="committee" value={entry.scope} onChange={event => setEntry(entryFor(event.currentTarget.value as MonthlyPointScope))}>
+        <option value="">Điểm chung</option>
+        <optgroup label="Điểm theo ban">
+          {committeeKinds.map(committee => <option key={committee} value={committee}>{committeeLabels[committee]}</option>)}
+        </optgroup>
       </select>
     </Field>
-    <Field label={monthly ? adding ? "Tổng điểm cộng của tháng" : "Tổng điểm trừ của tháng" : adding ? "Số điểm cộng" : "Số điểm trừ"}
-      hint={monthly ? "Nhập tổng điểm chung cho tháng đã chọn. Nhập 0 để xóa số điểm này."
-        : adding ? "Ví dụ 0,25 hoặc 1,5." : "Hệ số trừ áp dụng theo ngày ghi nhận."}>
-      <ScoreInput name="points" required value={value} onChange={event => setValue(event.currentTarget.value)} />
+    <Field label={adding ? "Tổng điểm cộng của tháng" : "Tổng điểm trừ của tháng"}
+      hint="Nhập tổng điểm cho tháng đã chọn. Nhập 0 để đưa tổng về 0.">
+      <ScoreInput name="points" required value={entry.value} onChange={event => {
+        const value = event.currentTarget.value;
+        setEntry(current => ({ ...current, value }));
+      }} />
     </Field>
-    {monthly ? common.recordedAt && <p className="hint">Cập nhật gần nhất {dateLabel(today(new Date(common.recordedAt)), true)}</p> : <>
-      <Field label="Ngày ghi nhận"><input name="date" type="date" min={dates.min} max={dates.max} defaultValue={deduction?.date ?? dates.initial} required /></Field>
-      <Field label="Giờ thực tế"><TimeInput name="time" defaultValue={deduction?.time} /></Field>
-    </>}
+    {recordedAt && <p className="hint">Cập nhật gần nhất {dateLabel(recordedAt.slice(0, 10), true)} · {recordedAt.slice(11)}</p>}
     <Field label={adding ? "Lý do cộng điểm" : "Lý do trừ điểm"}>
-      <textarea key={monthly ? "monthly" : "dated"} name="reason" required minLength={3} maxLength={500}
-        defaultValue={monthly ? common.reason : deduction?.reason} />
+      <textarea key={entry.scope} name="reason" required minLength={3} maxLength={500} defaultValue={entry.reason} />
     </Field>
     <FormFooter label={adding ? "Lưu điểm cộng" : "Lưu điểm trừ"} onCancel={onClose} busy={busy} disabled={!valid} />
   </form>;
@@ -1055,31 +1043,21 @@ function RatedPointForm(props: PointFormProps & { club: Club }) {
   </details>;
 }
 
-function ManualEntryForm({ club, member, month, kind, busy, onAction, onClose, committee, criterion, old: initialEntry }: PointFormProps & {
-  club: Club; kind: ManualActivityKind; committee?: CommitteeKind; criterion?: ScoreCriterion; old?: ManualActivity;
+function ManualEntryForm({ member, month, kind, busy, onAction, onClose, criterion, old: initialEntry }: PointFormProps & {
+  kind: RatedActivityKind | "criterion"; criterion?: ScoreCriterion; old?: ManualActivity;
 }) {
   const [entryId] = useState(uid);
   const [old] = useState(initialEntry);
   const dates = manualEntryDates(member, month, criterion);
   if (!dates.min) return <p className="hint">Thành viên không có ngày hoạt động trong tháng này.</p>;
-  const direct = kind === "special", byCommittee = kind === "committee";
   const quantityLabel = criterion ? `Số lượt ${criterion.name}`
     : kind === "initiative" ? "Số sáng kiến" : "Số lượt hỗ trợ đồng đẳng";
   return <form onSubmit={async e => {
     const f = formData(e);
-    const value = direct || byCommittee
-      ? { points: parseScoreInput(f.points) }
-      : { quantity: Number(f.quantity) };
-    if (await onAction("saveManualActivity", { ...f, ...value, kind, committee, criterionId: criterion?.id, memberId: member.id, month, entryId,
+    if (await onAction("saveManualActivity", { ...f, quantity: Number(f.quantity), kind, criterionId: criterion?.id, memberId: member.id, month, entryId,
       previousEntryId: old?.id ?? null, expectedUpdatedAt: old?.updatedAt }, "Đã lưu điểm", false)) onClose();
   }}>
-    {direct || byCommittee ? (
-      <Field label="Số điểm">
-        <ScoreInput name="points"
-          defaultValue={old ? activityPointsFor(club, old) : direct ? 0 : undefined} required />
-      </Field>
-    ) : null}
-    {!direct && !byCommittee ? <Field label={quantityLabel}><input name="quantity" type="number" min={0} max={10000} step={1} defaultValue={old?.quantity??0} required /></Field> : null}
+    <Field label={quantityLabel}><input name="quantity" type="number" min={0} max={10000} step={1} defaultValue={old?.quantity ?? 0} required /></Field>
     <Field label="Ngày ghi nhận hoạt động"><input name="date" type="date" min={dates.min} max={dates.max} defaultValue={old?.date ?? dates.initial} required /></Field>
     <Field label="Giờ thực tế"><TimeInput name="time" defaultValue={old?.time} /></Field>
     <Field label="Lý do ghi điểm"><textarea name="note" defaultValue={old?.note ?? ""} maxLength={500}/></Field>
@@ -1103,15 +1081,16 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
     .sort((a, b) => b.row.date.localeCompare(a.row.date) || b.at.localeCompare(a.at));
   if (!rows.length) return null;
 
-  const monthly = commonPointsForMonth(club, member.id, month, pointMode).statement;
+  const statements = new Set((pointMode === "add" ? club.manualActivities ?? [] : club.pointDeductions ?? [])
+    .filter(row => row.memberId === member.id && row.date.startsWith(month + "-") && row.monthlyPointEdits)
+    .map(monthlyPointScope));
   const criteria = activeScoreCriteria(club).filter(criterion => manualEntryDates(member, month, criterion).min);
-  const allowedKinds = ["special", "committee", ...activeRatedActivities(club)] as const;
+  const allowedKinds = activeRatedActivities(club);
   const locked = new Set(lockedManualKeys);
   const editableRows = new Set([
     ...allowedKinds.flatMap(kind => editableManualActivities(club, member.id, { month }, kind, locked)),
     ...criteria.flatMap(criterion => editableManualActivities(club, member.id, { month }, "criterion", locked, criterion.id)),
   ].map(row => row.id));
-  const hasEntryDates = !!manualEntryDates(member, month).min;
   const close = () => setEditing(undefined);
   const form = { member, month, busy, onAction, onClose: close };
   return <details className="advanced-form-settings">
@@ -1128,9 +1107,10 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
         const category = committee ? committeeScoreLabel(committee) : manual && manual.kind !== "special" ? activityName(club, manual) : undefined;
         const actor = manual?.updatedBy ?? deduction?.createdBy;
         const cancelled = !!deduction?.cancelledAt;
-        const replaced = !!monthly && isCommonPointEntry(row);
-        const canEdit = !replaced && (deduction ? !cancelled && !!deduction.committee && !deduction.eventId && hasEntryDates
-          : !!manual && editableRows.has(row.id) && (manual.kind !== "committee" || !!committee));
+        const scope = monthlyPointScope(row);
+        const replaced = scope !== undefined && statements.has(scope);
+        const canEdit = !!manual && editableRows.has(row.id);
+        const canCancel = !!deduction && !cancelled && scope === undefined;
         const mode = editing?.key === key ? editing.action : undefined;
         return <li key={key}>
           <strong className={points < 0 ? "score-negative" : points > 0 ? "score-positive" : undefined}>
@@ -1141,20 +1121,19 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
             {(manual?.note || deduction?.reason) && ` · ${manual?.note || deduction?.reason}`}</p>
           {actor && <p className="hint">Người ghi nhận <MemberName memberId={actor} /></p>}
           {deduction?.cancelReason && <p className="hint">{deduction.cancelReason}</p>}
-          {mode === "edit" && canEdit && deduction && <PointAdjustmentForm {...form} club={club} pointMode="deduct" deduction={deduction} />}
-          {mode === "edit" && canEdit && manual && manual.kind !== "project" && <ManualEntryForm
-            {...form} club={club} kind={manual.kind} old={manual} committee={committee}
+          {mode === "edit" && canEdit && manual && (manual.kind === "criterion" || isRatedActivityKind(manual.kind)) && <ManualEntryForm
+            {...form} kind={manual.kind} old={manual}
             criterion={criteria.find(item => item.id === manual.criterionId)} />}
-          {mode === "cancel" && deduction && !cancelled && <form onSubmit={async event => {
+          {mode === "cancel" && canCancel && <form onSubmit={async event => {
             const fields = formData(event);
             if (await onAction("cancelPointDeduction", { id: row.id, reason: fields.reason, month }, "Đã hủy khoản điểm", false)) close();
           }}>
             <Field label="Lý do hủy khoản điểm"><textarea name="reason" minLength={3} maxLength={500} required /></Field>
             <FormFooter label="Xác nhận hủy" onCancel={close} busy={busy} />
           </form>}
-          {!mode && (canEdit || deduction && !cancelled && !replaced) && <div className="member-point-actions">
+          {!mode && (canEdit || canCancel) && <div className="member-point-actions">
             {canEdit && <Button variant="secondary" disabled={busy} onClick={() => setEditing({ key, action: "edit" })}>Sửa</Button>}
-            {deduction && !cancelled && !replaced && <Button variant="secondary" disabled={busy}
+            {canCancel && <Button variant="secondary" disabled={busy}
               onClick={() => setEditing({ key, action: "cancel" })}>Hủy khoản điểm</Button>}
           </div>}
         </li>;

@@ -569,12 +569,15 @@ export function editableManualActivities(
     !row.monthlyPointEdits && !row.individual && !locked.has(sharingSourceKey("manual", row.id)));
 }
 
-export type CommonPointMode = "add" | "deduct";
-export function isCommonPointEntry(row: {
+type MonthlyPointMode = "add" | "deduct";
+export type MonthlyPointScope = CommitteeKind | "";
+export function monthlyPointScope(row: {
   kind?: string; committee?: StoredCommitteeKind; eventId?: string; individual?: boolean; source?: string;
-}) {
-  return !row.committee && !row.eventId && !row.individual && !row.source &&
-    (row.kind === undefined || row.kind === "special" || row.kind === "deduction");
+}): MonthlyPointScope | undefined {
+  if (row.eventId || row.individual || row.source) return;
+  const kind = row.kind ?? "deduction";
+  if (!row.committee && (kind === "special" || kind === "deduction")) return "";
+  if (kind === "committee" || kind === "deduction") return activeScoreCommittee(row.committee);
 }
 
 export function pointRecordedAt(row: {
@@ -583,11 +586,11 @@ export function pointRecordedAt(row: {
   return row.monthlyPointEdits?.at(-1)?.at || row.updatedAt || row.createdAt || row.date + "T00:00:00+07:00";
 }
 
-export function commonPointsForMonth(club: Club, memberId: string, month: string, mode: CommonPointMode) {
+export function monthlyPointsFor(club: Club, memberId: string, month: string, mode: MonthlyPointMode, scope: MonthlyPointScope = "") {
   const candidates: (ManualActivity | PointDeduction)[] = mode === "add"
-    ? (club.manualActivities ?? []).filter(row => row.kind === "special" && row.quantity > 0)
+    ? (club.manualActivities ?? []).filter(row => row.quantity > 0)
     : (club.pointDeductions ?? []).filter(row => !row.cancelledAt);
-  const rows = candidates.filter(row => row.memberId === memberId && row.date.startsWith(month + "-") && isCommonPointEntry(row));
+  const rows = candidates.filter(row => row.memberId === memberId && row.date.startsWith(month + "-") && monthlyPointScope(row) === scope);
   const statement = rows.find(row => row.monthlyPointEdits);
   const active = statement ? [statement] : rows;
   const latest = active.reduce<(typeof rows)[number] | undefined>((recent, row) =>
@@ -602,6 +605,13 @@ export function commonPointsForMonth(club: Club, memberId: string, month: string
     points, applied, revision, statement, recordedAt: latest && pointRecordedAt(latest),
     reason: latest ? ("reason" in latest ? latest.reason : latest.note) : "",
   };
+}
+
+function requireUnconsolidatedPoints(club: Club, memberId: string, date: string, mode: MonthlyPointMode, scope: MonthlyPointScope | undefined) {
+  if (scope !== undefined) {
+    requireValue(!monthlyPointsFor(club, memberId, date.slice(0, 7), mode, scope).statement,
+      "Cập nhật tổng điểm trong mục " + (scope ? committeeScoreLabel(scope) : "Điểm chung") + ".");
+  }
 }
 
 export function creditedActivities(club: Club) {
@@ -629,9 +639,14 @@ export function isMonthlyPointEntry(row: CreditedActivity): row is CreditedActiv
 
 export function creditedActivitiesForMonth(rows: readonly CreditedActivity[], month: string) {
   const inMonth = rows.filter(row => row.date.startsWith(month + "-"));
-  const statements = new Set(inMonth.filter(isMonthlyPointEntry).map(row => `${row.memberId}:${row.kind}`));
+  const key = (row: CreditedActivity) => {
+    const scope = monthlyPointScope(row);
+    return scope === undefined ? undefined : `${row.memberId}:${row.kind}:${scope}`;
+  };
+  const statements = new Set(inMonth.filter(isMonthlyPointEntry).map(key));
+  statements.delete(undefined);
   if (!statements.size) return inMonth;
-  return inMonth.filter(row => isMonthlyPointEntry(row) || !isCommonPointEntry(row) || !statements.has(`${row.memberId}:${row.kind}`));
+  return inMonth.filter(row => isMonthlyPointEntry(row) || !statements.has(key(row)));
 }
 export function indexActivityScores(club: Club, includeUnsettledBulletin = true): ActivityScoreIndex {
   const members = new Map<string, ReturnType<typeof creditedActivities>>();
@@ -776,23 +791,25 @@ function datedPoints(club: Club, member: Member, data: Record<string, unknown>) 
   return { week: weekId(date), date, month };
 }
 
-function saveMonthlyCommonPoints(club: Club, me: Member, data: Record<string, unknown>, log: (message: string) => void) {
-  const { month, mode, points, operationId, expectedRevision } = data;
+function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>, log: (message: string) => void) {
+  const { month, mode, points, operationId, expectedRevision, committee: requestedCommittee = "" } = data;
   requireEditablePointsMonth(month);
   requireValue(mode === "add" || mode === "deduct", "Chọn cộng hoặc trừ điểm.");
+  requireValue(requestedCommittee === "" || isCommitteeKind(requestedCommittee), "Chọn ban hợp lệ.");
+  const committee = requestedCommittee || undefined;
   const member = club.members.find(row => row.id === data.memberId && row.role === "member");
   requireValue(member, "Không tìm thấy thành viên.");
   requireValue(isPointAmount(points), "Nhập tổng điểm từ 0 đến 100.000, tối đa hai chữ số thập phân.");
   requireValue(typeof operationId === "string" && /^[\w-]{8,80}$/.test(operationId), "Mã cập nhật không hợp lệ.");
   const reason = text(data.reason);
   requireValue(reason.length >= 3, "Nhập lý do ghi điểm từ 3 ký tự.");
-  const previous = commonPointsForMonth(club, member.id, month, mode);
+  const previous = monthlyPointsFor(club, member.id, month, mode, requestedCommittee);
   const replay = previous.statement?.monthlyPointEdits?.find(edit => edit.operationId === operationId);
   if (replay) {
     requireValue(replay.points === points && replay.reason === reason, "Lượt cập nhật đã được dùng cho nội dung khác.");
     return true;
   }
-  requireValue(expectedRevision === previous.revision, "Điểm chung tháng vừa thay đổi. Tải lại để kiểm tra.");
+  requireValue(expectedRevision === previous.revision, "Điểm tháng vừa thay đổi. Tải lại để kiểm tra.");
   if (previous.statement && previous.points === points && previous.reason === reason) return true;
 
   const now = new Date();
@@ -803,9 +820,9 @@ function saveMonthlyCommonPoints(club: Club, me: Member, data: Record<string, un
   const effectiveDeduction = mode === "deduct" && points === previous.points ? previous.applied : undefined;
   const edit: MonthlyPointEdit = { operationId, points, reason, at, actorId: me.id, effectiveDeduction };
   const monthlyPointEdits = [...(previous.statement?.monthlyPointEdits ?? []), edit];
-  const entry = { id: previous.statement?.id ?? uid(), memberId: member.id, week: weekId(date), date, points, monthlyPointEdits };
+  const entry = { id: previous.statement?.id ?? uid(), memberId: member.id, week: weekId(date), date, points, committee, monthlyPointEdits };
   if (mode === "add") {
-    const row: ManualActivity = { ...entry, kind: "special", quantity: 1, note: reason, updatedAt: at, updatedBy: me.id };
+    const row: ManualActivity = { ...entry, kind: committee ? "committee" : "special", quantity: 1, note: reason, updatedAt: at, updatedBy: me.id };
     if (previous.statement) Object.assign(previous.statement, row);
     else (club.manualActivities ??= []).push(row);
   } else {
@@ -814,7 +831,8 @@ function saveMonthlyCommonPoints(club: Club, me: Member, data: Record<string, un
     if (original) Object.assign(original, row);
     else (club.pointDeductions ??= []).push(row);
   }
-  log(`Cập nhật tổng điểm ${mode === "add" ? "cộng" : "trừ"} chung tháng ${month} cho ${member.name} · ${formatScore(points)} điểm · ${reason}`);
+  const scopeLabel = committee ? committeeScoreLabel(committee) : "Điểm chung";
+  log(`Cập nhật tổng điểm ${mode === "add" ? "cộng" : "trừ"} tháng ${month} cho ${member.name} · ${scopeLabel} · ${formatScore(points)} điểm · ${reason}`);
   return true;
 }
 
@@ -1044,7 +1062,7 @@ function configureScoreCriterion(
 }
 
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void): boolean {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "saveMonthlyCommonPoints", "addPoints", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "saveMonthlyCommonPoints", "saveMonthlyPoints", "addPoints", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
   if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
     configureScoreCriterion(club, me, action, data, log);
@@ -1214,7 +1232,8 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     return true;
   }
   requireValue(me.role === "admin", "Chỉ BĐH được xác nhận hoặc nhập điểm hoạt động.");
-  if (action === "saveMonthlyCommonPoints") return saveMonthlyCommonPoints(club, me, data, log);
+  if (action === "saveMonthlyPoints") return saveMonthlyPoints(club, me, data, log);
+  if (action === "saveMonthlyCommonPoints") return saveMonthlyPoints(club, me, { ...data, committee: "" }, log);
   if (action === "addPoints" || action === "recordSignedPoints") {
     const { points, id, memberId, month, date, time, committee } = data;
     const reason = text(data.reason);
@@ -1395,17 +1414,15 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
         "Khoản trừ đã được lưu với nội dung khác. Tải lại trang.");
       return true;
     }
-    if (!event && !committee && !individual) {
-      requireValue(!commonPointsForMonth(club, member.id, date.slice(0, 7), "deduct").statement,
-        "Cập nhật tổng điểm trừ trong mục Điểm chung.");
-    }
     if (event) requireCurrentEventResult(event, records, data.previousResult, false);
+    else if (!individual) requireUnconsolidatedPoints(club, member.id, date, "deduct", committee ?? "");
     const previous = event ? previousAbsence
       : replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
     requireValue(event ? previous?.id === replacesId : replacesId === undefined ||
       (previous?.committee && !previous.eventId && previous.memberId === member.id && !previous.cancelledAt &&
         (month ? previous.date.startsWith(month + "-") : previous.week === week)),
       "Khoản trừ đã thay đổi hoặc không còn hợp lệ. Tải lại để kiểm tra.");
+    if (previous && !event) requireUnconsolidatedPoints(club, member.id, previous.date, "deduct", monthlyPointScope(previous));
     const createdAt = new Date().toISOString();
     const row: PointDeduction = {
       id, memberId: member.id, week, date, time, individual, points: data.points, reason, createdAt, createdBy: me.id,
@@ -1424,10 +1441,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   if (action === "cancelPointDeduction") {
     const row = club.pointDeductions?.find(r => r.id === data.id);
     requireValue(row, "Không tìm thấy khoản trừ điểm.");
-    if (isCommonPointEntry(row)) {
-      requireValue(!commonPointsForMonth(club, row.memberId, row.date.slice(0, 7), "deduct").statement,
-        "Sửa tổng điểm trừ trong mục Điểm chung.");
-    }
+    requireUnconsolidatedPoints(club, row.memberId, row.date, "deduct", monthlyPointScope(row));
     const event = row.eventId ? club.events?.find(item => item.id === row.eventId) : undefined;
     if (event) requireEditableEventScores(event);
     else if (data.month !== undefined) {
@@ -1489,10 +1503,6 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       replay.individual === individual && replay.note === note, "Khoản điểm đã được lưu với nội dung khác. Tải lại trang.");
     return true;
   }
-  if (kind === "special" && !individual) {
-    requireValue(!commonPointsForMonth(club, member.id, date.slice(0, 7), "add").statement,
-      "Cập nhật tổng điểm cộng trong mục Điểm chung.");
-  }
   const editable = individual ? [] : editableManualActivities(club, member.id, month ? { month } : { week }, kind, locked, criterionId);
   if (criterion && !month)
     requireValue(editable.length || !rows.some(row => row.memberId === member.id && row.week === week && row.kind === kind &&
@@ -1502,6 +1512,10 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
   const sameKind = kind === "committee" && committee
     ? editable.filter(row => activeScoreCommittee(row.committee) === committee) : editable;
   const old = month ? sameKind.find(row => row.id === data.previousEntryId) : sameKind[0];
+  if (!individual) {
+    const scope = kind === "special" ? "" : kind === "committee" ? committee ?? activeScoreCommittee(old?.committee) : undefined;
+    requireUnconsolidatedPoints(club, member.id, date, "add", scope);
+  }
   requireValue(data.previousEntryId === undefined || data.previousEntryId === (old?.id ?? null),
     "Khoản điểm vừa thay đổi hoặc đã chốt. Tải lại trước khi nhập điểm.");
   const time = manualPointTime(data.time, old?.date === date ? old.time : undefined);
