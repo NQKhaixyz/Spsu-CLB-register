@@ -91,6 +91,14 @@
 }
 
 .member-name[data-name-rank="1"] { --name-frame-accent: #a37537; }
+.member-identity-with-title {
+  display: inline-grid;
+  justify-items: start;
+  gap: 3px;
+  max-inline-size: 100%;
+}
+.member-identity-with-title .credits-game-title,
+.credits-rank-name > .credits-game-title { margin-inline: 0; }
 .member-name[data-name-rank="2"] { --name-frame-accent: #a3667b; }
 .member-name[data-name-rank="3"] { --name-frame-accent: #786298; }
 .member-name[data-name-rank="4"] { --name-frame-accent: #537d91; }

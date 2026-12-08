@@ -2722,7 +2722,7 @@
 .credits-title-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; }
 .credits-title-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding-block: 5px; }
 .credits-title-list li > span { flex: 1 1 12rem; }
-.credits-title-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 8px; }
+.credits-title-name { display: grid; justify-items: center; gap: 4px; }
 .credits-game-title {
   display: inline-block;
   padding: 2px 7px;
@@ -2735,10 +2735,9 @@
   line-height: 1.4;
 }
 .credits-rank-name {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
   color: #3c261c;
 }
 

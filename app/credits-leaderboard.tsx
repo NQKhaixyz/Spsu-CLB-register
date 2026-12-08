@@ -122,7 +122,7 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision, onTitl
                 {place === 1 ? <Crown size={18} aria-hidden="true" /> : `#${place}`}
               </span>
               <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} size="medium" />
-              <div className="credits-title-name"><MemberName as="strong" memberId={row.memberId} name={name} /><GameTitleBadge id={row.title} /></div>
+              <div className="credits-title-name"><GameTitleBadge id={row.title} /><MemberName as="strong" memberId={row.memberId} name={name} /></div>
               <span className="credits-podium-balance">{formatCredits(row.balanceCents)} <small>hạt dẻ</small></span>
             </article>
           );
@@ -146,9 +146,9 @@ export default function CreditsLeaderboard({ memberId, workspaceRevision, onTitl
               <td><div className="score-person">
                 <Avatar name={name} memberId={row.memberId} photoId={member?.avatarId} index={index} size="small" />
                 <span className="credits-rank-name">
-                  <MemberName as="strong" memberId={row.memberId} name={name} />
                   <GameTitleBadge id={row.title} />
-                  {ownRow && <small className="score-self">Bạn</small>}
+                  <span><MemberName as="strong" memberId={row.memberId} name={name} />
+                    {ownRow && <small className="score-self">Bạn</small>}</span>
                 </span>
               </div></td>
               <td className="score-numeric"><strong className="credits-rank-amount">{formatCredits(row.balanceCents)}</strong></td>

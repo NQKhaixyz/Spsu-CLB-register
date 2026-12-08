@@ -605,14 +605,16 @@ export default function GameLobby({ isAdmin, onOpen }: {
                 ) : (
                   <div className="mystery-tile-cover" aria-hidden="true"><i /><i /><i /></div>
                 )}
-                <span className="game-tile-tag">{item.tag}</span>
-                {liveBaccarat ? (
-                  <span className="game-tile-live">
-                    <i aria-hidden="true" /> {liveBaccarat.count > 0 ? `${liveBaccarat.count} đang cược` : "Trực tiếp 20s"}
-                  </span>
-                ) : openCount > 0 ? (
-                  <span className="game-tile-live"><i aria-hidden="true" /> {openCount} bàn chờ</span>
-                ) : null}
+                <div className="game-tile-badges">
+                  <span className="game-tile-tag">{item.tag}</span>
+                  {liveBaccarat ? (
+                    <span className="game-tile-live">
+                      <i aria-hidden="true" /> {liveBaccarat.count > 0 ? `${liveBaccarat.count} đang cược` : "Trực tiếp 20s"}
+                    </span>
+                  ) : openCount > 0 ? (
+                    <span className="game-tile-live"><i aria-hidden="true" /> {openCount} bàn chờ</span>
+                  ) : null}
+                </div>
                 <span className="game-tile-payout">{item.payout}</span>
               </div>
               <div className="game-tile-body">

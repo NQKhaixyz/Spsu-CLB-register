@@ -857,11 +857,19 @@
   pointer-events: none;
 }
 
+.game-tile-badges {
+  position: absolute;
+  z-index: 1;
+  inset: 10px 10px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .game-tile-tag,
 .game-tile-live,
 .game-tile-payout {
-  position: absolute;
-  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -873,22 +881,20 @@
 }
 
 .game-tile-tag {
-  top: 10px;
-  left: 10px;
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   background: rgba(255, 252, 247, 0.94);
   color: #5b3826;
 }
 
 .game-tile-live {
-  top: 10px;
-  right: 10px;
+  margin-inline-start: auto;
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   background: rgba(226, 252, 238, 0.96);
   color: #117545;
 }
 
 .game-tile-live i {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -896,8 +902,10 @@
 }
 
 .game-tile-payout {
-  bottom: 10px;
-  left: 10px;
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 10px 10px;
+  max-inline-size: calc(100% - 20px);
   border: 1.5px solid #fff4c4;
   background: rgba(255, 245, 204, 0.95);
   color: #7c4208;
@@ -1024,6 +1032,43 @@
     justify-self: start;
   }
 
+  .game-catalog-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    inline-size: 100%;
+    border-radius: 16px;
+  }
+
+  .game-catalog-filters button {
+    justify-content: center;
+    min-block-size: 44px;
+    gap: 4px;
+    padding-inline: 2px;
+    border-radius: 12px;
+    font-size: .8rem;
+    white-space: nowrap;
+  }
+
+  .game-catalog-filters button small {
+    padding-inline: 4px;
+  }
+
+  .game-tile-badges {
+    inset: 6px 6px auto;
+  }
+
+  .game-tile-tag,
+  .game-tile-live,
+  .game-tile-payout {
+    padding: 3px 6px;
+    font-size: .66rem;
+  }
+
+  .game-tile-payout {
+    inset: auto auto 6px 6px;
+    max-inline-size: calc(100% - 12px);
+  }
+
   .game-tile-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -1047,6 +1092,16 @@
   }
 
   .game-tile-body p {
+    display: none;
+  }
+}
+
+@media (max-width: 375px) {
+  .game-catalog-filters button {
+    font-size: .75rem;
+  }
+
+  .game-catalog-filters button small {
     display: none;
   }
 }

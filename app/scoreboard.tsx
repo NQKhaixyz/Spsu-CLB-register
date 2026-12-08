@@ -151,9 +151,9 @@ function MobileScoreList({ rows, memberId, columns, onDetails }: {
           <summary>
             <ScoreAvatar row={row} index={index} showNumber />
             <span className="mobile-score-name">
+              {row.tier && <RankTitle tier={row.tier} />}
               <MemberName as="strong" memberId={row.memberId} name={row.name} showGameTitle />
               {memberId === row.memberId && <small className="score-self">Bạn</small>}
-              {row.tier && <RankTitle tier={row.tier} />}
               {row.committeeNames && <small className="score-committee">{row.committeeNames}</small>}
             </span>
             <strong className={`mobile-score-total${roundBoardScore(row.points) < 0 ? " score-negative" : ""}`}>
