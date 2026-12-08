@@ -97,12 +97,16 @@
 .member-name[data-name-rank="5"] { --name-frame-accent: #4e8065; }
 
 .member-name[data-name-rank] {
-  position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
   box-sizing: border-box;
+  inline-size: fit-content;
   max-inline-size: 100%;
   padding-block: .09em;
-  padding-inline: .48em 1.23em;
+  padding-inline: .48em;
+  white-space: normal;
+  vertical-align: middle;
   border: 1px solid color-mix(in srgb, var(--name-frame-accent) 31%, transparent);
   border-radius: .47em;
   background-color: color-mix(in srgb, var(--name-frame-accent) 9%, transparent);
@@ -114,12 +118,9 @@
 
 .member-name[data-name-rank]::after {
   content: "";
-  position: absolute;
-  inset-inline-end: .40em;
-  inset-block-start: 50%;
-  width: .53em;
-  height: .53em;
-  translate: 0 -50%;
+  flex: none;
+  inline-size: .53em;
+  block-size: .53em;
   background: var(--name-frame-accent);
   clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
 }

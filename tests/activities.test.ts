@@ -81,6 +81,12 @@ test("Signed point entry routes each amount by sign and keeps the exact reason",
   assert.equal(scoreFor(club, "a1", fields.month).points, 0.25);
   assert.throws(() => applyAction(club, admin, "recordSignedPoints", { ...add, points: -0.5 }), /đã dùng mã/);
   assert.throws(() => applyAction(club, admin, "recordSignedPoints", { ...add, points: 0 }), /khác 0/);
+  const newAddition = { ...add, id: "separate-adding-01" };
+  assert.throws(() => applyAction(club, admin, "addPoints", { ...newAddition, points: -0.5 }), /điểm cộng lớn hơn 0/);
+  applyAction(club, admin, "addPoints", newAddition);
+  applyAction(club, admin, "addPoints", newAddition);
+  assert.equal(club.pointDeductions?.length, 1);
+  assert.equal(scoreFor(club, "a1", fields.month).points, 0.75);
 });
 
 test("Unapproved event registrations become absences by round while late attendance is charged in the late column", async t => {

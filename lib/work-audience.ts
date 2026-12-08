@@ -3,11 +3,11 @@ import { committeeKinds, isCommitteeKind, memberCommittees, type CommitteeKind }
 
 export const meetingAudienceLabels = {
   meetingAll: "Tất cả trong danh sách họp",
-  meeting: "Người đăng ký họp",
-  meetingRegistered: "Đăng ký tham gia",
+  meeting: "Đăng ký dự họp hoặc xin vắng có phép",
+  meetingRegistered: "Đã đăng ký dự họp",
   meetingPresent: "Có mặt",
-  meetingAbsent: "Xin vắng",
-  meetingAllAbsent: "Vắng (tất cả)",
+  meetingAbsent: "Đã xin vắng",
+  meetingAllAbsent: "Tất cả trường hợp vắng",
   meetingExcused: "Vắng có phép",
   meetingUnexcused: "Vắng không phép",
   meetingUnregistered: "Chưa đăng ký",

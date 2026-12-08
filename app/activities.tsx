@@ -803,9 +803,12 @@ function eventEvidenceButton(row: ActivityRegistration, evidence: ReturnType<typ
   if (row.status === "declined" && evidence.canUpload) return "Gửi lại minh chứng";
   return evidence.evidence ? "Xem minh chứng" : "Gửi minh chứng";
 }
-export function PointEntryMembers({ club, month, roster, committeeFilter, canEdit, busy, onAction, lockedManualKeys }: {
+export const pointEntryLabels = { add: "Cộng điểm", deduct: "Trừ điểm" } as const;
+export type PointEntryMode = keyof typeof pointEntryLabels;
+
+export function PointEntryMembers({ club, month, pointMode, roster, committeeFilter, canEdit, busy, onAction, lockedManualKeys }: {
   club: Club; month: string; roster: Member[]; committeeFilter: CommitteeFilter; canEdit: boolean;
-  busy: boolean; onAction: Act; lockedManualKeys?: string[];
+  pointMode: PointEntryMode; busy: boolean; onAction: Act; lockedManualKeys?: string[];
 }) {
   const [selection, setSelection] = useState<Member>();
   const [search, setSearch] = useState("");
@@ -813,6 +816,7 @@ export function PointEntryMembers({ club, month, roster, committeeFilter, canEdi
   const grouped = roster.filter(member => matchesCommittee(member, committeeFilter));
   const query = search.trim().toLocaleLowerCase("vi");
   const members = grouped.filter(m => `${m.name} ${m.studentId}`.toLocaleLowerCase("vi").includes(query));
+  const label = pointEntryLabels[pointMode];
   return <div className="activity-sections">
     <section className="panel">
       <PanelHead title="Thành viên" />
@@ -822,19 +826,20 @@ export function PointEntryMembers({ club, month, roster, committeeFilter, canEdi
         {members.map(m => <li key={m.id}>
           <div><MemberName as="strong" memberId={m.id} /><small className="score-committee">{memberCommitteeNames(m)}</small></div>
           {canEdit && <div className="member-point-actions">
-            <Button variant="secondary" aria-label={`Ghi điểm · ${m.name}`} disabled={busy}
-              onClick={() => setSelection(m)}>Ghi điểm</Button>
+            <Button variant={pointMode === "add" ? "secondary" : "danger"} aria-label={`${label} · ${m.name}`} disabled={busy}
+              onClick={() => setSelection(m)}>{label}</Button>
           </div>}
         </li>)}
       </ul>
       {!members.length && <p className="activity-search" role="status">Không có thành viên phù hợp trong tháng này</p>}
     </section>
-    {canEdit && selection ? <Dialog title={<>Ghi điểm · <MemberName memberId={selection.id} /></>}
+    {canEdit && selection ? <Dialog title={<>{label} · <MemberName memberId={selection.id} /></>}
       description={monthLabel(month)} onClose={close} busy={busy} portal>
-      <SignedPointForm member={selection} month={month} busy={busy} onAction={onAction} onClose={close} />
+      <PointAdjustmentForm member={selection} month={month} pointMode={pointMode} busy={busy} onAction={onAction} onClose={close} />
       <div className="point-entry-options">
-        <RatedPointForm club={club} member={selection} month={month} busy={busy} onAction={onAction} onClose={close} />
-        <PointHistory club={club} member={selection} month={month} busy={busy} onAction={onAction} lockedManualKeys={lockedManualKeys} />
+        {pointMode === "add" && <RatedPointForm club={club} member={selection} month={month} busy={busy} onAction={onAction} onClose={close} />}
+        <PointHistory club={club} member={selection} month={month} pointMode={pointMode} busy={busy}
+          onAction={onAction} lockedManualKeys={lockedManualKeys} />
       </div>
     </Dialog>:null}
   </div>;
@@ -973,28 +978,29 @@ function manualEntryDates(member: Member, month: string, criterion?: ScoreCriter
   return { min: eligible[0], max: eligible.at(-1), initial: eligible.findLast(date => date <= day) ?? eligible[0] };
 }
 
-function SignedPointForm({ member, month, busy, onAction, onClose, deduction }: PointFormProps & { deduction?: PointDeduction }) {
+function PointAdjustmentForm({ member, month, pointMode, busy, onAction, onClose, deduction }: PointFormProps & {
+  pointMode: PointEntryMode; deduction?: PointDeduction;
+}) {
   const [id] = useState(uid);
-  const [value, setValue] = useState(deduction ? -deduction.points + "" : "");
-  const typed = value.trim().replace(/^−/, "-");
-  const magnitude = parseScoreInput(typed.replace(/^[+-]/, ""));
-  const points = typed.startsWith("-") ? -magnitude : magnitude;
-  const valid = isPointAmount(magnitude) && magnitude > 0 && (!deduction || points < 0);
+  const [value, setValue] = useState(deduction ? formatScore(deduction.points) : "");
+  const points = parseScoreInput(value);
+  const valid = isPointAmount(points) && points > 0;
+  const adding = pointMode === "add";
   const dates = manualEntryDates(member, month);
   const committees = memberCommittees(member);
   if (!dates.min) return <p className="hint">Thành viên không có ngày hoạt động trong tháng này.</p>;
   return <form onSubmit={async event => {
     const fields = formData(event);
     if (!valid) return;
-    const entry = { ...fields, id, month, memberId: member.id };
-    const saved = deduction
-      ? await onAction("deductPoints", { ...entry, points: magnitude, replacesId: deduction.id }, "Đã lưu điều chỉnh điểm", false)
-      : await onAction("recordSignedPoints", { ...entry, points }, "Đã ghi điểm", false);
+    const entry = { ...fields, id, month, memberId: member.id, points };
+    const saved = adding
+      ? await onAction("addPoints", entry, "Đã cộng điểm", false)
+      : await onAction("deductPoints", { ...entry, replacesId: deduction?.id }, deduction ? "Đã lưu điều chỉnh điểm trừ" : "Đã trừ điểm", false);
     if (saved) onClose();
   }}>
-    <Field label="Số điểm" hint={deduction ? "Nhập điểm trừ dưới dạng số âm. Hệ số trừ áp dụng theo tháng ghi nhận."
-      : "Nhập số dương để cộng, số âm để trừ. Ví dụ 0,5 hoặc -0,25."}>
-      <input type="text" name="points" required value={value} onChange={event => setValue(event.currentTarget.value)} />
+    <Field label={adding ? "Số điểm cộng" : "Số điểm trừ"} hint={adding ? "Ví dụ 0,25 hoặc 1,5."
+      : "Nhập số điểm cần trừ, ví dụ 0,25. Hệ số trừ áp dụng theo ngày ghi nhận."}>
+      <ScoreInput name="points" required value={value} onChange={event => setValue(event.currentTarget.value)} />
     </Field>
     {committees.length > 0 && <Field label="Phạm vi điểm">
       <select name="committee" required={!!deduction} defaultValue={activeScoreCommittee(deduction?.committee) ?? ""}>
@@ -1004,8 +1010,10 @@ function SignedPointForm({ member, month, busy, onAction, onClose, deduction }: 
     </Field>}
     <Field label="Ngày ghi nhận"><input name="date" type="date" min={dates.min} max={dates.max} defaultValue={deduction?.date ?? dates.initial} required /></Field>
     <Field label="Giờ thực tế"><TimeInput name="time" defaultValue={deduction?.time} /></Field>
-    <Field label="Lý do ghi điểm"><textarea name="reason" required minLength={3} maxLength={500} defaultValue={deduction?.reason} /></Field>
-    <FormFooter label="Lưu điểm" onCancel={onClose} busy={busy} disabled={!valid} />
+    <Field label={adding ? "Lý do cộng điểm" : "Lý do trừ điểm"}>
+      <textarea name="reason" required minLength={3} maxLength={500} defaultValue={deduction?.reason} />
+    </Field>
+    <FormFooter label={adding ? "Lưu điểm cộng" : "Lưu điểm trừ"} onCancel={onClose} busy={busy} disabled={!valid} />
   </form>;
 }
 
@@ -1062,17 +1070,17 @@ function ManualEntryForm({ club, member, month, kind, busy, onAction, onClose, c
   </form>;
 }
 
-function PointHistory({ club, member, month, busy, onAction, lockedManualKeys }: Omit<PointFormProps, "onClose"> & {
-  club: Club; lockedManualKeys?: string[];
+function PointHistory({ club, member, month, pointMode, busy, onAction, lockedManualKeys }: Omit<PointFormProps, "onClose"> & {
+  club: Club; pointMode: PointEntryMode; lockedManualKeys?: string[];
 }) {
   const [editing, setEditing] = useState<{ key: string; action: "edit" | "cancel" }>();
   const matchesPeriod = (row: ManualActivity | PointDeduction) => row.memberId === member.id && row.date.startsWith(month + "-");
-  const rows = [
-    ...(club.manualActivities ?? []).filter(row => matchesPeriod(row) && !row.individual)
-      .map(row => ({ type: "manual" as const, row, at: row.updatedAt })),
-    ...(club.pointDeductions ?? []).filter(row => matchesPeriod(row) && row.points > 0)
-      .map(row => ({ type: "deduction" as const, row, at: row.createdAt })),
-  ].sort((a, b) => b.row.date.localeCompare(a.row.date) || b.at.localeCompare(a.at));
+  const rows = (pointMode === "add"
+    ? (club.manualActivities ?? []).filter(row => matchesPeriod(row) && !row.individual)
+      .map(row => ({ type: "manual" as const, row, at: row.updatedAt }))
+    : (club.pointDeductions ?? []).filter(row => matchesPeriod(row) && row.points > 0)
+      .map(row => ({ type: "deduction" as const, row, at: row.createdAt })))
+    .sort((a, b) => b.row.date.localeCompare(a.row.date) || b.at.localeCompare(a.at));
   if (!rows.length) return null;
 
   const criteria = activeScoreCriteria(club).filter(criterion => manualEntryDates(member, month, criterion).min);
@@ -1086,7 +1094,7 @@ function PointHistory({ club, member, month, busy, onAction, lockedManualKeys }:
   const close = () => setEditing(undefined);
   const form = { member, month, busy, onAction, onClose: close };
   return <details className="advanced-form-settings">
-    <summary>Lịch sử điểm</summary>
+    <summary>{pointMode === "add" ? "Lịch sử cộng điểm" : "Lịch sử trừ điểm"}</summary>
     <ul className="point-history-list" role="list">
       {rows.map(entry => {
         const { row } = entry;
@@ -1111,7 +1119,7 @@ function PointHistory({ club, member, month, busy, onAction, lockedManualKeys }:
             {(manual?.note || deduction?.reason) && ` · ${manual?.note || deduction?.reason}`}</p>
           {actor && <p className="hint">Người ghi nhận <MemberName memberId={actor} /></p>}
           {deduction?.cancelReason && <p className="hint">{deduction.cancelReason}</p>}
-          {mode === "edit" && canEdit && deduction && <SignedPointForm {...form} deduction={deduction} />}
+          {mode === "edit" && canEdit && deduction && <PointAdjustmentForm {...form} pointMode="deduct" deduction={deduction} />}
           {mode === "edit" && canEdit && manual && manual.kind !== "project" && <ManualEntryForm
             {...form} club={club} kind={manual.kind} old={manual} committee={committee}
             criterion={criteria.find(item => item.id === manual.criterionId)} />}

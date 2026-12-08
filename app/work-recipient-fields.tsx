@@ -3,8 +3,19 @@
 import { useState } from "react";
 import { dateLabel, type Member, type Week } from "../lib/club";
 import { committeeKinds, committeeLabels, type CommitteeKind } from "../lib/committees";
-import { meetingAudienceLabels, workGroupMembers, type WorkAudience } from "../lib/work-audience";
+import { isMeetingAudience, meetingAudienceLabels, workGroupMembers, type MeetingAudience, type WorkAudience } from "../lib/work-audience";
 import { Button, Field } from "./ui";
+
+const absenceAudiences = ["meetingAllAbsent", "meetingAbsent", "meetingExcused", "meetingUnexcused"] as const;
+const meetingGroups: { value: MeetingAudience; label: string }[] = [
+  { value: "meetingAll", label: meetingAudienceLabels.meetingAll },
+  { value: "meeting", label: meetingAudienceLabels.meeting },
+  { value: "meetingRegistered", label: meetingAudienceLabels.meetingRegistered },
+  { value: "meetingPresent", label: meetingAudienceLabels.meetingPresent },
+  { value: "meetingAllAbsent", label: "Vắng" },
+  { value: "meetingUnregistered", label: meetingAudienceLabels.meetingUnregistered },
+  { value: "meetingPending", label: meetingAudienceLabels.meetingPending },
+];
 
 export function WorkRecipientFields({ audience, onAudience, members, committees, onCommittees, picked, onPicked,
   eligibleIds, groupCount, label = "Gửi đến" }: {
@@ -19,17 +30,27 @@ export function WorkRecipientFields({ audience, onAudience, members, committees,
   groupCount?: number;
   label?: string;
 }) {
+  const byMeeting = isMeetingAudience(audience);
+  const byAbsence = absenceAudiences.some(value => value === audience);
   return <>
     <Field label={label}>
-      <select aria-label={label} value={audience} onChange={event => onAudience(event.target.value as WorkAudience)}>
+      <select aria-label={label} value={byMeeting ? "meetingAll" : audience} onChange={event => onAudience(event.target.value as WorkAudience)}>
         <option value="all">Tất cả thành viên</option>
         <option value="committees">Theo ban</option>
         <option value="members">Thành viên được chọn</option>
-        <optgroup label="Theo buổi họp">
-          {Object.entries(meetingAudienceLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </optgroup>
+        <option value="meetingAll">Theo buổi họp</option>
       </select>
     </Field>
+    {byMeeting && <Field label="Nhóm trong buổi họp">
+      <select value={byAbsence ? "meetingAllAbsent" : audience} onChange={event => onAudience(event.target.value as MeetingAudience)}>
+        {meetingGroups.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </Field>}
+    {byAbsence && <Field label="Loại vắng">
+      <select value={audience} onChange={event => onAudience(event.target.value as MeetingAudience)}>
+        {absenceAudiences.map(value => <option key={value} value={value}>{meetingAudienceLabels[value]}</option>)}
+      </select>
+    </Field>}
     {audience === "committees" && <fieldset className="form-recipient-list">
       <legend>Chọn một hoặc nhiều ban</legend>
       {committeeKinds.map(kind => <label key={kind}><input type="checkbox" checked={committees.includes(kind)}

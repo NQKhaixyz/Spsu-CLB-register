@@ -1,5 +1,5 @@
 "use client";
-import Activities, { PointEntryMembers } from "./activities";
+import Activities, { PointEntryMembers, pointEntryLabels, type PointEntryMode } from "./activities";
 import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
@@ -282,7 +282,7 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [pointEntry, setPointEntry] = useState(false);
+  const [pointEntry, setPointEntry] = useState<PointEntryMode>();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
@@ -631,7 +631,7 @@ export default function Workspace() {
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
     setTab(next);
-    setPointEntry(false);
+    setPointEntry(undefined);
     setFilter("all");
     setSearch("");
     setPage(0);
@@ -2483,8 +2483,8 @@ export default function Workspace() {
     );
   }
 
-  function openPointEntry() {
-    setPointEntry(true);
+  function openPointEntry(mode: PointEntryMode) {
+    setPointEntry(mode);
     window.scrollTo(0, 0);
   }
 
@@ -2674,9 +2674,9 @@ export default function Workspace() {
       const canEdit = canChangeMonthlyScore(month, currentDay);
       const deadline = dateLabel(scoreChangeThrough(monthDays(month).at(-1)!), true);
       return <>
-        <ScorePageHeader title="Ghi điểm" actions={<>
+        <ScorePageHeader title={pointEntryLabels[pointEntry]} actions={<>
           {monthSelect}
-          <Button variant="secondary" onClick={() => setPointEntry(false)}>Về điểm tháng</Button>
+          <Button variant="secondary" onClick={() => setPointEntry(undefined)}>Về điểm tháng</Button>
         </>}>
           <p className="activity-action-hint">
             {canEdit ? `BĐH có thể ghi nhận đến hết ${deadline} theo giờ Việt Nam`
@@ -2685,7 +2685,7 @@ export default function Workspace() {
           </p>
         </ScorePageHeader>
         <div className="member-section-tools">{committeeSelect()}</div>
-        <PointEntryMembers key={month} club={club} month={month}
+        <PointEntryMembers key={`${month}:${pointEntry}`} club={club} month={month} pointMode={pointEntry}
           roster={participants}
           committeeFilter={committeeFilter} canEdit={canEdit} busy={busy} onAction={act} lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
       </>;
@@ -2757,7 +2757,8 @@ export default function Workspace() {
         <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
           pageActions={<>
             {monthSelect}
-            <Button variant="secondary" onClick={openPointEntry}>Ghi điểm</Button>
+            <Button variant="secondary" onClick={() => openPointEntry("add")}>{pointEntryLabels.add}</Button>
+            <Button variant="danger" onClick={() => openPointEntry("deduct")}>{pointEntryLabels.deduct}</Button>
             {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
               onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
             <Button disabled={busy} onClick={exportReport}>
@@ -2776,7 +2777,7 @@ export default function Workspace() {
     const id = uid();
     setModal({
       title: "Thêm tiêu chí",
-      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Ghi điểm → Theo tiêu chí",
+      description: "Tiêu chí áp dụng từ hôm nay theo giờ Việt Nam. BĐH nhập số lượt trong Điểm tháng → Cộng điểm → Theo tiêu chí",
       content: <form onSubmit={event => {
         const fields = getForm(event);
         const pointsPerOccurrence = parseScoreInput(fields.pointsPerOccurrence);

@@ -945,7 +945,7 @@ function configureScoreCriterion(
 }
 
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void): boolean {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "addPoints", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
   if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
     configureScoreCriterion(club, me, action, data, log);
@@ -1115,10 +1115,11 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     return true;
   }
   requireValue(me.role === "admin", "Chỉ BĐH được xác nhận hoặc nhập điểm hoạt động.");
-  if (action === "recordSignedPoints") {
+  if (action === "addPoints" || action === "recordSignedPoints") {
     const { points, id, memberId, month, date, time, committee } = data;
     const reason = text(data.reason);
-    requireValue(typeof points === "number" && points !== 0 && isPointAmount(Math.abs(points)), "Nhập số điểm khác 0, tối đa hai chữ số thập phân.");
+    requireValue(typeof points === "number" && points !== 0 && isPointAmount(action === "addPoints" ? points : Math.abs(points)),
+      action === "addPoints" ? "Nhập số điểm cộng lớn hơn 0, tối đa hai chữ số thập phân." : "Nhập số điểm khác 0, tối đa hai chữ số thập phân.");
     requireValue(typeof id === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(id), "Mã khoản điểm không hợp lệ.");
     requireValue(reason.length >= 3, "Nhập lý do ghi điểm từ 3 ký tự.");
     requireValue(!(points > 0 ? club.pointDeductions : club.manualActivities)?.some(row => row.id === id), "Khoản điểm đã dùng mã này. Tải lại để kiểm tra.");
