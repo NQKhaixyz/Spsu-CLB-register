@@ -222,7 +222,7 @@ test("Signed point entry routes each amount by sign and keeps the exact reason",
   assert.equal(scoreFor(club, "a1", fields.month).points, 0.75);
 });
 
-test("Unapproved event registrations become absences by round while late attendance is charged in the late column", async t => {
+test("Historical unapproved registrations score zero and recorded absences and late rounds still count", async t => {
   const before = Date.parse("2026-12-08T10:00:00+07:00");
   t.mock.timers.enable({ apis: ["Date"], now: before });
   const club = fixture();
@@ -246,6 +246,7 @@ test("Unapproved event registrations become absences by round while late attenda
   applyAction(club, admin, "setEventAttendanceDetails", {
     id: row.id, absenceRounds: 1, reason: "Vắng một lượt riêng", previousResult: eventMemberResultVersion(event, [row]),
   });
+  delete row.absenceRecordedAt;
   assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.absenceRounds, 1);
   assert.equal(scoreFor(club, "a1", "2026-12").points, 1);
   assert.equal(eventAbsenceDeduction(club, event.id, "a2"), undefined);
@@ -254,10 +255,11 @@ test("Unapproved event registrations become absences by round while late attenda
   settleEndedEventRegistrations(club, after);
   const absentRows = memberEventRegistrations(club, event.id, "a2");
   const absent = () => eventAbsenceDeduction(club, event.id, "a2");
-  assert.equal(absent()?.absenceRounds, 1);
-  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -1);
+  assert.equal(registrationStatusLabel(absentRows[0]), "Không duyệt");
+  assert.equal(absent(), undefined);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, 0);
   const amend = (absenceRounds: number) => applyAction(club, admin, "setEventAttendanceDetails", {
-    id: absentRows[0].id, absenceRounds, reason: "Điều chỉnh lượt vắng", previousResult: eventMemberResultVersion(event, absentRows),
+    id: absentRows[0].id, absenceRounds, previousResult: eventMemberResultVersion(event, absentRows),
   });
   amend(3);
   assert.equal(absent()?.absenceRounds, 3);
@@ -587,7 +589,7 @@ test("Correcting a per-round result declines every active visit for that member 
   const previousResult = previous();
   const action = { ...rounds, previousResult, reason: "Ghi nhận nhầm người tham gia" };
   assert.throws(() => applyAction(club, user, "declineEventParticipant", action), /Chỉ BĐH/);
-  assert.throws(() => applyAction(club, admin, "declineEventParticipant", { ...action, reason: {} }), /lý do/);
+  assert.throws(() => applyAction(club, admin, "declineEventParticipant", { ...action, reason: {} }), /Lý do/);
   assert.throws(() => applyAction(club, admin, "declineEventParticipant", { ...action, previousResult: "stale" }), /vừa thay đổi/);
   assert.equal(recordedEventQuantity(memberEventRegistrations(club, event.id, memberId)), 5);
   applyAction(club, admin, "declineEventParticipant", action);
@@ -599,7 +601,7 @@ test("Correcting a per-round result declines every active visit for that member 
   assert.equal(eventEvidenceView(primary, event, club.members[0]).evidence?.status, "approved");
   assert.equal(eventEvidenceView(pending, event, club.members[0]).evidence?.id, pending.evidence.id);
 
-  const reapprove = { ...rounds, quantity: 4, previousQuantity: 0, previousResult: previous(), reason: "Đã đối chiếu lại danh sách" };
+  const reapprove = { ...rounds, quantity: 4, previousQuantity: 0, previousResult: previous() };
   assert.throws(() => applyAction(club, admin, "saveEventRounds", { ...reapprove, previousResult }), /vừa thay đổi/);
   applyAction(club, admin, "saveEventRounds", reapprove);
   assert.equal(primary.status, "confirmed");
@@ -615,12 +617,11 @@ test("A finalized evidence result can be reopened with retained proof or an earl
   const club = fixture();
   const event = createEvent(club, { ...eventData("correct-proof-result"), requiresEvidence: true });
   const row = register(club, event.id);
-  const correction = () => ({ id: row.id, confirmed: true, reason: "Đã kiểm tra lại minh chứng",
+  const correction = () => ({ id: row.id, confirmed: true,
     previousResult: resultVersion(club, event.id, row.memberId) });
   assert.throws(() => applyAction(club, admin, "reviewActivity", correction()), /duyệt minh chứng/);
   row.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
   reviewEventRegistration(club, club.members[0], { id: row.id, confirmed: false, reason: "Ảnh khó đọc" }, () => {}, row.evidence.id);
-  assert.throws(() => applyAction(club, admin, "reviewActivity", { ...correction(), reason: "" }), /lý do/);
   applyAction(club, admin, "reviewActivity", correction());
   assert.equal(row.status, "confirmed");
   assert.equal(eventEvidenceView(row, event, club.members[0]).evidence?.status, "rejected");
@@ -1087,7 +1088,7 @@ test("BĐH can directly credit a roster member without an account, registration 
   await workbook.xlsx.load(buffer as any);
   const detail = workbook.getWorksheet("Chi tiết hoạt động")!.getRow(4);
   assert.equal(detail.getCell(8).value, 2.75);
-  assert.equal(detail.getCell(9).value, "BĐH xác nhận trực tiếp");
+  assert.equal(detail.getCell(9).value, "Tham gia");
   assert.equal(detail.getCell(11).text, "");
   applyAction(c, admin, "cancelEvent", { id: event.id });
   assert.equal(weeklyScoreFor(c, member.id, row.week).activityTotal, 0);
@@ -1118,7 +1119,7 @@ test("A direct confirmation reuses a pending registration and leaves its existin
   assert.equal(proof.canReview, false);
   applyAction(c, admin, "reviewActivity", { id: row.id, confirmed: false, reason: "Nhầm người",
     previousResult: resultVersion(c, event.id, row.memberId) });
-  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, event.endDate.startsWith("2026-12") && event.endDate < "2026-12-09" ? -1 : 0);
+  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, 0);
   assert.throws(() => applyAction(c, admin, "addEventParticipant", args), /thay đổi/);
 });
 
@@ -1138,10 +1139,10 @@ test("Direct confirmation creates a fresh result after withdrawal and preserves 
   other.evidence = { id: crypto.randomUUID(), submittedAt: Date.now() };
   reviewEventRegistration(c, c.members[0], { id: other.id, confirmed: false, reason: "Ảnh mờ" }, () => {}, other.evidence.id);
   const correction = { eventId: event.id, memberId: other.memberId, previousStatus: "declined", previousDecisionAt: other.reviewedAt };
-  assert.throws(() => applyAction(c, admin, "addEventParticipant", correction), /lý do/);
-  applyAction(c, admin, "addEventParticipant", { ...correction, reason: "BĐH có mặt tại sự kiện" });
+  assert.throws(() => applyAction(c, admin, "addEventParticipant", { ...correction, previousDecisionAt: "stale" }), /Đăng ký đã thay đổi/);
+  applyAction(c, admin, "addEventParticipant", correction);
   assert.equal(other.status, "confirmed");
-  assert.equal(other.decision, "BĐH có mặt tại sự kiện");
+  assert.equal(other.decision, "");
   const proof = eventEvidenceView(other, event, c.members[0]);
   assert.equal(proof.evidence?.status, "rejected");
   assert.equal(proof.evidence?.reviewNote, "Ảnh mờ");
@@ -1264,9 +1265,11 @@ test("One registration per member/event, approved once at event points, ignoring
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});register(c);
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);assert.equal(scoreFor(c,"a2",today().slice(0,7)).points,0);
  const correction={id:r.id,confirmed:false,previousResult:resultVersion(c,"event-test-1","a1")};
- assert.throws(()=>applyAction(c,admin,"reviewActivity",correction),/lý do/);
- applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,today().startsWith("2026-12") && today() < "2026-12-09" ? -1 : 0);
- applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại",previousResult:resultVersion(c,"event-test-1","a1")});
+ applyAction(c,admin,"reviewActivity",correction);
+ assert.equal(registrationStatusLabel(r),"Không duyệt");
+ assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,0);
+ applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,previousResult:resultVersion(c,"event-test-1","a1")});
+ assert.equal(registrationStatusLabel(r),"Tham gia");
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
 });
 test("Only the owner can withdraw a pending registration; the row and its proof are deleted",()=>{
@@ -1303,13 +1306,13 @@ test("New events close pending results at zero and only deduct for an explicit a
   t.mock.timers.setTime(eventEndsAt(event));
   assert.equal(settleEndedEventRegistrations(club), true);
   assert.equal(settleEndedEventRegistrations(club), false);
-  assert.equal(registrationStatusLabel(pending), "Không duyệt · 0 điểm");
+  assert.equal(registrationStatusLabel(pending), "Không duyệt");
   assert.equal(scoreFor(club, pending.memberId, day.slice(0, 7)).activityTotal, 0);
   assert.equal(scoreFor(club, absent.memberId, day.slice(0, 7)).activityTotal, -1);
 
   applyAction(club, admin, "reviewActivity", { id: absent.id, confirmed: false,
     previousResult: resultVersion(club, event.id, absent.memberId), reason: "Đổi kết quả duyệt" });
-  assert.equal(registrationStatusLabel(absent), "Không duyệt · 0 điểm");
+  assert.equal(registrationStatusLabel(absent), "Không duyệt");
   assert.equal(eventAbsenceDeduction(club, event.id, absent.memberId), undefined);
 });
 test("Withdrawal removes just the pending rounds and clears legacy withdrawn registrations", () => {
@@ -1456,11 +1459,12 @@ test("Scheduled event end declines pending rows, retains proof review and reopen
   assert.equal(settleEndedEventRegistrations(club), true);
   assert.equal(settleEndedEventRegistrations(club), false);
   assert.equal(isEventOpen(event, new Date()), false);
-  assert.equal(registrationStatusLabel(pending), "Tự động từ chối");
+  assert.equal(registrationStatusLabel(pending), "Không duyệt");
   assert.equal(pending.autoDeclinedAt, eventEnd);
   assert.equal(eventEvidenceView(pending, event, club.members[0]).canReview, true);
   assert.equal(eventEvidenceView(pending, event, club.members[0]).evidence?.status, "pending");
   assert.equal(alreadyApproved.status, "confirmed");
+  assert.equal(registrationStatusLabel(alreadyApproved), "Tham gia");
   assert.equal(unconfirmed.status, "pending");
   assert.throws(() => register(club, event.id, { ...user, userId: "other-activity" }), /đã kết thúc đăng ký/);
   assert.throws(() => applyAction(club, admin, "saveEventRounds", {

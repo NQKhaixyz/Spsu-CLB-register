@@ -356,8 +356,9 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
           </Field>}
           {data.recordedRounds !== undefined &&
             <EventRoundField value={roundQuantity} onChange={setRoundQuantity} pointsPerRound={showRoundPoints ? data.pointsPerRound : undefined} />}
-          <Field label="Ghi chú duyệt">
-            <textarea rows={2} maxLength={500} value={note} onChange={event => setNote(event.target.value)} placeholder="Nhập lý do nếu từ chối" />
+          <Field label={event ? "Ghi chú duyệt (không bắt buộc)" : "Ghi chú duyệt"}>
+            <textarea rows={2} maxLength={500} value={note} onChange={change => setNote(change.target.value)}
+              placeholder={event ? undefined : "Nhập lý do nếu từ chối"} />
           </Field>
           <div className="duty-evidence-actions">
             <Button disabled={busy || (data.requiresContributionPoints && !isPointAmount(parseScoreInput(contribution))) ||
@@ -365,7 +366,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
               onClick={() => review("approved")}>
               {data.recordedRounds !== undefined ? `Duyệt ${evidenceType} và lưu số lượt` : event ? `Duyệt ${evidenceType} và tính điểm` : "Duyệt ảnh"}
             </Button>
-            <Button variant="danger" disabled={busy || !note.trim()} onClick={() => review("rejected")}>Từ chối {evidenceType}</Button>
+            <Button variant="danger" disabled={busy || (!event && !note.trim())} onClick={() => review("rejected")}>Từ chối {evidenceType}</Button>
           </div>
         </>
       )}

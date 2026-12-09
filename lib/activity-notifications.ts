@@ -82,7 +82,7 @@ function eventSnapshot(club: Club, eventId: string, onlyMember: unknown, eligibl
     const title = event.cancelledAt ? "Sự kiện đã hủy" : action === "restoreEvent" ? "Sự kiện đã khôi phục"
       : action === "editEvent" ? "Thông tin sự kiện đã cập nhật" : "Kết quả sự kiện đã cập nhật";
     const details = event.cancelledAt ? [] : action === "editEvent" ? ["Ngày kết thúc " + dateLabel(event.endDate, true)]
-      : [hasDecision ? approved + " lượt được duyệt" : "", declined ? declined + " lượt không được duyệt" : "",
+      : [hasDecision ? approved + " lượt tham gia" : "", declined ? declined + " lượt không duyệt" : "",
         waiting ? waiting + " lượt đang chờ" : ""];
     const body = [event.name, ...details].filter(Boolean).join(" · ");
     const eventDecision = event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event) ? {

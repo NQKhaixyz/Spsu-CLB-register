@@ -414,7 +414,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const state = monthlyEdit ? ("committee" in r && r.committee ? "Điểm theo ban tháng" : "Điểm chung tháng")
         : "source" in r && r.source === "bulletin" ? r.provisional ? "Điểm bảng tin tạm tính" : "Chốt xác nhận cuối tháng"
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
-        : r.kind === "deduction" ? "automaticEventAbsence" in r && r.automaticEventAbsence ? "Tự động ghi vắng" : "BĐH trừ điểm"
+        : r.kind === "deduction" ? "eventId" in r && r.eventId ? "Vắng" : "BĐH trừ điểm"
         : "status" in r ? registrationStatusLabel(r) + (eventLateRounds(r) ? ` · Đi muộn ${eventLateRounds(r)} lượt` : "") : "BĐH nhập";
       const actor = monthlyEdit?.actorId ?? ("reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined);
       const enteredAt = monthlyEdit ? Date.parse(monthlyEdit.at)

@@ -141,7 +141,6 @@ export async function PATCH(request: Request) {
       throw new AuthError("Kết quả duyệt không hợp lệ.", 400);
     }
     const reason = typeof note === "string" ? note.trim().slice(0, 500) : "";
-    if (status === "rejected" && !reason) throw new AuthError("Nhập lý do từ chối.", 400);
     if (!view.canReview || view.evidence?.id !== id) throw changed();
     if (!view.evidence.linkUrl && !await photoBucket().head(eventPhotoKey(id))) throw changed();
 

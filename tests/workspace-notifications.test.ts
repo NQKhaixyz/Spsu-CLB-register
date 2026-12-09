@@ -333,7 +333,7 @@ test("An ordinary event decision creates one status notice for the participant",
   assert.deepEqual(activity.target, { area: "event", eventId });
   assert.equal(activity.title, "Sự kiện đã duyệt");
   assert.deepEqual(activity.eventScore, { eventName: "SINH HOẠT ĐẦU TUẦN", points: 1.25, rounds: undefined });
-  assert.match(activity.body, /1 lượt được duyệt/);
+  assert.match(activity.body, /1 lượt tham gia/);
   assert.deepEqual(eventDecisions(club, other.id), []);
   run(admin, "reviewActivity", { id, confirmed: false, reason: "Cập nhật kết quả duyệt",
     previousResult: eventMemberResultVersion(club.events![0], memberEventRegistrations(club, eventId, minh.id)) });
