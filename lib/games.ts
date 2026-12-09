@@ -1,4 +1,5 @@
 import type { Club } from "./club";
+import type { PartyRoom } from "./party-games";
 import { secureGameIndex } from "./game-random";
 import type { CreditHistoryKind, CreditMovement, PendingCreditEntry, StoredCreditDebtKind } from "./credit-history";
 import { recordCreditDebt, recordCreditEntry } from "./credit-history";
@@ -302,6 +303,7 @@ export type GamesState = {
   offGameRooms?: OffGameRoom[];
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
+  partyRooms?: PartyRoom[];
   ludoRooms?: LudoRoom[];
   tienLenRooms?: TienLenRoom[];
   chat?: StoredGameChatMessage[];

@@ -5,10 +5,12 @@ import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
 import { cityView } from "./nhip-pho";
 import { tienLenVariantName, tienLenView } from "./tien-len";
+import { partyLobbyRooms } from "./party-games";
+import type { PartyGame } from "./party-game-info";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "blackjack" | "baccarat" | "xo" | "mystery-box";
+  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "blackjack" | "baccarat" | "xo" | "mystery-box" | PartyGame;
   name: string;
   count: number;
   capacity: number;
@@ -140,5 +142,8 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
       stake: room.stake, meta: `${room.traps} đạn ảo` });
   }
 
+  for (const { hostId, ...room } of partyLobbyRooms(club.games?.partyRooms, memberId, now)) {
+    rooms.push({ ...room, name: nameFor(hostId) });
+  }
   return { balanceCents: games.wallet.balanceCents, rooms };
 }

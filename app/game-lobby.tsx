@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from "react";
 import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
 import { formatCredits } from "../lib/games";
+import { isPartyGame, partyGameIds, partyGameInfo, type PartyGame } from "../lib/party-game-info";
 import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import DailyQuestsPanel from "./daily-quests";
 import { useGameSound } from "./game-sound";
@@ -38,7 +39,7 @@ const titles = {
   plinko: "Plinko hạt dẻ 3D",
 } as const;
 
-type Game = keyof typeof titles;
+type Game = keyof typeof titles | PartyGame;
 export type GameLobbyDestination = Game | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
 
 type GameCatalogEntry = {
@@ -54,6 +55,11 @@ type GameCatalogEntry = {
 };
 
 const catalog: readonly GameCatalogEntry[] = [
+  ...partyGameIds.map((id): GameCatalogEntry => {
+    const game = partyGameInfo[id];
+    return { id, title: game.title, subtitle: game.description, tag: game.genre,
+      players: game.min + "–" + game.max + " người", payout: game.detail, mode: "multi", accent: game.accent };
+  }),
   {
     id: "nhip-pho",
     title: "Phố Mèo tỷ phú",
@@ -253,9 +259,10 @@ const roomGames: GameLobbyRoom["game"][] = [
   "co-ca-ngua",
   "mystery-box",
   "xo",
+  ...partyGameIds,
 ];
 
-const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
+const roomShortLabels: Partial<Record<Game, string>> = {
   "tien-len": "Tiến lên",
   blackjack: "Xì dách",
   baccarat: "Baccarat",
@@ -264,6 +271,8 @@ const roomShortLabels: Record<GameLobbyRoom["game"], string> = {
   "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ XO",
 };
+
+const roomGameLabel = (game: Game) => isPartyGame(game) ? partyGameInfo[game].title : (roomShortLabels[game] ?? titles[game]);
 
 const numberFormat = new Intl.NumberFormat("vi-VN");
 
@@ -404,7 +413,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
               aria-selected={index === spotlightIndex}
               onClick={() => setSpotlightIndex(index)}
             >
-              {item.game === "plinko" ? "Plinko" : (roomShortLabels[item.game as GameLobbyRoom["game"]] ?? item.title)}
+              {item.game === "plinko" ? "Plinko" : roomGameLabel(item.game)}
             </button>
           ))}
         </div>
@@ -446,7 +455,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
         <ul>
           {myActiveRooms.map(room => (
             <li key={`own-${room.game}-${room.id}`}>
-              <span className="game-room-badge" data-game={room.game}>{roomShortLabels[room.game]}</span>
+              <span className="game-room-badge" data-game={room.game}>{roomGameLabel(room.game)}</span>
               <div className="game-room-info">
                 <strong>{friendlyRoomTitle(room)}</strong>
                 <small>
@@ -504,7 +513,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           const count = allRooms.filter(room => room.status === roomStatus && room.game === game).length;
           return (
             <button key={game} type="button" aria-pressed={gameFilter === game} onClick={() => setGameFilter(game)}>
-              {roomShortLabels[game]}
+              {roomGameLabel(game)}
               {count > 0 && <small>{count}</small>}
             </button>
           );
@@ -524,7 +533,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
       {rooms.length > 0 && <ul className="game-room-list">{rooms.map(room => <li key={room.game + room.id} data-member={room.member || undefined}>
         <div className="game-room-meta-col">
           <div className="game-room-meta-top">
-            <span className="game-room-badge" data-game={room.game}>{titles[room.game]}</span>
+            <span className="game-room-badge" data-game={room.game}>{isPartyGame(room.game) ? partyGameInfo[room.game].title : titles[room.game]}</span>
             {room.stake !== undefined && room.stake > 0 && (
               <span className="game-room-stake">
                 <Coins size={13} aria-hidden="true" /> {numberFormat.format(room.stake)} hạt dẻ
@@ -571,7 +580,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
       <div className="game-hub-catalog-head">
         <div>
           <span className="game-hub-section-eyebrow">Bộ sưu tập thú cưng 3D</span>
-          <h2 id="game-catalog-heading">10 trò chơi muôn màu</h2>
+          <h2 id="game-catalog-heading">{catalog.length} trò chơi muôn màu</h2>
         </div>
         <div className="game-catalog-filters" role="group" aria-label="Lọc danh mục trò chơi">
           <button type="button" aria-pressed={catalogFilter === "all"} onClick={() => setCatalogFilter("all")}>
@@ -602,6 +611,8 @@ export default function GameLobby({ isAdmin, onOpen }: {
                 {item.cover ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={item.cover} alt="" loading="lazy" />
+                ) : isPartyGame(item.id) ? (
+                  <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: partyGameInfo[item.id].cover }} />
                 ) : (
                   <div className="mystery-tile-cover" aria-hidden="true"><i /><i /><i /></div>
                 )}

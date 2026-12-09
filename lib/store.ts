@@ -22,6 +22,7 @@ import { settleExpiredFormAttempts } from "./form-attempts";
 import { pruneExpiredGameChat } from "./game-chat";
 import { applyCurrentCbhtRule, applyDecemberAssignmentRates } from "./club-assignments";
 import { initializeGameTitleHistory } from "./game-title-history";
+import { settlePartyRooms } from "./party-games";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -53,6 +54,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const closedWaitingBets = gameplayEnabled && settleExpiredWaitingBets(club, now);
   const advancedBlackjack = gameplayEnabled && settleExpiredBlackjackTurns(club, now);
   const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
+  const advancedParty = gameplayEnabled && settlePartyRooms(club, now);
   const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
   const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
@@ -63,7 +65,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
   return restoredPeerSupport || closedMeetings || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    closedOffRooms || closedWaitingBets || advancedBlackjack || advancedMystery || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat ||
+    closedOffRooms || closedWaitingBets || advancedBlackjack || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen || advancedBaccarat ||
     initializedDebt || settledForms || clearedChat || configuredCbht || updatedAssignmentRates || recoveredTitles;
 }
 

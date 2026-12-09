@@ -11,8 +11,11 @@ import {
   Grid3X3,
   Landmark,
   Layers,
+  Link2,
   Moon,
+  PawPrint,
   RotateCw,
+  Search,
   Shield,
   Spade,
   Sparkles,
@@ -20,9 +23,11 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Fish,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { partyGameIds, partyGameInfo, type PartyGame } from "../lib/party-game-info";
 import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
 
@@ -38,6 +43,7 @@ export type GameNavTab =
   | "coinflip"
   | "wheel"
   | "plinko"
+  | PartyGame
   | "exchange"
   | "creditLoans"
   | "creditItems"
@@ -45,7 +51,9 @@ export type GameNavTab =
 
 type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIcon };
 
+const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish };
 const playItems: readonly NavItem[] = [
+  ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
   { id: "tien-len", label: "Tiến lên", icon: Layers },
