@@ -123,6 +123,7 @@ export type PointDeduction = {
   individual?: true;
   points: number;
   reason: string;
+  personal?: true;
   eventId?: string;
   absenceRounds?: number;
   committee?: CommitteeKind;
@@ -369,6 +370,7 @@ export function eraseEventFromHistory(history: EventHistory, eventId: string) {
 type ActivityPointRow = {
   kind: ActivityKind | "criterion"; date: string; id?: string; memberId?: string; eventId?: string; points?: number;
   committee?: StoredCommitteeKind; contributionPoints?: number; criterionId?: string; pointsPerOccurrence?: number; source?: "bulletin";
+  personal?: true;
   monthlyPointEdits?: MonthlyPointEdit[];
   ratedScope?: RatedPointScope;
   absenceRounds?: number;
@@ -522,7 +524,6 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   if (row.kind === "deduction") {
     if (row.source === "bulletin") return -1;
     if (row.eventId && !club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
-    if (row.eventId && usesFixedAttendancePenalties(row.date)) return -1;
     const rule = rulesFor(club, row.date.slice(0, 7));
     return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
   }
@@ -571,15 +572,19 @@ export function eventLatePenalty(club: Club, row: ActivityRegistration) {
   const event = eventForActivity(club, row);
   const late = eventLateRounds(row);
   if (!late || !event || event.cancelledAt || event.dailyQuestEvent) return 0;
-  if (usesFixedAttendancePenalties(row.date)) return eventQuantityPoints(rulesFor(club, row.date.slice(0, 7)).D, late);
-  return Math.round(Math.max(0, activityPointsFor(club, row)) * (event.lateMultiplier ?? defaultEventLateMultiplier) * 100) / 100;
+  const rule = rulesFor(club, row.date.slice(0, 7));
+  const member = club.members.find(member => member.id === row.memberId);
+  const multiplier = scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
+  const base = usesFixedAttendancePenalties(row.date) ? eventQuantityPoints(rule.D, late)
+    : Math.round(Math.max(0, activityPointsFor(club, row)) * (event.lateMultiplier ?? defaultEventLateMultiplier) * 100) / 100;
+  return base * multiplier;
 }
 
 export function activeScoreCommittee(committee?: StoredCommitteeKind): CommitteeKind | undefined {
   return committee === "dh" ? "cs" : isCommitteeKind(committee) ? committee : undefined;
 }
 
-export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId" | "source" | "ratedScope"> &
+export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "eventId" | "committee" | "criterionId" | "source" | "ratedScope" | "personal"> &
   Partial<Pick<ActivityPointRow, "date">>) {
   if (row.source === "bulletin") return bulletinScoreLabel;
   const { kind, criterionId } = scoreCategory(row);
@@ -591,6 +596,7 @@ export function activityName(club: Club, row: Pick<ActivityPointRow, "kind" | "e
   if (kind === "committee" || kind === "deduction") {
     const committee = activeScoreCommittee(row.committee);
     if (committee) return committeeLabels[committee];
+    if (kind === "deduction" && row.personal) return activityLabels.special;
   }
   if (kind === "event") return eventForActivity(club, row)?.name ?? "Sự kiện";
   return activityLabels[kind];
@@ -609,7 +615,7 @@ export function editableManualActivities(
 
 type MonthlyPointMode = "add" | "deduct";
 type RatedPointScope = RatedActivityKind | `criterion:${string}`;
-export type MonthlyPointScope = CommitteeKind | RatedPointScope | "";
+export type MonthlyPointScope = CommitteeKind | RatedPointScope | "personal" | "";
 export const criterionPointScope = (id: string) => `criterion:${id}` as const;
 const pointScopeCriterionId = (value: unknown) =>
   typeof value === "string" && value.startsWith("criterion:") ? value.slice("criterion:".length) : undefined;
@@ -624,14 +630,15 @@ function scoreCategory({ kind, criterionId, ratedScope }: Pick<ActivityPointRow,
 
 export function monthlyPointScope(row: {
   kind?: string; committee?: StoredCommitteeKind; eventId?: string; individual?: boolean; source?: string;
-  criterionId?: string; ratedScope?: RatedPointScope;
+  criterionId?: string; ratedScope?: RatedPointScope; personal?: boolean;
 }): MonthlyPointScope | undefined {
   if (row.eventId || row.individual || row.source) return;
   const kind = row.kind ?? "deduction";
   if (kind === "deduction" && row.ratedScope) return row.ratedScope;
   if (isRatedActivityKind(kind)) return kind;
   if (kind === "criterion" && isScoreCriterionId(row.criterionId)) return criterionPointScope(row.criterionId);
-  if (!row.committee && (kind === "special" || kind === "deduction")) return "";
+  if (!row.committee && kind === "special") return "personal";
+  if (!row.committee && kind === "deduction") return row.personal ? "personal" : "";
   if (kind === "committee" || kind === "deduction") return activeScoreCommittee(row.committee);
 }
 
@@ -645,7 +652,8 @@ export function monthlyPointsFor(club: Club, memberId: string, month: string, mo
   const candidates: (ManualActivity | PointDeduction)[] = mode === "add"
     ? (club.manualActivities ?? []).filter(row => (row.quantity > 0 || row.monthlyPointEdits) && !row.voidedByCriterionRetirement)
     : (club.pointDeductions ?? []).filter(row => !row.cancelledAt);
-  const rows = candidates.filter(row => row.memberId === memberId && row.date.startsWith(month + "-") && monthlyPointScope(row) === scope);
+  const bucket = mode === "add" && scope === "" ? "personal" : scope;
+  const rows = candidates.filter(row => row.memberId === memberId && row.date.startsWith(month + "-") && monthlyPointScope(row) === bucket);
   const statement = rows.find(row => row.monthlyPointEdits);
   const active = statement ? [statement] : rows;
   const latest = active.reduce<(typeof rows)[number] | undefined>((recent, row) =>
@@ -667,7 +675,7 @@ export function monthlyPointsFor(club: Club, memberId: string, month: string, mo
 function requireUnconsolidatedPoints(club: Club, memberId: string, date: string, mode: MonthlyPointMode, scope: MonthlyPointScope | undefined) {
   if (scope !== undefined) {
     requireValue(!monthlyPointsFor(club, memberId, date.slice(0, 7), mode, scope).statement,
-      "Cập nhật tổng điểm trong mục " + (isCommitteeKind(scope) ? committeeScoreLabel(scope) : "Điểm chung") + ".");
+      "Cập nhật tổng điểm trong mục " + (isCommitteeKind(scope) ? committeeScoreLabel(scope) : scope === "personal" ? activityLabels.special : "Điểm chung") + ".");
   }
 }
 
@@ -853,8 +861,8 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   const { month, mode, operationId, expectedRevision, scope = data.committee ?? "" } = data;
   requireEditablePointsMonth(month);
   requireValue(mode === "add" || mode === "deduct", "Chọn cộng hoặc trừ điểm.");
-  requireValue(scope === "" || isCommitteeKind(scope) || isRatedPointScope(scope), "Chọn tiêu chí hoặc ban hợp lệ.");
-  requireValue(mode !== "deduct" || !isRatedPointScope(scope), "Chọn trừ điểm chung hoặc theo ban.");
+  requireValue(scope === "" || scope === "personal" || isCommitteeKind(scope) || isRatedPointScope(scope), "Chọn phạm vi điểm hợp lệ.");
+  requireValue(mode !== "deduct" || !isRatedPointScope(scope), "Chọn trừ điểm chung, theo ban hoặc điểm riêng.");
   const committee = isCommitteeKind(scope) ? scope : undefined;
   const ratedScope = isRatedPointScope(scope) ? scope : undefined;
   const criterionId = pointScopeCriterionId(ratedScope);
@@ -898,11 +906,13 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
     else (club.manualActivities ??= []).push(row);
   } else {
     const original = previous.statement && "createdAt" in previous.statement ? previous.statement : undefined;
-    const row: PointDeduction = { ...entry, ratedScope, points: amount, reason, createdAt: original?.createdAt ?? at, createdBy: original?.createdBy ?? me.id };
+    const row: PointDeduction = { ...entry, personal: scope === "personal" ? true : undefined,
+      points: amount, reason, createdAt: original?.createdAt ?? at, createdBy: original?.createdBy ?? me.id };
     if (original) Object.assign(original, row);
     else (club.pointDeductions ??= []).push(row);
   }
-  const scopeLabel = committee ? committeeScoreLabel(committee) : criterion ? criterion.name : activityLabels[isRatedActivityKind(ratedScope) ? ratedScope : "special"];
+  const scopeLabel = committee ? committeeScoreLabel(committee) : criterion ? criterion.name
+    : mode === "deduct" && scope === "" ? "Điểm chung" : activityLabels[isRatedActivityKind(ratedScope) ? ratedScope : "special"];
   log(`Cập nhật tổng điểm ${mode === "add" ? "cộng" : "trừ"} tháng ${month} cho ${member.name} · ${scopeLabel} · ${formatScore(points)} điểm · ${reason}`);
   return true;
 }

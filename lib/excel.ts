@@ -16,6 +16,7 @@ import {
   eventLatePenalty,
   eventLateRounds,
   isMonthlyPointEntry,
+  monthlyPointScope,
   pointRecordedAt,
   registrationStatusLabel,
 } from "./activity";
@@ -231,7 +232,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       (row.kind !== "criterion" || includeRetired || criterionLabels.has(row.criterionId ?? "")))
     .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
   const activityHeading = (row: (typeof activityRows)[number]) =>
-    row.kind === "deduction" && "committee" in row && row.committee ? `Điểm trừ · ${activityName(club, row)}`
+    row.kind === "deduction" && (("committee" in row && row.committee) || ("personal" in row && row.personal))
+      ? `Điểm trừ · ${activityName(club, row)}`
       : ("criterionId" in row && row.criterionId ? criterionLabels.get(row.criterionId) : undefined) ?? activityName(club, row);
   const reasonsByMember = new Map<string, string[]>();
   function addReason(memberId: string, label: string, points: number, reason?: string, date?: string, time?: string) {
@@ -411,7 +413,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const fixedPoints = r.kind === "committee" || r.kind === "deduction" ||
         (r.kind === "special" && r.points !== undefined);
       const monthlyEdit = isMonthlyPointEntry(r) ? r.monthlyPointEdits.at(-1) : undefined;
-      const state = monthlyEdit ? ("committee" in r && r.committee ? "Điểm theo ban tháng" : "Điểm chung tháng")
+      const state = monthlyEdit ? (monthlyPointScope(r) === "personal" ? "Điểm riêng tháng"
+        : "committee" in r && r.committee ? "Điểm theo ban tháng" : "Điểm chung tháng")
         : "source" in r && r.source === "bulletin" ? r.provisional ? "Điểm bảng tin tạm tính" : "Chốt xác nhận cuối tháng"
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
         : r.kind === "deduction" ? "eventId" in r && r.eventId ? "Vắng" : "BĐH trừ điểm"
@@ -437,7 +440,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ["Mục", "Giá trị", "Diễn giải"],
     [
       ["A", rule.A, "Cộng cho mỗi ca đã trực và được xác minh"],
-      ["B", rule.B, "Trừ cho mỗi ca trực vắng không phép"],
+      ["B", rule.B, "Trừ cho mỗi ca trực hoặc hỗ trợ vắng không phép"],
       ["C", rule.C, "Trừ cho mỗi buổi họp vắng không phép đã chốt"],
       ["D", rule.D ?? 0, usesFixedAttendancePenalties(month)
         ? "Trừ mỗi lượt trực hoặc hỗ trợ muộn quá 30 phút theo kết quả BĐH ghi nhận."
@@ -453,15 +456,15 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         `Điểm mỗi lượt · Áp dụng từ ${dateLabel(criterion.startsOn, true)}`,
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
-      ["Điểm riêng", "Nhập tổng theo tháng", "BĐH nhập tổng điểm cộng chung cho từng thành viên. Ngày ghi nhận là ngày cập nhật gần nhất."],
+      ["Điểm riêng", "Nhập tổng theo tháng", "Ghi điểm cộng và điểm trừ riêng cho từng thành viên. Ngày ghi nhận là ngày cập nhật gần nhất."],
       [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicyFor(month)],
       ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
       [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
       [attendanceScoreLabel, attendanceScoreFormula, attendanceScoreRange],
-      ["Điểm trừ", "Nhập tổng theo tháng", "Điểm trừ chung và điểm trừ theo ban nhập theo tháng. Điểm vắng sự kiện ghi theo ngày hoạt động."],
+      ["Điểm trừ", "Nhập tổng theo tháng", "Điểm trừ chung, theo ban và điểm trừ riêng nhập theo tháng. Điểm vắng sự kiện ghi theo ngày hoạt động."],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,
-        usesFixedAttendancePenalties(month) ? "Hệ số áp dụng cho vắng họp không phép và các khoản trừ vi phạm"
+        usesFixedAttendancePenalties(month) ? "Hệ số áp dụng cho vắng họp không phép, đi muộn hoặc vắng sự kiện và các khoản trừ vi phạm"
           : "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",
       ]] : []),
       ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),

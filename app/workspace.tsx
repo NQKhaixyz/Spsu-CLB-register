@@ -219,7 +219,7 @@ const getForm = (e: FormEvent<HTMLFormElement>) => {
 };
 const scoreRateFields = [
   ["A", "Cộng mỗi ca tham gia trực"],
-  ["B", "Trừ mỗi ca trực vắng không phép"],
+  ["B", "Trừ mỗi ca trực hoặc hỗ trợ vắng không phép"],
   ["D", "Trừ mỗi lượt trực hoặc hỗ trợ muộn quá 30 phút"],
 ] as const;
 const meetingRateFields = [
@@ -2933,7 +2933,7 @@ export default function Workspace() {
           <section className="panel settings-card">
             <PanelHead
               title="Hệ số điểm"
-              description="Mức điểm cho kết quả trực và họp"
+              description="Mức điểm cho kết quả trực, hỗ trợ và họp"
             />
             <form
               onSubmit={(e) => {
@@ -2983,7 +2983,7 @@ export default function Workspace() {
                 </div>
                 {meetingPolicy && <p className="hint">Đạt Form ghi nhận có mặt và cộng điểm tham gia họp. Vắng có phép tính 0 điểm.</p>}
                 <Field label="Hệ số trừ điểm ban Điều hành" hint={usesFixedAttendancePenalties(ruleMonth)
-                  ? "Áp dụng cho vắng họp không phép và các khoản trừ vi phạm."
+                  ? "Áp dụng cho vắng họp không phép, đi muộn hoặc vắng sự kiện và các khoản trừ vi phạm."
                   : "Áp dụng khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc bị trừ điểm do vi phạm."}>
                   <ScoreInput name="executivePenaltyMultiplier" defaultValue={rule.executivePenaltyMultiplier} required />
                 </Field>

@@ -258,6 +258,19 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     } else close();
   }
 
+  function chooseParticipantResult(row: ActivityRegistration, action: ParticipantAction) {
+    const event = participantResults?.event;
+    if (!event) return;
+    const needsContribution = event.scoringMode === "contribution" && (row.status !== "confirmed" || row.quantity <= 0);
+    if (action === "lateRounds" && event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event) && !needsContribution) {
+      const rows = memberEventRegistrations(club, event.id, row.memberId);
+      void onAction("setEventAttendanceDetails", { id: row.id, late: true, previousResult: eventMemberResultVersion(event, rows) },
+        "Đã ghi 1 lượt đi muộn", false);
+      return;
+    }
+    setReview({ row, action });
+  }
+
   async function register(event: ClubEvent) {
     const requests = requestsByEvent.current;
     const registrationId = allowsMultipleEventRounds(event) ? requests.get(event.id) ?? uid() : undefined;
@@ -434,7 +447,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     {manager && participantResults && !addingParticipant && !editingResult && !proof &&
       <EventParticipantDialog key={participantResults.event.id} {...participantResults} tab={manager.tab} club={club} busy={busy}
         setTab={tab => setManager({ ...manager, tab })} onClose={closeManager} now={now}
-        onAdd={() => setAdding(true)} onProof={openParticipantProof} onReview={(row, action) => setReview({ row, action })} />}
+        onAdd={() => setAdding(true)} onProof={openParticipantProof} onReview={chooseParticipantResult} />}
     {addingParticipant && participantResults &&
       <AddParticipantDialog key={participantResults.event.id} event={participantResults.event} members={club.members}
         registrations={registrations} busy={busy} onAction={onAction} onClose={close} />}
@@ -629,17 +642,18 @@ function EventAttendanceRoundsDialog({ club, event, row, mode, busy, onAction, o
   const late = mode === "lateRounds";
   const participating = row.status === "confirmed" && row.quantity > 0;
   const countLate = event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate);
+  const oneLateRound = late && event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event);
   const contribution = late && !participating && event.scoringMode === "contribution";
   const [version] = useState(() => eventMemberResultVersion(event, memberEventRegistrations(club, event.id, row.memberId)));
   const [count, setCount] = useState(() => String(late ? eventLateRounds(row) || 1
     : eventAbsenceDeduction(club, event.id, row.memberId)?.absenceRounds ?? row.absenceRounds ??
       (participating && event.scoringMode === "perRound" ? 0 : 1)));
-  const title = late ? "Sửa lượt đi muộn" : "Sửa lượt vắng";
+  const title = oneLateRound ? "Ghi đi muộn" : late ? "Sửa lượt đi muộn" : "Sửa lượt vắng";
   const minimum = late && !participating ? 1 : 0;
   const maximum = late ? countLate ? participating ? row.quantity : eventRoundQuantityLimit : 1
     : !allowsMultipleEventRounds(event) && event.scoringMode !== "perRound" ? 1 : eventRoundQuantityLimit;
-  const rounds = Number(count);
-  const valid = count !== "" && isEventRoundQuantity(rounds) && rounds >= minimum && rounds <= maximum;
+  const rounds = oneLateRound ? 1 : Number(count);
+  const valid = oneLateRound || count !== "" && isEventRoundQuantity(rounds) && rounds >= minimum && rounds <= maximum;
   const rate = eventAbsenceRate(event);
   const penalty = late ? -eventLatePenalty(club, { ...row, status: "confirmed", quantity: Math.max(rounds, row.quantity), lateRounds: rounds })
     : activityPointsFor(club, { kind: "deduction", eventId: event.id, date: event.endDate, memberId: row.memberId,
@@ -651,17 +665,17 @@ function EventAttendanceRoundsDialog({ club, event, row, mode, busy, onAction, o
         ...(contribution ? { contributionPoints: parseScoreInput(fields.contributionPoints) } : {}) },
         late ? "Đã cập nhật lượt đi muộn" : "Đã cập nhật lượt vắng", false)) onClose();
     }}>
-      <Field label={late ? "Số lượt đi muộn" : "Số lượt vắng"} hint={late
+      {!oneLateRound && <Field label={late ? "Số lượt đi muộn" : "Số lượt vắng"} hint={late
         ? participating ? `Tối đa ${maximum} lượt đã tham gia. Nhập 0 để bỏ ghi muộn.` : "Ghi các lượt này là tham gia và đi muộn."
         : `Mức trừ ${formatScore(rate)} điểm mỗi lượt. Nhập 0 để bỏ ghi vắng.`}>
         <input type="number" required min={minimum} max={maximum} step={1} value={count} onChange={event => setCount(event.currentTarget.value)} />
-      </Field>
+      </Field>}
       {contribution && <Field label="Điểm đóng góp"><ScoreInput name="contributionPoints" required /></Field>}
       {valid && <p className="event-result-points">Điểm trừ <strong>{formatScore(penalty)} điểm</strong></p>}
       {(!late || !participating && row.status !== "pending") && <Field label="Lý do điều chỉnh (không bắt buộc)">
         <textarea name="reason" rows={2} maxLength={500} />
       </Field>}
-      <FormFooter label="Lưu số lượt" onCancel={onClose} busy={busy} disabled={!valid} />
+      <FormFooter label={oneLateRound ? "Ghi đi muộn" : "Lưu số lượt"} onCancel={onClose} busy={busy} disabled={!valid} />
     </form>
   </Dialog>;
 }
@@ -974,8 +988,9 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
     const amount = countBased ? saved.quantity : saved.points;
     return { ...saved, scope, countBased, operationId: uid(), value: saved.statement || amount > 0 ? formatScore(amount) : "" };
   };
-  const [byCommittee, setByCommittee] = useState(false);
+  const [pointScope, setPointScope] = useState<"common" | "committee" | "personal">("common");
   const [entry, setEntry] = useState<ReturnType<typeof entryFor> | undefined>(() => adding ? undefined : entryFor(""));
+  const byCommittee = pointScope === "committee";
   const amount = parseScoreInput(entry?.value);
   const valid = !!entry && (entry.countBased ? isEventRoundQuantity(amount) : isPointAmount(amount));
   const recorded = Date.parse(entry?.recordedAt ?? "");
@@ -995,25 +1010,25 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
     if (saved) onClose();
   }}>
     <Field label="Phạm vi điểm">
-      <select name="pointScope" value={byCommittee ? "committee" : "common"} onChange={event => {
-        const committee = event.currentTarget.value === "committee";
-        setByCommittee(committee);
-        setEntry(committee || adding ? undefined : entryFor(""));
+      <select name="pointScope" value={pointScope} onChange={event => {
+        const selected = event.currentTarget.value as typeof pointScope;
+        setPointScope(selected);
+        setEntry(selected === "personal" ? entryFor("personal") : selected === "common" && !adding ? entryFor("") : undefined);
       }}>
         <option value="common">Điểm chung</option>
         <option value="committee">Điểm theo ban</option>
+        <option value="personal">{activityLabels.special}</option>
       </select>
     </Field>
-    {(byCommittee || adding) && <Field label={byCommittee ? "Ban" : "Tiêu chí"}>
-      <select name={byCommittee ? "committee" : "criterion"} required value={entry ? entry.scope || "special" : ""} onChange={event => {
+    {(byCommittee || pointScope === "common" && adding) && <Field label={byCommittee ? "Ban" : "Tiêu chí"}>
+      <select name={byCommittee ? "committee" : "criterion"} required value={entry?.scope ?? ""} onChange={event => {
         const selected = event.currentTarget.value;
-        setEntry(selected ? entryFor(selected === "special" ? "" : selected as MonthlyPointScope) : undefined);
+        setEntry(selected ? entryFor(selected as MonthlyPointScope) : undefined);
       }}>
         <option value="">{byCommittee ? "Chọn ban" : "Chọn tiêu chí"}</option>
         {byCommittee ? committeeKinds.map(committee => <option key={committee} value={committee}>{committeeLabels[committee]}</option>) : <>
           {builtIn.map(kind => <option key={kind} value={kind}>{activityLabels[kind]}</option>)}
           {criteria.map(criterion => <option key={criterion.id} value={criterionPointScope(criterion.id)}>{criterion.name}</option>)}
-          <option value="special">Điểm riêng</option>
         </>}
       </select>
     </Field>}
@@ -1107,7 +1122,8 @@ function PointHistory({ club, member, month, pointMode, busy, onAction, lockedMa
           <strong className={points < 0 ? "score-negative" : points > 0 ? "score-positive" : undefined}>
             {points !== 0 && (points > 0 ? "Điểm cộng · +" : "Điểm trừ · ")}{formatScore(points)} điểm
           </strong>
-          {cancelled && " · Đã hủy"}{replaced && !cancelled && " · Trước khi ghi tổng tháng"}{category && ` · ${category}`}
+          {cancelled && " · Đã hủy"}{replaced && !cancelled && " · Trước khi ghi tổng tháng"}
+          {scope === "personal" ? ` · ${activityLabels.special}` : category && ` · ${category}`}
           <p>{dateLabel(row.date, true)}{row.time && ` · ${row.time}`}
             {(manual?.note || deduction?.reason) && ` · ${manual?.note || deduction?.reason}`}</p>
           {actor && <p className="hint">Người ghi nhận <MemberName memberId={actor} /></p>}

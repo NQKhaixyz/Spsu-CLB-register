@@ -23,7 +23,7 @@ export function captureScoreItems(club: Club, memberId: string): Snapshot {
     const event = row.eventId ? club.events?.find(item => item.id === row.eventId) : undefined;
     items.set(JSON.stringify(["deduction", row.week, row.id]), {
       memberId, week: row.week, category: activityLabels.deduction,
-      detail: row.committee ? committeeLabels[row.committee] : event?.name,
+      detail: row.committee ? committeeLabels[row.committee] : row.personal ? activityLabels.special : event?.name,
       eventId: event?.id,
       points: row.cancelledAt ? 0 : activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }),
       reason: (row.cancelledAt ? row.cancelReason : row.reason)?.trim() || undefined,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
+import { eventLateRounds, eventMemberResultVersion, memberEventRegistrations } from "../lib/activity";
 import { createClub, newEntry, rulesFor, scoreFor, scorePenaltyMultiplier, syncWeeks, weekId, weeklyScoreFor, type DutyResult, type Member } from "../lib/club";
 import { makeReport } from "../lib/excel";
 import { captureScoreItems, scoreItemNotices } from "../lib/score-notice-details";
@@ -102,6 +103,43 @@ test("Swapping the Điều hành committee preserves prior penalties and notifie
   assert.equal(scorePenaltyMultiplier(target, "2026-12-08"), 1);
   assert.equal(scorePenaltyMultiplier(target, "2026-12-11"), 2);
   assert.equal(scoreFor(club, target.id, "2026-12").points, -0.75);
+});
+
+test("One-click event lateness and recorded event absences use the saved Điều hành penalty multiplier", t => {
+  const date = "2026-12-09";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(date + "T18:00:00+07:00") });
+  const club = createClub("admin");
+  const identity = (id: string) => ({ userId: id, email: "", displayName: id });
+  const executive = rosterMember("executive", { committee: "cs" });
+  const regular = rosterMember("regular");
+  club.members = [rosterMember("admin", { role: "admin" }), executive, regular];
+  const admin = identity("admin");
+  for (const scoringMode of ["single", "perRound"] as const) {
+    const eventId = "attendance-" + scoringMode;
+    applyAction(club, admin, "createEvent", { id: eventId, name: "Điểm danh", startDate: date, endDate: date, points: .25, scoringMode });
+    const event = club.events!.find(event => event.id === eventId)!;
+    for (const member of [executive, regular]) {
+      applyAction(club, identity(member.id), "registerEvent", { eventId });
+      const rows = memberEventRegistrations(club, eventId, member.id);
+      const details = scoringMode === "single" ? { late: true } : { absenceRounds: 2 };
+      applyAction(club, admin, "setEventAttendanceDetails", { id: rows[0].id, ...details,
+        previousResult: eventMemberResultVersion(event, rows) });
+      if (scoringMode === "single") assert.equal(eventLateRounds(rows[0]), 1);
+    }
+  }
+  const score = (member: Member) => scoreFor(club, member.id, "2026-12");
+  assert.equal(score(executive).activityPoints.event, .25);
+  assert.equal(score(executive).attendancePoints.lateCount, -1);
+  assert.equal(score(executive).activityPoints.deduction, -4);
+  assert.equal(score(regular).attendancePoints.lateCount, -.5);
+  assert.equal(score(regular).activityPoints.deduction, -2);
+
+  const rule = { ...rulesFor(club, "2026-12"), month: "2026-12", executivePenaltyMultiplier: 1.5 };
+  applyAction(club, admin, "settings", { rule });
+  assert.equal(score(executive).attendancePoints.lateCount, -.75);
+  assert.equal(score(executive).activityPoints.deduction, -3);
+  assert.equal(score(regular).attendancePoints.lateCount, -.5);
+  assert.equal(score(regular).activityPoints.deduction, -2);
 });
 
 test("A saved Điều hành penalty multiplier applies by month across score reports and respects locked weeks", async t => {

@@ -110,6 +110,40 @@ test("Monthly totals are independent for each committee and preserve the last ed
   assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Đã sửa tổng điểm ban.+10\/12\/2026 12:30/);
 });
 
+test("Monthly personal points keep the existing award total and have a separate deduction total", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  const month = "2026-11";
+  const fields = { memberId: member.id, month, date: "2026-11-08", points: 0.5, reason: "Điểm riêng đã ghi" };
+  applyAction(club, admin, "addPoints", { ...fields, id: "legacy-personal-extra" });
+  assert.equal(monthlyPointsFor(club, member.id, month, "add", "personal").points, 0.5);
+  const save = (scope: MonthlyPointScope, mode: "add" | "deduct", points: number, operationId: string, reason: string) =>
+    applyAction(club, admin, "saveMonthlyPoints", {
+      memberId: member.id, month, scope, mode, points, operationId, reason,
+      expectedRevision: monthlyPointsFor(club, member.id, month, mode, scope).revision,
+    });
+  save("personal", "add", 1.25, "personal-extra-first", "Đã kiểm tra tổng điểm riêng");
+  save("", "deduct", .25, "common-deduction", "Điểm trừ chung");
+  save("tt", "deduct", .5, "committee-deduction", "Điểm trừ ban Truyền thông");
+  save("personal", "deduct", .75, "personal-deduction", "Điểm trừ riêng tháng");
+  t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
+  save("personal", "deduct", 1, "personal-deduction-edited", "Sửa tổng điểm trừ riêng");
+  assert.equal(monthlyPointsFor(club, member.id, month, "deduct").points, .25);
+  assert.equal(monthlyPointsFor(club, member.id, month, "deduct", "tt").points, .5);
+  const personal = monthlyPointsFor(club, member.id, month, "deduct", "personal");
+  assert.equal(personal.points, 1);
+  assert.equal(personal.statement?.monthlyPointEdits?.length, 2);
+  assert.equal(scoreFor(club, member.id, month).activityPoints.special, 1.25);
+  assert.equal(scoreFor(club, member.id, month).activityPoints.deduction, -1.75);
+  assert.deepEqual(scoreDetails(club, member, { month }).lines.find(row => row.label === "Điểm trừ · Điểm riêng"),
+    { label: "Điểm trừ · Điểm riêng", points: -1, date: "2026-12-10", reason: "Sửa tổng điểm trừ riêng" });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, month)).buffer);
+  assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()),
+    /Điểm trừ · Điểm riêng.+Điểm riêng tháng.+Sửa tổng điểm trừ riêng.+10\/12\/2026 12:30/);
+});
+
 test("A monthly criterion total replaces dated counts while deductions use common or committee totals", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
   const club = fixture();
@@ -124,7 +158,7 @@ test("A monthly criterion total replaces dated counts while deductions use commo
     applyAction(club, admin, "saveMonthlyPoints", { memberId: member.id, month, mode, scope, reason: "Đã kiểm tra tiêu chí", operationId,
       expectedRevision: monthlyPointsFor(club, member.id, month, mode, scope).revision, ...amount });
   add("initiative", "add", { quantity: 4 }, "monthly-initiative-1");
-  assert.throws(() => add("initiative", "deduct", { points: 0.5 }, "monthly-initiative-deduct"), /trừ điểm chung hoặc theo ban/);
+  assert.throws(() => add("initiative", "deduct", { points: 0.5 }, "monthly-initiative-deduct"), /trừ điểm chung, theo ban hoặc điểm riêng/);
   add("", "deduct", { points: 0.5 }, "monthly-common-deduct");
   add("", "add", { points: 0.75 }, "monthly-direct-points");
   add("sk", "add", { points: 0.25 }, "monthly-scoped-other-committee");
@@ -132,7 +166,7 @@ test("A monthly criterion total replaces dated counts while deductions use commo
   club.scoreCriteria = [criterion];
   const custom = criterionPointScope(criterion.id);
   add(custom, "add", { quantity: 3 }, "monthly-custom-add");
-  assert.throws(() => add(custom, "deduct", { points: 0.25 }, "monthly-custom-deduct"), /trừ điểm chung hoặc theo ban/);
+  assert.throws(() => add(custom, "deduct", { points: 0.25 }, "monthly-custom-deduct"), /trừ điểm chung, theo ban hoặc điểm riêng/);
   add("sk", "deduct", { points: 0.25 }, "monthly-committee-deduct");
   const score = scoreFor(club, member.id, month);
   assert.equal(score.activityCounts.initiative, 4);
@@ -144,7 +178,7 @@ test("A monthly criterion total replaces dated counts while deductions use commo
   assert.equal(score.criterionPoints[criterion.id], 0.75);
   assert.equal(weeklyScoreFor(club, member.id, weekId(legacy.date)).activityCounts.initiative, 2);
   assert.throws(() => applyAction(club, admin, "saveManualActivity", legacy), /Cập nhật tổng điểm/);
-  assert.throws(() => add("criterion:missing-criterion", "deduct", { points: 0.5 }, "monthly-invalid-criterion"), /trừ điểm chung hoặc theo ban/);
+  assert.throws(() => add("criterion:missing-criterion", "deduct", { points: 0.5 }, "monthly-invalid-criterion"), /trừ điểm chung, theo ban hoặc điểm riêng/);
   t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
   add("initiative", "add", { quantity: 0 }, "monthly-initiative-reset");
   const corrected = scoreFor(club, member.id, month);
