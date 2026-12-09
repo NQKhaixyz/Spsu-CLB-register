@@ -1,8 +1,8 @@
 import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, creditedActivitiesForMonth,
-  eventLatePenalty, indexActivityScores, isMonthlyPointEntry, isRatedPointScope, monthlyPointScope, pointRecordedAt } from "./activity";
+  eventLatePenalty, eventLateRounds, indexActivityScores, isMonthlyPointEntry, isRatedPointScope, monthlyPointScope, pointRecordedAt } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
-  addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
+  addDays, dutyPointsFor, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
   rulesFor, scoreDutyEntries, scoreFor, scoreMeetingEntries, scorePenaltyMultiplier, today, weekId, weeklyScoreFor,
   type Club, type Member,
 } from "./club";
@@ -42,7 +42,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     for (const { assignment, shift, date } of scoreDutyEntries(club, member, month, week)) {
       const session = shift.period === "am" ? "Ca sáng" : "Ca chiều";
       if (assignment.result === "completed") add(attendanceColumnLabels.completed, rule.A, date, session);
-      if (assignment.result === "unexcused") add("Vắng trực không phép", -rule.B * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier), date, session);
+      if (assignment.result === "unexcused") add("Vắng trực không phép", dutyPointsFor(assignment, rule, member, date), date, session);
       const late = latePenaltyFor(assignment, rule, member, date);
       if (late) add("Đi muộn", -late, date, session);
     }
@@ -68,7 +68,8 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
     } else if (row.kind === "event") {
       const date = row.reviewedAt ? today(new Date(row.reviewedAt)) : row.date;
       if (row.quantity > 0) group(`event:${row.eventId}`, label, points, row.quantity, date);
-      if (row.quantity > 0 && row.late) group(`late:${row.eventId}`, `Đi muộn · ${label}`, -eventLatePenalty(club, row), 1, date);
+      const lateRounds = eventLateRounds(row);
+      if (lateRounds > 0) group(`late:${row.eventId}`, `Đi muộn · ${label}`, -eventLatePenalty(club, row), lateRounds, date);
     } else if (row.kind === "deduction" && "reason" in row) {
       const event = row.eventId && club.events?.find(item => item.id === row.eventId);
       add(event ? `Vắng sự kiện · ${event.name}` : `Điểm trừ${label === activityLabels.deduction ? "" : ` · ${label}`}`, points, row.date, row.reason);

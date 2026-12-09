@@ -14,6 +14,7 @@ import {
   attendanceScoreRange,
   eventForActivity,
   eventLatePenalty,
+  eventLateRounds,
   isMonthlyPointEntry,
   pointRecordedAt,
   registrationStatusLabel,
@@ -44,6 +45,7 @@ import {
   latePenaltyFor,
   statusNames,
   today,
+  usesFixedAttendancePenalties,
   type Club,
   type AvailabilityDetail,
 } from "./club";
@@ -245,8 +247,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     const editTime = isMonthlyPointEntry(row) ? vietnamInputTime(Date.parse(pointRecordedAt(row))) : undefined;
     addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, editTime?.slice(0, 10) ?? row.date,
       editTime?.slice(11) ?? ("time" in row ? row.time : undefined));
-    if (row.kind === "event" && "late" in row && row.late) {
-      addReason(row.memberId, "Đi muộn", -eventLatePenalty(club, row), activityHeading(row), row.date);
+    if (row.kind === "event" && "status" in row && eventLateRounds(row) > 0) {
+      addReason(row.memberId, `Đi muộn ${eventLateRounds(row)} lượt`, -eventLatePenalty(club, row), activityHeading(row), row.date);
     }
   }
   for (const record of club.assignmentActivityRecords ?? []) {
@@ -412,7 +414,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
         : "source" in r && r.source === "bulletin" ? r.provisional ? "Điểm bảng tin tạm tính" : "Chốt xác nhận cuối tháng"
         : event?.dailyQuestEvent ? "Hoàn thành nhiệm vụ hằng ngày"
         : r.kind === "deduction" ? "automaticEventAbsence" in r && r.automaticEventAbsence ? "Tự động ghi vắng" : "BĐH trừ điểm"
-        : "status" in r ? registrationStatusLabel(r) + ("late" in r && r.late ? " · Đi muộn" : "") : "BĐH nhập";
+        : "status" in r ? registrationStatusLabel(r) + (eventLateRounds(r) ? ` · Đi muộn ${eventLateRounds(r)} lượt` : "") : "BĐH nhập";
       const actor = monthlyEdit?.actorId ?? ("reviewedBy" in r ? r.reviewedBy : "updatedBy" in r ? r.updatedBy : "createdBy" in r ? r.createdBy : undefined);
       const enteredAt = monthlyEdit ? Date.parse(monthlyEdit.at)
         : "updatedAt" in r ? Date.parse(r.updatedAt) : "createdAt" in r ? Date.parse(r.createdAt) : NaN;
@@ -436,7 +438,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["A", rule.A, "Cộng cho mỗi ca đã trực và được xác minh"],
       ["B", rule.B, "Trừ cho mỗi ca trực vắng không phép"],
       ["C", rule.C, "Trừ cho mỗi buổi họp vắng không phép đã chốt"],
-      ["D", rule.D ?? 0, "Trừ mỗi lượt trực được tích Đến muộn. Đi muộn sự kiện mặc định trừ gấp đôi điểm cộng của sự kiện."],
+      ["D", rule.D ?? 0, usesFixedAttendancePenalties(month)
+        ? "Trừ mỗi lượt trực hoặc hỗ trợ muộn quá 30 phút theo kết quả BĐH ghi nhận."
+        : "Trừ mỗi lượt trực được tích Đến muộn. Đi muộn sự kiện tính theo hệ số của sự kiện."],
       ["Tham gia họp", rule.E, "Cộng theo ngày họp"],
       ...(rule.F === undefined ? [] : [["Tham gia họp sau khi xin vắng có phép", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
@@ -456,7 +460,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ["Điểm trừ", "Nhập tổng theo tháng", "Điểm trừ chung và điểm trừ theo ban nhập theo tháng. Điểm vắng sự kiện ghi theo ngày hoạt động."],
       ...(month >= executivePenaltyStartDate.slice(0, 7) ? [[
         "Điều hành", rule.executivePenaltyMultiplier,
-        "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",
+        usesFixedAttendancePenalties(month) ? "Hệ số áp dụng cho vắng họp không phép và các khoản trừ vi phạm"
+          : "Hệ số nhân điểm trừ khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc được ghi nhận lỗi",
       ]] : []),
       ...(imported ? [[monthlyAdjustmentLabel, "Điểm đối chiếu từ bảng tháng", "Tính vào tổng điểm tháng và học kỳ"]] : []),
       [

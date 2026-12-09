@@ -1,5 +1,5 @@
-import { applyBlackjackCommand, applyBlackjackRoomCommand, applyGameCommand, creditsRanking, drawBlackjackDeck, equipGameTitle, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
-import { BLACKJACK_ROOM_DECKS, isBlackjackRoomCommand } from "../../../lib/blackjack-room";
+import { applyGameCommand, creditsRanking, equipGameTitle, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
+import { isBlackjackRoomCommand } from "../../../lib/blackjack-room";
 import { retiredGameResponse } from "../../../lib/games-availability";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { AuthError } from "../../../lib/password";
@@ -50,25 +50,16 @@ export async function POST(request: Request) {
       return json(creditsRanking(club, revision, user.member.id));
     }
     const command = parseGameCommand(body);
-    if (command.kind === "spin" || command.kind === "autoSpin" || command.kind === "flip") return retiredGameResponse();
-    if (command.kind === "blackjackStart")
-      throw new GameRuleError("Blackjack hiện chơi theo phòng. Tải lại để vào phòng", 409);
+    if (command.kind === "spin" || command.kind === "autoSpin" || command.kind === "flip" ||
+        command.kind === "blackjackStart" || command.kind === "blackjackMove" || isBlackjackRoomCommand(command))
+      return retiredGameResponse();
     const largeBoard = supportsLargeBoard(new URL(request.url).searchParams.get("rules"));
     if (command.kind === "create" && !largeBoard)
       throw new GameRuleError("Tải bản mới của Nhịp Đội để tạo phòng XO 20 × 20", 409);
-    const deck = command.kind === "blackjackRoomStart" ? drawBlackjackDeck(BLACKJACK_ROOM_DECKS) : undefined;
     const at = Date.now();
     const { club, revision } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để chơi", 401);
-      if (command.kind === "blackjackMove") {
-        applyBlackjackCommand(current, user.member.id, command, at);
-        return;
-      }
-      if (isBlackjackRoomCommand(command)) {
-        applyBlackjackRoomCommand(current, user.member.id, command, at, deck);
-        return;
-      }
       if (!largeBoard && current.games?.rooms.some(room => room.id === command.id && xoSize(room) !== 3))
         throw new GameRuleError("Tải bản mới của Nhịp Đội để chơi trên bàn 20 × 20", 409);
       applyGameCommand(current, user.member.id, command, at);

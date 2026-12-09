@@ -35,6 +35,7 @@ import {
   removeInactiveDutyAssignments,
   rosterAssignments,
   rulesFor,
+  usesFixedAttendancePenalties,
   scoreFor,
   syncWeeks,
   setMemberActive,
@@ -1420,10 +1421,12 @@ function applyClubAction(
         "Chỉ đổi hệ số từ tháng hiện tại trở đi.",
       );
       const previousRule = rulesFor(club, r.month);
+      const fixedAttendance = usesFixedAttendancePenalties(r.month);
+      const B = fixedAttendance ? previousRule.B : r.B;
       const D = r.D ?? previousRule.D ?? 0;
       const E = r.E ?? previousRule.E;
       const F = r.month >= meetingSlipPolicyStartMonth ? r.F ?? previousRule.F : undefined;
-      for (const value of [r.A, r.B, r.C, D, E, F ?? 0])
+      for (const value of [r.A, B, r.C, D, E, F ?? 0])
         check(
           Number.isFinite(value) && value >= 0 && value <= 100000,
           "Hệ số điểm phải là số không âm.",
@@ -1444,7 +1447,8 @@ function applyClubAction(
         activities[kind] = value;
       }
       const rules = [...club.rules.filter(rule => rule.month !== r.month),
-        { month: r.month, A: r.A, B: r.B, C: r.C, D, E, F, activities, committees: previousRule.committees, executivePenaltyMultiplier }];
+        { month: r.month, A: r.A, B, C: r.C, D, E, F, activities, committees: previousRule.committees, executivePenaltyMultiplier,
+          ...(fixedAttendance ? { lateAttendancePenalty: D } : {}) }];
       check(!changesLockedWeeklyScores(club, rules, r.month, new Date()),
         "Hệ số này sẽ đổi điểm của tuần đã hết hạn 14 ngày. Chọn tháng áp dụng tiếp theo.");
       club.rules = rules;

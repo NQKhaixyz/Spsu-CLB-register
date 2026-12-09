@@ -19,7 +19,9 @@ export const DAILY_QUEST_GAMES = [
   "wheel",
 ] as const;
 
-export type DailyQuestGame = (typeof DAILY_QUEST_GAMES)[number];
+const partyQuestGames = ["noi-tu", "meo-san-ca"] as const;
+const playableQuestGames = [...DAILY_QUEST_GAMES, ...partyQuestGames].filter(game => !isRetiredGame(game));
+export type DailyQuestGame = (typeof DAILY_QUEST_GAMES | typeof partyQuestGames)[number];
 export type DailyQuestMetric = DailyQuestGame | "chat" | "distinctGames";
 export type DailyQuestDestination = DailyQuestGame | "chat";
 export type DailyQuestAccent = "sky" | "peach" | "mint" | "berry" | "honey" | "lavender";
@@ -100,7 +102,7 @@ export type DailyQuestClaimReceipt = {
 
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1_000;
 const DAY_MS = 86_400_000;
-const validGames = new Set<string>(DAILY_QUEST_GAMES);
+const validGames = new Set<string>([...DAILY_QUEST_GAMES, ...partyQuestGames]);
 
 export function vietnamDayKey(at: number): string {
   return new Date(at + VIETNAM_OFFSET_MS).toISOString().slice(0, 10);
@@ -239,6 +241,30 @@ const GAME_QUEST_TEMPLATES: readonly {
       { title: "Săn hệ số ×6", description: "Quay 4 lượt trong Vòng Quay Muôn Màu hôm nay", target: 4 },
     ],
   },
+  {
+    id: "noi-tu-word",
+    metric: "noi-tu",
+    game: "noi-tu",
+    rewardCredits: 400,
+    badge: "Nối từ",
+    accent: "mint",
+    variants: [
+      { title: "Nối từ cùng bạn", description: "Nối đúng 3 cụm từ", target: 3 },
+      { title: "Tiếp nối", description: "Nối đúng 4 cụm từ", target: 4 },
+    ],
+  },
+  {
+    id: "meo-san-ca-draw",
+    metric: "meo-san-ca",
+    game: "meo-san-ca",
+    rewardCredits: 400,
+    badge: "Mèo săn cá",
+    accent: "honey",
+    variants: [
+      { title: "Ra khơi", description: "Rút 3 thẻ trong Mèo săn cá", target: 3 },
+      { title: "Giỏ cá của mèo", description: "Rút 4 thẻ trong Mèo săn cá", target: 4 },
+    ],
+  },
 ];
 
 const CHAT_VARIANTS: readonly Variant[] = [
@@ -248,7 +274,7 @@ const CHAT_VARIANTS: readonly Variant[] = [
 
 export function dailyQuestsForDay(day: string, stored?: StoredDailyQuestState): DailyQuestDefinition[] {
   const seed = hashDay(day);
-  const quests: DailyQuestDefinition[] = GAME_QUEST_TEMPLATES.map((tpl, idx) => {
+  const all: DailyQuestDefinition[] = GAME_QUEST_TEMPLATES.map((tpl, idx) => {
     const pick = tpl.variants[(seed + idx) % tpl.variants.length];
     return {
       id: tpl.id,
@@ -263,11 +289,12 @@ export function dailyQuestsForDay(day: string, stored?: StoredDailyQuestState): 
       accent: tpl.accent,
     };
   });
+  const quests = all.slice(0, DAILY_QUEST_GAMES.length);
 
   // Keep the original set for historical challenge scoring. Rotate five games each new day.
   if (day >= rotatingGameQuestsFrom) {
     const elapsed = (Date.parse(day) - Date.parse(rotatingGameQuestsFrom)) / DAY_MS;
-    const pool = day > retiredGamesFrom ? quests.filter(quest => !isRetiredGame(quest.game)) : quests;
+    const pool = day > retiredGamesFrom ? all.filter(quest => !isRetiredGame(quest.game)) : quests;
     const start = (elapsed * DAILY_GAME_QUEST_COUNT) % pool.length;
     const ordered = [...pool.slice(start), ...pool.slice(0, start)];
     let selected = ordered.slice(0, DAILY_GAME_QUEST_COUNT);
@@ -277,7 +304,7 @@ export function dailyQuestsForDay(day: string, stored?: StoredDailyQuestState): 
       selected = [
         ...selected.filter(quest => !isRetiredGame(quest.game) || today?.claimedIds.includes(quest.id) ||
           (today?.counts[quest.metric] ?? 0) >= quest.target),
-        ...ordered.slice(DAILY_GAME_QUEST_COUNT).filter(quest => !isRetiredGame(quest.game)),
+        ...[...ordered.slice(DAILY_GAME_QUEST_COUNT), ...all.slice(quests.length)].filter(quest => !isRetiredGame(quest.game)),
       ].slice(0, DAILY_GAME_QUEST_COUNT);
     }
     return day < fullQuestRewardsFrom ? selected : selected.map(quest => ({
@@ -420,7 +447,7 @@ export function buildDailyQuestsView(
     completedCount: quests.filter(q => q.completed).length,
     totalCount: quests.length,
     playedGames,
-    allGames: day >= retiredGamesFrom ? DAILY_QUEST_GAMES.filter(game => !isRetiredGame(game)) : DAILY_QUEST_GAMES,
+    allGames: day >= retiredGamesFrom ? playableQuestGames : DAILY_QUEST_GAMES,
     quests,
     canClaim,
   };

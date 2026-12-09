@@ -1,4 +1,4 @@
-import { addDays, canEditWeeklyScore, dateLabel, isMemberOnDate, monthDays, monthlyCreditPointCents, monthlyPointsSpentOnCredits, rulesFor, scorePenaltyMultiplier, today, uid, weekId, type Club, type Member } from "./club";
+import { addDays, canEditWeeklyScore, dateLabel, fixedAbsencePenalty, isMemberOnDate, monthDays, monthlyCreditPointCents, monthlyPointsSpentOnCredits, rulesFor, scorePenaltyMultiplier, today, uid, usesFixedAttendancePenalties, weekId, type Club, type Member } from "./club";
 import { bulletinRichText, normalizeBulletinRichDocument, type BulletinRichDocument } from "./bulletin-rich";
 import { bulletinScoreActivities, bulletinScoreLabel } from "./bulletin-score";
 import { committeeKinds, committeeLabels, committeeScoreLabel, isCommitteeKind, type CommitteeKind, type CommitteePoints } from "./committees";
@@ -156,8 +156,10 @@ export type ActivityRegistration = {
   supersededBy?: string;
   contributionPoints?: number;
   late?: true;
+  lateRounds?: number;
   absenceRounds?: number;
   absenceReason?: string;
+  absenceRecordedAt?: string;
   evidence?: {
     id: string;
     submittedAt: number;
@@ -371,6 +373,7 @@ type ActivityPointRow = {
   committee?: StoredCommitteeKind; contributionPoints?: number; criterionId?: string; pointsPerOccurrence?: number; source?: "bulletin";
   monthlyPointEdits?: MonthlyPointEdit[];
   ratedScope?: RatedPointScope;
+  absenceRounds?: number;
 };
 
 function eventRoundCents(event: Pick<ClubEvent, "points" | "participationMultiplier">, round: number) {
@@ -395,42 +398,71 @@ function recordedEventAbsence(club: Club, eventId: string, memberId: string) {
 export function eventAbsenceDeduction(club: Club, eventId: string, memberId: string, now = Date.now()) {
   const saved = recordedEventAbsence(club, eventId, memberId);
   const event = club.events?.find(item => item.id === eventId);
-  if (saved || !event || club.pointDeductions?.some(row => row.eventId === eventId && row.memberId === memberId)) return saved;
-  return automaticEventAbsence(event, memberEventRegistrations(club, eventId, memberId), now);
+  if (saved || !event) return saved;
+  const rows = memberEventRegistrations(club, eventId, memberId);
+  if (!hasEditedRoundAbsence(event, eventRoundRegistration(rows)) &&
+      club.pointDeductions?.some(row => row.eventId === eventId && row.memberId === memberId)) return;
+  return automaticEventAbsence(event, rows, now);
+}
+
+export function eventAbsenceRate(event: ClubEvent) {
+  return usesFixedAttendancePenalties(event.endDate) ? fixedAbsencePenalty : event.absencePointsPerRound ?? 0;
+}
+
+export function canEditEventAbsenceRounds(event: ClubEvent, row: ActivityRegistration, rows: readonly ActivityRegistration[], now = Date.now()) {
+  if (row.id !== eventRoundRegistration(rows)?.id || row.status === "withdrawn" || row.supersededBy) return false;
+  if (event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate)) {
+    return row.status === "confirmed" || (now >= eventStartsAt(event) && hasMemberEventRegistration(rows));
+  }
+  return hasMemberEventRegistration(rows) && recordedEventQuantity(rows) === 0 &&
+    (row.absenceRounds !== undefined || eventAbsenceReady(event, rows, now));
+}
+
+function hasEditedRoundAbsence(event: ClubEvent, row?: ActivityRegistration) {
+  return event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate) && !!row?.absenceRecordedAt;
 }
 
 function automaticEventAbsence(event: ClubEvent, rows: readonly ActivityRegistration[], now: number): PointDeduction | undefined {
-  if (event.cancelledAt || event.dailyQuestEvent || !hasMemberEventRegistration(rows) || recordedEventQuantity(rows) > 0) return;
+  if (event.cancelledAt || event.dailyQuestEvent) return;
   const active = rows.filter(row => !row.supersededBy && row.status !== "withdrawn");
   const row = eventRoundRegistration(active);
-  if (!row || !(eventAbsenceReady(event, active, now) ||
-      (now >= eventStartsAt(event) && active.every(item => item.status === "declined")))) return;
+  if (!row) return;
+  const manualRounds = hasEditedRoundAbsence(event, row);
+  if (!manualRounds && (!hasMemberEventRegistration(rows) || recordedEventQuantity(rows) > 0 ||
+      !(eventAbsenceReady(event, active, now) || (now >= eventStartsAt(event) && active.every(item => item.status === "declined"))))) return;
   const absenceRounds = row.absenceRounds ?? active.length;
   if (!absenceRounds) return;
   return {
     id: `auto-absence-${row.id}`, eventId: event.id, memberId: row.memberId,
     week: weekId(event.endDate), date: event.endDate, time: event.endTime, absenceRounds, automaticEventAbsence: true,
-    points: eventQuantityPoints(event.absencePointsPerRound ?? 0, absenceRounds),
+    points: eventQuantityPoints(eventAbsenceRate(event), absenceRounds),
     reason: `Vắng sự kiện ${event.name} · ${absenceRounds} lượt${row.absenceReason ? " · " + row.absenceReason : ""}`,
-    createdAt: row.reviewedAt ?? event.endDate + "T" + (event.endTime ?? "23:59") + ":00+07:00", createdBy: "",
+    createdAt: row.absenceRecordedAt ?? row.reviewedAt ?? event.endDate + "T" + (event.endTime ?? "23:59") + ":00+07:00", createdBy: "",
   };
 }
 
 function automaticEventAbsences(club: Club, now = Date.now()) {
-  const tracked = new Set((club.pointDeductions ?? []).filter(row => row.eventId).map(row => `${row.eventId}:${row.memberId}`));
-  const events = new Map((club.events ?? []).filter(event => !event.cancelledAt && !event.dailyQuestEvent && !!event.absencePointsPerRound)
+  const tracked = new Map<string, boolean>();
+  for (const row of club.pointDeductions ?? []) {
+    if (!row.eventId) continue;
+    const key = `${row.eventId}:${row.memberId}`;
+    tracked.set(key, !row.cancelledAt || tracked.get(key) === true);
+  }
+  const events = new Map((club.events ?? []).filter(event => !event.cancelledAt && !event.dailyQuestEvent && eventAbsenceRate(event) > 0)
     .map(event => [event.id, event]));
   const groups = new Map<string, ActivityRegistration[]>();
   for (const row of club.activityRegistrations ?? []) {
     if (!row.eventId || !events.has(row.eventId)) continue;
     const key = `${row.eventId}:${row.memberId}`;
-    if (tracked.has(key)) continue;
+    if (tracked.get(key)) continue;
     const rows = groups.get(key) ?? [];
     if (!rows.length) groups.set(key, rows);
     rows.push(row);
   }
-  return [...groups.values()].flatMap(rows => {
-    const absence = automaticEventAbsence(events.get(rows[0].eventId!)!, rows, now);
+  return [...groups].flatMap(([key, rows]) => {
+    const event = events.get(rows[0].eventId!)!;
+    if (tracked.has(key) && !hasEditedRoundAbsence(event, eventRoundRegistration(rows))) return [];
+    const absence = automaticEventAbsence(event, rows, now);
     return absence?.points ? [absence] : [];
   });
 }
@@ -449,7 +481,7 @@ export function eventMemberResultVersion(event: ClubEvent, rows: readonly Activi
     [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(row => [
       row.id, row.status, row.quantity, row.contributionPoints, row.submittedAt, row.reviewedAt,
       row.reviewedBy, row.autoDeclinedAt, row.confirmedDirectly, row.supersededBy, row.evidence?.id, row.evidence?.submittedAt,
-      row.late, row.absenceRounds, row.absenceReason,
+      row.late, row.lateRounds, row.absenceRounds, row.absenceReason, row.absenceRecordedAt,
       row.evidence?.review?.status, row.evidence?.review?.at,
     ]),
   ]);
@@ -502,6 +534,7 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   if (row.kind === "deduction") {
     if (row.source === "bulletin") return -1;
     if (row.eventId && !club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
+    if (row.eventId && usesFixedAttendancePenalties(row.date)) return -1;
     const rule = rulesFor(club, row.date.slice(0, 7));
     return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
   }
@@ -517,6 +550,9 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
 }
 
 export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity: number }) {
+  if (row.kind === "deduction" && row.eventId && usesFixedAttendancePenalties(row.date)) {
+    return activityUnitPoints(club, row) * eventQuantityPoints(fixedAbsencePenalty, row.absenceRounds ?? (row.quantity > 0 ? 1 : 0)) || 0;
+  }
   const effectiveDeduction = row.monthlyPointEdits?.at(-1)?.effectiveDeduction;
   if (row.kind === "deduction" && effectiveDeduction !== undefined) return -effectiveDeduction || 0;
   const unit = activityUnitPoints(club, row);
@@ -534,9 +570,16 @@ export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity
   return row.kind === "criterion" ? eventQuantityPoints(unit, row.quantity) : row.quantity * unit;
 }
 
+export function eventLateRounds(row: ActivityRegistration) {
+  if (row.status !== "confirmed" || row.supersededBy || row.quantity <= 0) return 0;
+  return Math.min(row.quantity, row.lateRounds ?? (row.late ? 1 : 0));
+}
+
 export function eventLatePenalty(club: Club, row: ActivityRegistration) {
   const event = eventForActivity(club, row);
-  if (!row.late || row.status !== "confirmed" || !row.quantity || row.supersededBy || !event || event.cancelledAt) return 0;
+  const late = eventLateRounds(row);
+  if (!late || !event || event.cancelledAt || event.dailyQuestEvent) return 0;
+  if (usesFixedAttendancePenalties(row.date)) return eventQuantityPoints(rulesFor(club, row.date.slice(0, 7)).D, late);
   return Math.round(Math.max(0, activityPointsFor(club, row)) * (event.lateMultiplier ?? defaultEventLateMultiplier) * 100) / 100;
 }
 
@@ -698,8 +741,8 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
   for (const row of rows) {
     if ((weekFilter && row.week !== weekFilter) || row.memberId !== memberId || (weekly ? row.week !== period : row.date.slice(0, 7) !== period)) continue;
     const value = activityPointsFor(club, row);
-    if (row.kind === "event" && "late" in row && row.late && row.quantity > 0) {
-      eventLateCount++;
+    if (row.kind === "event" && "status" in row) {
+      eventLateCount += eventLateRounds(row);
       eventLatePoints += eventLatePenalty(club, row);
     }
     if ("source" in row && row.source === "bulletin") {
@@ -820,6 +863,7 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   requireEditablePointsMonth(month);
   requireValue(mode === "add" || mode === "deduct", "Chọn cộng hoặc trừ điểm.");
   requireValue(scope === "" || isCommitteeKind(scope) || isRatedPointScope(scope), "Chọn tiêu chí hoặc ban hợp lệ.");
+  requireValue(mode !== "deduct" || !isRatedPointScope(scope), "Chọn trừ điểm chung hoặc theo ban.");
   const committee = isCommitteeKind(scope) ? scope : undefined;
   const ratedScope = isRatedPointScope(scope) ? scope : undefined;
   const criterionId = pointScopeCriterionId(ratedScope);
@@ -958,14 +1002,22 @@ function saveEventRoundCount(
   if (source === "photo" && row.evidence) delete row.evidence.review;
   else preserveEventProofReview(row);
   Object.assign(row, { date: event.endDate, week: weekId(event.endDate), quantity: count, status: "confirmed" });
-  if (!count) delete row.late;
+  if (!count) {
+    delete row.late;
+    delete row.lateRounds;
+  } else if (row.lateRounds !== undefined) row.lateRounds = Math.min(row.lateRounds, count);
   writeEventDecision(row, reviewer, now, reason);
   if (source === "direct") row.confirmedDirectly = true;
   else if (source === "photo") delete row.confirmedDirectly;
   if (!existing) (club.activityRegistrations ??= []).push(row);
   // Keep original evidence and decisions for the old per-visit registrations.
   for (const other of current) if (other !== row) other.supersededBy = row.id;
-  if (count > 0) clearEventAbsence(club, event, member, reviewer, at);
+  if (count > 0 && (!previous || !hasEditedRoundAbsence(event, row))) {
+    clearEventAbsence(club, event, member, reviewer, at);
+    delete row.absenceRounds;
+    delete row.absenceReason;
+    delete row.absenceRecordedAt;
+  }
   log(`Ghi số lượt ${event.name} · ${member.name} · ${previous} thành ${count} lượt${reason ? " · " + reason : ""}`);
 }
 
@@ -987,6 +1039,7 @@ function declineEventRoundResult(
   preserveEventProofReview(row);
   row.status = "declined";
   delete row.late;
+  delete row.lateRounds;
   writeEventDecision(row, reviewer, now, reason);
   delete row.contributionPoints;
   for (const other of current) if (other !== row) other.supersededBy = row.id;
@@ -1035,7 +1088,10 @@ export function reviewEventRegistration(
     delete row.confirmedDirectly;
   } else if (correcting) preserveEventProofReview(row);
   row.status = next;
-  if (next === "declined") delete row.late;
+  if (next === "declined") {
+    delete row.late;
+    delete row.lateRounds;
+  }
   writeEventDecision(row, me, now, reason);
   if (contributionPoints === undefined) delete row.contributionPoints;
   else row.contributionPoints = contributionPoints;
@@ -1138,9 +1194,10 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       : data.participationMultiplier === null ? undefined
       : pointAmount(data.participationMultiplier, "Hệ số nhân phải là số từ 1 đến 100.000, tối đa 2 chữ số thập phân.");
     requireValue(participationMultiplier === undefined || participationMultiplier >= 1, "Hệ số nhân phải từ 1 trở lên.");
-    const absencePointsPerRound = data.absencePointsPerRound === undefined ? existing?.absencePointsPerRound
+    const fixedAttendance = usesFixedAttendancePenalties(endDate);
+    const absencePointsPerRound = fixedAttendance || data.absencePointsPerRound === undefined ? existing?.absencePointsPerRound
       : pointAmount(data.absencePointsPerRound, "Điểm trừ mỗi lượt vắng phải từ 0 đến 100.000.");
-    const lateMultiplier = data.lateMultiplier === undefined ? existing?.lateMultiplier
+    const lateMultiplier = fixedAttendance || data.lateMultiplier === undefined ? existing?.lateMultiplier
       : pointAmount(data.lateMultiplier, "Hệ số đi muộn phải từ 0 đến 100.000.");
     const scoring = { scoringMode, points, participationMultiplier, absencePointsPerRound, lateMultiplier };
     const scoringLabel = scoringMode === "contribution" ? eventScoringLabels.contribution
@@ -1293,24 +1350,36 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const rows = memberEventRegistrations(club, event.id, row.memberId);
     requireEditableEventScores(event);
     requireCurrentEventResult(event, rows, data.previousResult, true);
-    if (typeof data.late === "boolean") {
+    if (typeof data.late === "boolean" || data.lateRounds !== undefined) {
       requireValue(row.status === "confirmed" && row.quantity > 0, "Chỉ ghi đi muộn cho người đã tham gia.");
-      row.late = data.late ? true : undefined;
-      log(`${data.late ? "Ghi nhận" : "Bỏ ghi nhận"} đi muộn ${event.name} · ${member.name}`);
+      const rounds = data.lateRounds ?? (data.late ? 1 : 0);
+      const max = event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate) ? row.quantity : 1;
+      requireValue(isEventRoundQuantity(rounds) && rounds <= max, `Chọn số lượt đi muộn từ 0 đến ${max}.`);
+      if (rounds === eventLateRounds(row)) return true;
+      row.late = rounds ? true : undefined;
+      row.lateRounds = rounds && max > 1 ? rounds : undefined;
+      log(`Ghi ${rounds} lượt đi muộn ${event.name} · ${member.name}`);
       return true;
     }
     const old = eventAbsenceDeduction(club, event.id, member.id);
     const absentRounds = data.absenceRounds;
-    requireValue((old || row.absenceRounds === 0) && isEventRoundQuantity(absentRounds) && eventRoundRegistration(rows)?.id === row.id && !recordedEventQuantity(rows),
-      "Chọn số lượt vắng từ 0 đến 10.000 cho người chưa có lượt tham gia.");
+    requireValue(isEventRoundQuantity(absentRounds) && (canEditEventAbsenceRounds(event, row, rows) ||
+      (old && eventRoundRegistration(rows)?.id === row.id && !recordedEventQuantity(rows))), "Chọn số lượt vắng từ 0 đến 10.000.");
     const reason = eventDecisionReason(data.reason, true);
-    if (!old || old.automaticEventAbsence) {
+    if (event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate)) {
+      const at = new Date().toISOString();
+      if (old && !old.automaticEventAbsence) revokeDeduction(old, me, at, reason);
+      row.absenceRounds = absentRounds;
+      row.absenceReason = reason;
+      row.absenceRecordedAt = at;
+    } else if (!old || old.automaticEventAbsence) {
       row.absenceRounds = absentRounds;
       row.absenceReason = reason;
     } else {
       const at = new Date().toISOString();
       revokeDeduction(old, me, at, reason);
-      const unitPoints = event.absencePointsPerRound ?? old.points / (old.absenceRounds || 1);
+      const unitPoints = usesFixedAttendancePenalties(event.endDate) ? eventAbsenceRate(event)
+        : event.absencePointsPerRound ?? old.points / (old.absenceRounds || 1);
       (club.pointDeductions ??= []).push({ ...old, id: uid(), replacesId: old.id, absenceRounds: absentRounds,
         points: eventQuantityPoints(unitPoints, absentRounds), reason: `Vắng sự kiện ${event.name} · ${absentRounds} lượt · ${reason}`,
         createdAt: at, createdBy: me.id, cancelledAt: absentRounds ? undefined : at, cancelledBy: absentRounds ? undefined : me.id, cancelReason: undefined });

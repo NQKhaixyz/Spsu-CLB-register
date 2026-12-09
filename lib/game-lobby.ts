@@ -1,4 +1,3 @@
-import { BLACKJACK_ROOM_CAPACITY } from "./blackjack-room";
 import type { Club } from "./club";
 import { gamesView, xoSize } from "./games";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
@@ -9,7 +8,7 @@ import type { PartyGame } from "./party-game-info";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "co-ca-ngua" | "tien-len" | "blackjack" | "baccarat" | "xo" | "mystery-box" | PartyGame;
+  game: "co-ca-ngua" | "tien-len" | "xo" | "mystery-box" | PartyGame;
   name: string;
   count: number;
   capacity: number;
@@ -59,44 +58,6 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
       capacity: room.seats, status: "waiting", member: false,
       ...(room.stake && room.stake > 0 ? { stake: room.stake } : {}),
       meta: `${room.variant === "north" ? `${tienLenVariantName(room.variant)} · ` : ""}Mã ${room.id}${room.bots ? ` · ${room.bots} bot` : ""}` });
-  }
-
-  const blackjackMembership = new Set((club.games?.blackjackRooms ?? [])
-    .filter(room => room.seats.some(seat => seat.memberId === memberId && !seat.left)).map(room => room.id));
-  const blackjackRoom = games.blackjackRooms.own;
-  if (blackjackRoom) {
-    const seats = blackjackRoom.seats.filter(seat => !seat.left);
-    if (seats.length) {
-      rooms.push({ id: blackjackRoom.id, game: "blackjack", name: nameFor(blackjackRoom.hostId),
-        count: seats.length, capacity: BLACKJACK_ROOM_CAPACITY,
-        status: blackjackRoom.state === "playing" ? "playing" : "waiting",
-        member: blackjackMembership.has(blackjackRoom.id), meta: `Ván ${blackjackRoom.round}` });
-    }
-  }
-  for (const room of games.blackjackRooms.open) {
-    rooms.push({ id: room.id, game: "blackjack", name: nameFor(room.hostId), count: room.count,
-      capacity: BLACKJACK_ROOM_CAPACITY, status: room.state === "playing" ? "playing" : "waiting",
-      member: blackjackMembership.has(room.id), meta: `Ván ${room.round}` });
-  }
-
-  const baccaratTable = club.games?.baccaratTable;
-  if (baccaratTable) {
-    const bettorCount = baccaratTable.phase === "revealing"
-      ? (baccaratTable.currentResult?.bettorCount ?? 0)
-      : Object.keys(baccaratTable.bets).length;
-    const isBettor = baccaratTable.phase === "revealing"
-      ? !!(baccaratTable.currentResult && Object.hasOwn(baccaratTable.currentResult.settledBets, memberId))
-      : Object.hasOwn(baccaratTable.bets, memberId);
-    rooms.push({
-      id: "salon-prive",
-      game: "baccarat",
-      name: "Salon Privé 24/7",
-      count: bettorCount,
-      capacity: 99,
-      status: "playing",
-      member: isBettor,
-      meta: `Ván #${baccaratTable.roundNumber} · Xoay tua 20s`,
-    });
   }
 
   for (const room of games.ownRooms) {

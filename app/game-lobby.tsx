@@ -17,7 +17,7 @@ import {
 import { useEffect, useState } from "react";
 import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
 import { formatCredits } from "../lib/games";
-import { isCardGame, isRetiredGame, type CardGame } from "../lib/games-availability";
+import { isRetiredGame } from "../lib/games-availability";
 import { isPartyGame, partyGameIds, partyGameInfo } from "../lib/party-game-info";
 import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import DailyQuestsPanel from "./daily-quests";
@@ -30,18 +30,15 @@ export const gameWorldName = "Bé Cánh Cụt và Chị Sóc Nâu";
 const titles = {
   "co-ca-ngua": "Cờ cá ngựa cute",
   "tien-len": "Tiến lên Bắc và Nam",
-  baccarat: "Baccarat Cánh Cụt & Sóc Nâu",
-  blackjack: "Xì dách Sóc Nâu",
   "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ caro",
 } as const;
 
 type Game = GameLobbyRoom["game"];
-type CatalogGame = Game | "bai-tay";
-export type GameLobbyDestination = CatalogGame | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
+export type GameLobbyDestination = Game | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
 
 type GameCatalogEntry = {
-  id: CatalogGame;
+  id: Game;
   title: string;
   subtitle: string;
   tag: string;
@@ -51,39 +48,6 @@ type GameCatalogEntry = {
   accent: string;
 };
 
-const cardCatalog: readonly (GameCatalogEntry & { id: CardGame })[] = [
-  {
-    id: "tien-len",
-    title: titles["tien-len"],
-    subtitle: "Chọn luật miền Bắc hoặc miền Nam, chơi cùng thành viên hoặc thêm bot vào bàn",
-    tag: "13 lá",
-    players: "2–4 người · Có bot",
-    payout: "Chặt heo · Tới trắng",
-    cover: "/games/covers/tien-len-cover.jpg",
-    accent: "sky",
-  },
-  {
-    id: "blackjack",
-    title: titles.blackjack,
-    subtitle: "Ngồi cùng bàn tối đa 6 ghế để Sóc Nâu chia bài 21 điểm",
-    tag: "21 điểm",
-    players: "1–6 người",
-    payout: "Thắng 3:2",
-    cover: "/games/covers/blackjack.jpg",
-    accent: "honey",
-  },
-  {
-    id: "baccarat",
-    title: titles.baccarat,
-    subtitle: "Bàn chung xoay tua 20 giây mỗi ván cùng Bé Cánh Cụt và Sóc Nâu",
-    tag: "Trực tiếp 20s",
-    players: "Phòng chung",
-    payout: "Thưởng tới 11:1",
-    cover: "/games/covers/baccarat.jpg",
-    accent: "berry",
-  },
-];
-
 const catalog: readonly GameCatalogEntry[] = [
   ...partyGameIds.map((id): GameCatalogEntry => {
     const game = partyGameInfo[id];
@@ -91,12 +55,12 @@ const catalog: readonly GameCatalogEntry[] = [
       players: game.min + "–" + game.max + " người", payout: game.detail, accent: game.accent };
   }),
   {
-    id: "bai-tay",
-    title: "Bài tây",
-    subtitle: "Tiến lên Bắc và Nam, Xì dách hoặc Baccarat",
-    tag: "Bài 52 lá",
-    players: "Có bàn chơi chung",
-    payout: "3 kiểu chơi",
+    id: "tien-len",
+    title: titles["tien-len"],
+    subtitle: "Chọn luật miền Bắc hoặc miền Nam, chơi cùng thành viên hoặc thêm bot vào bàn",
+    tag: "13 lá",
+    players: "2–4 người · Có bot",
+    payout: "Chặt heo · Tới trắng",
     cover: "/games/covers/tien-len-cover.jpg",
     accent: "sky",
   },
@@ -132,7 +96,7 @@ const catalog: readonly GameCatalogEntry[] = [
 ];
 
 const spotlights: readonly {
-  game: CatalogGame;
+  game: Game;
   eyebrow: string;
   title: string;
   description: string;
@@ -141,12 +105,12 @@ const spotlights: readonly {
   cover?: string;
 }[] = [
   {
-    game: "bai-tay",
+    game: "tien-len",
     eyebrow: "Bàn bài cùng bạn bè",
-    title: "Bài tây",
-    description: "Chọn kiểu chơi và vào bàn cùng bạn bè.",
-    cta: "Chọn kiểu chơi",
-    chips: ["Tiến lên", "Xì dách", "Baccarat"],
+    title: titles["tien-len"],
+    description: "Chơi Tiến lên Bắc hoặc Nam với bạn bè và bot.",
+    cta: "Vào Tiến lên",
+    chips: ["Miền Bắc", "Miền Nam", "Có bot"],
     cover: "/games/covers/tien-len-cover.jpg",
   },
   {
@@ -177,18 +141,11 @@ const creditsLinks = [
 
 const roomShortLabels: Partial<Record<Game, string>> = {
   "tien-len": "Tiến lên",
-  blackjack: "Xì dách",
-  baccarat: "Baccarat",
   "co-ca-ngua": "Cá ngựa",
 };
 
-function roomGameLabel(game: CatalogGame) {
-  if (game === "bai-tay") return "Bài tây";
+function roomGameLabel(game: Game) {
   return isPartyGame(game) ? partyGameInfo[game].title : (roomShortLabels[game] ?? titles[game]);
-}
-
-function matchesGame(game: Game, filter: CatalogGame) {
-  return filter === "bai-tay" ? isCardGame(game) : game === filter;
 }
 
 function GameTiles({ items, rooms, onOpen }: {
@@ -198,8 +155,7 @@ function GameTiles({ items, rooms, onOpen }: {
 }) {
   return <div className="game-tile-grid">
     {items.map(item => {
-      const openCount = rooms.filter(room => matchesGame(room.game, item.id) && room.status === "waiting").length;
-      const liveBaccarat = item.id === "baccarat" ? rooms.find(room => room.game === "baccarat") : undefined;
+      const openCount = rooms.filter(room => room.game === item.id && room.status === "waiting").length;
       return (
         <button
           className={`game-tile game-tile-${item.id}`}
@@ -219,11 +175,7 @@ function GameTiles({ items, rooms, onOpen }: {
             )}
             <div className="game-tile-badges">
               <span className="game-tile-tag">{item.tag}</span>
-              {liveBaccarat ? (
-                <span className="game-tile-live">
-                  <i aria-hidden="true" /> {liveBaccarat.count > 0 ? `${liveBaccarat.count} đang cược` : "Trực tiếp 20s"}
-                </span>
-              ) : openCount > 0 ? (
+              {openCount > 0 ? (
                 <span className="game-tile-live"><i aria-hidden="true" /> {openCount} bàn chờ</span>
               ) : null}
             </div>
@@ -243,23 +195,7 @@ function GameTiles({ items, rooms, onOpen }: {
   </div>;
 }
 
-export function CardGameLobby({ onOpen }: { onOpen: (game: GameLobbyDestination) => void }) {
-  return <div className="game-hub">
-    <section className="game-hub-catalog" aria-labelledby="card-games-heading">
-      <div className="game-hub-catalog-head"><h1 id="card-games-heading">Bài tây</h1></div>
-      <GameTiles items={cardCatalog} rooms={[]} onOpen={onOpen} />
-    </section>
-  </div>;
-}
-
 const numberFormat = new Intl.NumberFormat("vi-VN");
-
-function friendlyRoomTitle(room: GameLobbyRoom) {
-  if (room.game === "baccarat") {
-    return "Bàn Baccarat Cánh Cụt & Sóc Nâu";
-  }
-  return `Bàn của ${room.name || "Thành viên Nhịp Đội"}`;
-}
 
 export default function GameLobby({ isAdmin, onOpen }: {
   isAdmin: boolean;
@@ -270,7 +206,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
   const [view, setView] = useState<GameLobbyView>();
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [roomStatus, setRoomStatus] = useState<GameLobbyRoom["status"]>("waiting");
-  const [gameFilter, setGameFilter] = useState<CatalogGame | "all">("all");
+  const [gameFilter, setGameFilter] = useState<Game | "all">("all");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -309,7 +245,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
   const waitingCount = allRooms.filter(room => room.status === "waiting").length;
   const playingCount = allRooms.filter(room => room.status === "playing").length;
   const rooms = allRooms.filter(room =>
-    room.status === roomStatus && (gameFilter === "all" || matchesGame(room.game, gameFilter)));
+    room.status === roomStatus && (gameFilter === "all" || room.game === gameFilter));
   const spotlight = spotlights[spotlightIndex];
   const SoundIcon = soundEnabled ? Volume2 : VolumeX;
   const ThemeIcon = isDark ? Sun : Moon;
@@ -433,10 +369,10 @@ export default function GameLobby({ isAdmin, onOpen }: {
             <li key={`own-${room.game}-${room.id}`}>
               <span className="game-room-badge" data-game={room.game}>{roomGameLabel(room.game)}</span>
               <div className="game-room-info">
-                <strong>{friendlyRoomTitle(room)}</strong>
+                <strong>Bàn của {room.name || "Thành viên Nhịp Đội"}</strong>
                 <small>
                   {[
-                    room.game === "baccarat" ? "Phòng chung · Trực tiếp" : room.status === "playing" ? "Đang diễn ra" : "Đang chờ",
+                    room.status === "playing" ? "Đang diễn ra" : "Đang chờ",
                     room.stake ? `Cược ${numberFormat.format(room.stake)} hạt dẻ` : undefined,
                     room.meta,
                   ].filter(Boolean).join(" · ")}
@@ -444,11 +380,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
               </div>
               <span className="game-room-seats">
                 <Users size={14} aria-hidden="true" />{" "}
-                {room.game === "baccarat"
-                  ? `${room.count} đang cược`
-                  : room.game === "blackjack"
-                    ? `${room.count} người`
-                    : `${room.count}/${room.capacity}`}
+                {room.count}/{room.capacity}
               </span>
               <Button onClick={() => onOpen(room.game, room.id)}>
                 Tiếp tục <ArrowRight size={15} aria-hidden="true" />
@@ -486,7 +418,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           Tất cả
         </button>
         {catalog.map(({ id: game }) => {
-          const count = allRooms.filter(room => room.status === roomStatus && matchesGame(room.game, game)).length;
+          const count = allRooms.filter(room => room.status === roomStatus && room.game === game).length;
           return (
             <button key={game} type="button" aria-pressed={gameFilter === game} onClick={() => setGameFilter(game)}>
               {roomGameLabel(game)}
@@ -517,36 +449,19 @@ export default function GameLobby({ isAdmin, onOpen }: {
             )}
           </div>
           <strong className="game-room-host">
-            {room.game === "baccarat" ? "Bàn chung Cánh Cụt & Sóc Nâu" : (room.name || "Thành viên Nhịp Đội")}
+            {room.name || "Thành viên Nhịp Đội"}
           </strong>
           {room.meta && <small className="game-room-detail">{room.meta}</small>}
         </div>
         <div className="game-room-right">
           <span
             className="game-room-seats"
-            title={
-              room.game === "baccarat"
-                ? "Phòng chung không giới hạn chỗ"
-                : room.game === "blackjack"
-                  ? `${room.capacity} chỗ cược`
-                  : undefined
-            }
           >
             <Users size={14} aria-hidden="true" />{" "}
-            {room.game === "baccarat"
-              ? `${room.count} đang cược`
-              : room.game === "blackjack"
-                ? `${room.count} người`
-                : `${room.count}/${room.capacity}`}
+            {room.count}/{room.capacity}
           </span>
           <Button variant={room.member ? "primary" : "secondary"} onClick={() => onOpen(room.game, room.id)}>
-            {room.game === "baccarat"
-              ? (room.member ? "Đang cược" : "Vào bàn")
-              : room.member
-                ? "Mở phòng"
-                : room.status === "playing"
-                  ? "Xem"
-                  : "Vào"}
+            {room.member ? "Mở phòng" : room.status === "playing" ? "Xem" : "Vào"}
           </Button>
         </div>
       </li>)}</ul>}

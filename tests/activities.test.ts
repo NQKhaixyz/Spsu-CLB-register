@@ -109,7 +109,7 @@ test("Monthly totals are independent for each committee and preserve the last ed
   assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Đã sửa tổng điểm ban.+10\/12\/2026 12:30/);
 });
 
-test("A monthly criterion total replaces dated counts and a scoped deduction reduces just that criterion", async t => {
+test("A monthly criterion total replaces dated counts while deductions use common or committee totals", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
   const club = fixture();
   const member = club.members[1];
@@ -123,34 +123,36 @@ test("A monthly criterion total replaces dated counts and a scoped deduction red
     applyAction(club, admin, "saveMonthlyPoints", { memberId: member.id, month, mode, scope, reason: "Đã kiểm tra tiêu chí", operationId,
       expectedRevision: monthlyPointsFor(club, member.id, month, mode, scope).revision, ...amount });
   add("initiative", "add", { quantity: 4 }, "monthly-initiative-1");
-  add("initiative", "deduct", { points: 0.5 }, "monthly-initiative-deduct");
+  assert.throws(() => add("initiative", "deduct", { points: 0.5 }, "monthly-initiative-deduct"), /trừ điểm chung hoặc theo ban/);
+  add("", "deduct", { points: 0.5 }, "monthly-common-deduct");
   add("", "add", { points: 0.75 }, "monthly-direct-points");
   add("sk", "add", { points: 0.25 }, "monthly-scoped-other-committee");
   const criterion = { id: "test-monthly-criterion", name: "Viết tài liệu", startsOn: "2026-11-20", pointsPerOccurrence: 0.25 };
   club.scoreCriteria = [criterion];
   const custom = criterionPointScope(criterion.id);
   add(custom, "add", { quantity: 3 }, "monthly-custom-add");
-  add(custom, "deduct", { points: 0.25 }, "monthly-custom-deduct");
+  assert.throws(() => add(custom, "deduct", { points: 0.25 }, "monthly-custom-deduct"), /trừ điểm chung hoặc theo ban/);
+  add("sk", "deduct", { points: 0.25 }, "monthly-committee-deduct");
   const score = scoreFor(club, member.id, month);
   assert.equal(score.activityCounts.initiative, 4);
-  assert.equal(score.activityPoints.initiative, 4 * activityRate(club, "initiative", legacy.date) - 0.5);
-  assert.equal(score.activityPoints.deduction, 0);
+  assert.equal(score.activityPoints.initiative, 4 * activityRate(club, "initiative", legacy.date));
+  assert.equal(score.activityPoints.deduction, -0.5);
   assert.equal(score.activityPoints.special, 0.75);
-  assert.equal(score.committeePoints?.sk, 0.25);
+  assert.equal(score.committeePoints?.sk, 0);
   assert.equal(score.criterionCounts[criterion.id], 3);
-  assert.equal(score.criterionPoints[criterion.id], 0.5);
+  assert.equal(score.criterionPoints[criterion.id], 0.75);
   assert.equal(weeklyScoreFor(club, member.id, weekId(legacy.date)).activityCounts.initiative, 2);
   assert.throws(() => applyAction(club, admin, "saveManualActivity", legacy), /Cập nhật tổng điểm/);
-  assert.throws(() => add("criterion:missing-criterion", "deduct", { points: 0.5 }, "monthly-invalid-criterion"), /ngừng sử dụng/);
+  assert.throws(() => add("criterion:missing-criterion", "deduct", { points: 0.5 }, "monthly-invalid-criterion"), /trừ điểm chung hoặc theo ban/);
   t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
   add("initiative", "add", { quantity: 0 }, "monthly-initiative-reset");
   const corrected = scoreFor(club, member.id, month);
   assert.equal(corrected.activityCounts.initiative, 0);
-  assert.equal(corrected.activityPoints.initiative, -0.5);
+  assert.equal(corrected.activityPoints.initiative, 0);
   assert.equal(scoreFor(club, member.id, "2026-12").activityPoints.initiative, 0);
   assert.equal(monthlyPointsFor(club, member.id, month, "add", "initiative").recordedAt, "2026-12-10T05:30:00.000Z");
   const details = scoreDetails(club, member, { month }).lines;
-  assert.ok(details.some(line => line.label === "Điểm trừ · Sáng kiến" && line.points === -0.5));
+  assert.ok(details.some(line => line.label === "Điểm trừ" && line.points === -0.5));
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, month)).buffer);
   assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Sáng kiến.+10\/12\/2026 12:30/);
@@ -228,16 +230,23 @@ test("Unapproved event registrations become absences by round while late attenda
   applyAction(club, admin, "createEvent", { ...eventData(eventId, 1), name: "Điểm danh sự kiện", startTime: "08:00", endTime: "11:00",
     scoringMode: "perRound", absencePointsPerRound: 0.25 });
   for (const identity of [user, another]) applyAction(club, identity, "registerEvent", { eventId });
-  applyAction(club, admin, "saveEventRounds", { eventId, memberId: "a1", quantity: 1, previousQuantity: 0 });
+  applyAction(club, admin, "saveEventRounds", { eventId, memberId: "a1", quantity: 3, previousQuantity: 0 });
   const event = club.events![0];
   const row = memberEventRegistrations(club, event.id, "a1")[0];
-  const details = { id: row.id, previousResult: eventMemberResultVersion(event, [row]), late: true };
+  const details = { id: row.id, previousResult: eventMemberResultVersion(event, [row]), lateRounds: 2 };
   assert.throws(() => applyAction(club, user, "setEventAttendanceDetails", details), /Chỉ BĐH/);
   applyAction(club, admin, "setEventAttendanceDetails", details);
-  assert.equal(scoreFor(club, "a1", "2026-12").attendancePoints.lateCount, -2);
-  assert.equal(scoreFor(club, "a1", "2026-12").lateCount, 1);
-  assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.event, 1);
-  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
+  assert.throws(() => applyAction(club, admin, "setEventAttendanceDetails", {
+    ...details, previousResult: eventMemberResultVersion(event, [row]), lateRounds: 4,
+  }), /0 đến 3/);
+  assert.equal(scoreFor(club, "a1", "2026-12").attendancePoints.lateCount, -1);
+  assert.equal(scoreFor(club, "a1", "2026-12").lateCount, 2);
+  assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.event, 3);
+  applyAction(club, admin, "setEventAttendanceDetails", {
+    id: row.id, absenceRounds: 1, reason: "Vắng một lượt riêng", previousResult: eventMemberResultVersion(event, [row]),
+  });
+  assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.absenceRounds, 1);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, 1);
   assert.equal(eventAbsenceDeduction(club, event.id, "a2"), undefined);
   const after = Date.parse("2026-12-08T11:01:00+07:00");
   t.mock.timers.setTime(after);
@@ -245,17 +254,17 @@ test("Unapproved event registrations become absences by round while late attenda
   const absentRows = memberEventRegistrations(club, event.id, "a2");
   const absent = () => eventAbsenceDeduction(club, event.id, "a2");
   assert.equal(absent()?.absenceRounds, 1);
-  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.25);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -1);
   const amend = (absenceRounds: number) => applyAction(club, admin, "setEventAttendanceDetails", {
     id: absentRows[0].id, absenceRounds, reason: "Điều chỉnh lượt vắng", previousResult: eventMemberResultVersion(event, absentRows),
   });
   amend(3);
   assert.equal(absent()?.absenceRounds, 3);
-  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.75);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -3);
   amend(0);
   assert.equal(absent(), undefined);
   amend(2);
-  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -0.5);
+  assert.equal(scoreFor(club, "a2", "2026-12").activityPoints.deduction, -2);
   assert.equal(club.pointDeductions?.length ?? 0, 0);
   applyAction(club, admin, "saveEventRounds", { eventId, memberId: "a2", quantity: 1, previousQuantity: 0,
     previousResult: eventMemberResultVersion(event, absentRows), reason: "Xác nhận tham gia" });
@@ -267,8 +276,11 @@ test("Unapproved event registrations become absences by round while late attenda
   const scores = book.getWorksheet("Điểm")!;
   const headings = scores.getRow(3).values as string[];
   const first = scores.getRows(4, scores.rowCount)!.find(row => row.getCell(2).value === "ACT001")!;
-  assert.equal(first.getCell(headings.indexOf("Điểm trừ đi muộn")).value, 2);
+  assert.equal(first.getCell(headings.indexOf("Điểm trừ đi muộn")).value, 1);
   assert.match(String(first.getCell(headings.indexOf("Lý do")).value), /Đi muộn.*ĐIỂM DANH SỰ KIỆN/);
+  applyAction(club, admin, "settings", { rule: { month: "2026-12", A: 10, B: 2, C: 5, D: 0.75 } });
+  assert.equal(scoreFor(club, "a1", "2026-12").attendancePoints.lateCount, -1.5);
+  assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.deduction, -1);
 });
 
 test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
@@ -858,17 +870,17 @@ test("Event absences apply only to member registrations and can be corrected sep
   applyAction(club, admin, "deductPoints", scoring);
   applyAction(club, admin, "deductPoints", scoring);
   assert.throws(() => applyAction(club, admin, "deductPoints", { ...scoring, id: "event-absence-duplicate" }), /đã thay đổi/);
-  assert.equal(weeklyScoreFor(club, "a1", weekId(event.endDate)).activityPoints.deduction, -.5);
-  assert.equal(scoreFor(club, "a1", "2026-12").points, -.5);
+  assert.equal(weeklyScoreFor(club, "a1", weekId(event.endDate)).activityPoints.deduction, -1);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
   assert.equal(scoreFor(club, "a2", "2026-12").points, 0);
   const personal = workspaceNotificationsFor(club, "a1").find(row => row.kind === "score" && row.eventId === event.id);
-  assert.ok(personal?.kind === "score" && personal.change === -.5);
+  assert.ok(personal?.kind === "score" && personal.change === -1);
   assert.equal(personal.changes?.[0].detail, event.name);
   assert.ok(!workspaceNotificationsFor(club, "a2").some(row => row.kind === "score" && row.eventId === event.id));
 
   const revision = { ...penalty, id: "event-absence-adjusted", replacesId: penalty.id, points: .75 };
   applyAction(club, admin, "deductPoints", revision);
-  assert.equal(scoreFor(club, "a1", "2026-12").points, -.75);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, "2026-12")).buffer);
   const summary = book.getWorksheet("Điểm")!;
@@ -877,7 +889,7 @@ test("Event absences apply only to member registrations and can be corrected sep
   applyAction(club, admin, "cancelEvent", { id: event.id });
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
   applyAction(club, admin, "restoreEvent", { id: event.id, cancelledAt: event.cancelledAt });
-  assert.equal(scoreFor(club, "a1", "2026-12").points, -.75);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
   applyAction(club, admin, "cancelPointDeduction", { id: revision.id, reason: "Kiểm tra lại kết quả" });
   assert.equal(scoreFor(club, "a1", "2026-12").points, 0);
   applyAction(club, admin, "deductPoints", { ...penalty, id: "event-absence-review" });
@@ -909,7 +921,7 @@ test("A registered member with a recorded zero can be marked absent during a mul
   assert.throws(() => applyAction(club, admin, "deductPoints", { ...absence, previousResult: pendingResult }), /vừa thay đổi/);
   applyAction(club, admin, "deductPoints", { ...absence, previousResult: resultVersion(club, event.id, "a1") });
   assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.id, absence.id);
-  assert.equal(scoreFor(club, "a1", "2026-12").points, -.25);
+  assert.equal(scoreFor(club, "a1", "2026-12").points, -1);
 
   applyAction(club, admin, "editEvent", { ...event, endDate: "2026-12-10" });
   assert.equal(eventAbsenceDeduction(club, event.id, "a1")?.date, "2026-12-10");
@@ -1105,7 +1117,7 @@ test("A direct confirmation reuses a pending registration and leaves its existin
   assert.equal(proof.canReview, false);
   applyAction(c, admin, "reviewActivity", { id: row.id, confirmed: false, reason: "Nhầm người",
     previousResult: resultVersion(c, event.id, row.memberId) });
-  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, 0);
+  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, event.endDate >= "2026-12" ? -1 : 0);
   assert.throws(() => applyAction(c, admin, "addEventParticipant", args), /thay đổi/);
 });
 
@@ -1252,7 +1264,7 @@ test("One registration per member/event, approved once at event points, ignoring
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);assert.equal(scoreFor(c,"a2",today().slice(0,7)).points,0);
  const correction={id:r.id,confirmed:false,previousResult:resultVersion(c,"event-test-1","a1")};
  assert.throws(()=>applyAction(c,admin,"reviewActivity",correction),/lý do/);
- applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,0);
+ applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,today() >= "2026-12" ? -1 : 0);
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại",previousResult:resultVersion(c,"event-test-1","a1")});
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
 });
@@ -1899,7 +1911,7 @@ test("Monthly Excel exports final effective deductions with reasons and net tota
  assert.doesNotMatch(reasons, /Khoản đã hủy|Điều chỉnh nhập nhầm/);
 });
 
-test("Monthly Excel separates each doubled December penalty and agrees with the canonical total", async () => {
+test("Monthly Excel shows fixed duty penalties and the separate Điều hành multiplier for meetings and infractions", async () => {
   const club = fixture();
   const month = "2026-12", date = "2026-12-01", week = "2026-11-30";
   const member = club.members[1];
@@ -1920,10 +1932,10 @@ test("Monthly Excel separates each doubled December penalty and agrees with the 
     return labels.map(label => report.getCell(row, headers.indexOf(label)).value);
   };
   assert.deepEqual(values("Điểm", 4, "Điểm tham gia trực", "Điểm trừ vắng trực", "Điểm trừ đi muộn",
-    "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 20, 10, 10, 2.5, -32.5]);
-  assert.equal(scoreFor(club, member.id, month).points, -32.5);
-  assert.deepEqual(values("Chi tiết trực", 4, "Điểm trừ vắng trực", "Điểm"), [20, -20]);
-  assert.deepEqual(values("Chi tiết trực", 5, "Điểm tham gia trực", "Điểm trừ đi muộn", "Điểm"), [10, 10, 0]);
+    "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 1, 0.5, 10, 2.5, -4]);
+  assert.equal(scoreFor(club, member.id, month).points, -4);
+  assert.deepEqual(values("Chi tiết trực", 4, "Điểm trừ vắng trực", "Điểm"), [1, -1]);
+  assert.deepEqual(values("Chi tiết trực", 5, "Điểm tham gia trực", "Điểm trừ đi muộn", "Điểm"), [10, 0.5, 9.5]);
   assert.deepEqual(values("Chi tiết họp", 4, "Điểm trừ vắng họp"), [10]);
   assert.deepEqual(values("Chi tiết hoạt động", 4, "Số lượt", "Điểm cuối cùng"), ["", -2.5]);
 });

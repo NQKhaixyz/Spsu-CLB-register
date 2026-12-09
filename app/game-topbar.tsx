@@ -21,16 +21,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { isCardGame, type CardGame } from "../lib/games-availability";
 import { partyGameIds, partyGameInfo, type PartyGame } from "../lib/party-game-info";
 import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
 
 export type GameNavTab =
   | "games"
-  | "bai-tay"
+  | "tien-len"
   | "co-ca-ngua"
-  | CardGame
   | "mystery-box"
   | "xo"
   | PartyGame
@@ -44,7 +42,7 @@ type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIc
 const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish };
 const playItems: readonly NavItem[] = [
   ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
-  { id: "bai-tay", label: "Bài tây", icon: Spade },
+  { id: "tien-len", label: "Tiến lên", icon: Spade },
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
   { id: "mystery-box", label: "Hộp bí ẩn 3D", icon: Disc3 },
   { id: "xo", label: "Cờ caro", icon: Grid3X3 },
@@ -93,7 +91,7 @@ export default function GameTopBar({
               key={id}
               type="button"
               className="game-topbar-pill"
-              aria-current={activeTab === id || (id === "bai-tay" && isCardGame(activeTab)) ? "page" : undefined}
+              aria-current={activeTab === id ? "page" : undefined}
               onClick={() => onSelect(id)}
             >
               <Icon size={15} aria-hidden="true" />

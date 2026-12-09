@@ -54,7 +54,7 @@ test("Idle wagered rooms close and return held stakes once, keeping a playing ma
     walletVersion: wallet(guest.id).version }, lastJoinAt);
 
   const waitingRooms = (now: number) => gameLobbyView(club, viewer.id, 0, now).rooms.filter(room => room.status === "waiting");
-  assert.equal(waitingRooms(closesAt - 1).length, 3);
+  assert.equal(waitingRooms(closesAt - 1).length, 1);
   assert.equal(settleExpiredWaitingBets(club, closesAt - 1), false);
   assert.equal(wallet(host.id).balanceCents, openingBalance - 22_000);
   assert.equal(wallet(guest.id).balanceCents, openingBalance - 33_000);

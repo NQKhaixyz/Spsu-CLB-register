@@ -3,12 +3,12 @@
 import { TimeInput } from "./time-input";
 import { CalendarDays, Check, ChevronDown, ListOrdered, MapPin, MoreHorizontal, Paperclip, Pencil, Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDays, dateLabel, isMemberOnDate, monthDays, monthLabel, today, uid, weekday, weekId, type Club, type Member } from "../lib/club";
+import { addDays, dateLabel, isMemberOnDate, monthDays, monthLabel, today, uid, usesFixedAttendancePenalties, weekday, weekId, type Club, type Member } from "../lib/club";
 import { pastedMarkdownEmphasis } from "../lib/bulletin-format";
 import type { BulletinBody } from "../lib/bulletin";
 import {
-  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, compareEventEnd, criterionPointScope, defaultEventPoints,
-  dailyQuestEventPointLimit, defaultEventLateMultiplier, editableManualActivities, eventAbsenceDeduction, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLatePenalty, eventLocationLimit, eventMemberResultVersion, eventPointsForRounds, eventQuantityPoints, eventRoundRegistration,
+  activeScoreCommittee, activityLabels, activityName, activityPointsFor, allowsMultipleEventRounds, canAttendEvent, canChangeEventScores, canEditEventAbsenceRounds, compareEventEnd, criterionPointScope, defaultEventPoints,
+  dailyQuestEventPointLimit, editableManualActivities, eventAbsenceDeduction, eventAbsenceRate, eventDescriptionLimit, eventEndsAt, eventForActivity, eventLatePenalty, eventLateRounds, eventLocationLimit, eventMemberResultVersion, eventPointsForRounds, eventQuantityPoints, eventRoundRegistration,
   eventScheduleLabel, eventStartsAt, hasEventCorrectionEvidence, isEventOpen, isEventRoundQuantity, isPointAmount, isRatedPointScope, memberEventRegistrations, monthlyPointScope, monthlyPointsFor, recordedEventQuantity, registrationStatusLabel,
   type ActivityRegistration, type ClubEvent, type EventRoster, type ManualActivity, type MonthlyPointScope, type PointDeduction,
 } from "../lib/activity";
@@ -367,7 +367,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
                 ? `Hạn duyệt và chỉnh điểm đến hết ${dateLabel(scoreChangeThrough(event.endDate), true)}` : "Đã chốt điểm"}</span>}
               {!cancelled && event.requiresEvidence && (multiple || isAdmin || !own?.confirmedDirectly) && <span>Cần ảnh hoặc link minh chứng</span>}
               {absent && <Badge status="absent">Vắng {absent.absenceRounds ?? 1} lượt</Badge>}
-              {!cancelled && own?.late && <span>Đi muộn −{formatScore(eventLatePenalty(club, own))} điểm</span>}
+              {!cancelled && own && eventLateRounds(own) > 0 && <span>Đi muộn {eventLateRounds(own)} lượt · −{formatScore(eventLatePenalty(club, own))} điểm</span>}
               {!absent && own && !event.dailyQuestEvent && !multiple && !cancelled && <Badge status={own.status === "confirmed" ? "attending" : own.status === "pending" ? "pending" : "neutral"}>
                 {eventRegistrationLabel(own, evidence, now, scoringOpen)}
               </Badge>}
@@ -443,8 +443,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     {addingParticipant && participantResults &&
       <AddParticipantDialog key={participantResults.event.id} event={participantResults.event} members={club.members}
         registrations={registrations} busy={busy} onAction={onAction} onClose={close} />}
-    {editingResult && review && reviewEvent && (review.action === "absenceRounds"
-      ? <EventAbsenceRoundsDialog key={review.row.id} club={club} event={reviewEvent} row={review.row}
+    {editingResult && review && reviewEvent && (review.action === "absenceRounds" || review.action === "lateRounds"
+      ? <EventAttendanceRoundsDialog key={review.row.id + review.action} club={club} event={reviewEvent} row={review.row} mode={review.action}
           busy={busy} onAction={onAction} onClose={close} />
       : <ParticipantResultDialog key={review.row.id} club={club} event={reviewEvent} row={review.row}
           action={review.action} busy={busy} onAction={onAction} onClose={close} />)}
@@ -472,7 +472,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
 
 type PendingResultAction = "approve" | "decline" | "rounds";
 type Correction = PendingResultAction | "contribution";
-type ParticipantAction = PendingResultAction | "correct" | "absenceRounds";
+type AttendanceRoundsAction = "absenceRounds" | "lateRounds";
+type ParticipantAction = PendingResultAction | "correct" | AttendanceRoundsAction;
 
 function canCorrectAttendance(event: ClubEvent, row: ActivityRegistration, rows: ActivityRegistration[]) {
   return row.status === "confirmed" || (row.status === "declined" && (!event.requiresEvidence ||
@@ -523,12 +524,15 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
           const mayChange = editable && member?.role === "member" && row.status !== "withdrawn";
           const absenceRow = !legacy || eventRoundRegistration(memberRows)?.id === row.id;
           const absence = absenceRow && !event.cancelledAt ? eventAbsenceDeduction(club, event.id, row.memberId, now) : undefined;
+          const canSetAbsence = mayChange && absenceRow && (!!absence || canEditEventAbsenceRounds(event, row, memberRows, now));
+          const absencePoints = absence ? activityPointsFor(club, { ...absence, kind: "deduction", quantity: absence.points }) : 0;
           const showCorrection = mayChange && canCorrectAttendance(event, row, memberRows);
           const canSetLate = mayChange && row.status === "confirmed" && row.quantity > 0;
-          const status = absence ? `Vắng ${absence.absenceRounds ?? 1} lượt` : row.status === "confirmed" && perRound
+          const lateRounds = eventLateRounds(row);
+          const countLate = perRound && usesFixedAttendancePenalties(event.endDate);
+          const status = row.status === "confirmed" && perRound && recorded > 0
             ? `${recorded} ${event.dailyQuestEvent ? "ngày hoàn thành" : "lượt"}` : eventRegistrationLabel(row, evidence, now, scoringOpen);
-          const points = absence?.points ? activityPointsFor(club, { ...absence, kind: "deduction", quantity: absence.points })
-            : !absence && row.status === "confirmed" && !event.cancelledAt
+          const points = row.status === "confirmed" && !event.cancelledAt && recorded > 0
             ? perRound ? eventPointsForRounds(event, recorded) : activityPointsFor(club, row) : undefined;
           const showStatus = !!absence || currentTab !== "pending" || (event.requiresEvidence && !proofPending);
           const approveLabel = perRound ? "Nhập số lượt" : "Duyệt tham gia";
@@ -538,16 +542,19 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
               <div className="event-approval-name">
                 <MemberName memberId={row.memberId} />
                 {(round > 0 || showStatus) &&
-                  <small>{[round > 0 && `Lượt ${round}`, showStatus && status, points !== undefined && `${formatScore(points)} điểm`,
-                    row.late && `Đi muộn −${formatScore(eventLatePenalty(club, row))} điểm`]
+                  <small>{[round > 0 && `Lượt ${round}`, showStatus && (!absence || recorded > 0) && status, points !== undefined && `${formatScore(points)} điểm`,
+                    absence && `Vắng ${absence.absenceRounds ?? 1} lượt (${formatScore(absencePoints)} điểm)`,
+                    lateRounds > 0 && `Đi muộn ${lateRounds} lượt (−${formatScore(eventLatePenalty(club, row))} điểm)`]
                     .filter(Boolean).join(" · ")}</small>}
               </div>
             </div>
             <div className="event-approval-actions">
-              {mayChange && (absence || row.absenceRounds === 0) && <Button variant="secondary"
-                aria-label={`Sửa lượt vắng · ${label}`} disabled={busy} onClick={() => onReview(row, "absenceRounds")}>Sửa lượt vắng</Button>}
-              {canSetLate && <label className="event-history"><input type="checkbox" aria-label={`Đi muộn · ${label}`}
-                checked={!!row.late} disabled={busy} onChange={change => onLate(row, change.currentTarget.checked)} /> Đi muộn</label>}
+              {canSetAbsence && <Button className="event-absence-action" variant="secondary"
+                aria-label={`Sửa lượt vắng · ${label}`} disabled={busy} onClick={() => onReview(row, "absenceRounds")}>Lượt vắng</Button>}
+              {canSetLate && (countLate ? <Button className="event-absence-action" variant="secondary"
+                aria-label={`Sửa lượt đi muộn · ${label}`} disabled={busy} onClick={() => onReview(row, "lateRounds")}>Lượt đi muộn</Button>
+                : <label className="event-history"><input type="checkbox" aria-label={`Đi muộn · ${label}`}
+                  checked={lateRounds > 0} disabled={busy} onChange={change => onLate(row, change.currentTarget.checked)} /> Đi muộn</label>)}
               {proofAvailable && <Button className="event-approval-icon" aria-label={`${proofPending ? "Duyệt" : "Xem"} minh chứng · ${label}`}
                 title={proofPending ? "Duyệt minh chứng" : "Xem minh chứng"} variant={proofPending ? "primary" : "secondary"}
                 disabled={busy} onClick={() => onProof(result)}>
@@ -575,7 +582,7 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
 }
 
 function ParticipantResultDialog({ club, event, row, action, busy, onAction, onClose }: {
-  club: Club; event: ClubEvent; row: ActivityRegistration; action: Exclude<ParticipantAction, "absenceRounds">;
+  club: Club; event: ClubEvent; row: ActivityRegistration; action: Exclude<ParticipantAction, AttendanceRoundsAction>;
   busy: boolean; onAction: Act; onClose: () => void;
 }) {
   const perRound = event.scoringMode === "perRound";
@@ -649,26 +656,34 @@ function ParticipantResultDialog({ club, event, row, action, busy, onAction, onC
   </Dialog>;
 }
 
-function EventAbsenceRoundsDialog({ club, event, row, busy, onAction, onClose }: {
-  club: Club; event: ClubEvent; row: ActivityRegistration; busy: boolean; onAction: Act; onClose: () => void;
+function EventAttendanceRoundsDialog({ club, event, row, mode, busy, onAction, onClose }: {
+  club: Club; event: ClubEvent; row: ActivityRegistration; mode: AttendanceRoundsAction; busy: boolean; onAction: Act; onClose: () => void;
 }) {
+  const late = mode === "lateRounds";
   const [version] = useState(() => eventMemberResultVersion(event, memberEventRegistrations(club, event.id, row.memberId)));
-  const [count, setCount] = useState(() => String(eventAbsenceDeduction(club, event.id, row.memberId)?.absenceRounds ?? row.absenceRounds ?? 1));
+  const [count, setCount] = useState(() => String(late ? eventLateRounds(row) || 1
+    : eventAbsenceDeduction(club, event.id, row.memberId)?.absenceRounds ?? row.absenceRounds ?? (row.quantity > 0 ? 0 : 1)));
+  const title = late ? "Sửa lượt đi muộn" : "Sửa lượt vắng";
+  const maximum = late ? row.quantity : 10000;
   const rounds = Number(count);
-  const valid = count !== "" && isEventRoundQuantity(rounds);
-  const rate = event.absencePointsPerRound ?? 0;
-  const penalty = activityPointsFor(club, { kind: "deduction", date: event.endDate, memberId: row.memberId, quantity: eventQuantityPoints(rate, rounds) });
-  return <Dialog title="Sửa lượt vắng" description={<>{event.name} · <MemberName memberId={row.memberId} /></>} busy={busy} onClose={onClose}>
+  const valid = count !== "" && isEventRoundQuantity(rounds) && rounds <= maximum;
+  const rate = eventAbsenceRate(event);
+  const penalty = late ? -eventLatePenalty(club, { ...row, lateRounds: rounds })
+    : activityPointsFor(club, { kind: "deduction", eventId: event.id, date: event.endDate, memberId: row.memberId,
+      quantity: eventQuantityPoints(rate, rounds), absenceRounds: rounds });
+  return <Dialog title={title} description={<>{event.name} · <MemberName memberId={row.memberId} /></>} busy={busy} onClose={onClose}>
     <form onSubmit={async event => {
       const fields = formData(event);
-      if (valid && await onAction("setEventAttendanceDetails", { id: row.id, absenceRounds: rounds, previousResult: version, reason: fields.reason },
-        "Đã cập nhật lượt vắng", false)) onClose();
+      if (valid && await onAction("setEventAttendanceDetails", { id: row.id, [mode]: rounds, previousResult: version, reason: fields.reason },
+        late ? "Đã cập nhật lượt đi muộn" : "Đã cập nhật lượt vắng", false)) onClose();
     }}>
-      <Field label="Số lượt vắng" hint={`Mức trừ ${formatScore(rate)} điểm mỗi lượt. Nhập 0 để bỏ ghi vắng.`}>
-        <input type="number" required min={0} max={10000} step={1} value={count} onChange={event => setCount(event.currentTarget.value)} />
+      <Field label={late ? "Số lượt đi muộn" : "Số lượt vắng"} hint={late
+        ? `Tối đa ${maximum} lượt đã tham gia. Nhập 0 để bỏ ghi muộn.`
+        : `Mức trừ ${formatScore(rate)} điểm mỗi lượt. Nhập 0 để bỏ ghi vắng.`}>
+        <input type="number" required min={0} max={maximum} step={1} value={count} onChange={event => setCount(event.currentTarget.value)} />
       </Field>
       {valid && <p className="event-result-points">Điểm trừ <strong>{formatScore(penalty)} điểm</strong></p>}
-      <Field label="Lý do điều chỉnh"><textarea name="reason" rows={2} required minLength={3} maxLength={500} /></Field>
+      {!late && <Field label="Lý do điều chỉnh"><textarea name="reason" rows={2} required minLength={3} maxLength={500} /></Field>}
       <FormFooter label="Lưu số lượt" onCancel={onClose} busy={busy} disabled={!valid} />
     </form>
   </Dialog>;
@@ -882,8 +897,6 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
       requiresEvidence: fields.requiresEvidence === "on",
       scoringMode: scoreSource === "legacy" ? undefined : scoreSource === "individual" ? "contribution" : participation,
       points: scoreSource === "shared" ? parseScoreInput(sharedPoints) : undefined,
-      absencePointsPerRound: parseScoreInput(fields.absencePointsPerRound),
-      lateMultiplier: parseScoreInput(fields.lateMultiplier),
     };
     if (await onAction(action, { ...fields, ...body, ...scoring, id: event?.id ?? id }, message, false)) onClose();
   }}>
@@ -948,12 +961,9 @@ function EventForm({ event, busy, onAction, onClose }: { event?: ClubEvent; busy
         </>}
         {scoreSource === "legacy" && event && <p className="hint">{eventPointsLabel(event)}</p>}
         {scoreSource === "individual" && <p className="hint">BĐH nhập số điểm riêng cho từng thành viên khi xác nhận tham gia</p>}
-        <Field label="Điểm trừ mỗi lượt vắng" hint="Đăng ký chưa được duyệt tự ghi vắng khi sự kiện kết thúc.">
-          <ScoreInput name="absencePointsPerRound" defaultValue={event?.absencePointsPerRound ?? 0} required disabled={scoringLocked} />
-        </Field>
-        <Field label="Hệ số đi muộn" hint="Ví dụ hệ số 2 trừ 2 điểm khi lượt tham gia được cộng 1 điểm.">
-          <ScoreInput name="lateMultiplier" defaultValue={event?.lateMultiplier ?? defaultEventLateMultiplier} required disabled={scoringLocked} />
-        </Field>
+        {usesFixedAttendancePenalties(endDate) && <p className="hint">
+          Vắng không báo trừ 1 điểm mỗi lượt. Muộn quá 30 phút áp dụng mức trừ trong Cài đặt Đội.
+        </p>}
         <label className="event-history"><input type="checkbox" name="requiresEvidence" disabled={scoringLocked} defaultChecked={event?.requiresEvidence} /> Yêu cầu minh chứng</label>
         <p className="hint">Thành viên gửi ảnh hoặc link đến hết ngày thứ 2 sau khi sự kiện kết thúc. BĐH duyệt và chỉnh điểm đến hết ngày thứ {scoreChangeDays}, theo giờ Việt Nam
           {endDate && !scoringLocked && ` · Hạn duyệt ${dateLabel(scoreChangeThrough(endDate), true)}`}
@@ -987,7 +997,7 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
     return { ...saved, scope, countBased, operationId: uid(), value: saved.statement || amount > 0 ? formatScore(amount) : "" };
   };
   const [byCommittee, setByCommittee] = useState(false);
-  const [entry, setEntry] = useState<ReturnType<typeof entryFor>>();
+  const [entry, setEntry] = useState<ReturnType<typeof entryFor> | undefined>(() => adding ? undefined : entryFor(""));
   const amount = parseScoreInput(entry?.value);
   const valid = !!entry && (entry.countBased ? isEventRoundQuantity(amount) : isPointAmount(amount));
   const recorded = Date.parse(entry?.recordedAt ?? "");
@@ -1008,14 +1018,15 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
   }}>
     <Field label="Phạm vi điểm">
       <select name="pointScope" value={byCommittee ? "committee" : "common"} onChange={event => {
-        setByCommittee(event.currentTarget.value === "committee");
-        setEntry(undefined);
+        const committee = event.currentTarget.value === "committee";
+        setByCommittee(committee);
+        setEntry(committee || adding ? undefined : entryFor(""));
       }}>
         <option value="common">Điểm chung</option>
         <option value="committee">Điểm theo ban</option>
       </select>
     </Field>
-    <Field label={byCommittee ? "Ban" : "Tiêu chí"}>
+    {(byCommittee || adding) && <Field label={byCommittee ? "Ban" : "Tiêu chí"}>
       <select name={byCommittee ? "committee" : "criterion"} required value={entry ? entry.scope || "special" : ""} onChange={event => {
         const selected = event.currentTarget.value;
         setEntry(selected ? entryFor(selected === "special" ? "" : selected as MonthlyPointScope) : undefined);
@@ -1027,7 +1038,7 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
           <option value="special">Điểm riêng</option>
         </>}
       </select>
-    </Field>
+    </Field>}
     {entry && <>
       {entry.countBased ? <Field label="Tổng số lượt trong tháng" hint="Điểm tính theo hệ số của tiêu chí đã chọn.">
         <input name="quantity" type="number" min={0} max={10000} step={1} required value={entry.value}

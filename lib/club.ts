@@ -140,6 +140,7 @@ export type Rule = {
   B: number;
   C: number;
   D: number;
+  lateAttendancePenalty?: number;
   E?: number;
   F?: number;
   executivePenaltyMultiplier?: number;
@@ -342,6 +343,10 @@ export function monthlyPointsSpentOnCredits(club: Club, memberId: string, month:
 }
 export const meetingSlipPolicyStartMonth = "2026-12";
 export const meetingSlipPolicyApplies = (date: string) => date >= meetingSlipPolicyStartMonth + "-01";
+export const defaultLateAttendancePenalty = 0.5;
+export const fixedAbsencePenalty = 1;
+const fixedAttendancePenaltyMonth = "2026-12";
+export const usesFixedAttendancePenalties = (dateOrMonth: string) => dateOrMonth >= fixedAttendancePenaltyMonth;
 
 export function rulesFor(club: Club, month: string) {
   const applicable = club.rules
@@ -353,7 +358,12 @@ export function rulesFor(club: Club, month: string) {
   const F = applicable.find(r => r.month >= meetingSlipPolicyStartMonth && typeof r.F === "number")?.F;
   const executivePenaltyMultiplier = applicable.find(r => typeof r.executivePenaltyMultiplier === "number")?.executivePenaltyMultiplier
     ?? defaultExecutivePenaltyMultiplier;
-  return { ...rule, E, F, executivePenaltyMultiplier };
+  const fixedAttendance = usesFixedAttendancePenalties(month);
+  const configuredLatePenalty = applicable.find(r =>
+    usesFixedAttendancePenalties(r.month) && typeof r.lateAttendancePenalty === "number")?.lateAttendancePenalty;
+  return { ...rule, E, F, executivePenaltyMultiplier,
+    B: fixedAttendance ? fixedAbsencePenalty : rule.B,
+    D: fixedAttendance ? configuredLatePenalty ?? defaultLateAttendancePenalty : rule.D };
 }
 export function createClub(ownerId: string): Club {
   return {
@@ -625,10 +635,12 @@ export const isChargeableLate = (a: Assignment) =>
   !!a.late && !["unexcused", "excused", "cancelled"].includes(a.result);
 export const scorePenaltyMultiplier = (member: Member | undefined, date: string, multiplier = defaultExecutivePenaltyMultiplier) =>
   date >= executivePenaltyStartDate && member?.role === "member" && wasOnExecutiveCommittee(member, date) ? multiplier : 1;
+const dutyPenaltyMultiplier = (rule: Rule, member: Member | undefined, date: string) =>
+  usesFixedAttendancePenalties(date) ? 1 : scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier);
 export const latePenaltyFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
-  isChargeableLate(a) ? (rule.D ?? 0) * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier) : 0;
+  isChargeableLate(a) ? (rule.D ?? 0) * dutyPenaltyMultiplier(rule, member, date) : 0;
 export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
-  (a.result === "completed" ? rule.A : a.result === "unexcused" ? -rule.B * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier) : 0) -
+  (a.result === "completed" ? rule.A : a.result === "unexcused" ? -rule.B * dutyPenaltyMultiplier(rule, member, date) : 0) -
   latePenaltyFor(a, rule, member, date);
 
 type AttendancePoints = Record<"completed" | "dutyMissed" | "meetingMissed" | "lateCount" | "passed", number>;

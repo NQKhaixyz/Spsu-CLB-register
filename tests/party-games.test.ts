@@ -4,7 +4,7 @@ import { createClub, type Member } from "../lib/club";
 import { gameLobbyView } from "../lib/game-lobby";
 import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import { applyPartyCommand, parsePartyCommand, partyView, settlePartyRooms, type PartyCommand } from "../lib/party-games";
-import type { PartyGame } from "../lib/party-game-info";
+import { partyBotId, type PartyGame } from "../lib/party-game-info";
 
 const now = Date.parse("2026-12-09T20:00:00+07:00");
 
@@ -41,6 +41,29 @@ test("Party lobby enforces host permissions, exclusive room membership, handoff 
   assert.deepEqual(view(ids[1]).open, []);
   assert.throws(() => act(ids[4], { action: "join", roomId }, expiry), /đã đóng/);
   assert.throws(() => parsePartyCommand({ action: "draw", roomId, step: 0 }), /không hợp lệ/);
+});
+
+test("Mèo săn cá practice rooms stay private and run the bot turn without another account", () => {
+  const { club, ids, roomId, act } = fixture("meo-san-ca", 1);
+  act(ids[0], { action: "leave", roomId });
+  const id = act(ids[0], { action: "create", practice: true })!;
+  const room = club.games!.partyRooms![0];
+  assert.equal(partyView(club, "meo-san-ca", ids[0], 1, now + 1).room?.practice, true);
+  assert.equal(partyView(club, "meo-san-ca", ids[1], 1, now + 1, id).room, undefined);
+  assert.deepEqual(gameLobbyView(club, ids[0], 1, now + 1).rooms, []);
+  assert.throws(() => act(ids[1], { action: "join", roomId: id }), /luyện tập riêng/);
+  const round = room.round;
+  assert.ok(round?.kind === "meo-san-ca");
+  round.deck = [1, 1, 3];
+  act(ids[0], { action: "draw", roomId: id, step: room.step });
+  act(ids[0], { action: "bank", roomId: id, step: room.step });
+  assert.equal(round.turn, partyBotId);
+  assert.equal(settlePartyRooms(club, room.deadline!, () => 0), true);
+  assert.equal(round.draws, 1);
+  assert.equal(round.catch, 1);
+  settlePartyRooms(club, room.deadline! + 900, () => 0);
+  assert.equal(round.turn, ids[0]);
+  assert.equal(round.scores.find(score => score.memberId === partyBotId)?.fish, 2);
 });
 
 test("Ma sói reveals only the viewer's role and resolves night, discussion and voting", () => {

@@ -1,4 +1,5 @@
 import { getNativeUserWithClub } from "../../../../lib/native-auth";
+import { trackDailyQuest } from "../../../../lib/games";
 import { AuthError } from "../../../../lib/password";
 import { isPartyGame } from "../../../../lib/party-game-info";
 import { applyPartyCommand, parsePartyCommand, partyView, PartyGameError } from "../../../../lib/party-games";
@@ -27,7 +28,11 @@ async function handle(request: Request, update: boolean) {
     const { club, revision, result } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để chơi.", 401);
-      return applyPartyCommand(current, game, user.member.id, command, Date.now());
+      const now = Date.now();
+      const roomId = applyPartyCommand(current, game, user.member.id, command, now);
+      if ((game === "noi-tu" && command.action === "word") || (game === "meo-san-ca" && command.action === "draw"))
+        trackDailyQuest(current, user.member.id, game, now);
+      return roomId;
     });
     return json(partyView(club, game, user.member.id, revision, Date.now(), result));
   } catch (error) {

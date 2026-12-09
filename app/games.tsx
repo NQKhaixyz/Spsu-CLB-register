@@ -6,10 +6,11 @@ import { blackjackFrames, blackjackPosition, type BlackjackFrame } from "../lib/
 import {
   COIN_SIDES, COIN_WIN_PAYOUT_CENTS, formatCredits, GAME_RULES_VERSION,
   isLiveRoom, markOnTurn, WHEEL_FACTORS, WHEEL_REFUND_EVERY, WHEEL_REFUND_PERCENT,
-  xoPrizeCents, xoSize, xoWinLength, XO_BOARD_SIZE,
+  xoBoard, xoPrizeCents, xoSize, xoWinLength, xoWinningLine, XO_BOARD_SIZE,
   type CoinFlipCommand, type CoinSide, type GameCommand, type GamesCommand, type GamesResponse, type GamesView, type OpenXoRoom,
   type WheelFactor, type WheelSpin, type XoRoom,
 } from "../lib/games";
+import { xoPracticeBotMove } from "../lib/xo-practice";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import BlackjackGame from "./blackjack";
 import BlackjackRooms, { blackjackRoomFrames } from "./blackjack-rooms";
@@ -407,6 +408,7 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
   view: GamesView; memberId: string; focusRoomId?: string; disabled: boolean; onSubmit: (command: GameCommand) => Promise<void>;
 }) {
   const [wager, setWager] = useState("10");
+  const [practice, setPractice] = useState(false);
   const [confirmation, setConfirmation] = useState<
     { kind: "join"; room: OpenXoRoom } | { kind: "surrender"; room: XoRoom }
   >();
@@ -427,6 +429,7 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
   };
 
   const largeMatch = current && xoSize(current) === XO_BOARD_SIZE && current.status !== "waiting" && current.status !== "cancelled";
+  if (practice && !active) return <XoPractice onClose={() => setPractice(false)} />;
   return <div className="games-xo-layout" data-has-match={!!current} data-large-board={largeMatch || undefined}>
     {current && <div className="games-xo-own" {...roomAnchor(current.id)}>
       <XoMatch room={current} memberId={memberId} disabled={disabled} onSubmit={onSubmit}
@@ -442,6 +445,7 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
     <div className="games-lobby">
       <section className="games-card">
         <header className="games-card-heading"><Gamepad2 size={20} aria-hidden="true" /><h2>Tạo phòng XO</h2></header>
+        {!active && <Button variant="secondary" onClick={() => setPractice(true)}>Chơi với bot</Button>}
         <p className="games-caption">Bàn 20 × 20 · 5 quân liên tiếp thắng · Nhận ×1,95 mức cược · Hòa hoàn cược</p>
         {active ? <p className="games-note">Mỗi người có một phòng đang chờ hoặc đang chơi</p> : <form className="games-form" onSubmit={create}>
           <Field label="Mức cược XO (hạt dẻ)">
@@ -494,6 +498,43 @@ function XoGame({ view, memberId, focusRoomId, disabled, onSubmit }: {
       </div>
     </Dialog>}
   </div>;
+}
+
+function XoPractice({ onClose }: { onClose: () => void }) {
+  const [moves, setMoves] = useState<number[]>([]);
+  const size = XO_BOARD_SIZE;
+  const board = xoBoard(moves, size);
+  const last = moves.at(-1);
+  const winner = last !== undefined && xoWinningLine(board, size, last) ? board[last] : undefined;
+  const finished = !!winner || moves.length === size * size;
+  const myTurn = !finished && markOnTurn(moves.length) === "X";
+  useEffect(() => {
+    if (myTurn || finished) return;
+    const timer = window.setTimeout(() => {
+      const cell = xoPracticeBotMove(moves);
+      if (cell !== undefined) setMoves([...moves, cell]);
+    }, 420);
+    return () => window.clearTimeout(timer);
+  }, [finished, moves, myTurn]);
+  const room: XoRoom = {
+    id: "practice", hostId: "you", guestId: "bot", size, moves, stake: 0, updatedAt: 0,
+    status: finished ? winner ? "won" : "draw" : "playing",
+  };
+  return <section className="games-card games-match game-active-stage">
+    <header className="games-match-heading">
+      <h2>Cờ caro · Chơi với bot</h2><span>Luyện tập · 5 quân liên tiếp</span>
+    </header>
+    <div className="game-match-tools">
+      <Button variant="secondary" onClick={onClose}>Về sảnh Cờ caro</Button>
+      <Button variant="secondary" onClick={() => setMoves([])}>Chơi lại</Button>
+    </div>
+    <div role="status" className="game-match-status" data-my-turn={myTurn || undefined}>
+      {finished ? winner === "X" ? "Bạn thắng" : winner === "O" ? "Bot thắng" : "Hòa" : myTurn ? "Lượt bạn · X" : "Lượt bot · O"}
+    </div>
+    <XoBoard room={room} canPlay={myTurn} nextMark="X" onMove={cell => {
+      if (myTurn && !board[cell]) setMoves([...moves, cell]);
+    }} />
+  </section>;
 }
 
 function resultFor(room: XoRoom, memberId: string) {

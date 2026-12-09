@@ -41,15 +41,13 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
   const lobby = gameLobbyView(club, "viewer", 5, now);
   assert.equal(lobby.balanceCents, 123_400);
   assert.deepEqual(lobby.rooms, [
-    { id: "between-blackjack-rounds", game: "blackjack", name: "Guest", status: "waiting", count: 2, capacity: 6, member: true, meta: "Ván 2" },
-    { id: "playing-blackjack", game: "blackjack", name: "Host", status: "playing", count: 1, capacity: 6, member: false, meta: "Ván 3" },
     { id: "waiting-xo", game: "xo", name: "Viewer", status: "waiting", count: 1, capacity: 2, member: true, stake: 34, meta: "3 × 3" },
   ]);
   const other = gameLobbyView(club, "guest", 5, now);
   assert.ok(!other.rooms.some(room => room.id === "WAIT22" || room.id === "PLAY22"));
   assert.ok(other.rooms.some(room => room.id === "playing-xo" && room.member && room.count === 2));
 
-  // Live 24/7 Baccarat table appears in lobby once initialized, showing active bettor count and membership
+  // A previously initialized Baccarat table is kept out of the playable lobby.
   club.games.baccaratTable = {
     shoeNumber: 1,
     cards: [],
@@ -70,18 +68,9 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
     recentWinners: [],
   };
   const withBaccarat = gameLobbyView(club, "viewer", 7, now);
-  assert.deepEqual(withBaccarat.rooms.find(room => room.game === "baccarat"), {
-    id: "salon-prive",
-    game: "baccarat",
-    name: "Salon Privé 24/7",
-    count: 1,
-    capacity: 99,
-    status: "playing",
-    member: true,
-    meta: "Ván #12 · Xoay tua 20s",
-  });
+  assert.ok(!withBaccarat.rooms.some(room => room.id === "salon-prive"));
   const guestBaccarat = gameLobbyView(club, "guest", 7, now);
-  assert.equal(guestBaccarat.rooms.find(room => room.game === "baccarat")?.member, false);
+  assert.ok(!guestBaccarat.rooms.some(room => room.id === "salon-prive"));
 });
 
 test("Russian Roulette lobby lists waiting rooms to everyone and live rooms only to their players", () => {

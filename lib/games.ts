@@ -2427,6 +2427,46 @@ function closeExpiredBlackjackRooms(club: Club, at: number) {
   return changed;
 }
 
+export function closeRetiredCardTables(club: Club, at: number) {
+  const games = club.games;
+  if (!games) return false;
+  const members = new Set(club.members.map(member => member.id));
+  const refund = (id: string, label: string, cents: number) => {
+    if (cents > 0 && members.has(id)) updateBalance(club, id, at, [{ kind: "refund", label, changeCents: cents }]);
+  };
+  let changed = false;
+  const baccarat = games.baccaratTable;
+  if (baccarat?.phase === "betting" && Object.keys(baccarat.bets).length) {
+    const bets = Object.values(baccarat.bets);
+    baccarat.bets = {};
+    for (const bet of bets) refund(bet.memberId, "Baccarat · Hoàn cược khi đóng bàn", bet.escrowedCents);
+    changed = true;
+  }
+  for (const room of games.blackjackRooms ?? []) {
+    if (room.state === "finished") continue;
+    const waiting = room.state === "waiting";
+    room.state = "finished";
+    room.updatedAt = at;
+    delete room.deadline;
+    delete room.deck;
+    for (const seat of room.seats) {
+      const stake = seat.player ? blackjackTotalStake(seat.player) : waiting && !seat.left ? seat.stake ?? 0 : 0;
+      delete seat.player;
+      delete seat.stake;
+      refund(seat.memberId, "Xì dách · Hoàn cược khi đóng bàn", stake * creditCents);
+    }
+    changed = true;
+  }
+  for (const [id, wallet] of Object.entries(games.wallets)) {
+    if (!wallet.blackjack?.active) continue;
+    const stake = blackjackTotalStake(wallet.blackjack.active);
+    delete wallet.blackjack.active;
+    refund(id, "Xì dách · Hoàn cược khi đóng bàn", stake * creditCents);
+    changed = true;
+  }
+  return changed;
+}
+
 export function applyBlackjackRoomCommand(club: Club, memberId: string, command: BlackjackRoomCommand, at: number, deck?: BlackjackCard[]) {
   if (!club.members.some(member => member.id === memberId && member.active))
     throw new GameRuleError("Tài khoản đang tạm nghỉ", 403);

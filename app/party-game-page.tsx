@@ -2,11 +2,11 @@
 
 import { Copy, Fish, LockKeyhole, Play, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { partyGameInfo, type PartyGame } from "../lib/party-game-info";
+import { partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
 import type { PartyCommand, PartyView } from "../lib/party-games";
 import { displayMessage } from "../lib/display-message";
 import { useGameRoomFocus } from "./game-room-focus";
-import { MemberName } from "./member-identity";
+import { MemberName as ClubMemberName } from "./member-identity";
 import { Button, Field } from "./ui";
 
 type Room = NonNullable<PartyView["room"]>;
@@ -14,6 +14,10 @@ type Round = NonNullable<Room["round"]>;
 type Move = Extract<PartyCommand, { step: number }>["action"];
 type SendMove = (action: Move, value?: string) => Promise<boolean>;
 const roleNames = { wolf: "Sói", seer: "Tiên tri", villager: "Dân làng" } as const;
+
+function MemberName({ memberId, className }: { memberId: string; className?: string }) {
+  return memberId === partyBotId ? <span className={className}>Bot</span> : <ClubMemberName memberId={memberId} className={className} />;
+}
 
 async function readPartyView(response: Response) {
   const data = await response.json() as PartyView & { error?: string };
@@ -307,9 +311,9 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         {!view && !loadError ? <p className="party-note" role="status">Đang tải phòng chơi…</p> : null}
         {room ? <>
           <div className="party-panel-heading" {...highlight(room.id)}>
-            <div><span>Mã phòng</span><h2>{room.id}</h2></div>
+            <div>{room.practice ? <h2>Chơi với bot</h2> : <><span>Mã phòng</span><h2>{room.id}</h2></>}</div>
             <div className="party-actions">
-              <Button variant="secondary" onClick={() => { void invite(); }}><Copy size={16} aria-hidden="true" /> {copied ? "Đã sao chép" : "Sao chép link"}</Button>
+              {!room.practice && <Button variant="secondary" onClick={() => { void invite(); }}><Copy size={16} aria-hidden="true" /> {copied ? "Đã sao chép" : "Sao chép link"}</Button>}
               <Button variant="secondary" disabled={busy} onClick={() => { void send({ action: "leave", roomId: room.id }); }}>
                 {room.status === "finished" ? "Về sảnh" : "Rời phòng"}
               </Button>
@@ -345,6 +349,8 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
 
         {!inRoom && view && <div className="party-lobby-controls">
           <Button disabled={busy} onClick={() => { void send({ action: "create" }); }}>Tạo phòng</Button>
+          {supportsPartyBot(game) && <Button variant="secondary" disabled={busy}
+            onClick={() => { void send({ action: "create", practice: true }); }}>Chơi với bot</Button>}
           <form className="party-text-form" onSubmit={event => {
             event.preventDefault();
             if (joinCode.length === 5) void send({ action: "join", roomId: joinCode });

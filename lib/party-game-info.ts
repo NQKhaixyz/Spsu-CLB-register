@@ -42,6 +42,8 @@ export const partyGameInfo = {
 } as const;
 
 export type PartyGame = keyof typeof partyGameInfo;
+export const partyBotId = "bot:party-practice";
+export const supportsPartyBot = (game: PartyGame) => game === "noi-tu" || game === "meo-san-ca";
 export const partyGameIds = Object.keys(partyGameInfo) as PartyGame[];
 export const isPartyGame = (value: unknown): value is PartyGame =>
   typeof value === "string" && Object.hasOwn(partyGameInfo, value);

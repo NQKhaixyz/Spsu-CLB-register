@@ -163,14 +163,14 @@ test("Five game quests rotate daily from Vietnam midnight after the December cha
     previous = order;
     for (const quest of quests) gamesSeen.add(quest.game);
   }
-  assert.deepEqual(gamesSeen, new Set(DAILY_QUEST_GAMES));
+  assert.deepEqual(gamesSeen, new Set([...DAILY_QUEST_GAMES, "noi-tu", "meo-san-ca"]));
 });
 
 test("The catalog change replaces unfinished tasks in retired games and preserves completed tasks for the current day", () => {
   const day = "2026-12-09";
   const active = dailyQuestsForDay(day);
   assert.equal(active.length, 5);
-  assert.ok(active.every(quest => !["nhip-pho", "coinflip", "wheel"].includes(quest.game)));
+  assert.ok(active.every(quest => !["nhip-pho", "coinflip", "wheel", "blackjack", "baccarat"].includes(quest.game)));
 
   const stored: StoredDailyQuestState = {
     day, counts: { "nhip-pho": 4 }, playedGames: ["nhip-pho"], claimedIds: [], claimedCents: 0,

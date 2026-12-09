@@ -41,6 +41,8 @@ const gameLabels: Record<DailyQuestGame, string> = {
   xo: "Cờ caro",
   coinflip: "Tung xu",
   wheel: "Vòng quay",
+  "noi-tu": "Nối từ",
+  "meo-san-ca": "Mèo săn cá",
 };
 
 type FilterMode = "all" | "ready" | "pending" | "claimed";
