@@ -57,7 +57,8 @@ export async function GET(request: Request) {
     const personalGrades = grader || memberId === user.member.id ? [
       ...(work.grades ?? []), ...(grader ? work.gradeDrafts ?? [] : []),
     ].filter(item => item.memberId === memberId) : [];
-    const file = [...(work.materials ?? []), ...(record?.files ?? []), ...(draft?.files ?? []),
+    const solutions = work.formId ? [] : work.solution?.files ?? [];
+    const file = [...(work.materials ?? []), ...solutions, ...(record?.files ?? []), ...(draft?.files ?? []),
       ...personalGrades.flatMap(grade => grade.files ?? [])].find(item => item.id === id);
     if (!file) throw denied();
     if (!env.BUCKET) throw new AuthError("Kho tệp chưa được kết nối.", 503);

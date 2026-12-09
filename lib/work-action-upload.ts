@@ -4,7 +4,7 @@ import { AuthError } from "./password";
 import { saveWorkFiles, workMultipart } from "./work-file-storage";
 
 const gradingUploads = new Set(["saveAssignmentGrade", "returnAssignmentGrade"]);
-const assignmentUploads = new Set(["assignClubWork", "editClubAssignment", ...gradingUploads]);
+const assignmentUploads = new Set(["assignClubWork", "editClubAssignment", "publishAssignmentSolution", ...gradingUploads]);
 
 export async function loadWorkspaceAction(request: Request, club: Club, actor: Member, bucket: R2Bucket | undefined, pending: Set<string>) {
   const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data");

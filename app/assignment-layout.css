@@ -58,6 +58,9 @@
 .assignment-grade-dialog.wide { width: min(54rem, 100%); }
 .assignment-grade-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr); gap: 20px; }
 .assignment-grade-layout > * { min-width: 0; }
+.notice.assignment-grade-preview { display: grid; gap: 3px; margin: 0; }
+.assignment-grade-preview strong { white-space: nowrap; }
+.assignment-solution-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .assignment-form-answers { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
 .assignment-form-answers li + li { margin-top: 12px; }
 .work-file-field, .form-runner, .advanced-form-settings[open] { display: grid; gap: 10px; }

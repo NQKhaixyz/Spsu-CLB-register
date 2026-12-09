@@ -14,7 +14,7 @@ import { monthlyScoreTier, rankScoreRows } from "../lib/score-ranks";
 import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
 import { publishedSemesterScores, semesterScores } from "../lib/semester-scores";
 import { makeReport } from "../lib/excel";
-import { monthlyPointsFor } from "../lib/activity";
+import { activityRate, criterionPointScope, monthlyPointsFor, type MonthlyPointScope } from "../lib/activity";
 import { scoreDetails } from "../lib/score-details";
 import ExcelJS from "exceljs";
 const admin={userId:"owner-activity",displayName:"Admin",email:""};
@@ -107,6 +107,53 @@ test("Monthly totals are independent for each committee and preserve the last ed
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await makeReport(club, month)).buffer);
   assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Đã sửa tổng điểm ban.+10\/12\/2026 12:30/);
+});
+
+test("A monthly criterion total replaces dated counts and a scoped deduction reduces just that criterion", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  member.committees = ["cm"];
+  const month = "2026-11";
+  const legacy = { memberId: member.id, month, kind: "initiative", date: "2026-11-10", quantity: 2, note: "Lượt cũ" };
+  applyAction(club, admin, "saveManualActivity", legacy);
+  applyAction(club, admin, "saveManualActivity", { ...legacy, date: "2026-11-25", quantity: 3 });
+  assert.equal(monthlyPointsFor(club, member.id, month, "add", "initiative").quantity, 5);
+  const add = (scope: MonthlyPointScope, mode: "add" | "deduct", amount: { points?: number; quantity?: number }, operationId: string) =>
+    applyAction(club, admin, "saveMonthlyPoints", { memberId: member.id, month, mode, scope, reason: "Đã kiểm tra tiêu chí", operationId,
+      expectedRevision: monthlyPointsFor(club, member.id, month, mode, scope).revision, ...amount });
+  add("initiative", "add", { quantity: 4 }, "monthly-initiative-1");
+  add("initiative", "deduct", { points: 0.5 }, "monthly-initiative-deduct");
+  add("", "add", { points: 0.75 }, "monthly-direct-points");
+  add("sk", "add", { points: 0.25 }, "monthly-scoped-other-committee");
+  const criterion = { id: "test-monthly-criterion", name: "Viết tài liệu", startsOn: "2026-11-20", pointsPerOccurrence: 0.25 };
+  club.scoreCriteria = [criterion];
+  const custom = criterionPointScope(criterion.id);
+  add(custom, "add", { quantity: 3 }, "monthly-custom-add");
+  add(custom, "deduct", { points: 0.25 }, "monthly-custom-deduct");
+  const score = scoreFor(club, member.id, month);
+  assert.equal(score.activityCounts.initiative, 4);
+  assert.equal(score.activityPoints.initiative, 4 * activityRate(club, "initiative", legacy.date) - 0.5);
+  assert.equal(score.activityPoints.deduction, 0);
+  assert.equal(score.activityPoints.special, 0.75);
+  assert.equal(score.committeePoints?.sk, 0.25);
+  assert.equal(score.criterionCounts[criterion.id], 3);
+  assert.equal(score.criterionPoints[criterion.id], 0.5);
+  assert.equal(weeklyScoreFor(club, member.id, weekId(legacy.date)).activityCounts.initiative, 2);
+  assert.throws(() => applyAction(club, admin, "saveManualActivity", legacy), /Cập nhật tổng điểm/);
+  assert.throws(() => add("criterion:missing-criterion", "deduct", { points: 0.5 }, "monthly-invalid-criterion"), /ngừng sử dụng/);
+  t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
+  add("initiative", "add", { quantity: 0 }, "monthly-initiative-reset");
+  const corrected = scoreFor(club, member.id, month);
+  assert.equal(corrected.activityCounts.initiative, 0);
+  assert.equal(corrected.activityPoints.initiative, -0.5);
+  assert.equal(scoreFor(club, member.id, "2026-12").activityPoints.initiative, 0);
+  assert.equal(monthlyPointsFor(club, member.id, month, "add", "initiative").recordedAt, "2026-12-10T05:30:00.000Z");
+  const details = scoreDetails(club, member, { month }).lines;
+  assert.ok(details.some(line => line.label === "Điểm trừ · Sáng kiến" && line.points === -0.5));
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, month)).buffer);
+  assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Sáng kiến.+10\/12\/2026 12:30/);
 });
 
 test("Monthly point entry accepts dates in a closed week and exports each dated reason", async t => {

@@ -81,7 +81,7 @@ import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
-import { assignClubWork, deleteClubAssignment, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "./club-assignments";
+import { assignClubWork, deleteClubAssignment, publishAssignmentSolution, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "./club-assignments";
 import type { AvailabilitySettings } from "./club";
 
 export type Identity = { userId: string; email: string; displayName: string };
@@ -218,6 +218,7 @@ function applyClubAction(
   if (action === "assignClubWork") return assignClubWork(club, me, data);
   if (action === "editClubAssignment") return assignClubWork(club, me, data, Date.now(), true);
   if (action === "deleteClubAssignment") return deleteClubAssignment(club, me, data);
+  if (action === "publishAssignmentSolution") return publishAssignmentSolution(club, me, data);
   if (action === "returnAssignmentActivityGrade") return returnAssignmentActivityGrade(club, me, data);
   if (action === "returnAssignmentGrade") return returnAssignmentGrade(club, me, data);
   if (action === "saveAssignmentGrade") return returnAssignmentGrade(club, me, data, Date.now(), true);

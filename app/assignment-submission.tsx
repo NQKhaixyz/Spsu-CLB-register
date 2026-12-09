@@ -187,10 +187,10 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
         <Field label="Nhận xét">
           <textarea name="feedback" rows={4} defaultValue={previous?.feedback} maxLength={assignmentLimits.feedback} />
         </Field>
-        {preview && <p className="notice" role="status">
-          {monthLabel(rule.month)} · <strong>{signed(preview.points)} điểm</strong><br />
-          {assignmentActivityReason[preview.reason]}{previous && delta !== undefined ? ` · Thay đổi ${signed(delta)} điểm` : ""}
-        </p>}
+        {preview && <div className="notice assignment-grade-preview" role="status">
+          <span>{monthLabel(rule.month)} · <strong>{signed(preview.points)} điểm</strong></span>
+          <span>{assignmentActivityReason[preview.reason]}{previous && delta !== undefined ? ` · Thay đổi ${signed(delta)} điểm` : ""}</span>
+        </div>}
         {!work.canGradeActivity && <p className="hint">Điểm tháng chưa mở hoặc đã khóa</p>}
         {error && <p className="notice amber" role="alert">{error}</p>}
         <div className="form-footer">
@@ -198,6 +198,44 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
         </div>
       </form>
     </div>
+  </Dialog>;
+}
+
+export function AssignmentSolutionDialog({ work, busy, onAction, onClose }: {
+  work: ClubAssignmentView; busy: boolean; onAction: FormAct; onClose: () => void;
+}) {
+  const [previous] = useState(work.solution);
+  const [error, setError] = useState("");
+  const title = previous ? "Sửa đáp án" : "Đăng đáp án";
+  async function publish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const text = String(fields.get("text") ?? "").trim();
+    const keepFiles = fields.getAll("keepFile");
+    setError("");
+    try {
+      const files = selectedWorkFiles(fields, "file", keepFiles.length);
+      if (!text && !keepFiles.length && !files.length) return setError("Nhập đáp án hoặc đính kèm tệp.");
+      if (await onAction("publishAssignmentSolution", {
+        id: work.id, version: previous?.version ?? 0, text, keepFiles,
+      }, previous ? "Đã cập nhật đáp án" : "Đã đăng đáp án", false, setError, files.map(file => ["file", file]))) onClose();
+    } catch (failure) {
+      setError(displayMessage(failure instanceof Error ? failure.message : "Chưa lưu được đáp án"));
+    }
+  }
+  return <Dialog portal title={title} description={work.title} onClose={onClose} busy={busy}>
+    <form className="club-form-composer" onSubmit={publish}>
+      <Field label="Nội dung đáp án">
+        <textarea name="text" rows={5} maxLength={assignmentLimits.text} defaultValue={previous?.text} />
+      </Field>
+      <WorkFileField label="Tệp đáp án" files={previous?.files} />
+      {error && <p className="notice amber" role="alert">{error}</p>}
+      <div className="form-footer">
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
+        <Button type="submit" disabled={busy}>{previous ? "Lưu đáp án" : title}</Button>
+      </div>
+    </form>
   </Dialog>;
 }
 

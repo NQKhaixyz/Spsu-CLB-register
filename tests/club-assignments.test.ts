@@ -3,7 +3,7 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { cbhtActivityRule } from "../lib/assignment-activity";
-import { applyCurrentCbhtRule, applyDecemberAssignmentRates, assignClubWork, assignmentAnswer, clubAssignmentsFor, getAssignmentSubmission, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
+import { applyCurrentCbhtRule, applyDecemberAssignmentRates, assignClubWork, assignmentAnswer, assignmentStoredKeys, clubAssignmentsFor, getAssignmentSubmission, publishAssignmentSolution, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { closeWeek, createClub, newEntry, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { makeReport } from "../lib/excel";
@@ -12,6 +12,7 @@ import { eraseMemberData } from "../lib/member-deletion";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
 import { assignedWorkList } from "../lib/work-list";
+import { workFileKey } from "../lib/work-files";
 
 const createdAt = Date.parse("2026-12-03T15:00:00+07:00");
 const deadline = Date.parse("2026-12-05T00:00:00+07:00");
@@ -28,6 +29,29 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("BĐH can publish and edit a regular assignment solution for its readers", () => {
+  const { club, admin, first, other, draft } = fixture();
+  const file = { id: crypto.randomUUID(), name: "Đáp án.pdf", type: "application/pdf", bytes: 1000 };
+  assignClubWork(club, admin, draft, createdAt);
+  const publish = { id: draft.id, text: "Đáp án mẫu", workFiles: [file], keepFiles: [], version: 0 };
+  assert.equal(clubAssignmentsFor(club, first, createdAt)[0].solution, undefined);
+  assert.throws(() => publishAssignmentSolution(club, first, publish, createdAt), /Chỉ BĐH/);
+  assert.throws(() => publishAssignmentSolution(club, admin, { id: draft.id, version: 0 }, createdAt), /Nhập đáp án/);
+  publishAssignmentSolution(club, admin, publish, createdAt);
+  publishAssignmentSolution(club, admin, publish, createdAt);
+  assert.deepEqual(clubAssignmentsFor(club, first, createdAt)[0].solution?.files, [file]);
+  assert.equal(clubAssignmentsFor(club, other, createdAt).length, 0);
+  assert.ok(assignmentStoredKeys(club).has(workFileKey(file.id)));
+  const edit = { id: draft.id, text: "Đáp án đã sửa", keepFiles: [], version: 1 };
+  publishAssignmentSolution(club, admin, edit, createdAt + 1000);
+  assert.throws(() => publishAssignmentSolution(club, admin, { ...edit, text: "Bản cũ" }, createdAt + 2000), /vừa được cập nhật/);
+  assert.equal(clubAssignmentsFor(club, first, createdAt + 1000)[0].solution?.text, edit.text);
+  assert.ok(!assignmentStoredKeys(club).has(workFileKey(file.id)));
+  club.clubAssignments![0].formId = crypto.randomUUID();
+  assert.throws(() => publishAssignmentSolution(club, admin, edit, createdAt), /bài tập thường/);
+  assert.equal(clubAssignmentsFor(club, first, createdAt)[0].solution, undefined);
+});
 
 test("Weekly participation combines redemptions and corrected homework once, and peer details omit private grading feedback", async () => {
   const { club, admin, first, draft } = fixture();

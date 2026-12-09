@@ -10,7 +10,7 @@ import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { assignedWorkList, type WorkFocus, type WorkListEntry } from "../lib/work-list";
 import { AssignmentComposer } from "./assignment-composer";
-import { AssignmentActivityDialog, AssignmentGradeDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
+import { AssignmentActivityDialog, AssignmentGradeDialog, AssignmentSolutionDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
 import { notificationClock } from "./feedback-notifications";
 import FormDetail from "./club-forms";
 import { FormComposer, type FormAct } from "./form-composer";
@@ -122,6 +122,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
 }) {
   const [reviewId, setReviewId] = useState<string>();
   const [activityMember, setActivityMember] = useState<string>();
+  const [solutionOpen, setSolutionOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -130,6 +131,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   const grade = work.submitted?.grade;
   const canGrade = isAdmin || work.canGrade === true;
   const assignedToMe = !isAdmin && work.canSubmit !== undefined;
+  const canPostSolution = isAdmin && !work.draft && !work.formId;
   const ownHistory = work.history?.filter(row => row.memberId === work.submitted?.memberId);
   const myActivity = work.ownActivityScore;
   const activitySubmission = work.submissions?.find(row => row.memberId === activityMember);
@@ -215,6 +217,19 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         {!!work.materials?.length && <section className="assignment-answer">
           <h3>Tài liệu</h3><WorkFileLinks files={work.materials} href={id => workFileUrl(id, { assignment: work.id })} />
         </section>}
+        {(canPostSolution || work.solution) && <section className="assignment-answer" aria-label="Đáp án">
+          <div className="assignment-solution-heading">
+            <h3>Đáp án</h3>
+            {canPostSolution && <Button variant="secondary" disabled={busy} onClick={() => setSolutionOpen(true)}>
+              {work.solution ? "Sửa đáp án" : "Đăng đáp án"}
+            </Button>}
+          </div>
+          {work.solution && <time className="hint" dateTime={new Date(work.solution.updatedAt).toISOString()}>
+            Cập nhật {notificationClock.format(work.solution.updatedAt)}
+          </time>}
+          {work.solution?.text && <p className="assignment-text">{work.solution.text}</p>}
+          <WorkFileLinks files={work.solution?.files} href={id => workFileUrl(id, { assignment: work.id })} />
+        </section>}
         {work.formId && (isAdmin || assignedToMe) && <section>
           <h3>{isAdmin ? "Form đính kèm" : "Bài làm của tôi"}</h3>
           {form ? <button type="button" className="assignment-form-link" onClick={() => onOpenForm(form.id)}>
@@ -250,6 +265,8 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
     {canGrade && work.activityRule && activityMember && <AssignmentActivityDialog key={activityMember}
       work={work} memberId={activityMember} submission={activitySubmission}
       busy={busy} onAction={onAction} onClose={() => setActivityMember(undefined)} />}
+    {canPostSolution && solutionOpen && <AssignmentSolutionDialog work={work} busy={busy}
+      onAction={onAction} onClose={() => setSolutionOpen(false)} />}
     {deleteOpen && <Dialog portal title="Xóa bài tập" description={work.title} onClose={() => setDeleteOpen(false)} busy={busy}>
       <p>Bài tập, tài liệu và bài nộp sẽ bị xóa.</p>
       {deleteError && <p role="alert" className="notice amber">{deleteError}</p>}

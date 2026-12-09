@@ -31,6 +31,7 @@ export type AssignmentReceipt = Pick<AssignmentSubmission, "id" | "memberId" | "
   revisionRequest?: Pick<RevisionRequest, "note" | "requestedAt">;
 };
 export type AssignmentAnswer = { text: string; link: string; file?: { name: string; type: string; bytes: number }; files?: WorkFile[] };
+type AssignmentSolution = Pick<AssignmentAnswer, "text" | "files"> & { updatedAt: number; version: number };
 
 export type ClubAssignment = {
   id: string;
@@ -43,6 +44,7 @@ export type ClubAssignment = {
   allowLate?: boolean;
   allowResubmit?: boolean;
   materials?: WorkFile[];
+  solution?: AssignmentSolution;
   dueOn?: string;
   dueAt?: number;
   closesAt?: number;
@@ -276,6 +278,21 @@ function trustedWorkFiles(data: Record<string, unknown>) {
   return (data.workFiles ?? []) as WorkFile[];
 }
 
+export function publishAssignmentSolution(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
+  requireAssignment(actor.active && actor.role === "admin", "Chỉ BĐH được đăng đáp án.", 403);
+  const work = club.clubAssignments?.find(item => item.id === data.id);
+  requireAssignment(work && !work.formId && !work.draft, "Chọn bài tập thường đã giao để đăng đáp án.", 404);
+  const previous = work.solution;
+  const text = boundedText(data.text, assignmentLimits.text, "Đáp án");
+  const keep = Array.isArray(data.keepFiles) ? new Set(data.keepFiles) : undefined;
+  const files = [...(previous?.files ?? []).filter(file => !keep || keep.has(file.id)), ...trustedWorkFiles(data)];
+  requireAssignment(files.length <= workFileLimit, `Đính kèm tối đa ${workFileLimit} tệp đáp án.`);
+  requireAssignment(text || files.length, "Nhập đáp án hoặc đính kèm tệp.");
+  if (previous?.text === text && JSON.stringify(previous.files ?? []) === JSON.stringify(files)) return;
+  requireAssignment(data.version === (previous?.version ?? 0), "Đáp án vừa được cập nhật. Tải lại trước khi lưu.", 409);
+  work.solution = { text, ...(files.length ? { files } : {}), updatedAt: at, version: (previous?.version ?? 0) + 1 };
+}
+
 export function deleteClubAssignment(club: Club, actor: Member, data: Record<string, unknown>) {
   requireAssignment(actor.active && actor.role === "admin", "Chỉ BĐH được xóa bài tập.", 403);
   const work = club.clubAssignments?.find(item => item.id === data.id);
@@ -495,7 +512,7 @@ export function assignmentObjectKeys(record: AssignmentSubmission) {
 export function assignmentStoredKeys(club: Club) {
   return new Set((club.clubAssignments ?? []).flatMap(work => [
     ...[...work.submissions, ...(work.drafts ?? [])].flatMap(assignmentObjectKeys),
-    ...[...(work.materials ?? []), ...[...(work.grades ?? []), ...(work.gradeDrafts ?? [])].flatMap(grade => grade.files ?? [])]
+    ...[...(work.materials ?? []), ...(work.solution?.files ?? []), ...[...(work.grades ?? []), ...(work.gradeDrafts ?? [])].flatMap(grade => grade.files ?? [])]
       .map(file => workFileKey(file.id)),
   ]));
 }
@@ -505,7 +522,7 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
   const admin = viewer.role === "admin";
   return (club.clubAssignments ?? []).filter(work => canGradeAssignment(work, viewer, undefined, at) ||
     (assignmentIsVisible(work, at) && work.recipients.includes(viewer.id))).map(item => {
-    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, activityRule: rule, ...work } = item;
+    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, activityRule: rule, solution, ...work } = item;
     const canGrade = canGradeAssignment(item, viewer, undefined, at);
     const canReviewMember = (id: string) => canGrade && (admin || id !== viewer.id);
     const isRecipient = !admin && recipients.includes(viewer.id);
@@ -557,7 +574,7 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
       return selected ? [selected] : [];
     });
     return {
-      ...work, maxPoints: work.maxPoints ?? defaultAssignmentPoints, activityRule, activityScores,
+      ...work, solution: work.formId ? undefined : solution, maxPoints: work.maxPoints ?? defaultAssignmentPoints, activityRule, activityScores,
       ownActivityScore: activityScores?.find(score => score.memberId === viewer.id),
       pastDue: due !== undefined && at >= due, closed,
       ...(canGrade ? { canGrade: true, recipients: reviewRecipients, submissions: scoringReceipts, history: reviewHistory,

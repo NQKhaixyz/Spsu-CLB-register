@@ -1,5 +1,5 @@
 import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, creditedActivitiesForMonth,
-  eventLatePenalty, indexActivityScores, isMonthlyPointEntry, monthlyPointScope, pointRecordedAt } from "./activity";
+  eventLatePenalty, indexActivityScores, isMonthlyPointEntry, isRatedPointScope, monthlyPointScope, pointRecordedAt } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import {
   addDays, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
@@ -7,6 +7,7 @@ import {
   type Club, type Member,
 } from "./club";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
+import { isCommitteeKind } from "./committees";
 import { attendanceColumnLabels } from "./score-columns";
 import { isRatedActivityKind } from "./score-criteria";
 import { roundSharingScore, sharingScoreBook } from "./sharing-scores";
@@ -61,8 +62,9 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
       add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
     } else if (scope !== undefined && ("reason" in row || "updatedAt" in row)) {
       const reason = "reason" in row ? row.reason : row.note;
-      const title = scope ? `${row.kind === "deduction" ? "Điểm trừ" : "Điểm theo ban"} · ${label}` : label;
-      group(`monthly:${row.kind}:${scope}`, title, points, 0, today(new Date(pointRecordedAt(row))), reason);
+      const title = scope && row.kind === "deduction" ? `Điểm trừ · ${label}` : isCommitteeKind(scope) ? `Điểm theo ban · ${label}` : label;
+      const quantity = "updatedAt" in row && isRatedPointScope(scope) ? row.quantity : 0;
+      group(`monthly:${row.kind}:${scope}`, title, points, quantity, today(new Date(pointRecordedAt(row))), reason);
     } else if (row.kind === "event") {
       const date = row.reviewedAt ? today(new Date(row.reviewedAt)) : row.date;
       if (row.quantity > 0) group(`event:${row.eventId}`, label, points, row.quantity, date);
