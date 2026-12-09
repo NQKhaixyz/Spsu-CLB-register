@@ -145,8 +145,8 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
             </select>
           </Field>
           {activityMode ? <section className="work-activity-rule">
+            <Field label="Tháng ghi điểm"><input name="activityMonth" type="month" defaultValue={scoreDefaults.month} required /></Field>
             <div className="work-activity-rule-fields">
-              <Field label="Tháng ghi điểm"><input name="activityMonth" type="month" defaultValue={scoreDefaults.month} required /></Field>
               {activityPointFields.map(field => <Field key={field.name} label={field.label}>
                 <ScoreInput name={field.name} defaultValue={scoreDefaults[field.name]} required />
               </Field>)}

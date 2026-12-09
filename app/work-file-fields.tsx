@@ -23,7 +23,8 @@ export function WorkFileField({ label, files = [], keepName = "keepFile" }: { la
       <input type="file" name="file" multiple accept={workFileAccept} />
     </Field>
     {files.map(file => <label className="work-keep-file" key={file.id}>
-      <input type="checkbox" name={keepName} value={file.id} defaultChecked /> Giữ {file.name}
+      <input type="checkbox" name={keepName} value={file.id} defaultChecked />
+      <span>Giữ {file.name}</span>
     </label>)}
   </div>;
 }
