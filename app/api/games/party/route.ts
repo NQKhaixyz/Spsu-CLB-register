@@ -1,5 +1,6 @@
 import { getNativeUserWithClub } from "../../../../lib/native-auth";
-import { trackDailyQuest } from "../../../../lib/games";
+import { GameRuleError, trackDailyQuest } from "../../../../lib/games";
+import { isRetiredGame, retiredGameResponse } from "../../../../lib/games-availability";
 import { AuthError } from "../../../../lib/password";
 import { isPartyGame } from "../../../../lib/party-game-info";
 import { applyPartyCommand, parsePartyCommand, partyView, PartyGameError } from "../../../../lib/party-games";
@@ -16,6 +17,7 @@ async function handle(request: Request, update: boolean) {
     const query = new URL(request.url).searchParams;
     const game = query.get("game");
     if (!isPartyGame(game)) return json({ error: "Không tìm thấy trò chơi." }, 404);
+    if (isRetiredGame(game)) return retiredGameResponse();
     const user = await getNativeUserWithClub(request);
     if (!user) return json({ error: "Vui lòng đăng nhập để chơi." }, 401);
     if (!update) return json(partyView(user.club, game, user.member.id, user.revision, Date.now(), query.get("room") ?? undefined));
@@ -30,13 +32,14 @@ async function handle(request: Request, update: boolean) {
         throw new AuthError("Vui lòng đăng nhập để chơi.", 401);
       const now = Date.now();
       const roomId = applyPartyCommand(current, game, user.member.id, command, now);
-      if ((game === "noi-tu" && command.action === "word") || (game === "meo-san-ca" && command.action === "draw"))
+      if (game === "noi-tu" && command.action === "word")
         trackDailyQuest(current, user.member.id, game, now);
       return roomId;
     });
     return json(partyView(club, game, user.member.id, revision, Date.now(), result));
   } catch (error) {
-    if (error instanceof AuthError || error instanceof PartyGameError) return json({ error: error.message }, error.status);
+    if (error instanceof AuthError || error instanceof PartyGameError || error instanceof GameRuleError)
+      return json({ error: error.message }, error.status);
     console.error("games:party", error);
     return json({ error: "Chưa tải được phòng chơi. Vui lòng thử lại." }, 503);
   }

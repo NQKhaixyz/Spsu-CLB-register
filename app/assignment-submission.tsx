@@ -69,6 +69,7 @@ export function AssignmentSubmissionForm({ work, onSaved }: {
 
   if (!loaded) return <p className={error ? "notice amber" : "hint"} role={error ? "alert" : "status"}>{error || "Đang mở bài làm"}</p>;
   return <form key={previous?.id} onSubmit={submit} className="club-form-composer assignment-submit">
+    <p className="hint">Lần nộp tiếp theo {1 + (work.submitted?.attempt ?? 0)}</p>
     <Field label="Nội dung bài làm">
       <textarea name="text" rows={4} defaultValue={base?.text} maxLength={assignmentLimits.text} />
     </Field>
@@ -158,7 +159,7 @@ export function AssignmentActivityDialog({ work, memberId, submission, busy, onA
     description={<MemberName memberId={memberId} />} busy={busy} onClose={onClose} className="assignment-grade-dialog">
     <div className="assignment-grade-layout">
       <section>
-        <h3>{submission ? "Bài đã nộp" : "Chưa nộp bài"}</h3>
+        <h3>{submission ? `Bài đã nộp · Lần ${submission.attempt}` : "Chưa nộp bài"}</h3>
         {submission && <AssignmentSubmissionContent workId={work.id} formId={work.formId} memberId={memberId} submissionId={submission.id} />}
         {!!previous?.history?.length && <details className="advanced-form-settings">
           <summary>Lịch sử ghi điểm</summary>
@@ -279,7 +280,7 @@ export function AssignmentGradeDialog({ work, submission, allowRevision, busy, o
     busy={busy} onClose={onClose} className="assignment-grade-dialog">
     <div className="assignment-grade-layout">
       <section>
-        <h3>Bài đã nộp</h3>
+        <h3>Bài đã nộp · Lần {submission.attempt}</h3>
         <AssignmentSubmissionContent workId={work.id} formId={work.formId} memberId={submission.memberId} submissionId={submission.id} />
       </section>
       {editable ? <form onSubmit={save} className="club-form-composer">

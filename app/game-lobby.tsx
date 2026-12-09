@@ -28,6 +28,7 @@ import { Button } from "./ui";
 export const gameWorldName = "Bé Cánh Cụt và Chị Sóc Nâu";
 
 const titles = {
+  "nhip-pho": "Phố Mèo tỷ phú",
   "co-ca-ngua": "Cờ cá ngựa cute",
   "tien-len": "Tiến lên Bắc và Nam",
   "mystery-box": "Hộp bí ẩn 3D",
@@ -54,6 +55,16 @@ const catalog: readonly GameCatalogEntry[] = [
     return { id, title: game.title, subtitle: game.description, tag: game.genre,
       players: game.min + "–" + game.max + " người", payout: game.detail, accent: game.accent };
   }),
+  {
+    id: "nhip-pho",
+    title: titles["nhip-pho"],
+    subtitle: "Tung xúc xắc, mua ô phố và xây nhà cùng bạn bè hoặc bot",
+    tag: "Cờ tỷ phú",
+    players: "2–4 người · Có bot",
+    payout: "24 ô",
+    cover: "/games/covers/pho-meo-cover.jpg",
+    accent: "mint",
+  },
   {
     id: "tien-len",
     title: titles["tien-len"],

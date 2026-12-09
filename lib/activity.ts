@@ -212,9 +212,11 @@ export const activityStatusLabels = {
   declined: "Không được duyệt",
   withdrawn: "Đã rút đăng ký",
 };
+export const usesExplicitEventAbsence = (date: string) => date >= "2026-12-09";
 export const registrationStatusLabel = (row: ActivityRegistration) =>
   row.status === "confirmed" && row.quantity === 0 ? "Đã ghi nhận 0 lượt"
     : row.status === "confirmed" && row.confirmedDirectly ? "BĐH xác nhận trực tiếp"
+    : row.status === "declined" && usesExplicitEventAbsence(row.date) ? row.absenceRounds ? "Vắng" : "Không duyệt · 0 điểm"
     : row.status === "declined" && row.autoDeclinedAt !== undefined ? "Tự động từ chối"
     : activityStatusLabels[row.status];
 export const activityRate = (club: Club, kind: ActivityKind, date: string) =>
@@ -414,12 +416,14 @@ export function canEditEventAbsenceRounds(event: ClubEvent, row: ActivityRegistr
   if (event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate)) {
     return row.status === "confirmed" || (now >= eventStartsAt(event) && hasMemberEventRegistration(rows));
   }
+  if (usesExplicitEventAbsence(event.endDate)) return hasMemberEventRegistration(rows) && now >= eventStartsAt(event);
   return hasMemberEventRegistration(rows) && recordedEventQuantity(rows) === 0 &&
     (row.absenceRounds !== undefined || eventAbsenceReady(event, rows, now));
 }
 
 function hasEditedRoundAbsence(event: ClubEvent, row?: ActivityRegistration) {
-  return event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate) && !!row?.absenceRecordedAt;
+  return !!row?.absenceRecordedAt && (usesExplicitEventAbsence(event.endDate) ||
+    event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate));
 }
 
 function automaticEventAbsence(event: ClubEvent, rows: readonly ActivityRegistration[], now: number): PointDeduction | undefined {
@@ -428,6 +432,7 @@ function automaticEventAbsence(event: ClubEvent, rows: readonly ActivityRegistra
   const row = eventRoundRegistration(active);
   if (!row) return;
   const manualRounds = hasEditedRoundAbsence(event, row);
+  if (usesExplicitEventAbsence(event.endDate) && !manualRounds) return;
   if (!manualRounds && (!hasMemberEventRegistration(rows) || recordedEventQuantity(rows) > 0 ||
       !(eventAbsenceReady(event, active, now) || (now >= eventStartsAt(event) && active.every(item => item.status === "declined"))))) return;
   const absenceRounds = row.absenceRounds ?? active.length;
@@ -573,6 +578,10 @@ export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity
 export function eventLateRounds(row: ActivityRegistration) {
   if (row.status !== "confirmed" || row.supersededBy || row.quantity <= 0) return 0;
   return Math.min(row.quantity, row.lateRounds ?? (row.late ? 1 : 0));
+}
+
+export function canSetEventLate(event: ClubEvent, row: ActivityRegistration) {
+  return row.status === "confirmed" && row.quantity > 0 || usesExplicitEventAbsence(event.endDate) && !event.requiresEvidence;
 }
 
 export function eventLatePenalty(club: Club, row: ActivityRegistration) {
@@ -758,9 +767,8 @@ export function activityScoreFor(club: Club, memberId: string, period: string, w
       criterionPoints[id] = Number(((criterionPoints[id] ?? 0) + value).toFixed(10));
       continue;
     }
-    const committee = (row.kind === "committee" || row.kind === "deduction") && "committee" in row
-      ? activeScoreCommittee(row.committee) : undefined;
-    const kind = committee && row.kind === "deduction" ? "committee" : category.kind;
+    const committee = row.kind === "committee" && "committee" in row ? activeScoreCommittee(row.committee) : undefined;
+    const kind = category.kind;
     if (committee) committeePoints[committee] = Number(((committeePoints[committee] ?? 0) + value).toFixed(10));
     const count = ratedDeduction ? 0 : kind === "deduction" ? -value : kind === "special" || kind === "committee" ? value : row.quantity;
     counts[kind] = Number((counts[kind] + count).toFixed(10));
@@ -970,9 +978,16 @@ function revokeDeduction(row: PointDeduction, reviewer: Member, at: string, reas
   row.cancelReason = reason;
 }
 
-function clearEventAbsence(club: Club, event: ClubEvent, member: Member, reviewer: Member, at: string) {
+function clearEventAbsence(club: Club, event: ClubEvent, member: Member, reviewer: Member, at: string,
+  reason = "Đã xác nhận thành viên tham gia sự kiện") {
   const deduction = recordedEventAbsence(club, event.id, member.id);
-  if (deduction) revokeDeduction(deduction, reviewer, at, "Đã xác nhận thành viên tham gia sự kiện");
+  if (deduction) revokeDeduction(deduction, reviewer, at, reason);
+}
+
+function clearAbsenceDetails(row: ActivityRegistration) {
+  delete row.absenceRounds;
+  delete row.absenceReason;
+  delete row.absenceRecordedAt;
 }
 
 function saveEventRoundCount(
@@ -1014,9 +1029,7 @@ function saveEventRoundCount(
   for (const other of current) if (other !== row) other.supersededBy = row.id;
   if (count > 0 && (!previous || !hasEditedRoundAbsence(event, row))) {
     clearEventAbsence(club, event, member, reviewer, at);
-    delete row.absenceRounds;
-    delete row.absenceReason;
-    delete row.absenceRecordedAt;
+    clearAbsenceDetails(row);
   }
   log(`Ghi số lượt ${event.name} · ${member.name} · ${previous} thành ${count} lượt${reason ? " · " + reason : ""}`);
 }
@@ -1028,12 +1041,14 @@ function declineEventRoundResult(
   const current = records.filter(row => !row.supersededBy && row.status !== "withdrawn");
   const row = eventRoundRegistration(current);
   requireValue(row, "Không tìm thấy đăng ký đang xử lý.");
-  if (current.every(item => item.status === "declined")) return;
+  const clearAbsence = usesExplicitEventAbsence(event.endDate) && !!eventAbsenceDeduction(club, event.id, member.id);
+  if (current.every(item => item.status === "declined") && !clearAbsence) return;
   const now = Date.now();
   requireEditableEventScores(event, now);
   requireCurrentEventResult(event, records, data.previousResult, true);
   const previouslyConfirmed = current.some(item => item.status === "confirmed");
-  requireValue(!event.requiresEvidence || previouslyConfirmed, "Mở và duyệt minh chứng trước khi quyết định đăng ký này.");
+  requireValue(usesExplicitEventAbsence(event.endDate) || !event.requiresEvidence || previouslyConfirmed,
+    "Mở và duyệt minh chứng trước khi quyết định đăng ký này.");
   const reason = eventDecisionReason(data.reason, previouslyConfirmed || row.status === "declined");
 
   preserveEventProofReview(row);
@@ -1041,6 +1056,10 @@ function declineEventRoundResult(
   delete row.late;
   delete row.lateRounds;
   writeEventDecision(row, reviewer, now, reason);
+  if (clearAbsence) {
+    clearEventAbsence(club, event, member, reviewer, new Date(now).toISOString(), "Chuyển kết quả sang Không duyệt");
+    clearAbsenceDetails(row);
+  }
   delete row.contributionPoints;
   for (const other of current) if (other !== row) other.supersededBy = row.id;
   log(`Không duyệt kết quả ${event.name} · ${member.name}${reason ? " · " + reason : ""}`);
@@ -1064,13 +1083,17 @@ export function reviewEventRegistration(
   requireValue(!row.supersededBy && row.status !== "withdrawn", "Đăng ký này đã rút hoặc đã gộp vào kết quả.");
   requireValue(event.scoringMode !== "perRound" || checkedEvidence, "Nhập tổng số lượt ở kết quả của thành viên.");
   const next = data.confirmed ? "confirmed" : "declined";
+  const explicit = usesExplicitEventAbsence(event.endDate);
+  const onTime = explicit && next === "confirmed" && data.onTime === true && eventLateRounds(row) > 0;
+  const clearAbsence = explicit && next === "declined" && !!eventAbsenceDeduction(club, event.id, member.id, now);
   const reviewingAutoDeclinedProof = !!checkedEvidence && row.status === "declined" && row.autoDeclinedAt !== undefined;
-  if (row.status === next && !reviewingAutoDeclinedProof) return;
+  if (row.status === next && !reviewingAutoDeclinedProof && !onTime && !clearAbsence) return;
   requireEditableEventScores(event, now);
   const correcting = row.status !== "pending" && !reviewingAutoDeclinedProof;
   requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, correcting);
   const reason = eventDecisionReason(data.reason, correcting);
-  if (event.requiresEvidence && (row.status === "pending" || next === "confirmed" || reviewingAutoDeclinedProof)) {
+  if (event.requiresEvidence && !onTime && !(explicit && next === "declined" && !checkedEvidence) &&
+      (row.status === "pending" || next === "confirmed" || reviewingAutoDeclinedProof)) {
     const availableCorrection = !checkedEvidence && correcting && row.autoDeclinedAt === undefined && hasEventCorrectionEvidence([row]);
     requireValue(availableCorrection || checkedEvidence && row.evidence?.id === checkedEvidence,
       "Mở và duyệt minh chứng trước khi xác nhận đăng ký này.");
@@ -1081,21 +1104,24 @@ export function reviewEventRegistration(
   }
   const contributionPoints = next === "confirmed" && event.scoringMode === "contribution"
     ? pointAmount(data.contributionPoints, eventContributionError) : undefined;
-  if (next === "confirmed") checkEventPointsFit(event, eventRounds(club, event.id, row.memberId).length + 1);
+  if (next === "confirmed" && row.status !== "confirmed") checkEventPointsFit(event, eventRounds(club, event.id, row.memberId).length + 1);
   if (checkedEvidence && row.evidence) {
     row.registeredByMember ??= !row.confirmedDirectly;
     delete row.evidence.review;
     delete row.confirmedDirectly;
   } else if (correcting) preserveEventProofReview(row);
   row.status = next;
-  if (next === "declined") {
+  if (next === "declined" || onTime) {
     delete row.late;
     delete row.lateRounds;
   }
   writeEventDecision(row, me, now, reason);
   if (contributionPoints === undefined) delete row.contributionPoints;
   else row.contributionPoints = contributionPoints;
-  if (next === "confirmed" && row.quantity > 0) clearEventAbsence(club, event, member, me, row.reviewedAt!);
+  if (next === "confirmed" && row.quantity > 0 || clearAbsence) {
+    clearEventAbsence(club, event, member, me, row.reviewedAt!, clearAbsence ? "Chuyển kết quả sang Không duyệt" : undefined);
+    clearAbsenceDetails(row);
+  }
   log(`${data.confirmed ? "Xác nhận tham gia" : "Không xác nhận"} ${event.name}: ${member.name}, ${row.quantity} lượt ngày ${row.date}${reason ? " · " + reason : ""}`);
 }
 
@@ -1351,24 +1377,43 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireEditableEventScores(event);
     requireCurrentEventResult(event, rows, data.previousResult, true);
     if (typeof data.late === "boolean" || data.lateRounds !== undefined) {
-      requireValue(row.status === "confirmed" && row.quantity > 0, "Chỉ ghi đi muộn cho người đã tham gia.");
+      const participating = row.status === "confirmed" && row.quantity > 0;
+      requireValue(canSetEventLate(event, row), "Duyệt minh chứng trước khi ghi đi muộn.");
       const rounds = data.lateRounds ?? (data.late ? 1 : 0);
-      const max = event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate) ? row.quantity : 1;
-      requireValue(isEventRoundQuantity(rounds) && rounds <= max, `Chọn số lượt đi muộn từ 0 đến ${max}.`);
+      const multiple = event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate);
+      const max = multiple ? participating ? row.quantity : eventRoundQuantityLimit : 1;
+      const min = participating ? 0 : 1;
+      requireValue(isEventRoundQuantity(rounds) && rounds >= min && rounds <= max, `Chọn số lượt đi muộn từ ${min} đến ${max}.`);
+      if (!participating && event.scoringMode === "perRound") {
+        requireValue(eventRoundRegistration(rows)?.id === row.id, "Chọn kết quả chính của thành viên.");
+        saveEventRoundCount(club, me, event, member, { ...data, previousQuantity: recordedEventQuantity(rows), quantity: rounds }, log, "review");
+      } else if (!participating) {
+        reviewEventRegistration(club, me, { ...data, confirmed: true }, log);
+      }
       if (rounds === eventLateRounds(row)) return true;
       row.late = rounds ? true : undefined;
-      row.lateRounds = rounds && max > 1 ? rounds : undefined;
+      row.lateRounds = rounds && multiple ? rounds : undefined;
       log(`Ghi ${rounds} lượt đi muộn ${event.name} · ${member.name}`);
       return true;
     }
     const old = eventAbsenceDeduction(club, event.id, member.id);
     const absentRounds = data.absenceRounds;
-    requireValue(isEventRoundQuantity(absentRounds) && (canEditEventAbsenceRounds(event, row, rows) ||
-      (old && eventRoundRegistration(rows)?.id === row.id && !recordedEventQuantity(rows))), "Chọn số lượt vắng từ 0 đến 10.000.");
+    const explicit = usesExplicitEventAbsence(event.endDate);
+    const maxAbsent = explicit && event.scoringMode !== "perRound" && !allowsMultipleEventRounds(event) ? 1 : eventRoundQuantityLimit;
+    requireValue(isEventRoundQuantity(absentRounds) && absentRounds <= maxAbsent && (canEditEventAbsenceRounds(event, row, rows) ||
+      (old && eventRoundRegistration(rows)?.id === row.id && !recordedEventQuantity(rows))), `Chọn số lượt vắng từ 0 đến ${maxAbsent}.`);
     const reason = eventDecisionReason(data.reason, true);
-    if (event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate)) {
+    if (explicit || event.scoringMode === "perRound" && usesFixedAttendancePenalties(event.endDate)) {
       const at = new Date().toISOString();
       if (old && !old.automaticEventAbsence) revokeDeduction(old, me, at, reason);
+      if (explicit && event.scoringMode !== "perRound" && absentRounds > 0) {
+        preserveEventProofReview(row);
+        row.status = "declined";
+        delete row.late;
+        delete row.lateRounds;
+        delete row.contributionPoints;
+        writeEventDecision(row, me, Date.parse(at), reason);
+      }
       row.absenceRounds = absentRounds;
       row.absenceReason = reason;
       row.absenceRecordedAt = at;
@@ -1406,13 +1451,18 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     const member = club.members.find(item => item.id === row.memberId && item.role !== "admin");
     requireValue(member, "Điểm chỉ áp dụng cho tài khoản thành viên.");
     const points = pointAmount(data.contributionPoints, eventContributionError);
-    if (row.contributionPoints === points) return true;
+    const onTime = usesExplicitEventAbsence(event.endDate) && data.onTime === true && eventLateRounds(row) > 0;
+    if (row.contributionPoints === points && !onTime) return true;
     const now = Date.now();
     requireEditableEventScores(event, now);
     requireCurrentEventResult(event, memberEventRegistrations(club, event.id, member.id), data.previousResult, true);
     const reason = eventDecisionReason(data.reason, true);
     preserveEventProofReview(row);
     row.contributionPoints = points;
+    if (onTime) {
+      delete row.late;
+      delete row.lateRounds;
+    }
     writeEventDecision(row, me, now, reason);
     log(`Chỉnh điểm đóng góp ${event.name}: ${member.name} · ${points} điểm · ${reason}`);
     return true;

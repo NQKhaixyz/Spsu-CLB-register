@@ -1,3 +1,5 @@
+import { isRetiredGame } from "./games-availability";
+
 export const partyGameInfo = {
   "ma-soi": {
     title: "Ma sói", min: 4, max: 10, accent: "lavender", cover: "0% 0%", symbol: "🐺",
@@ -27,6 +29,7 @@ export const partyGameInfo = {
       "Ví dụ, nối “học sinh” thành “sinh viên”. Mỗi cụm có hai tiếng và chỉ được dùng một lần.",
       "Bạn có 35 giây mỗi lượt. Bỏ lượt hoặc hết giờ thì rời vòng chơi.",
       "Người trụ cuối hoặc đưa ra cụm làm hết đường nối sẽ thắng.",
+      "Ở phòng có cược, mỗi người góp hạt dẻ khi bắt đầu. Người thắng nhận cả quỹ. Nếu hòa, mỗi người nhận lại phần đã cược.",
     ],
   },
   "meo-san-ca": {
@@ -42,8 +45,9 @@ export const partyGameInfo = {
 } as const;
 
 export type PartyGame = keyof typeof partyGameInfo;
+export const NOI_TU_MAX_STAKE = Math.floor(Number.MAX_SAFE_INTEGER / (100 * partyGameInfo["noi-tu"].max));
 export const partyBotId = "bot:party-practice";
 export const supportsPartyBot = (game: PartyGame) => game === "noi-tu" || game === "meo-san-ca";
-export const partyGameIds = Object.keys(partyGameInfo) as PartyGame[];
+export const partyGameIds = (Object.keys(partyGameInfo) as PartyGame[]).filter(game => !isRetiredGame(game));
 export const isPartyGame = (value: unknown): value is PartyGame =>
   typeof value === "string" && Object.hasOwn(partyGameInfo, value);

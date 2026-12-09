@@ -300,11 +300,12 @@ export function dailyQuestsForDay(day: string, stored?: StoredDailyQuestState): 
     let selected = ordered.slice(0, DAILY_GAME_QUEST_COUNT);
     if (day === retiredGamesFrom) {
       const today = stored?.day === day ? stored : undefined;
+      const unavailable = (game: string) => game === "nhip-pho" || isRetiredGame(game);
       // Keep completed or claimed tasks on the day the catalog changes.
       selected = [
-        ...selected.filter(quest => !isRetiredGame(quest.game) || today?.claimedIds.includes(quest.id) ||
+        ...selected.filter(quest => !unavailable(quest.game) || today?.claimedIds.includes(quest.id) ||
           (today?.counts[quest.metric] ?? 0) >= quest.target),
-        ...[...ordered.slice(DAILY_GAME_QUEST_COUNT), ...all.slice(quests.length)].filter(quest => !isRetiredGame(quest.game)),
+        ...[...ordered.slice(DAILY_GAME_QUEST_COUNT), ...all.slice(quests.length)].filter(quest => !unavailable(quest.game)),
       ].slice(0, DAILY_GAME_QUEST_COUNT);
     }
     return day < fullQuestRewardsFrom ? selected : selected.map(quest => ({

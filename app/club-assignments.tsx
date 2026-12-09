@@ -234,11 +234,12 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           <h3>{isAdmin ? "Form đính kèm" : "Bài làm của tôi"}</h3>
           {form ? <button type="button" className="assignment-form-link" onClick={() => onOpenForm(form.id)}>
             <ClipboardList size={22} aria-hidden="true" />
-            <span><strong>{form.title}</strong><small>{submittedAt !== undefined ? "Xem bài đã nộp" : "Mở Form"}</small></span>
+            <span><strong>{form.title}</strong><small>{work.submitted ? `Lần nộp ${work.submitted.attempt}` : "Mở Form"}</small></span>
           </button> : <p className="hint">Chưa mở được Form của bài tập này</p>}
         </section>}
         {assignedToMe && !work.formId && <section>
           <h3>Bài làm của tôi</h3>
+          {work.submitted && <p className="hint">Lần nộp {work.submitted.attempt}</p>}
           {submittedAt !== undefined && !editing && <AssignmentSubmissionContent key={work.submitted?.id} workId={work.id} submissionId={work.submitted?.id} />}
           {closed && submittedAt === undefined && <p className="notice amber">Bài tập đã hết hạn nộp</p>}
           {work.canSubmit && submittedAt !== undefined && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>
@@ -286,6 +287,10 @@ function AssignmentResults({ work, onReview, onActivityReview }: {
   onActivityReview: (memberId: string) => void;
 }) {
   const submissions = new Map(work.submissions?.map(submission => [submission.memberId, submission]));
+  const attempts = new Map<string, number>();
+  for (const receipt of work.history ?? []) {
+    attempts.set(receipt.memberId, Math.max(attempts.get(receipt.memberId) ?? 0, receipt.attempt));
+  }
   const recipients = work.recipients ?? [];
   const activityScores = new Map(work.activityScores?.map(row => [row.memberId, row]));
   const missingAfter = assignmentMissingFrom(work);
@@ -299,7 +304,7 @@ function AssignmentResults({ work, onReview, onActivityReview }: {
         if (work.activityRule) return <li key={memberId}>
           <MemberName memberId={memberId} />
           <span className="assignment-result-meta">
-            <span>{submission ? statusLabels[submission.status] : statusLabels[missingStatus(work)]}</span>
+            <span>{submission ? `${statusLabels[submission.status]} · Lần nộp ${attempts.get(memberId) ?? submission.attempt}` : statusLabels[missingStatus(work)]}</span>
             {activity && <strong>{activity.points > 0 ? "+" : ""}{formatScore(activity.points)} điểm</strong>}
             {(submission || canReviewMissing) && <Button variant="secondary" onClick={() => onActivityReview(memberId)}>
               {activity ? "Xem điểm" : submission ? "Chấm bài" : "Duyệt chưa nộp"}
@@ -310,7 +315,7 @@ function AssignmentResults({ work, onReview, onActivityReview }: {
           <MemberName memberId={memberId} />
           {submission ? <span className="assignment-result-meta">
             <time dateTime={new Date(submission.submittedAt).toISOString()}>
-              {submission.late && "Nộp muộn · "}{notificationClock.format(submission.submittedAt)}
+              Lần nộp {submission.attempt} · {submission.late && "Nộp muộn · "}{notificationClock.format(submission.submittedAt)}
             </time>
             <strong>{statusLabels[submission.status]}</strong>
             {submission.grade && <span>{formatScore(submission.grade.points)}/{formatScore(work.maxPoints)} điểm</span>}

@@ -123,7 +123,7 @@ function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }
     return true;
   }).sort((left, right) => sort === "score" ? (right.result?.points ?? -1) - (left.result?.points ?? -1)
     : sort === "name" ? (names?.get(left.memberId)?.name ?? "").localeCompare(names?.get(right.memberId)?.name ?? "", "vi")
-      : (right.result?.submittedAt ?? 0) - (left.result?.submittedAt ?? 0));
+      : (right.result?.editedAt ?? right.result?.submittedAt ?? 0) - (left.result?.editedAt ?? left.result?.submittedAt ?? 0));
   const toggleClosed = () => {
     setError("");
     const reopen = form.closure === "manual";
@@ -173,7 +173,8 @@ function AdminFormResults({ form, linkedWork, busy, onAction, onEdit, onDelete }
         const aggregate = official.get(memberId);
         return <li key={key}>
           <div>{memberId ? <MemberName memberId={memberId} /> : "Ẩn danh"}
-            {result && <small className="hint">{notificationClock.format(result.submittedAt)}</small>}</div>
+            {result && <small className="hint">{result.attempt ? `Lần nộp ${result.attempt} · ` : ""}
+              {notificationClock.format(result.editedAt ?? result.submittedAt)}</small>}</div>
           <span className="assignment-result-meta">
             {result ? <><EntryResult result={result} maximum={form.maxPoints} />
               {aggregate?.points !== undefined && <small title={aggregate.metrics ?
@@ -289,7 +290,10 @@ function ReviewAnswer({ form, attempt, busy, onAction, onClose }: {
     {error && <p className="notice amber" role="alert">{error}</p>}
     {detail && <form onSubmit={save} className="club-form-composer">
       <div className="form-status-details">
-        <time dateTime={new Date(detail.result.submittedAt).toISOString()}>{notificationClock.format(detail.result.submittedAt)}</time>
+        {detail.result.attempt && <strong>Lần nộp {detail.result.attempt}</strong>}
+        <time dateTime={new Date(detail.result.editedAt ?? detail.result.submittedAt).toISOString()}>
+          {notificationClock.format(detail.result.editedAt ?? detail.result.submittedAt)}
+        </time>
         <EntryResult result={detail.result} maximum={form.maxPoints} />
       </div>
       <AnswerItems formId={form.id} attempt={attempt} questions={detail.questions} answers={detail.answers} />

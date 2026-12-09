@@ -718,7 +718,10 @@ test("Advanced Forms preserve separate attempts, withhold draft grades and apply
   const first = crypto.randomUUID(), second = crypto.randomUUID();
   submitClubForm(club, present, { id: draft.id, responseId: first, answers: [1, "Lần đầu"] }, at + 1);
   submitClubForm(club, present, { id: draft.id, responseId: second, answers: [0, "Lần sau"] }, at + 2);
+  delete club.forms![0].responses[0].attempt;
+  assert.deepEqual(clubFormsFor(club, present, at)[0].history?.map(result => result.attempt), [1, 2]);
   assert.equal(clubFormsFor(club, admin, at)[0].results?.[0].memberId, "");
+  assert.equal(clubFormsFor(club, admin, at)[0].results?.[0].attempt, undefined);
   assert.equal(clubFormsFor(club, absent, at)[0].history, undefined);
   assert.equal(clubFormsFor(club, admin, at)[0].officialResults?.[0].pass, "pending");
   gradeClubForm(club, admin, { id: draft.id, responseId: second, marks: { 1: 1 }, feedback: "Đã chấm" });

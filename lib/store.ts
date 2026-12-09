@@ -5,7 +5,7 @@ import { pruneBulletinState } from "./bulletin";
 import { settleBulletinMonthScores } from "./bulletin-score";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
 import { queuePhotoDeletions } from "./photo-deletion";
-import { clearLegacyInactivity, closeCityCreditRooms, closeOffGameRooms, closeRetiredCardTables, initializeCreditHistory, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms, settleExpiredWaitingBets } from "./games";
+import { clearLegacyInactivity, closeOffGameRooms, closeRetiredCardTables, initializeCreditHistory, settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredMysteryTurns, settleExpiredTienLenRooms, settleExpiredWaitingBets } from "./games";
 import { settleRoundEventNotices } from "./round-event-notifications";
 import { settlePublishedDutyNotices } from "./activity-notifications";
 import { removeWithdrawnEventRegistrations, restorePeerSupportCriterion, settleEndedEventRegistrations } from "./activity";
@@ -55,7 +55,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const closedWaitingBets = gameplayEnabled && settleExpiredWaitingBets(club, now);
   const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
   const advancedParty = gameplayEnabled && settlePartyRooms(club, now);
-  const closedCity = closeCityCreditRooms(club, now);
+  const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
   const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
   const settledForms = await settleExpiredFormAttempts(db, club, now);
@@ -64,7 +64,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
   return restoredPeerSupport || closedMeetings || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || closedCity || advancedLudo || advancedTienLen ||
+    closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen ||
     initializedDebt || settledForms || clearedChat || configuredCbht || updatedAssignmentRates || recoveredTitles;
 }
 

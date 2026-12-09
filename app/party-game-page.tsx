@@ -2,7 +2,7 @@
 
 import { Copy, Fish, LockKeyhole, Play, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
+import { NOI_TU_MAX_STAKE, partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
 import type { PartyCommand, PartyView } from "../lib/party-games";
 import { displayMessage } from "../lib/display-message";
 import { useGameRoomFocus } from "./game-room-focus";
@@ -14,6 +14,7 @@ type Round = NonNullable<Room["round"]>;
 type Move = Extract<PartyCommand, { step: number }>["action"];
 type SendMove = (action: Move, value?: string) => Promise<boolean>;
 const roleNames = { wolf: "Sói", seer: "Tiên tri", villager: "Dân làng" } as const;
+const numberFormat = new Intl.NumberFormat("vi-VN");
 
 function MemberName({ memberId, className }: { memberId: string; className?: string }) {
   return memberId === partyBotId ? <span className={className}>Bot</span> : <ClubMemberName memberId={memberId} className={className} />;
@@ -189,7 +190,7 @@ function RoundBoard({ room, memberId, busy, move }: { room: Room; memberId: stri
 
 function GameResult({ room }: { room: Room }) {
   if (!room.result) return null;
-  const { winners, text } = room.result;
+  const { winners, text, wager } = room.result;
   const roles = room.round?.kind === "ma-soi" ? room.round.roles : undefined;
   const spy = room.round?.kind === "gian-diep" ? room.round.reveal : undefined;
   const scores = room.round?.kind === "meo-san-ca" ? [...room.round.scores].sort((a, b) => b.fish - a.fish) : undefined;
@@ -198,6 +199,7 @@ function GameResult({ room }: { room: Room }) {
     {!!winners.length && <ul className="party-winners" aria-label="Người thắng">
       {winners.map(id => <li key={id}>🏆 <MemberName memberId={id} /></li>)}
     </ul>}
+    {wager && <p>{wager.refunded ? "Đã hoàn cược" : "Thưởng"} · <strong>{numberFormat.format(wager.potCents / 100)} hạt dẻ</strong></p>}
     {spy && <p>Gián điệp là <strong><MemberName memberId={spy.spy} /></strong>. Hai từ là “{spy.words[0]}” và “{spy.words[1]}”.</p>}
     {(roles || scores) && <ul className="party-standings">
       {roles?.map(row => <li key={row.memberId}><MemberName memberId={row.memberId} /><strong>{roleNames[row.role]}</strong></li>)}
@@ -311,7 +313,10 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         {!view && !loadError ? <p className="party-note" role="status">Đang tải phòng chơi…</p> : null}
         {room ? <>
           <div className="party-panel-heading" {...highlight(room.id)}>
-            <div>{room.practice ? <h2>Chơi với bot</h2> : <><span>Mã phòng</span><h2>{room.id}</h2></>}</div>
+            <div>
+              {room.practice ? <h2>Chơi với bot</h2> : <><span>Mã phòng</span><h2>{room.id}</h2></>}
+              {!!room.stake && <small>Cược {numberFormat.format(room.stake)} hạt dẻ/người</small>}
+            </div>
             <div className="party-actions">
               {!room.practice && <Button variant="secondary" onClick={() => { void invite(); }}><Copy size={16} aria-hidden="true" /> {copied ? "Đã sao chép" : "Sao chép link"}</Button>}
               <Button variant="secondary" disabled={busy} onClick={() => { void send({ action: "leave", roomId: room.id }); }}>
@@ -348,7 +353,16 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         </> : view && <h2>Phòng chơi</h2>}
 
         {!inRoom && view && <div className="party-lobby-controls">
-          <Button disabled={busy} onClick={() => { void send({ action: "create" }); }}>Tạo phòng</Button>
+          {game === "noi-tu" ? <form className="party-text-form" onSubmit={event => {
+            event.preventDefault();
+            const stake = Number(new FormData(event.currentTarget).get("stake"));
+            void send({ action: "create", stake });
+          }}>
+            <Field label="Mức cược mỗi người (hạt dẻ)">
+              <input name="stake" type="number" inputMode="numeric" defaultValue={0} min={0} step={1} max={NOI_TU_MAX_STAKE} />
+            </Field>
+            <Button type="submit" disabled={busy}>Tạo phòng</Button>
+          </form> : <Button disabled={busy} onClick={() => { void send({ action: "create" }); }}>Tạo phòng</Button>}
           {supportsPartyBot(game) && <Button variant="secondary" disabled={busy}
             onClick={() => { void send({ action: "create", practice: true }); }}>Chơi với bot</Button>}
           <form className="party-text-form" onSubmit={event => {
@@ -363,7 +377,11 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
           </form>
           {view.open.length ? <ul className="party-open-rooms" aria-label="Phòng đang chờ">
             {view.open.map(item => <li key={item.id} {...highlight(item.id)}>
-              <div><strong><MemberName memberId={item.hostId} /></strong><small>Mã {item.id} · {item.count}/{item.capacity} người</small></div>
+              <div>
+                <strong><MemberName memberId={item.hostId} /></strong>
+                <small>Mã {item.id} · {item.count}/{item.capacity} người</small>
+                {!!item.stake && <small>Cược {numberFormat.format(item.stake)} hạt dẻ/người</small>}
+              </div>
               <Button variant="secondary" disabled={busy || item.count >= item.capacity}
                 onClick={() => { void send({ action: "join", roomId: item.id }); }}>Vào phòng</Button>
             </li>)}

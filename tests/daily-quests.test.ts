@@ -163,7 +163,7 @@ test("Five game quests rotate daily from Vietnam midnight after the December cha
     previous = order;
     for (const quest of quests) gamesSeen.add(quest.game);
   }
-  assert.deepEqual(gamesSeen, new Set([...DAILY_QUEST_GAMES, "noi-tu", "meo-san-ca"]));
+  assert.deepEqual(gamesSeen, new Set([...DAILY_QUEST_GAMES, "noi-tu"]));
 });
 
 test("The catalog change replaces unfinished tasks in retired games and preserves completed tasks for the current day", () => {

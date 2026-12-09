@@ -238,11 +238,12 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     : <p className="hint" role="status">Đang mở Form</p>;
   const { session, results, settings } = view;
   const response = results.at(-1);
+  const attempts = results.reduce((latest, result) => Math.max(latest, result.attempt ?? 0), results.length);
   const remaining = session?.deadline === undefined ? undefined : Math.max(0, Math.ceil((session.deadline - clock) / 1000));
   const oldAnswers = settings.saveResponses !== false || settings.receipt || settings.editResponses;
   const canEdit = !view.closed && !view.scheduled && settings.editResponses && !settings.duration;
   const receipt = (value: EntryDetail) => {
-    const content = [view.title, `Nộp lúc ${resultTime.format(value.result.submittedAt)}`,
+    const content = [view.title, `Lần nộp ${value.result.attempt ?? 1} · ${resultTime.format(value.result.editedAt ?? value.result.submittedAt)}`,
       ...value.questions.map((question, index) => `${index + 1}. ${question.prompt}\n${formatFormAnswer(question, value.answers[index] ?? null)}`)].join("\n\n");
     const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
     const anchor = document.createElement("a");
@@ -257,6 +258,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>
+      <p className="hint">Lần nộp {attempts + 1}</p>
       {pendingFiles && <p className="hint">Bấm Lưu tiến độ để lưu tệp vừa chọn.</p>}
       {remaining !== undefined && <p className="notice form-countdown" aria-label="Thời gian còn lại">
         Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
@@ -268,12 +270,13 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {!session && !editing && <>
       {response && <div className="notice form-result-card" role="status">
         <strong>{settings.thankYou || "Đã nộp Form"}</strong>
+        <span>Lần nộp {attempts}</span>
         {view.official && <EntryResult result={view.official} maximum={view.maxPoints} />}
       </div>}
       {response?.feedback && <p>{response.feedback}</p>}
       {oldAnswers && results.length > 0 && <ul className="club-form-results">
         {results.map((result, index) => <li key={result.id ?? index}>
-          <span>Lượt {index + 1} · {resultTime.format(result.submittedAt)}</span>
+          <span>Lần nộp {result.attempt ?? index + 1} · {resultTime.format(result.editedAt ?? result.submittedAt)}</span>
           <span><EntryResult result={result} maximum={view.maxPoints} />
             {result.id && <Button variant="secondary" onClick={() => void selectAttempt(result.id!)}>Xem bài</Button>}
             {canEdit && result.id && <Button variant="secondary" onClick={() => void selectAttempt(result.id!, true)}>Sửa</Button>}

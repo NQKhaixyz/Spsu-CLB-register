@@ -41,10 +41,13 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
   const lobby = gameLobbyView(club, "viewer", 5, now);
   assert.equal(lobby.balanceCents, 123_400);
   assert.deepEqual(lobby.rooms, [
+    { id: "WAIT22", game: "nhip-pho", name: "Host", status: "waiting", count: 1, capacity: 2, member: false, stake: 150, meta: "Mã WAIT22" },
     { id: "waiting-xo", game: "xo", name: "Viewer", status: "waiting", count: 1, capacity: 2, member: true, stake: 34, meta: "3 × 3" },
   ]);
   const other = gameLobbyView(club, "guest", 5, now);
-  assert.ok(!other.rooms.some(room => room.id === "WAIT22" || room.id === "PLAY22"));
+  assert.ok(other.rooms.some(room => room.id === "PLAY22" && room.member && room.status === "playing"));
+  assert.ok(other.rooms.some(room => room.id === "WAIT22" && !room.member && room.status === "waiting"));
+  assert.ok(!other.rooms.some(room => room.id === "STALE2"));
   assert.ok(other.rooms.some(room => room.id === "playing-xo" && room.member && room.count === 2));
 
   // A previously initialized Baccarat table is kept out of the playable lobby.

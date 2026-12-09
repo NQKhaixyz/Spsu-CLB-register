@@ -22,6 +22,8 @@ export type FormResult = {
   id?: string;
   memberId: string;
   submittedAt: number;
+  attempt?: number;
+  editedAt?: number;
   correct?: number;
   incorrect?: number;
   points?: number;
@@ -36,6 +38,7 @@ export type FormResponse = {
   id?: string;
   memberId: string;
   submittedAt: number;
+  attempt?: number;
   correct: number;
   answers?: FormAnswer[];
   answerHash?: string;
@@ -363,9 +366,10 @@ export function submitClubForm(club: Club, actor: Member, data: Record<string, u
     }
   });
   const files = answers.flatMap(answer => answer && !Array.isArray(answer) && typeof answer === "object" ? answer.files : []);
+  const attempt = owned.reduce((latest, row) => Math.max(latest, row.attempt ?? 0), owned.length) + 1;
   const response: FormResponse = {
     id: previous?.id ?? (typeof responseId === "string" ? responseId : undefined), memberId: actor.id, correct,
-    submittedAt: previous?.submittedAt ?? effectiveAt, ...(options.edit ? { editedAt: at } : {}), autoPoints, autoMarks,
+    submittedAt: previous?.submittedAt ?? effectiveAt, attempt, ...(options.edit ? { editedAt: at } : {}), autoPoints, autoMarks,
     ...(files.length ? { files } : {}), ...(toGrade.length ? { toGrade } : {}),
     ...(answerHash ? { answerHash } : { answers }),
   };
@@ -465,8 +469,12 @@ export function gradeClubForm(club: Club, actor: Member, data: Record<string, un
 }
 
 export function formResult(form: ClubForm, response: FormResponse, admin: boolean): FormResult {
+  const showAttempt = !admin || (form.settings?.recordName !== false && !formIsGuest(response.memberId));
+  const attempt = !showAttempt ? undefined : response.attempt ??
+    form.responses.slice(0, form.responses.indexOf(response) + 1).filter(row => row.memberId === response.memberId).length;
   const person: FormResult = {
     id: formResponseKey(response), memberId: response.memberId, submittedAt: response.submittedAt,
+    ...(attempt ? { attempt, editedAt: response.editedAt } : {}),
     ...(response.published ? { published: true } : {}),
   };
   if (formMode(form) !== "quiz") return person;
@@ -500,7 +508,7 @@ export function officialFormResult(form: ClubForm, responses: readonly FormRespo
     : ranked.reduce((best, row) => row.points > best.points ? row : best).response;
   const result = formResult(form, chosen, admin);
   if ((!admin && form.showResults === false && (method === "average" || method === "highest") && responses.some(row => !row.published)))
-    return { id: result.id, memberId: result.memberId, submittedAt: result.submittedAt };
+    return { id: result.id, memberId: result.memberId, submittedAt: result.submittedAt, attempt: result.attempt, editedAt: result.editedAt };
   if (result.points === undefined) return result;
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
   const scores = ranked.map(row => row.points);

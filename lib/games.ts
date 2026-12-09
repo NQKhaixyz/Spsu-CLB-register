@@ -1,5 +1,6 @@
 import type { Club } from "./club";
 import type { PartyRoom } from "./party-games";
+import { NOI_TU_MAX_STAKE } from "./party-game-info";
 import { secureGameIndex } from "./game-random";
 import type { CreditHistoryKind, CreditMovement, PendingCreditEntry, StoredCreditDebtKind } from "./credit-history";
 import { recordCreditDebt, recordCreditEntry } from "./credit-history";
@@ -988,6 +989,14 @@ function reservedOffGameCredits(games: GamesState | undefined, memberId: string)
   return reserved;
 }
 
+function reservedWordChainCredits(games: GamesState | undefined, memberId: string) {
+  let reserved = zero;
+  for (const room of games?.partyRooms ?? []) {
+    if (room.wageredBy?.includes(memberId)) reserved += BigInt(room.potCents ?? 0);
+  }
+  return reserved;
+}
+
 function reservedCredits(club: Club, memberId: string) {
   const games = club.games;
   const room = liveRoomFor(games, memberId);
@@ -1002,7 +1011,8 @@ function reservedCredits(club: Club, memberId: string) {
     BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + plinkoRefundCents(wallet.plinkoRefund?.netCents) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
     reservedLudoCredits(games, memberId) + reservedTienLenCredits(games, memberId) +
-    reservedBaccaratCredits(games, memberId) + reservedOffGameCredits(games, memberId);
+    reservedBaccaratCredits(games, memberId) + reservedOffGameCredits(games, memberId) +
+    reservedWordChainCredits(games, memberId);
 }
 
 function creditHeadroom(club: Club, memberId: string) {
@@ -1365,6 +1375,10 @@ function createBoardRoomFunds<TRoom extends BoardWagerRoom>(
 
 function cityFunds(club: Club, at: number): CityFunds {
   return createBoardRoomFunds(club, at, { kind: "nhipPho", title: "Phố Mèo Tỷ Phú", maxStake: CITY_MAX_STAKE });
+}
+
+export function wordChainFunds(club: Club, at: number) {
+  return createBoardRoomFunds(club, at, { kind: "noiTu", title: "Nối từ", maxStake: NOI_TU_MAX_STAKE });
 }
 
 function ludoFunds(club: Club, at: number): LudoFunds {

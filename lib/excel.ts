@@ -231,7 +231,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       (row.kind !== "criterion" || includeRetired || criterionLabels.has(row.criterionId ?? "")))
     .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
   const activityHeading = (row: (typeof activityRows)[number]) =>
-    ("criterionId" in row && row.criterionId ? criterionLabels.get(row.criterionId) : undefined) ?? activityName(club, row);
+    row.kind === "deduction" && "committee" in row && row.committee ? `Điểm trừ · ${activityName(club, row)}`
+      : ("criterionId" in row && row.criterionId ? criterionLabels.get(row.criterionId) : undefined) ?? activityName(club, row);
   const reasonsByMember = new Map<string, string[]>();
   function addReason(memberId: string, label: string, points: number, reason?: string, date?: string, time?: string) {
     if (!points || !reason) return;
@@ -445,7 +446,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ...(rule.F === undefined ? [] : [["Tham gia họp sau khi xin vắng có phép", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
       ["Sự kiện", "Điểm theo từng lượt được duyệt", "Ghi vào ngày kết thúc. Với sự kiện nhiều lượt, điểm lượt đầu nhân với hệ số qua từng lượt được duyệt và làm tròn đến hai chữ số thập phân"],
-      ["Điểm theo ban", "Nhập tổng theo tháng", "BĐH nhập tổng cộng và tổng trừ theo từng ban. Ngày ghi nhận là ngày cập nhật gần nhất."],
+      ["Điểm theo ban", "Nhập tổng theo tháng", "Tổng điểm cộng theo từng ban. Ngày ghi nhận là ngày cập nhật gần nhất."],
       ...criteria.map(criterion => [
         criterion.label,
         criterion.pointsPerOccurrence,

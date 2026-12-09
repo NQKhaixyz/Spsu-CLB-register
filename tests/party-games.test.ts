@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub, type Member } from "../lib/club";
+import { pendingCreditEntries } from "../lib/credit-history";
+import { creditWalletBalance } from "../lib/games";
 import { gameLobbyView } from "../lib/game-lobby";
 import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import { applyPartyCommand, parsePartyCommand, partyView, settlePartyRooms, type PartyCommand } from "../lib/party-games";
@@ -8,12 +10,12 @@ import { partyBotId, type PartyGame } from "../lib/party-game-info";
 
 const now = Date.parse("2026-12-09T20:00:00+07:00");
 
-function fixture(game: PartyGame, count: number) {
+function fixture(game: PartyGame, count: number, stake = 0) {
   const club = createClub("site-owner");
   const ids = ["alfa", "beta", "charlie", "delta", "outsider"];
   club.members = ids.map(id => ({ id, role: "member", name: id, studentId: id, userId: "qa-" + id,
     active: true, joined: "2026-09-01", availability: [], extraDuties: false } satisfies Member));
-  const roomId = applyPartyCommand(club, game, ids[0], { action: "create" }, now, () => 0);
+  const roomId = applyPartyCommand(club, game, ids[0], { action: "create", stake }, now, () => 0);
   assert.ok(roomId);
   const act = (id: string, command: PartyCommand, at = now + 1) => applyPartyCommand(club, game, id, command, at, () => 0);
   for (const id of ids.slice(1, count)) act(id, { action: "join", roomId });
@@ -150,6 +152,61 @@ test("Nối từ checks the two-syllable dictionary, rotates turns, and resolves
   assert.equal(round.turn, ids[1]);
   assert.equal(settlePartyRooms(club, room.deadline!), true);
   assert.deepEqual(view(ids[0]).room?.result?.winners, [ids[0]]);
+});
+
+test("Nối từ accepts common phrases missing from the base dictionary and the alternate hoa hòe spelling", () => {
+  for (const [source, answer, expected] of [
+    ["bông hoa", "hoa hòe", "hoa hòe"],
+    ["bông hoa", "HOA HOÈ", "hoa hòe"],
+    ["với nhau", "nhau thai", "nhau thai"],
+  ]) {
+    const { ids, room, start, move } = fixture("noi-tu", 2);
+    start();
+    assert.ok(room.round?.kind === "noi-tu");
+    room.round.chain[0].phrase = source;
+    move(ids[0], "word", answer);
+    assert.equal(room.round.chain.at(-1)?.phrase, expected);
+  }
+});
+
+test("A Nối từ stake debits both players at start and pays or refunds the pot exactly once", () => {
+  const stake = 50;
+  const { club, ids: [host, guest, outsider], room, roomId, act, view, start } = fixture("noi-tu", 2, stake);
+  assert.equal(view(outsider).open[0].stake, stake);
+  assert.equal(gameLobbyView(club, outsider, 1, now).rooms[0].stake, stake);
+  const initial = creditWalletBalance(club, host);
+  assert.equal(creditWalletBalance(club, guest), initial);
+  assert.equal(pendingCreditEntries(club.games), undefined);
+  assert.throws(() => parsePartyCommand({ action: "create", stake: -1 }), /Mức cược/);
+  assert.throws(() => parsePartyCommand({ action: "create", stake: 2.5 }), /Mức cược/);
+  assert.throws(() => act(outsider, { action: "create", stake, practice: true }), /Cược hạt dẻ/);
+
+  club.games!.wallets[guest] = { balanceCents: 0, version: 2, spins: [] };
+  assert.throws(start, /không đủ hạt dẻ/);
+  assert.equal(creditWalletBalance(club, host), initial);
+  assert.equal(room.round, undefined);
+  club.games!.wallets[guest].balanceCents = initial;
+  start();
+  assert.equal(creditWalletBalance(club, host), initial - 5_000);
+  assert.equal(creditWalletBalance(club, guest), initial - 5_000);
+  assert.equal(view(host).room?.potCents, 10_000);
+
+  const deadline = room.deadline!;
+  settlePartyRooms(club, deadline);
+  assert.equal(creditWalletBalance(club, host), initial - 5_000);
+  assert.equal(creditWalletBalance(club, guest), initial + 5_000);
+  assert.deepEqual(view(guest).room?.result?.wager, { potCents: 10_000, refunded: false });
+  assert.equal(settlePartyRooms(club, deadline + 1), false);
+  assert.deepEqual(pendingCreditEntries(club.games)?.map(({ kind, changeCents }) => [kind, changeCents]),
+    [["noiTu", -5_000], ["noiTu", -5_000], ["noiTu", 10_000]]);
+
+  act(host, { action: "rematch", roomId }, deadline + 2);
+  act(host, { action: "start", roomId }, deadline + 3);
+  for (const player of club.members.filter(member => [host, guest].includes(member.id))) player.active = false;
+  settlePartyRooms(club, deadline + 4);
+  assert.equal(creditWalletBalance(club, host), initial - 5_000);
+  assert.equal(creditWalletBalance(club, guest), initial + 5_000);
+  assert.equal(club.games?.partyRooms?.length, 0);
 });
 
 test("Mèo săn cá keeps its deck private and rejects a repeated draw for the same step", () => {

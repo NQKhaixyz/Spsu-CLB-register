@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   ArrowRightLeft,
+  Building2,
   Dices,
   Disc3,
   Grid3X3,
@@ -28,6 +29,7 @@ import { useGameTheme } from "./game-theme";
 export type GameNavTab =
   | "games"
   | "tien-len"
+  | "nhip-pho"
   | "co-ca-ngua"
   | "mystery-box"
   | "xo"
@@ -43,6 +45,7 @@ const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "
 const playItems: readonly NavItem[] = [
   ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
   { id: "tien-len", label: "Tiến lên", icon: Spade },
+  { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
   { id: "mystery-box", label: "Hộp bí ẩn 3D", icon: Disc3 },
   { id: "xo", label: "Cờ caro", icon: Grid3X3 },

@@ -1,6 +1,6 @@
 export const gameplayEnabled = true;
 
-const retiredGames = ["nhip-pho", "coinflip", "wheel", "plinko", "off", "blackjack", "baccarat"] as const;
+const retiredGames = ["meo-san-ca", "coinflip", "wheel", "plinko", "off", "blackjack", "baccarat"] as const;
 type RetiredGame = (typeof retiredGames)[number];
 const retiredGameIds: ReadonlySet<string> = new Set(retiredGames);
 

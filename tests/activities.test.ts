@@ -88,7 +88,8 @@ test("Monthly totals are independent for each committee and preserve the last ed
   assert.equal(monthlyPointsFor(club, member.id, month, "add", "tt").points, 0.5);
   save("add", 2, "Cộng ban theo tháng", "monthly-committee-add");
   save("deduct", 0.75, "Trừ ban theo tháng", "monthly-committee-deduct");
-  assert.deepEqual(scoreFor(club, member.id, month).committeePoints, { cm: 0.5, tt: 1.25 });
+  assert.deepEqual(scoreFor(club, member.id, month).committeePoints, { cm: 0.5, tt: 2 });
+  assert.equal(scoreFor(club, member.id, month).activityPoints.deduction, -0.75);
   const original = monthlyPointsFor(club, member.id, month, "add", "tt").statement;
   t.mock.timers.setTime(Date.parse("2026-12-10T12:30:00+07:00"));
   save("add", 1.25, "Đã sửa tổng điểm ban", "monthly-committee-edit");
@@ -136,9 +137,9 @@ test("A monthly criterion total replaces dated counts while deductions use commo
   const score = scoreFor(club, member.id, month);
   assert.equal(score.activityCounts.initiative, 4);
   assert.equal(score.activityPoints.initiative, 4 * activityRate(club, "initiative", legacy.date));
-  assert.equal(score.activityPoints.deduction, -0.5);
+  assert.equal(score.activityPoints.deduction, -0.75);
   assert.equal(score.activityPoints.special, 0.75);
-  assert.equal(score.committeePoints?.sk, 0);
+  assert.equal(score.committeePoints?.sk, 0.25);
   assert.equal(score.criterionCounts[criterion.id], 3);
   assert.equal(score.criterionPoints[criterion.id], 0.75);
   assert.equal(weeklyScoreFor(club, member.id, weekId(legacy.date)).activityCounts.initiative, 2);
@@ -1117,7 +1118,7 @@ test("A direct confirmation reuses a pending registration and leaves its existin
   assert.equal(proof.canReview, false);
   applyAction(c, admin, "reviewActivity", { id: row.id, confirmed: false, reason: "Nhầm người",
     previousResult: resultVersion(c, event.id, row.memberId) });
-  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, event.endDate >= "2026-12" ? -1 : 0);
+  assert.equal(weeklyScoreFor(c, row.memberId, row.week).activityTotal, event.endDate.startsWith("2026-12") && event.endDate < "2026-12-09" ? -1 : 0);
   assert.throws(() => applyAction(c, admin, "addEventParticipant", args), /thay đổi/);
 });
 
@@ -1264,7 +1265,7 @@ test("One registration per member/event, approved once at event points, ignoring
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);assert.equal(scoreFor(c,"a2",today().slice(0,7)).points,0);
  const correction={id:r.id,confirmed:false,previousResult:resultVersion(c,"event-test-1","a1")};
  assert.throws(()=>applyAction(c,admin,"reviewActivity",correction),/lý do/);
- applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,today() >= "2026-12" ? -1 : 0);
+ applyAction(c,admin,"reviewActivity",{...correction,reason:"Điều chỉnh kết quả"});assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,today().startsWith("2026-12") && today() < "2026-12-09" ? -1 : 0);
  applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true,reason:"Xác nhận lại",previousResult:resultVersion(c,"event-test-1","a1")});
  assert.equal(scoreFor(c,"a1",today().slice(0,7)).points,6);
 });
@@ -1284,6 +1285,32 @@ test("Only the owner can withdraw a pending registration; the row and its proof 
  assert.equal(fresh.evidence,undefined);
  assert.throws(()=>applyAction(c,user,"registerEvent",{eventId:"missing"}),/Không tìm thấy/);
  c.members[1].needsStudentId=true;assert.throws(()=>register(c),/MSSV/);
+});
+test("New events close pending results at zero and only deduct for an explicit absence", t => {
+  const day = "2026-12-09";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(day + "T18:30:00+07:00") });
+  const club = fixture();
+  const schedule = { ...eventData("new-event-close", 1, day, day), startTime: "18:00", endTime: "19:00" };
+  const event = createEvent(club, schedule);
+  const pending = register(club, event.id);
+  const absent = register(club, event.id, { ...user, userId: "other-activity" });
+
+  applyAction(club, admin, "setEventAttendanceDetails", { id: absent.id, absenceRounds: 1,
+    previousResult: resultVersion(club, event.id, absent.memberId), reason: "Đã xác nhận vắng" });
+  assert.equal(registrationStatusLabel(absent), "Vắng");
+  assert.equal(eventAbsenceDeduction(club, event.id, absent.memberId)?.points, 1);
+  assert.equal(settleEndedEventRegistrations(club, eventEndsAt(event) - 1), false);
+  t.mock.timers.setTime(eventEndsAt(event));
+  assert.equal(settleEndedEventRegistrations(club), true);
+  assert.equal(settleEndedEventRegistrations(club), false);
+  assert.equal(registrationStatusLabel(pending), "Không duyệt · 0 điểm");
+  assert.equal(scoreFor(club, pending.memberId, day.slice(0, 7)).activityTotal, 0);
+  assert.equal(scoreFor(club, absent.memberId, day.slice(0, 7)).activityTotal, -1);
+
+  applyAction(club, admin, "reviewActivity", { id: absent.id, confirmed: false,
+    previousResult: resultVersion(club, event.id, absent.memberId), reason: "Đổi kết quả duyệt" });
+  assert.equal(registrationStatusLabel(absent), "Không duyệt · 0 điểm");
+  assert.equal(eventAbsenceDeduction(club, event.id, absent.memberId), undefined);
 });
 test("Withdrawal removes just the pending rounds and clears legacy withdrawn registrations", () => {
   const club = fixture();
@@ -1990,14 +2017,14 @@ test("Committee scoring allows any active committee and preserves safe edits, au
   assert.equal(club.pointDeductions!.length, 2);
   assert.throws(() => applyAction(club, admin, "deductPoints", { ...deduction, committee: "cm" }), /nội dung khác/);
   const before = weeklyScoreFor(club, member.id, week);
-  assert.deepEqual(before.committeePoints, { tt: 1, cm: 1.5 });
-  assert.equal(before.activityPoints.committee, 2.5);
-  assert.equal(before.activityPoints.deduction, -0.25);
+  assert.deepEqual(before.committeePoints, { tt: 1.5, cm: 1.5 });
+  assert.equal(before.activityPoints.committee, 3);
+  assert.equal(before.activityPoints.deduction, -0.75);
   const notice = workspaceNotificationsFor(club, member.id, Date.now()).findLast(item =>
     item.kind === "score" && item.changes?.some(change => change.reason === deduction.reason));
   assert.equal(notice?.kind, "score");
   if (notice?.kind === "score") assert.deepEqual(notice.changes?.map(change => [change.category, change.detail, change.change]),
-    [["Điểm theo ban", "Truyền thông", -0.5]]);
+    [["Điểm trừ", "Truyền thông", -0.5]]);
 
   const correction = { ...deduction, id: "committee-deduction-edited", replacesId: deduction.id, points: 0.75, time: "09:15", reason: "Sửa số điểm trừ" };
   applyAction(club, admin, "deductPoints", correction);
@@ -2009,9 +2036,9 @@ test("Committee scoring allows any active committee and preserves safe edits, au
   assert.ok(original.cancelledAt);
   assert.equal(club.pointDeductions!.at(-1)?.time, "09:15");
   const score = scoreFor(club, member.id, "2026-12");
-  assert.deepEqual(score.committeePoints, { tt: 0.75, cm: 1.5 });
+  assert.deepEqual(score.committeePoints, { tt: 1.5, cm: 1.5 });
   assert.deepEqual(monthlyScoreboard(club, "2026-12").find(row => row.memberId === member.id)?.committeePoints, score.committeePoints);
-  assert.equal(score.activityPoints.deduction, -0.25);
+  assert.equal(score.activityPoints.deduction, -1);
   assert.equal(score.points, 2);
 
   const book = new ExcelJS.Workbook();
@@ -2019,9 +2046,9 @@ test("Committee scoring allows any active committee and preserves safe edits, au
   const summary = book.getWorksheet("Điểm")!;
   const headings = summary.getRow(3).values as string[];
   const cell = (label: string) => summary.getCell(4, headings.indexOf(label)).value;
-  assert.equal(cell("Điểm ban Truyền thông"), 0.75);
+  assert.equal(cell("Điểm ban Truyền thông"), 1.5);
   assert.equal(cell("Điểm ban Chuyên môn"), 1.5);
-  assert.equal(cell("Điểm trừ"), 0.25);
+  assert.equal(cell("Điểm trừ"), 1);
   assert.match(String(cell("Lý do")), /Truyền thông · -0.75 · Sửa số điểm trừ/);
   assert.doesNotMatch(String(cell("Lý do")), /Bàn giao trễ/);
 

@@ -2,13 +2,14 @@ import type { Club } from "./club";
 import { gamesView, xoSize } from "./games";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
+import { cityView } from "./nhip-pho";
 import { tienLenVariantName, tienLenView } from "./tien-len";
 import { partyLobbyRooms } from "./party-games";
 import type { PartyGame } from "./party-game-info";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "co-ca-ngua" | "tien-len" | "xo" | "mystery-box" | PartyGame;
+  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "xo" | "mystery-box" | PartyGame;
   name: string;
   count: number;
   capacity: number;
@@ -25,6 +26,23 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
   const memberNames = new Map(club.members.map(member => [member.id, member.name]));
   const nameFor = (id: string) => memberNames.get(id) ?? "Thành viên";
   const rooms: GameLobbyRoom[] = [];
+
+  const city = cityView(club.cityGame, memberId, now);
+  const cityRoom = city.room;
+  if (cityRoom && cityRoom.phase.kind !== "finished") {
+    rooms.push({ id: cityRoom.id, game: "nhip-pho", name: nameFor(cityRoom.host),
+      count: cityRoom.players.filter(player => !player.out).length, capacity: cityRoom.seats,
+      status: cityRoom.phase.kind === "waiting" ? "waiting" : "playing", member: true,
+      ...(cityRoom.stake && cityRoom.stake > 0 ? { stake: cityRoom.stake } : {}),
+      meta: `Mã ${cityRoom.id}` });
+  }
+  for (const room of city.open) {
+    if (room.id === cityRoom?.id) continue;
+    rooms.push({ id: room.id, game: "nhip-pho", name: room.host || "Thành viên", count: room.count,
+      capacity: room.seats, status: "waiting", member: false,
+      ...(room.stake && room.stake > 0 ? { stake: room.stake } : {}),
+      meta: `Mã ${room.id}` });
+  }
 
   const ludo = ludoView(club.games?.ludoRooms, memberId, now);
   const ludoRoom = ludo.room;
