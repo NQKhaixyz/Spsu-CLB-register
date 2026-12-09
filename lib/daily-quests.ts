@@ -1,8 +1,11 @@
+import { isRetiredGame } from "./games-availability";
+
 export const DAILY_QUEST_MAX_CREDITS = 2_000;
 export const DAILY_QUEST_MAX_CENTS = DAILY_QUEST_MAX_CREDITS * 100;
 export const DAILY_GAME_QUEST_COUNT = 5;
 const rotatingGameQuestsFrom = "2026-12-07";
 const fullQuestRewardsFrom = "2026-12-08";
+const retiredGamesFrom = "2026-12-09";
 
 export const DAILY_QUEST_GAMES = [
   "tien-len",
@@ -243,7 +246,7 @@ const CHAT_VARIANTS: readonly Variant[] = [
   { title: "Tiếng nói Muôn Màu", description: "Gửi 3 tin nhắn giao lưu ở Chat", target: 3 },
 ];
 
-export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
+export function dailyQuestsForDay(day: string, stored?: StoredDailyQuestState): DailyQuestDefinition[] {
   const seed = hashDay(day);
   const quests: DailyQuestDefinition[] = GAME_QUEST_TEMPLATES.map((tpl, idx) => {
     const pick = tpl.variants[(seed + idx) % tpl.variants.length];
@@ -264,8 +267,19 @@ export function dailyQuestsForDay(day: string): DailyQuestDefinition[] {
   // Keep the original set for historical challenge scoring. Rotate five games each new day.
   if (day >= rotatingGameQuestsFrom) {
     const elapsed = (Date.parse(day) - Date.parse(rotatingGameQuestsFrom)) / DAY_MS;
-    const start = (elapsed * DAILY_GAME_QUEST_COUNT) % quests.length;
-    const selected = [...quests.slice(start), ...quests.slice(0, start)].slice(0, DAILY_GAME_QUEST_COUNT);
+    const pool = day > retiredGamesFrom ? quests.filter(quest => !isRetiredGame(quest.game)) : quests;
+    const start = (elapsed * DAILY_GAME_QUEST_COUNT) % pool.length;
+    const ordered = [...pool.slice(start), ...pool.slice(0, start)];
+    let selected = ordered.slice(0, DAILY_GAME_QUEST_COUNT);
+    if (day === retiredGamesFrom) {
+      const today = stored?.day === day ? stored : undefined;
+      // Keep completed or claimed tasks on the day the catalog changes.
+      selected = [
+        ...selected.filter(quest => !isRetiredGame(quest.game) || today?.claimedIds.includes(quest.id) ||
+          (today?.counts[quest.metric] ?? 0) >= quest.target),
+        ...ordered.slice(DAILY_GAME_QUEST_COUNT).filter(quest => !isRetiredGame(quest.game)),
+      ].slice(0, DAILY_GAME_QUEST_COUNT);
+    }
     return day < fullQuestRewardsFrom ? selected : selected.map(quest => ({
       ...quest, rewardCredits: DAILY_QUEST_MAX_CREDITS / DAILY_GAME_QUEST_COUNT,
     }));
@@ -362,7 +376,7 @@ export function buildDailyQuestsView(
 ): DailyQuestsView {
   const day = vietnamDayKey(now);
   const active = stored && stored.day === day ? stored : undefined;
-  const defs = dailyQuestsForDay(day);
+  const defs = dailyQuestsForDay(day, active);
   const playedGames = active ? active.playedGames.filter((g): g is DailyQuestGame => validGames.has(g)) : [];
   const claimedSet = new Set(active?.claimedIds ?? []);
   const earnedCents = Math.min(DAILY_QUEST_MAX_CENTS, Math.max(0, active?.claimedCents ?? 0));
@@ -406,7 +420,7 @@ export function buildDailyQuestsView(
     completedCount: quests.filter(q => q.completed).length,
     totalCount: quests.length,
     playedGames,
-    allGames: DAILY_QUEST_GAMES,
+    allGames: day >= retiredGamesFrom ? DAILY_QUEST_GAMES.filter(game => !isRetiredGame(game)) : DAILY_QUEST_GAMES,
     quests,
     canClaim,
   };
@@ -418,7 +432,7 @@ function questProgress(stored: StoredDailyQuestState | undefined, metric: DailyQ
 
 export function allDailyQuestsCompleted(stored: StoredDailyQuestState) {
   const playedGameCount = stored.playedGames.filter(game => validGames.has(game)).length;
-  return dailyQuestsForDay(stored.day).every(quest => questProgress(stored, quest.metric, playedGameCount) >= quest.target);
+  return dailyQuestsForDay(stored.day, stored).every(quest => questProgress(stored, quest.metric, playedGameCount) >= quest.target);
 }
 
 export function parseDailyQuestCommand(body: unknown): DailyQuestCommand {

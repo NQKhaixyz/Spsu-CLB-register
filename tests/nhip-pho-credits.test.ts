@@ -4,7 +4,7 @@ import { createClub, type Member } from "../lib/club";
 import { clearPendingCreditEntries, pendingCreditEntries } from "../lib/credit-history";
 import {
   adjustGameCredits, applyCityCreditsCommand, awardGameCredits, cityCreditsView, creditLoanStatus,
-  creditWalletBalance, dropMemberFromGames, gamesView, settleExpiredCityRooms, tickCityCreditsRoom,
+  closeCityCreditRooms, creditWalletBalance, dropMemberFromGames, gamesView, settleExpiredCityRooms, tickCityCreditsRoom,
 } from "../lib/games";
 import { cityRank, parseCityCommand, type CityCommand, type CityRoom } from "../lib/nhip-pho";
 import { cityRounds } from "../lib/nhip-pho-board";
@@ -301,6 +301,25 @@ test("Bankrupt, debt timeout and repeated ticks settle wagered Phố Mèo exactl
   assert.equal(r2.settlement?.winnerId, t.guest.id);
   assert.equal(t.balance(t.guest), openingBalance + 20_000);
   assert.equal(t.balance(t.host), openingBalance - 20_000);
+});
+
+test("Retiring Phố Mèo closes waiting rooms and returns each running room's stakes once", () => {
+  const t = fixture();
+  const playing = t.create({ stake: 100 });
+  t.join();
+  t.move(t.host, { kind: "start" });
+  const waiting = t.create({ member: t.third, stake: 100 });
+  assert.equal(t.balance(t.host), openingBalance - 10_000);
+  assert.equal(t.balance(t.guest), openingBalance - 10_000);
+  clearPendingCreditEntries(t.club.games);
+
+  assert.equal(closeCityCreditRooms(t.club, t.now()), true);
+  assert.equal(closeCityCreditRooms(t.club, t.now() + 1), false);
+  assert.equal(playing.phase.kind, "finished");
+  assert.equal(playing.settlement?.refunded, true);
+  assert.equal(waiting.phase.kind, "finished");
+  assert.deepEqual([t.balance(t.host), t.balance(t.guest), t.balance(t.third)], Array(3).fill(openingBalance));
+  assert.equal(pendingCreditEntries(t.club.games)?.filter(entry => entry.changeCents === 10_000).length, 2);
 });
 
 test("Expired 24h wagered Phố Mèo rooms and erased players refund stakes once and reserve headroom", () => {

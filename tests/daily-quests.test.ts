@@ -15,6 +15,7 @@ import {
   dailyQuestsForDay,
   nextVietnamMidnightMs,
   parseDailyQuestCommand,
+  type StoredDailyQuestState,
   vietnamDayKey,
 } from "../lib/daily-quests";
 import { findTienLenHint } from "../lib/tien-len";
@@ -163,6 +164,22 @@ test("Five game quests rotate daily from Vietnam midnight after the December cha
     for (const quest of quests) gamesSeen.add(quest.game);
   }
   assert.deepEqual(gamesSeen, new Set(DAILY_QUEST_GAMES));
+});
+
+test("The catalog change replaces unfinished tasks in retired games and preserves completed tasks for the current day", () => {
+  const day = "2026-12-09";
+  const active = dailyQuestsForDay(day);
+  assert.equal(active.length, 5);
+  assert.ok(active.every(quest => !["nhip-pho", "coinflip", "wheel"].includes(quest.game)));
+
+  const stored: StoredDailyQuestState = {
+    day, counts: { "nhip-pho": 4 }, playedGames: ["nhip-pho"], claimedIds: [], claimedCents: 0,
+  };
+  const completed = dailyQuestsForDay(day, stored);
+  assert.equal(completed.length, 5);
+  assert.ok(completed.some(quest => quest.id === "nhip-pho-roll"));
+  assert.equal(completed.reduce((sum, quest) => sum + quest.rewardCredits, 0), 2_000);
+  assert.ok(!dailyQuestsForDay("2026-12-10", stored).some(quest => quest.game === "nhip-pho"));
 });
 
 test("Five daily quests can earn 2,000 credits and top up rewards already claimed today", () => {

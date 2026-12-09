@@ -19,8 +19,8 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
     updatedAt: now, deadline: now + 30_000, holdings: {}, decks: { news: [2], neighbors: [1] }, log: ["Private log"],
   });
   club.cityGame = { rooms: [
-    cityRoom("WAIT22", "host"),
-    cityRoom("PLAY22", "guest", "roll"),
+    { ...cityRoom("WAIT22", "host"), stake: 150 },
+    { ...cityRoom("PLAY22", "guest", "roll"), stake: 250 },
     { ...cityRoom("STALE2", "host"), updatedAt: now - 25 * 60 * 60_000 },
   ] };
   club.games = {
@@ -41,25 +41,13 @@ test("Game lobby shows only joinable, visible live and still-open tables with th
   const lobby = gameLobbyView(club, "viewer", 5, now);
   assert.equal(lobby.balanceCents, 123_400);
   assert.deepEqual(lobby.rooms, [
-    { id: "WAIT22", game: "nhip-pho", name: "Host", status: "waiting", count: 1, capacity: 2, member: false, meta: "Mã WAIT22" },
     { id: "between-blackjack-rounds", game: "blackjack", name: "Guest", status: "waiting", count: 2, capacity: 6, member: true, meta: "Ván 2" },
     { id: "playing-blackjack", game: "blackjack", name: "Host", status: "playing", count: 1, capacity: 6, member: false, meta: "Ván 3" },
     { id: "waiting-xo", game: "xo", name: "Viewer", status: "waiting", count: 1, capacity: 2, member: true, stake: 34, meta: "3 × 3" },
   ]);
   const other = gameLobbyView(club, "guest", 5, now);
-  assert.ok(other.rooms.some(room => room.id === "PLAY22" && room.member && room.status === "playing"));
+  assert.ok(!other.rooms.some(room => room.id === "WAIT22" || room.id === "PLAY22"));
   assert.ok(other.rooms.some(room => room.id === "playing-xo" && room.member && room.count === 2));
-
-  // Wagered Phố Mèo rooms expose their stake while free rooms omit it
-  club.cityGame.rooms.unshift(
-    { ...cityRoom("WAGR22", "host"), stake: 150 },
-    { ...cityRoom("WAGP22", "guest", "roll"), stake: 250 },
-  );
-  const wagerLobby = gameLobbyView(club, "viewer", 6, now);
-  assert.equal(wagerLobby.rooms.find(room => room.id === "WAGR22")?.stake, 150);
-  assert.equal(wagerLobby.rooms.find(room => room.id === "WAIT22")?.stake, undefined);
-  const guestWagerLobby = gameLobbyView(club, "guest", 6, now);
-  assert.equal(guestWagerLobby.rooms.find(room => room.id === "WAGP22")?.stake, 250);
 
   // Live 24/7 Baccarat table appears in lobby once initialized, showing active bettor count and membership
   club.games.baccaratTable = {

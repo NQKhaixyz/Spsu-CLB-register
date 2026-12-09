@@ -20,7 +20,7 @@ import {
   type MysteryCommand, type MysteryDraw, type MysteryFunds, type MysteryRoom, type MysteryRoomView, type MysteryView,
 } from "./mystery-box";
 import {
-  applyCityCommand, CITY_MAX_STAKE, cityRandom, cityRoomFor, cityView, removeCityMember, tickCityRoom, tickWageredCityRooms,
+  applyCityCommand, CITY_MAX_STAKE, cityRandom, cityRoomFor, cityView, closeCityRooms, removeCityMember, tickCityRoom, tickWageredCityRooms,
   type CityCommand, type CityFunds, type CityIdentity, type CityState, type CityView,
 } from "./nhip-pho";
 import {
@@ -1415,6 +1415,10 @@ export function tickCityCreditsRoom(club: Club, memberId: string, now: number, r
 
 export function settleExpiredCityRooms(club: Club, now: number, random?: (max: number) => number) {
   return tickWageredCityRooms(club.cityGame, cityCreditEligibleIds(club), now, cityFunds(club, now), random ?? cityRandom);
+}
+
+export function closeCityCreditRooms(club: Club, now: number) {
+  return closeCityRooms(club.cityGame, now, cityFunds(club, now));
 }
 
 export function cityCreditsView(club: Club, memberId: string, now: number): CityCreditsView {

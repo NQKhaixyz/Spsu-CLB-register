@@ -468,6 +468,19 @@ export function tickCityRoom(
   return changed;
 }
 
+export function closeCityRooms(state: CityState | undefined, now: number, funds: CityFunds) {
+  let changed = false;
+  for (const room of state?.rooms ?? []) {
+    if (room.phase.kind === "finished") continue;
+    room.phase = { kind: "finished" };
+    addLog(room, "Phố Mèo đã đóng");
+    settleRoom(room, funds, true);
+    mark(room, now);
+    changed = true;
+  }
+  return changed;
+}
+
 export function tickWageredCityRooms(
   state: CityState | undefined, available: ReadonlySet<string>, now: number, funds: CityFunds, random: Draw = cityRandom,
 ) {

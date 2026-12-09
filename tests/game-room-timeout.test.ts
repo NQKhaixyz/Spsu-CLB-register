@@ -115,7 +115,7 @@ test("Idle rooms in games that collect stakes at start close without changing wa
   applyMysteryBoxCommand(club, host.id, { kind: "create", requestId: crypto.randomUUID(), traps: 2, stake: 20 }, openedAt);
 
   assert.deepEqual(gameLobbyView(club, viewer.id, 0, closesAt - 1).rooms.map(room => room.game).sort(),
-    ["co-ca-ngua", "mystery-box", "nhip-pho", "tien-len"]);
+    ["co-ca-ngua", "mystery-box", "tien-len"]);
   assert.deepEqual(gameLobbyView(club, viewer.id, 0, closesAt).rooms, []);
   for (const settle of [settleExpiredCityRooms, settleExpiredLudoRooms, settleExpiredTienLenRooms, settleExpiredMysteryTurns]) {
     assert.equal(settle(club, closesAt - 1), false);

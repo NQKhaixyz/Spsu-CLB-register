@@ -23,6 +23,7 @@ import {
 } from "../lib/daily-quests";
 import { dateLabel } from "../lib/club";
 import { formatCredits } from "../lib/games";
+import { isRetiredGame } from "../lib/games-availability";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
 import { Button } from "./ui";
@@ -37,7 +38,7 @@ const gameLabels: Record<DailyQuestGame, string> = {
   baccarat: "Baccarat",
   blackjack: "Xì dách",
   "mystery-box": "Hộp bí ẩn 3D",
-  xo: "Cờ XO",
+  xo: "Cờ caro",
   coinflip: "Tung xu",
   wheel: "Vòng quay",
 };
@@ -377,6 +378,8 @@ export default function DailyQuestsPanel({
                             "Đã đủ 9 trò!"
                           )}
                         </Button>
+                      ) : isRetiredGame(quest.game) ? (
+                        <span className="dq-claimed-pill"><CheckCircle2 size={14} aria-hidden="true" /> Đã hoàn thành</span>
                       ) : (
                         <Button
                           variant="secondary"

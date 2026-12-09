@@ -43,13 +43,13 @@ import { FeedbackPage, type EditFeedback, type FeedbackConversationActions, type
 import WorkspaceNotifications, { NotificationDetail, notificationClock, notificationCopy } from "./feedback-notifications";
 import { DirectNoticeComposer } from "./direct-notice-composer";
 import GamesPage from "./games";
-import GameLobby, { gameWorldName } from "./game-lobby";
+import GameLobby, { CardGameLobby, gameWorldName } from "./game-lobby";
 import GameTopBar, { type GameNavTab } from "./game-topbar";
-import { isPartyGame, partyGameIds, type PartyGame } from "../lib/party-game-info";
+import { isPartyGame, partyGameIds } from "../lib/party-game-info";
 import GameChat from "./game-chat";
 import { useGameTheme } from "./game-theme";
 import CreditExchange from "./credit-exchange";
-import { gameplayEnabled } from "../lib/games-availability";
+import { cardGameIds, gameplayEnabled, isRetiredGame } from "../lib/games-availability";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
 import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-notifications";
@@ -183,25 +183,10 @@ type Tab =
   | "bulletinArchive"
   | "links"
   | "feedback"
-  | "games"
-  | "coinflip"
-  | "blackjack"
-  | "baccarat"
-  | "tien-len"
-  | "nhip-pho"
-  | "co-ca-ngua"
-  | "mystery-box"
-  | PartyGame
-  | "exchange"
-  | "creditLoans"
-  | "creditItems"
-  | "xo"
-  | "wheel"
-  | "plinko"
+  | GameNavTab
   | "members"
   | "reports"
   | "semesterScores"
-  | "creditsRank"
   | "settings"
   | "preferences"
   | "personal";
@@ -220,14 +205,12 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "coinflip", "blackjack", "baccarat", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "wheel", "plinko", ...partyGameIds,
+const gameTabs: readonly Tab[] = ["games", "bai-tay", ...cardGameIds, "co-ca-ngua", "mystery-box", "xo", ...partyGameIds,
   "exchange", "creditLoans", "creditItems", "creditsRank"];
-const NhipPho = lazy(() => import("./nhip-pho"));
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const Baccarat = lazy(() => import("./baccarat"));
 const TienLen = lazy(() => import("./tien-len"));
 const MysteryBox = lazy(() => import("./mystery-box"));
-const Plinko = lazy(() => import("./plinko"));
 const PartyGamePage = lazy(() => import("./party-game-page"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -384,17 +367,21 @@ export default function Workspace() {
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const id = query.get("tin");
-    const game = gameTabs.find(item => item === query.get("game"));
+    const requestedGame = query.get("game");
+    const retiredLink = isRetiredGame(requestedGame);
+    const game = retiredLink ? "games" : gameTabs.find(item => item === requestedGame);
     if (isBulletinId(id)) {
       setLinkedBulletin(id);
       setTab("bulletin");
     } else if (game && (gameplayEnabled || game === "creditLoans")) {
       setTab(game);
-      if (gameplayEnabled) setFocusGameRoom(query.get("room") ?? undefined);
+      if (gameplayEnabled && !retiredLink) setFocusGameRoom(query.get("room") ?? undefined);
     }
-    if (!gameplayEnabled && query.has("game")) {
+    if (requestedGame && (!gameplayEnabled || retiredLink)) {
       const url = new URL(window.location.href);
-      for (const key of ["game", "room", "phong"]) url.searchParams.delete(key);
+      if (gameplayEnabled) url.searchParams.set("game", "games");
+      else url.searchParams.delete("game");
+      for (const key of ["room", "phong"]) url.searchParams.delete(key);
       window.history.replaceState(window.history.state, "", url);
     }
   }, []);
@@ -3595,11 +3582,13 @@ export default function Workspace() {
               )}
               {activeTab === "games" ? (
                 <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
+              ) : activeTab === "bai-tay" ? (
+                <CardGameLobby onOpen={go} />
               ) : isPartyGame(activeTab) ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở trò chơi</p>}>
                   <PartyGamePage key={me.id + activeTab} game={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
-              ) : activeTab === "coinflip" || activeTab === "blackjack" || activeTab === "xo" || activeTab === "wheel" ? (
+              ) : activeTab === "blackjack" || activeTab === "xo" ? (
                 <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
               ) : activeTab === "baccarat" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Baccarat Cánh Cụt &amp; Sóc Nâu</p>}>
@@ -3609,10 +3598,6 @@ export default function Workspace() {
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở bàn Tiến Lên Miền Nam</p>}>
                   <TienLen key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
-              ) : activeTab === "nhip-pho" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Phố Mèo Tỷ Phú</p>}>
-                  <NhipPho key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
-                </Suspense>
               ) : activeTab === "co-ca-ngua" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Cờ Cá Ngựa Cute</p>}>
                   <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
@@ -3620,10 +3605,6 @@ export default function Workspace() {
               ) : activeTab === "mystery-box" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Hộp bí ẩn 3D</p>}>
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
-                </Suspense>
-              ) : activeTab === "plinko" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Plinko hạt dẻ 3D</p>}>
-                  <Plinko key={me.id} />
                 </Suspense>
               ) : activeTab === "exchange" ? (
                 <CreditExchange key={me.id} onExchanged={() => { void load(); }} onOpenLoans={() => go("creditLoans")} />
