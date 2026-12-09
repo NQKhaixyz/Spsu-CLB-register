@@ -4414,7 +4414,7 @@ td {
   border-top: 1px solid var(--line);
 }
 .point-entry-members > li > div { min-width: 0; overflow-wrap: anywhere; }
-.point-entry-members .btn { flex: none; }
+.point-entry-members > li > .member-point-actions { flex: none; margin-top: 0; }
 
 .member-point-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .member-point-actions .btn { padding: 7px 10px; font-size: 13px; }

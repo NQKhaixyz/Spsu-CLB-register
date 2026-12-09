@@ -18,20 +18,30 @@
   font-size: .875rem;
 }
 .semester-score-filters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 14rem));
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
   gap: 10px 14px;
+}
+.semester-score-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 0 1 min(100%, 29rem);
+  min-width: 0;
+  gap: 14px;
 }
 .semester-score-filters .field { margin: 0; min-width: 0; }
 .semester-score-filters select { min-width: 0; width: 100%; }
 .semester-score-actions {
-  grid-column: 1 / -1;
   display: flex;
-  gap: 10px 14px;
+  gap: 8px 14px;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
-.semester-score-actions .hint { margin: 0; }
+.semester-score-actions .btn { min-height: 44px; max-width: 100%; white-space: normal; }
+.semester-score-status { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
 .semester-loading { padding: 0 16px; }
 
 .score-rank-number {

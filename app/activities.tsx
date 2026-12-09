@@ -555,14 +555,17 @@ function EventParticipantDialog({ event, rows, scoringOpen, now, tab, setTab, cl
               </div>
             </div>
             <div className="event-approval-actions">
-              {mayChange && <select className="event-result-select" aria-label={`Kết quả · ${label}`} value="" disabled={busy}
-                onChange={change => onReview(row, change.currentTarget.value as ParticipantAction)}>
-                <option value="" disabled>Chỉnh kết quả</option>
-                <option value="decline">{activityStatusLabels.declined}</option>
-                <option value="lateRounds" disabled={!canSetLate}>Đi muộn</option>
-                <option value="absenceRounds" disabled={!canSetAbsence}>Vắng</option>
-                <option value={approve} disabled={!canParticipate}>{activityStatusLabels.confirmed}</option>
-              </select>}
+              {mayChange && <span className="event-result-control">
+                <select className="event-result-select" aria-label={`Kết quả · ${label}`} value="" disabled={busy}
+                  onChange={change => onReview(row, change.currentTarget.value as ParticipantAction)}>
+                  <option value="" disabled>Chỉnh kết quả</option>
+                  <option value="decline">{activityStatusLabels.declined}</option>
+                  <option value="lateRounds" disabled={!canSetLate}>Đi muộn</option>
+                  <option value="absenceRounds" disabled={!canSetAbsence}>Vắng</option>
+                  <option value={approve} disabled={!canParticipate}>{activityStatusLabels.confirmed}</option>
+                </select>
+                <ChevronDown className="event-result-chevron" size={15} aria-hidden="true" />
+              </span>}
               {proofAvailable && <Button className="event-approval-icon" aria-label={`${proofPending ? "Duyệt" : "Xem"} minh chứng · ${label}`}
                 title={proofPending ? "Duyệt minh chứng" : "Xem minh chứng"} variant={proofPending ? "primary" : "secondary"}
                 disabled={busy} onClick={() => onProof(result)}>
@@ -986,13 +989,15 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
     const saved = monthlyPointsFor(club, member.id, month, pointMode, scope);
     const countBased = adding && isRatedPointScope(scope);
     const amount = countBased ? saved.quantity : saved.points;
-    return { ...saved, scope, countBased, operationId: uid(), value: saved.statement || amount > 0 ? formatScore(amount) : "" };
+    return { ...saved, scope, countBased, operationId: uid(), value: saved.hasSaved ? formatScore(amount) : "" };
   };
   const [pointScope, setPointScope] = useState<"common" | "committee" | "personal">("common");
   const [entry, setEntry] = useState<ReturnType<typeof entryFor> | undefined>(() => adding ? undefined : entryFor(""));
   const byCommittee = pointScope === "committee";
   const amount = parseScoreInput(entry?.value);
-  const valid = !!entry && (entry.countBased ? isEventRoundQuantity(amount) : isPointAmount(amount));
+  const clearing = !!entry?.hasSaved && !entry.value.trim();
+  const valid = !!entry && (clearing || (entry.countBased ? isEventRoundQuantity(amount) : isPointAmount(amount)));
+  const clearHint = entry?.hasSaved ? "Để trống rồi lưu để xóa tổng đã nhập." : undefined;
   const recorded = Date.parse(entry?.recordedAt ?? "");
   const recordedAt = Number.isFinite(recorded) ? vietnamInputTime(recorded) : "";
   const builtIn = activeRatedActivities(club).filter(kind => !isPeerSupportBeforeRestoration(club, kind, month + "-01"));
@@ -1002,11 +1007,14 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
   return <form onSubmit={async event => {
     const fields = formData(event);
     if (!entry || !valid || busy) return;
-    const saved = await onAction("saveMonthlyPoints", {
-      memberId: member.id, month, scope: entry.scope, mode: pointMode, reason: fields.reason,
+    const update = clearing ? { clear: true } : {
+      reason: fields.reason,
       ...(entry.countBased ? { quantity: amount } : { points: amount }),
+    };
+    const saved = await onAction("saveMonthlyPoints", {
+      memberId: member.id, month, scope: entry.scope, mode: pointMode, ...update,
       expectedRevision: entry.revision, operationId: entry.operationId,
-    }, adding ? "Đã lưu tổng điểm cộng của tháng" : "Đã lưu tổng điểm trừ của tháng", false);
+    }, clearing ? "Đã xóa tổng điểm đã nhập" : adding ? "Đã lưu tổng điểm cộng của tháng" : "Đã lưu tổng điểm trừ của tháng", false);
     if (saved) onClose();
   }}>
     <Field label="Phạm vi điểm">
@@ -1033,19 +1041,19 @@ function PointAdjustmentForm({ club, member, month, pointMode, busy, onAction, o
       </select>
     </Field>}
     {entry && <>
-      {entry.countBased ? <Field label="Tổng số lượt trong tháng" hint="Điểm tính theo hệ số của tiêu chí đã chọn.">
-        <input name="quantity" type="number" min={0} max={10000} step={1} required value={entry.value}
+      {entry.countBased ? <Field label="Tổng số lượt trong tháng" hint={clearHint ?? "Điểm tính theo hệ số của tiêu chí đã chọn."}>
+        <input name="quantity" type="number" min={0} max={10000} step={1} required={!clearing} value={entry.value}
           onChange={event => setValue(event.currentTarget.value)} />
-      </Field> : <Field label={adding ? "Tổng điểm cộng của tháng" : "Tổng điểm trừ của tháng"} hint="Nhập 0 để đưa tổng về 0.">
-        <ScoreInput name="points" required value={entry.value} onChange={event => setValue(event.currentTarget.value)} />
+      </Field> : <Field label={adding ? "Tổng điểm cộng của tháng" : "Tổng điểm trừ của tháng"} hint={clearHint}>
+        <ScoreInput name="points" required={!clearing} value={entry.value} onChange={event => setValue(event.currentTarget.value)} />
       </Field>}
       {recordedAt && <p className="hint">Cập nhật gần nhất {dateLabel(recordedAt.slice(0, 10), true)} · {recordedAt.slice(11)}</p>}
       <Field label={adding ? "Lý do cộng điểm" : "Lý do trừ điểm"}>
-        <textarea key={entry.scope} name="reason" required={!entry.countBased} minLength={entry.countBased ? undefined : 3}
+        <textarea key={entry.scope} name="reason" required={!clearing && !entry.countBased} minLength={clearing || entry.countBased ? undefined : 3}
           maxLength={500} defaultValue={entry.reason} />
       </Field>
     </>}
-    <FormFooter label={adding ? "Lưu điểm cộng" : "Lưu điểm trừ"} onCancel={onClose} busy={busy} disabled={!valid} />
+    <FormFooter label={clearing ? "Xóa tổng đã nhập" : adding ? "Lưu điểm cộng" : "Lưu điểm trừ"} onCancel={onClose} busy={busy} disabled={!valid} />
   </form>;
 }
 

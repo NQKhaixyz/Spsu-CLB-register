@@ -193,6 +193,57 @@ test("A monthly criterion total replaces dated counts while deductions use commo
   assert.match(JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues()), /Sáng kiến.+10\/12\/2026 12:30/);
 });
 
+test("Clearing monthly points removes the active amount and note without bringing back dated entries", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  const month = "2026-11";
+  const dated = { memberId: member.id, month, date: "2026-11-08", points: .5, reason: "Lý do trước khi ghi tổng" };
+  applyAction(club, admin, "addPoints", { ...dated, id: "clear-dated-addition" });
+  applyAction(club, admin, "deductPoints", { ...dated, id: "clear-dated-deduction" });
+  applyAction(club, admin, "saveManualActivity", { ...dated, kind: "initiative", quantity: 2, note: "Lượt trước khi xóa" });
+
+  const request = (mode: "add" | "deduct", scope: MonthlyPointScope, operationId: string) => ({
+    memberId: member.id, month, mode, scope, operationId,
+    expectedRevision: monthlyPointsFor(club, member.id, month, mode, scope).revision,
+  });
+  const save = (data: Record<string, unknown>) => applyAction(club, admin, "saveMonthlyPoints", data);
+  save({ ...request("add", "personal", "clear-add-before"), points: 2.25, reason: "Tổng cộng cần xóa" });
+  save({ ...request("deduct", "", "clear-deduct-before"), points: 0, reason: "Tạm hủy khoản trừ" });
+  save({ ...request("deduct", "tt", "keep-other-scope"), points: .75, reason: "Trừ theo ban" });
+  assert.equal(monthlyPointsFor(club, member.id, month, "deduct").hasSaved, true);
+
+  const clearAward = { ...request("add", "personal", "clear-award-total"), clear: true };
+  assert.throws(() => save({ ...clearAward, expectedRevision: "stale" }), /vừa thay đổi/);
+  save(clearAward);
+  save(clearAward);
+  assert.throws(() => save({ ...clearAward, clear: false, points: 0, reason: "Tổng bằng không" }), /nội dung khác/);
+  save({ ...request("deduct", "", "clear-common-total"), clear: true });
+  save({ ...request("add", "initiative", "clear-count-total"), clear: true });
+
+  const award = monthlyPointsFor(club, member.id, month, "add", "personal");
+  const deduction = monthlyPointsFor(club, member.id, month, "deduct");
+  for (const cleared of [award, deduction, monthlyPointsFor(club, member.id, month, "add", "initiative")]) {
+    assert.equal(cleared.hasSaved, false);
+    assert.equal(cleared.recordedAt, undefined);
+    assert.equal(cleared.reason, "");
+    assert.equal(cleared.points, 0);
+  }
+  assert.equal(award.statement?.monthlyPointEdits?.length, 2);
+  assert.equal(scoreFor(club, member.id, month).activityPoints.special, 0);
+  assert.equal(scoreFor(club, member.id, month).activityCounts.initiative, 0);
+  assert.equal(scoreFor(club, member.id, month).activityPoints.deduction, -.75);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, month)).buffer);
+  const details = JSON.stringify(book.getWorksheet("Chi tiết hoạt động")?.getSheetValues());
+  assert.doesNotMatch(details, /Tổng cộng cần xóa|Tạm hủy khoản trừ|Lý do trước khi ghi tổng|Lượt trước khi xóa/);
+  assert.match(details, /Trừ theo ban/);
+
+  save({ ...request("add", "personal", "award-after-clear"), points: 1.5, reason: "Ghi lại tổng điểm" });
+  assert.equal(monthlyPointsFor(club, member.id, month, "add", "personal").hasSaved, true);
+  assert.equal(scoreFor(club, member.id, month).activityPoints.special, 1.5);
+});
+
 test("Monthly point entry accepts dates in a closed week and exports each dated reason", async t => {
   const now = Date.parse("2026-12-08T10:15:00+07:00");
   t.mock.timers.enable({ apis: ["Date"], now });

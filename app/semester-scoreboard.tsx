@@ -43,24 +43,26 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
     <ScorePageHeader title="Tổng kết học kỳ" actions={onColumnOrderChange &&
       <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}>
       <form className="semester-score-filters" onSubmit={save}>
-        <Field label="Từ tháng">
-          <select disabled={busy} value={from} onChange={event => {
-            const next = event.target.value;
-            setDraft({ from: next, through: through < next ? next : through });
-          }}>
-            {choices.map(month => <option key={month} value={month}>{monthChoiceLabel(month)}</option>)}
-          </select>
-        </Field>
-        <Field label="Đến tháng">
-          <select disabled={busy} value={through} onChange={event => setDraft({ from, through: event.target.value })}>
-            {choices.filter(month => month >= from).map(month => <option key={month} value={month}>{monthChoiceLabel(month)}</option>)}
-          </select>
-        </Field>
+        <div className="semester-score-range">
+          <Field label="Từ tháng">
+            <select disabled={busy} value={from} onChange={event => {
+              const next = event.target.value;
+              setDraft({ from: next, through: through < next ? next : through });
+            }}>
+              {choices.map(month => <option key={month} value={month}>{monthChoiceLabel(month)}</option>)}
+            </select>
+          </Field>
+          <Field label="Đến tháng">
+            <select disabled={busy} value={through} onChange={event => setDraft({ from, through: event.target.value })}>
+              {choices.filter(month => month >= from).map(month => <option key={month} value={month}>{monthChoiceLabel(month)}</option>)}
+            </select>
+          </Field>
+        </div>
         <div className="semester-score-actions">
           <Button type="submit" disabled={busy || current || !valid}>Công bố kỳ tổng kết</Button>
           {published && <Button variant="secondary" disabled={busy} onClick={() => onUnpublish(published)}>Hủy công bố</Button>}
-          <p className="hint">{valid ? publicationStatus : `Chọn tối đa ${semesterMonthLimit} tháng`}</p>
         </div>
+        <p className="hint semester-score-status" role="status">{valid ? publicationStatus : `Chọn tối đa ${semesterMonthLimit} tháng`}</p>
       </form>
     </ScorePageHeader>
     <section className="panel score-panel">

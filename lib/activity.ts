@@ -113,6 +113,7 @@ export type ClubEvent = {
 };
 type MonthlyPointEdit = {
   operationId: string; at: string; actorId: string; points: number; quantity?: number; reason: string; effectiveDeduction?: number;
+  cleared?: true;
 };
 export type PointDeduction = {
   id: string;
@@ -655,7 +656,8 @@ export function monthlyPointsFor(club: Club, memberId: string, month: string, mo
   const bucket = mode === "add" && scope === "" ? "personal" : scope;
   const rows = candidates.filter(row => row.memberId === memberId && row.date.startsWith(month + "-") && monthlyPointScope(row) === bucket);
   const statement = rows.find(row => row.monthlyPointEdits);
-  const active = statement ? [statement] : rows;
+  const lastEdit = statement?.monthlyPointEdits?.at(-1);
+  const active = statement ? lastEdit?.cleared ? [] : [statement] : rows;
   const latest = active.reduce<(typeof rows)[number] | undefined>((recent, row) =>
     !recent || Date.parse(pointRecordedAt(row)) >= Date.parse(pointRecordedAt(recent)) ? row : recent, undefined);
   const pointsFor = (row: (typeof rows)[number]) => "kind" in row ? activityPointsFor(club, row) : row.points;
@@ -663,11 +665,11 @@ export function monthlyPointsFor(club: Club, memberId: string, month: string, mo
   const quantity = active.reduce((total, row) => total + ("quantity" in row ? row.quantity : 0), 0);
   const applied = mode === "deduct" ? -Number(active.reduce((total, row) => total +
     ("reason" in row ? activityPointsFor(club, { ...row, kind: "deduction", quantity: row.points }) : 0), 0).toFixed(10)) || 0 : points;
-  const revision = statement?.monthlyPointEdits?.at(-1)?.operationId ??
+  const revision = lastEdit?.operationId ??
     JSON.stringify(rows.map(row => [row.id, row.date, pointRecordedAt(row), pointsFor(row),
       ...(isRatedPointScope(scope) && "quantity" in row ? [row.quantity] : [])]));
   return {
-    points, quantity, applied, revision, statement, recordedAt: latest && pointRecordedAt(latest),
+    points, quantity, applied, revision, statement, hasSaved: latest !== undefined, recordedAt: latest && pointRecordedAt(latest),
     reason: latest ? ("reason" in latest ? latest.reason : latest.note) : "",
   };
 }
@@ -711,7 +713,8 @@ export function creditedActivitiesForMonth(rows: readonly CreditedActivity[], mo
   const statements = new Set(inMonth.filter(isMonthlyPointEntry).map(key));
   statements.delete(undefined);
   if (!statements.size) return inMonth;
-  return inMonth.filter(row => isMonthlyPointEntry(row) || !statements.has(key(row)));
+  // A cleared total still supersedes the old dated entries in the same scope.
+  return inMonth.filter(row => isMonthlyPointEntry(row) ? !row.monthlyPointEdits.at(-1)?.cleared : !statements.has(key(row)));
 }
 export function indexActivityScores(club: Club, includeUnsettledBulletin = true): ActivityScoreIndex {
   const members = new Map<string, ReturnType<typeof creditedActivities>>();
@@ -870,20 +873,25 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   const isCount = mode === "add" && !!ratedKind;
   const member = club.members.find(row => row.id === data.memberId && row.role === "member");
   requireValue(member, "Không tìm thấy thành viên.");
-  const amount = isCount ? quantity(data.quantity, 0)
+  const clear = data.clear === true;
+  requireValue((data.clear === undefined || typeof data.clear === "boolean") &&
+    (!clear || data.points === undefined && data.quantity === undefined), "Thao tác xóa điểm không hợp lệ.");
+  const amount = clear ? 0 : isCount ? quantity(data.quantity, 0)
     : pointAmount(data.points, "Nhập tổng điểm từ 0 đến 100.000, tối đa hai chữ số thập phân.");
   requireValue(typeof operationId === "string" && /^[\w-]{8,80}$/.test(operationId), "Mã cập nhật không hợp lệ.");
-  const reason = text(data.reason);
-  requireValue(isCount || reason.length >= 3, "Nhập lý do ghi điểm từ 3 ký tự.");
+  const reason = clear ? "" : text(data.reason);
+  requireValue(clear || isCount || reason.length >= 3, "Nhập lý do ghi điểm từ 3 ký tự.");
   const previous = monthlyPointsFor(club, member.id, month, mode, scope);
   const replay = previous.statement?.monthlyPointEdits?.find(edit => edit.operationId === operationId);
   if (replay) {
-    requireValue((isCount ? replay.quantity : replay.points) === amount && replay.reason === reason,
+    requireValue(!!replay.cleared === clear && (isCount ? replay.quantity : replay.points) === amount && replay.reason === reason,
       "Lượt cập nhật đã được dùng cho nội dung khác.");
     return true;
   }
   requireValue(expectedRevision === previous.revision, "Điểm tháng vừa thay đổi. Tải lại để kiểm tra.");
-  if (previous.statement && (isCount ? previous.quantity : previous.points) === amount && previous.reason === reason) return true;
+  if (clear && !previous.hasSaved) return true;
+  if (!clear && previous.statement && previous.hasSaved &&
+      (isCount ? previous.quantity : previous.points) === amount && previous.reason === reason) return true;
 
   const now = new Date();
   const day = today(now);
@@ -895,12 +903,13 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   const at = now.toISOString();
   const addKind = ratedKind ?? (committee ? "committee" : "special");
   const points = isCount ? activityPointsFor(club, { memberId: member.id, kind: addKind, date, criterionId, quantity: amount }) : amount;
-  const effectiveDeduction = mode === "deduct" && amount === previous.points ? previous.applied : undefined;
-  const edit: MonthlyPointEdit = { operationId, points, quantity: isCount ? amount : undefined, reason, at, actorId: me.id, effectiveDeduction };
+  const effectiveDeduction = !clear && mode === "deduct" && amount === previous.points ? previous.applied : undefined;
+  const edit: MonthlyPointEdit = { operationId, points, quantity: isCount ? amount : undefined, reason, at, actorId: me.id, effectiveDeduction,
+    ...(clear ? { cleared: true } : {}) };
   const monthlyPointEdits = [...(previous.statement?.monthlyPointEdits ?? []), edit];
   const entry = { id: previous.statement?.id ?? uid(), memberId: member.id, week: weekId(date), date, committee, monthlyPointEdits };
   if (mode === "add") {
-    const row: ManualActivity = { ...entry, kind: addKind, criterionId, quantity: isCount ? amount : 1, points: isCount ? undefined : amount,
+    const row: ManualActivity = { ...entry, kind: addKind, criterionId, quantity: isCount ? amount : clear ? 0 : 1, points: isCount ? undefined : amount,
       note: reason, updatedAt: at, updatedBy: me.id };
     if (previous.statement) Object.assign(previous.statement, row);
     else (club.manualActivities ??= []).push(row);
@@ -913,7 +922,8 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   }
   const scopeLabel = committee ? committeeScoreLabel(committee) : criterion ? criterion.name
     : mode === "deduct" && scope === "" ? "Điểm chung" : activityLabels[isRatedActivityKind(ratedScope) ? ratedScope : "special"];
-  log(`Cập nhật tổng điểm ${mode === "add" ? "cộng" : "trừ"} tháng ${month} cho ${member.name} · ${scopeLabel} · ${formatScore(points)} điểm · ${reason}`);
+  const label = `tổng điểm ${mode === "add" ? "cộng" : "trừ"} tháng ${month} cho ${member.name} · ${scopeLabel}`;
+  log(clear ? `Xóa ${label}` : `Cập nhật ${label} · ${formatScore(points)} điểm · ${reason}`);
   return true;
 }
 
