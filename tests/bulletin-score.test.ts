@@ -60,7 +60,7 @@ test("BĐH can choose each confirmation mode, and members receive only their con
   assert.equal(club.bulletinPosts!.find(post => post.id === "confirm-bulletin-both")?.confirmation, undefined);
 });
 
-test("Consecutive confirmations contribute to attendance once and include the reason in Excel", async t => {
+test("Monthly confirmations apply the missing-post thresholds and reconcile the attendance cap in Excel", async t => {
   const admin = member("admin", { role: "admin" });
   const all = member("all");
   const one = member("one");
@@ -75,7 +75,6 @@ test("Consecutive confirmations contribute to attendance once and include the re
   club.bulletinPosts = Array.from({ length: 9 }, (_, index): BulletinPost => {
     const createdAt = Date.parse(`2026-12-0${index + 1}T12:00:00+07:00`);
     const likedBy = [all, one, two, three].slice(0, Math.min(4, 9 - index)).map(person => person.id);
-    if (index >= 7) likedBy.push(three.id);
     return {
       id: `bulletin-december-${index}`, content: "Thông báo", title: "Thông báo", revision: 1,
       createdAt, createdBy: admin.id, likedBy, confirmation: { mode: "like", startsAt: createdAt },
@@ -102,12 +101,13 @@ test("Consecutive confirmations contribute to attendance once and include the re
   t.mock.timers.enable({ apis: ["Date"], now: cutoff - 1 });
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, three.id, month).points, 1);
+  assert.equal(scoreFor(club, three.id, month).points, 0);
   assert.match(scoreDetails(club, all, { month }).lines[0].reason ?? "", /Tạm tính/);
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [
-    { memberId: all.id, required: 9, confirmed: 9, points: 1, consecutive: 9 },
-    { memberId: three.id, required: 9, confirmed: 8, points: 1, consecutive: 2 },
+    { memberId: all.id, required: 9, confirmed: 9, points: 1 },
+    { memberId: three.id, required: 9, confirmed: 6, points: -0.75 },
+    { memberId: none.id, required: 9, confirmed: 0, points: -2.25 },
   ]);
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
@@ -115,32 +115,37 @@ test("Consecutive confirmations contribute to attendance once and include the re
   assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinPoints, 1);
   assert.equal(scoreFor(club, one.id, month).points, 0);
   assert.equal(scoreFor(club, two.id, month).points, 0);
-  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, 1);
-  assert.equal(scoreFor(club, none.id, month).points, 0);
+  assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, -0.75);
+  assert.equal(scoreFor(club, none.id, month).points, -2);
   assert.equal(scoreFor(club, newMember.id, month).points, 0);
   assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
   assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {
-    label: "Điểm chuyên cần · Điểm bảng tin", date: "2026-12-31", points: 1,
-    reason: "Đã xác nhận 2 bài liên tiếp",
+    label: "Điểm chuyên cần · Điểm bảng tin", date: "2026-12-31", points: -0.75,
+    reason: "Đã xác nhận 6/9 bài · Thiếu 3",
   });
 
   const awardedAt = Date.parse("2026-12-04T12:00:00+07:00");
-  club.games = { wallets: {}, rooms: [], exchangeReceipts: [{
-    operationId: "game-award", memberId: all.id, month, at: awardedAt,
-    spentCents: 2_222_000, pointCents: 100, balanceChangeCents: -2_222_000,
-  }] };
+  club.monthlyCreditUses = [{ memberId: all.id, month, units: 5 }];
+  club.games = { wallets: {}, rooms: [], exchangeReceipts: [
+    { operationId: "game-award", memberId: all.id, month, at: awardedAt,
+      spentCents: 2_222_000, pointCents: 100, balanceChangeCents: -2_222_000 },
+    { operationId: "game-use", memberId: all.id, month, at: awardedAt + 1,
+      units: 5, earnedCents: 450_000, balanceChangeCents: 450_000 },
+  ] };
   club.assignmentActivityRecords = [{ assignmentId: "attendance-test-homework", memberId: all.id, month,
     title: "Bài ôn tập", history: [{
-      at: awardedAt, reviewerId: admin.id, points: 0.25, delta: 0.25, errors: 0, feedback: "", reason: "reviewed",
+      at: awardedAt, reviewerId: admin.id, points: 0.5, delta: 0.5, errors: 0, feedback: "", reason: "reviewed",
     }] }];
   const monthly = scoreFor(club, all.id, month);
-  assert.equal(monthly.assignmentActivityPoints, 0.25);
+  assert.equal(monthly.assignmentActivityPoints, 0.5);
   assert.equal(attendanceScorePoints(monthly), 2);
   assert.equal(monthly.points, 2);
   assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: -2, assignmentActivityPoints: 0.25 }), -0.75);
   assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: -2, assignmentActivityPoints: -1.25 }), -2);
-  assert.equal(attendanceScorePoints({ creditPoints: 1, bulletinPoints: 1, assignmentActivityPoints: 1, attendancePointsSpent: 0.25 }), 1.75);
-  assert.equal(weeklyScoreFor(club, all.id, "2026-11-30").points, 1.25);
+  const beforeMonthlyCap = { creditPoints: 1, bulletinPoints: 1, assignmentActivityPoints: 0.25, attendancePointsSpent: 0.5 };
+  assert.equal(attendanceScorePoints(beforeMonthlyCap, "2026-11"), 1.5);
+  assert.equal(attendanceScorePoints(beforeMonthlyCap, month), 1.75);
+  assert.equal(weeklyScoreFor(club, all.id, "2026-11-30").points, 1.5);
   assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").points, 1);
   const detail = scoreDetails(club, all, { month });
   assert.equal(detail.lines.reduce((sum, line) => sum + line.points, 0), 2);
@@ -166,18 +171,19 @@ test("Consecutive confirmations contribute to attendance once and include the re
   assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
   assert.equal(row(all).getCell(headings.indexOf("Tổng điểm")).value, 2);
   assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn chuyên cần · Từ −2 đến \+2 điểm mỗi tháng/);
-  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*9 bài liên tiếp/);
-  assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, 1);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Đã xác nhận đủ 9\/9 bài/);
+  assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, -0.75);
   assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0);
-  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*2 bài liên tiếp/);
+  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Thiếu 3/);
+  assert.equal(row(none).getCell(headings.indexOf("Điểm chuyên cần")).value, -2);
 
   club.bulletinPosts = club.bulletinPosts.filter(post => post.id === "future-announcement");
   assert.equal(settleBulletinMonthScores(club, cutoff + 86_400_000), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, three.id, month).points, 1);
+  assert.equal(scoreFor(club, three.id, month).points, -0.75);
 });
 
-test("Two consecutive posts award one point, the next missed post resets it, and a new month starts a new streak", t => {
+test("One fully confirmed post earns a point, a miss voids the preview, and only posts published that month count", t => {
   const admin = member("admin", { role: "admin" });
   const viewer = member("viewer");
   const club = createClub(admin.userId!);
@@ -199,7 +205,7 @@ test("Two consecutive posts award one point, the next missed post resets it, and
 
   t.mock.timers.enable({ apis: ["Date"], now: at("2026-12-01") });
   const points = (month = december) => scoreFor(club, viewer.id, month).bulletinPoints ?? 0;
-  for (const [offset, expected] of [0, 1, 0, 0, 1].entries()) {
+  for (const [offset, expected] of [1, 1, 0, 0, 0].entries()) {
     t.mock.timers.setTime(at(`2026-12-0${offset + 1}`));
     assert.equal(points(), expected, `day ${offset + 1}`);
   }
@@ -207,9 +213,9 @@ test("Two consecutive posts award one point, the next missed post resets it, and
 
   t.mock.timers.setTime(at("2027-01-01"));
   assert.equal(settleBulletinMonthScores(club, Date.now()), true);
-  assert.equal(points(january), 0);
-  decemberPosts[4].likedBy = [];
-  assert.equal(points(), 1);
+  assert.equal(points(january), 1);
+  decemberPosts[2].likedBy = [viewer.id];
+  assert.equal(points(), 0);
   t.mock.timers.setTime(at("2027-01-02"));
   assert.equal(points(january), 1);
 });

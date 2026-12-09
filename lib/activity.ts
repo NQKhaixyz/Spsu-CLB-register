@@ -35,10 +35,12 @@ export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind 
   kind === "criterion" || manualKinds.some(activeKind => activeKind === kind);
 export const attendanceScoreLabel = "Điểm chuyên cần";
 export const attendanceScoreMonthlyLimit = 2;
+const attendanceNetPolicyFromMonth = "2026-12";
 export const attendanceScoreFormula = "Điểm đổi từ hạt dẻ + điểm bài tập + điểm bảng tin − điểm đã đổi lấy hạt dẻ";
 export const attendanceScoreRange = `Từ −${attendanceScoreMonthlyLimit} đến +${attendanceScoreMonthlyLimit} điểm mỗi tháng`;
-export const attendanceCreditPolicy = "Mỗi lượt đổi 5.555 hạt dẻ lấy 0,25 điểm, tối đa 1 điểm mỗi tháng.";
-export const attendanceAssignmentPolicy = "Mặc định bài không lỗi được cộng 0,5 điểm. Khi người chấm bật Trừ điểm, mỗi lỗi bị trừ 0,25 điểm.";
+export const attendanceCreditPolicy = "Đổi 5.555 hạt dẻ được 0,25 điểm mỗi lượt, tối đa 4 lượt (1 điểm) mỗi tháng.";
+export const attendanceCreditSpendPolicy = "Đổi theo bội số của 0,25 điểm khi còn đủ điểm chuyên cần. Mỗi 0,25 điểm đổi được 4.500 hạt dẻ sau phí.";
+export const attendanceAssignmentPolicy = "Tính theo quy định riêng của từng bài. Mặc định bài không lỗi được cộng 0,5 điểm. Khi người chấm bật Trừ điểm, mỗi lỗi bị trừ 0,25 điểm, tối đa 2,5 điểm theo số lỗi.";
 type AttendanceScoreParts = {
   creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number; attendancePointsSpent?: number;
 };
@@ -46,13 +48,14 @@ function attendanceScoreSubtotal(score?: AttendanceScoreParts) {
   return Number(((score?.creditPoints ?? 0) + (score?.bulletinPoints ?? 0) +
     (score?.assignmentActivityPoints ?? 0)).toFixed(10));
 }
-export function attendanceScorePoints(score?: AttendanceScoreParts) {
-  const earned = Math.min(attendanceScoreMonthlyLimit, attendanceScoreSubtotal(score));
+export function attendanceScorePoints(score?: AttendanceScoreParts, month = attendanceNetPolicyFromMonth) {
+  const subtotal = attendanceScoreSubtotal(score);
+  const earned = month < attendanceNetPolicyFromMonth ? Math.min(attendanceScoreMonthlyLimit, subtotal) : subtotal;
   const balance = earned - (score?.attendancePointsSpent ?? 0);
-  return Number(Math.max(-attendanceScoreMonthlyLimit, balance).toFixed(10));
+  return Number(Math.max(-attendanceScoreMonthlyLimit, Math.min(attendanceScoreMonthlyLimit, balance)).toFixed(10));
 }
-export function attendanceScoreCapAdjustment(score: AttendanceScoreParts) {
-  return Number((attendanceScorePoints(score) - attendanceScoreSubtotal(score) + (score.attendancePointsSpent ?? 0)).toFixed(10));
+export function attendanceScoreCapAdjustment(score: AttendanceScoreParts, month: string) {
+  return Number((attendanceScorePoints(score, month) - attendanceScoreSubtotal(score) + (score.attendancePointsSpent ?? 0)).toFixed(10));
 }
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),

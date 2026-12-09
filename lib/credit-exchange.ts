@@ -99,13 +99,13 @@ export function creditExchangeView(club: Club, member: Member, date = today()) {
   const { index } = sharingScoreBook(club);
   const availableMonths = creditableMember(member) ? [...months].sort().reverse().flatMap(candidate => {
     if (!canChangeMonthlyScore(candidate, date) || !reportMembers(club, candidate, date).some(row => row.id === member.id)) return [];
-    const points = attendanceScorePoints(scoreFor(club, member.id, candidate, undefined, index, activityIndex));
+    const points = attendanceScorePoints(scoreFor(club, member.id, candidate, undefined, index, activityIndex), candidate);
     return [{ month: candidate, points, units: exchangeUnits(points) }];
   }) : [];
   return {
     open: date >= CREDIT_EXCHANGE_START_DATE,
     month, points: availableMonths.some(row => row.month === month)
-      ? attendanceScorePoints(scoreFor(club, member.id, month, undefined, index)) : 0,
+      ? attendanceScorePoints(scoreFor(club, member.id, month, undefined, index), month) : 0,
     balanceCents: creditWalletBalance(club, member.id),
     cupid: !!cupidCreditPartnerId(club, member.id),
     loan: creditLoanStatus(club, member.id),

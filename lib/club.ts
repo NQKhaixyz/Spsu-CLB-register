@@ -745,7 +745,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
   const attendanceAdjustment = onlyWeek ? 0 : attendanceScoreCapAdjustment({
     ...activities, assignmentActivityPoints,
-  });
+  }, month);
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
     activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + attendanceAdjustment;
   const sharingAdjustment = sharingAdjustmentFor(sharingIndex ?? sharingScoreBook(club).index, memberId, month, onlyWeek);

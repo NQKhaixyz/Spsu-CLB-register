@@ -128,6 +128,7 @@ export default function CreditExchange({ onExchanged, onOpenLoans }: { onExchang
           </select>
         </Field>
         <p className="games-caption">Điểm chuyên cần có thể đổi <strong>{formatScore(selected.units * POINT_EXCHANGE_UNIT_CENTS / 100)}</strong></p>
+        <p className="games-caption">Điểm bảng tin có thể dùng để đổi sau khi chốt tháng.</p>
         <Field label="Số điểm muốn đổi" hint={`Nhập bội của ${pointUnit}. Mỗi ${pointUnit} điểm đổi được ${formatCredits(CREDITS_PER_POINT_STEP_CENTS)} hạt dẻ.`}>
           <ScoreInput value={amount} onChange={event => setAmount(event.currentTarget.value)} required disabled={busy || !!retry} />
         </Field>

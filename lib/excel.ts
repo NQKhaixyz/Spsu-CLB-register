@@ -7,6 +7,7 @@ import {
   creditedActivitiesForMonth,
   attendanceScoreFormula,
   attendanceCreditPolicy,
+  attendanceCreditSpendPolicy,
   attendanceAssignmentPolicy,
   attendanceScoreLabel,
   attendanceScorePoints,
@@ -20,7 +21,7 @@ import {
   pointRecordedAt,
   registrationStatusLabel,
 } from "./activity";
-import { bulletinScoreLabel, bulletinScorePolicyFor } from "./bulletin-score";
+import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
 import { creditExchangePointEntries } from "./credit-exchange";
 import { vietnamInputTime } from "./vietnam-date-time";
 import {
@@ -194,7 +195,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     })),
   ];
   const finalColumns: SummaryColumn[] = [
-    { key: "attendance", label: attendanceScoreLabel, value: attendanceScorePoints },
+    { key: "attendance", label: attendanceScoreLabel, value: score => attendanceScorePoints(score, month) },
     { key: "special", label: activityLabels.special, value: score => score.activityPoints.special },
     { key: "deduction", label: activityLabels.deduction, value: score => -score.activityPoints.deduction || 0 },
     ...sharingColumns.map(kind => ({
@@ -281,7 +282,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       const dated = datedExchanges.get(member.id);
       addReason(member.id, attendanceScoreLabel, roundSharingScore(score.creditPoints - (dated?.creditsEarned ?? 0)), "Đổi hạt dẻ lấy điểm");
       addReason(member.id, attendanceScoreLabel, roundSharingScore((dated?.pointsSpent ?? 0) - monthlyPointsSpentOnCredits(club, member.id, month)), "Đổi điểm lấy hạt dẻ");
-      addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score), `Giới hạn chuyên cần · ${attendanceScoreRange}`);
+      addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score, month), `Giới hạn chuyên cần · ${attendanceScoreRange}`);
       addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(member.id) ?? [];
       const reasons = entries.join("\n");
@@ -457,8 +458,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ]),
       ...(includeRetired ? [[retiredScoreCriteriaLabel, "Giữ điểm đã chốt", "Tổng các khoản đã khóa trước khi xóa tiêu chí"]] : []),
       ["Điểm riêng", "Nhập tổng theo tháng", "Ghi điểm cộng và điểm trừ riêng cho từng thành viên. Ngày ghi nhận là ngày cập nhật gần nhất."],
-      [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicyFor(month)],
-      ["Điểm đổi hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
+      [bulletinScoreLabel, "Chốt cuối tháng", bulletinScorePolicy],
+      ["Điểm đổi từ hạt dẻ", "Tối đa 1 điểm/tháng", attendanceCreditPolicy],
+      ["Điểm đã đổi lấy hạt dẻ", "Theo bội số của 0,25 điểm", attendanceCreditSpendPolicy],
       [assignmentActivityScoreLabel, "Theo kết quả chấm", attendanceAssignmentPolicy],
       [attendanceScoreLabel, attendanceScoreFormula, attendanceScoreRange],
       ["Điểm trừ", "Nhập tổng theo tháng", "Điểm trừ chung, theo ban và điểm trừ riêng nhập theo tháng. Điểm vắng sự kiện ghi theo ngày hoạt động."],

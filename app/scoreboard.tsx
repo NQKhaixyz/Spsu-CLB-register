@@ -98,11 +98,12 @@ export function activityScoreColumns(
 
 export function activityScoreColumnValue(
   row: Pick<WeeklyScore, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinPoints" |
-    "assignmentActivityPoints" | "committeePoints"> | undefined,
+    "assignmentActivityPoints" | "attendancePointsSpent" | "committeePoints"> | undefined,
   column: ActivityScoreColumn,
+  month: string,
 ) {
   if (column.kind === "criterion") return row?.criterionPoints?.[column.criterionId] ?? 0;
-  if (column.kind === "attendance") return attendanceScorePoints(row);
+  if (column.kind === "attendance") return attendanceScorePoints(row, month);
   if (column.kind === "committeeDetail") return row?.committeePoints?.[column.committee] ?? 0;
   return row?.activityPoints[column.kind] ?? 0;
 }
@@ -194,7 +195,9 @@ export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeC
   const columns = orderedScoreColumns<ScoreValueColumn>([
     { key: "total", label: "Tổng điểm tháng", value: row => row.points },
     ...attendanceColumns,
-    ...activityColumns.map(column => ({ ...column, value: (row: ScoreTableRow) => activityScoreColumnValue(row, column) })),
+    ...activityColumns.map(column => ({
+      ...column, value: (row: ScoreTableRow) => activityScoreColumnValue(row, column, reportMonth),
+    })),
     ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: ScoreTableRow) => row.sharingAdjustment?.[kind] ?? 0 })),
     ...(imported ? [{ key: "monthlyAdjustment", label: monthlyAdjustmentLabel, value: (row: ScoreTableRow) => row.monthlyAdjustment }] : []),
   ], columnOrder);

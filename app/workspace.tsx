@@ -1,6 +1,6 @@
 "use client";
 import Activities, { PointEntryMembers, pointEntryLabels, type PointEntryMode } from "./activities";
-import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceCreditSpendPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -58,7 +58,7 @@ import { AcademicWeekSettings } from "./academic-week-settings";
 import { ItemOrderForm, TeamSidebarSettings } from "./team-sidebar-settings";
 import { indexSharingAdjustments } from "../lib/sharing-scores";
 import { isBulletinId } from "../lib/bulletin";
-import { bulletinScorePolicyFor } from "../lib/bulletin-score";
+import { bulletinScorePolicy } from "../lib/bulletin-score";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
@@ -2735,8 +2735,9 @@ export default function Workspace() {
           </span>
           <span>Điểm chuyên cần = {attendanceScoreFormula.toLocaleLowerCase("vi")}. {attendanceScoreRange}.</span>
           <span>{attendanceCreditPolicy}</span>
+          <span>{attendanceCreditSpendPolicy}</span>
           <span>{attendanceAssignmentPolicy}</span>
-          <span>{bulletinScorePolicyFor(month)}</span>
+          <span>{bulletinScorePolicy}</span>
           {month >= executivePenaltyStartDate.slice(0, 7) &&
             <span>Hệ số trừ điểm ban Điều hành tháng này ×{formatScore(rule.executivePenaltyMultiplier)}</span>}
           <button className="text-button" onClick={() => go("settings")}>
@@ -2845,8 +2846,9 @@ export default function Workspace() {
             <strong>Điểm chuyên cần</strong>
             <span>{attendanceScoreFormula}. {attendanceScoreRange}.</span>
             <span>{attendanceCreditPolicy}</span>
+            <span>{attendanceCreditSpendPolicy}</span>
             <span>{attendanceAssignmentPolicy}</span>
-            <span>{bulletinScorePolicyFor(month)}</span>
+            <span>{bulletinScorePolicy}</span>
           </div>
         </section>
       </>

@@ -112,7 +112,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
   if (!week) {
     const undatedSpent = roundSharingScore(monthlyPointsSpentOnCredits(club, member.id, months[0]) - datedSpent);
     if (undatedSpent) group("credits-spent", creditUseLabel, -undatedSpent, 0);
-    const capAdjustment = attendanceScoreCapAdjustment(score);
+    const capAdjustment = attendanceScoreCapAdjustment(score, months[0]);
     if (capAdjustment) add(`${attendanceScoreLabel} · Giới hạn tháng`, capAdjustment, undefined, attendanceScoreRange);
     add(monthlyAdjustmentLabel, "monthlyAdjustment" in score ? score.monthlyAdjustment ?? 0 : 0);
   }
