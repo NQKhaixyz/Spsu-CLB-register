@@ -28,7 +28,7 @@ import { EventDescription } from "./event-description";
 const BulletinRichEditor = lazy(() => import("./bulletin-rich-editor"));
 type ActivityProps = {club:Club;me:Member;isAdmin:boolean;week:string;busy:boolean;onAction:Act};
 type Act = (action: string, data: Record<string, unknown>, message: string, close?: boolean) => Promise<boolean>;
-type EventChange = "cancel" | "restore" | "delete";
+type EventChange = "restore" | "delete";
 type EventDialog = { mode: "create" } | { mode: "edit"; event: ClubEvent } | { mode: EventChange; event: ClubEvent };
 type ParticipantTab = "pending" | "processed";
 type EventProof = { row: ActivityRegistration; event: ClubEvent };
@@ -110,7 +110,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
   const [rosterEvent, setRosterEvent] = useState<ClubEvent>();
   const [showHistory, setShowHistory] = useState(false);
-  const [monthFilter, setMonthFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState({ from: "", through: "" });
   const [eventFilter, setEventFilter] = useState("");
   const [manager, setManager] = useState<{ eventId: string; tab: ParticipantTab }>();
   const [adding, setAdding] = useState(false);
@@ -131,11 +131,12 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const now = Date.now();
   const currentTime = new Date(now);
   const events = [...(club.events ?? [])].sort(compareEventEnd);
-  const eventMonths = new Set(events.map(event => event.endDate.slice(0, 7)));
-  if (monthFilter) eventMonths.add(monthFilter);
-  const monthChoices = [...eventMonths].sort().reverse();
-  const matchesMonth = (event: ClubEvent) => !monthFilter || event.endDate.slice(0, 7) === monthFilter;
-  const visibleEvents = events.filter(event => matchesMonth(event) && (showHistory || isEventOpen(event, currentTime)));
+  const { from, through } = dateFilter;
+  const hasDateFilter = !!(from || through);
+  const invalidDateRange = !!from && !!through && from > through;
+  const matchesDateRange = (event: ClubEvent) =>
+    !invalidDateRange && (!from || event.endDate >= from) && (!through || event.startDate <= through);
+  const visibleEvents = events.filter(event => matchesDateRange(event) && (showHistory || isEventOpen(event, currentTime)));
   const nextEventEnd = events.reduce((next, event) => {
     const end = eventEndsAt(event);
     return !event.cancelledAt && end > now ? Math.min(next, end) : next;
@@ -146,13 +147,14 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     return () => window.clearTimeout(timer);
   }, [nextEventEnd, onEvidenceSaved]);
   const visibleEventIds = new Set(visibleEvents.map(event => event.id));
-  const focusMonth = events.find(event => event.id === focusEvent?.id)?.endDate.slice(0, 7);
+  const focusedEvent = events.find(event => event.id === focusEvent?.id);
+  const focusInRange = !!focusedEvent && matchesDateRange(focusedEvent);
   const focusVisible = !!focusEvent && visibleEventIds.has(focusEvent.id);
   const lastFocus = useRef<typeof focusEvent>(undefined);
   useEffect(() => {
-    if (!focusEvent || !focusMonth || lastFocus.current === focusEvent) return;
+    if (!focusEvent || !focusedEvent || lastFocus.current === focusEvent) return;
     if (!focusVisible) {
-      if (monthFilter && monthFilter !== focusMonth) setMonthFilter(focusMonth);
+      if (!focusInRange) setDateFilter({ from: focusedEvent.startDate, through: focusedEvent.endDate });
       setShowHistory(true);
       return;
     }
@@ -163,7 +165,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     card.open = true;
     card.querySelector("summary")?.focus({ preventScroll: true });
     card.scrollIntoView({ block: "nearest" });
-  }, [focusEvent, focusMonth, focusVisible, monthFilter]);
+  }, [focusEvent, focusedEvent, focusInRange, focusVisible]);
   const selectedEvent = visibleEventIds.has(eventFilter) ? eventFilter : "";
   const registrations = (club.activityRegistrations ?? []).filter(r => r.kind === "event" && (isAdmin || r.memberId === me.id));
   const reviewableMemberIds = new Set(club.members.filter(member => member.role === "member").map(member => member.id));
@@ -185,7 +187,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   });
   const cards = allCards.filter(({ event }) => visibleEventIds.has(event.id));
   const endedToReview = isAdmin && !showHistory ? allCards.filter(({ event, awaitingRegistration, proofRows }) =>
-    matchesMonth(event) && !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
+    matchesDateRange(event) && !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
   const resultGroups = (isAdmin ? allCards.filter(({event}) => event.id === manager?.eventId)
     : cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent))
     .map(({ event, groups, scoringOpen }) => ({ event, scoringOpen, rows: groups.flatMap(group => {
@@ -209,11 +211,17 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const canManageParticipants = !!participantResults && participantResults.scoringOpen && !participantResults.event.cancelledAt;
   const addingParticipant = adding && canManageParticipants;
   const editingResult = review && reviewEvent && participantResults?.event.id === reviewEvent.id && canManageParticipants;
-  const eventChange = eventDialog && (eventDialog.mode === "cancel" || eventDialog.mode === "restore" || eventDialog.mode === "delete") &&
+  const eventChange = eventDialog && (eventDialog.mode === "restore" || eventDialog.mode === "delete") &&
     canChangeEventScores(eventDialog.event, currentTime) ? eventDialog : null;
   const roundNumber = (row: ActivityRegistration) => registrations
     .filter(item => item.eventId === row.eventId && item.memberId === row.memberId)
     .findIndex(item => item.id === row.id) + 1;
+
+  function updateDateFilter(next: typeof dateFilter) {
+    setDateFilter(next);
+    setEventFilter("");
+    if (next.from || next.through) setShowHistory(true);
+  }
 
   function showRegistrations(eventId: string) {
     onViewEvent?.(eventId);
@@ -295,21 +303,20 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
           <Plus size={17} aria-hidden="true" /> Tạo sự kiện
         </Button>}
         <div className="event-filters">
-          <Field label="Tháng kết thúc">
-            <select value={monthFilter} onChange={event => {
-              const month = event.currentTarget.value;
-              setMonthFilter(month);
-              setEventFilter("");
-              if (month) setShowHistory(true);
-            }}>
-              <option value="">Tất cả các tháng</option>
-              {monthChoices.map(month => <option key={month} value={month}>{monthLabel(month)}</option>)}
-            </select>
+          <Field label="Từ ngày">
+            <input type="date" value={from} aria-invalid={invalidDateRange || undefined}
+              onChange={event => updateDateFilter({ ...dateFilter, from: event.currentTarget.value })} />
           </Field>
+          <Field label="Đến ngày">
+            <input type="date" value={through} aria-invalid={invalidDateRange || undefined}
+              onChange={event => updateDateFilter({ ...dateFilter, through: event.currentTarget.value })} />
+          </Field>
+          {hasDateFilter && <Button variant="secondary" onClick={() => updateDateFilter({ from: "", through: "" })}>Xóa lọc</Button>}
           <label className="event-history">
             <input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.currentTarget.checked)} />
             Hiện cả sự kiện đã kết thúc hoặc đã hủy
           </label>
+          {invalidDateRange && <p className="form-error" role="status">Ngày bắt đầu lọc phải trước hoặc trùng ngày kết thúc lọc.</p>}
         </div>
       </div>
       {endedToReview.length > 0 && <Button className="event-ended-review" variant="secondary" onClick={() => {
@@ -385,10 +392,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
                   <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "edit", event })}>
                     {scoringOpen && !cancelled && !event.dailyQuestEvent ? "Sửa sự kiện" : "Sửa thông tin"}
                   </Button>
-                  {cancelled ? scoringOpen && <Button variant="secondary" disabled={busy}
-                    onClick={() => setEventDialog({ mode: "restore", event })}>Khôi phục sự kiện</Button> : <>
-                    {scoringOpen && <Button variant="danger" disabled={busy} onClick={() => setEventDialog({ mode: "cancel", event })}>Hủy sự kiện</Button>}
-                  </>}
+                  {cancelled && scoringOpen && <Button variant="secondary" disabled={busy}
+                    onClick={() => setEventDialog({ mode: "restore", event })}>Khôi phục sự kiện</Button>}
                   {scoringOpen && <Button variant="danger" disabled={busy} onClick={() => setEventDialog({ mode: "delete", event })}>Xóa sự kiện</Button>}
                 </div>
               </details>}
@@ -411,7 +416,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             </div>
           </div>
         </details>;
-      })}</div> : monthFilter || showHistory ? <Empty title="Không có sự kiện phù hợp" />
+      })}</div> : hasDateFilter || showHistory ? <Empty title="Không có sự kiện phù hợp" />
         : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
     </section>
     {!isAdmin && <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
@@ -776,10 +781,6 @@ function AddParticipantDialog({ event, members, registrations, busy, onAction, o
 }
 
 const eventChangeCopy = {
-  cancel: {
-    action: "cancelEvent", title: "Hủy sự kiện", label: "Xác nhận hủy sự kiện", message: "Đã hủy sự kiện",
-    description: "Sự kiện sẽ ngừng nhận đăng ký và tạm ngừng tính điểm, BĐH có thể khôi phục sự kiện trong lịch sử",
-  },
   restore: {
     action: "restoreEvent", title: "Khôi phục sự kiện", label: "Xác nhận khôi phục", message: "Đã khôi phục sự kiện",
     description: "Điểm của các đăng ký đã duyệt sẽ được tính lại, thành viên có thể đăng ký nếu sự kiện còn hạn",
@@ -802,9 +803,7 @@ function EventChangeDialog({ mode, event, busy, onAction, onClose }: {
     <Dialog title={copy.title} description={event.name} onClose={onClose} busy={busy}>
       <form onSubmit={async e => {
         e.preventDefault();
-        const data: Record<string, unknown> = { id: event.id };
-        if (mode === "restore") data.cancelledAt = event.cancelledAt;
-        if (mode === "delete") data.confirm = event.id;
+        const data = mode === "restore" ? { id: event.id, cancelledAt: event.cancelledAt } : { id: event.id, confirm: event.id };
         if (await onAction(copy.action, data, copy.message, false)) onClose();
       }}>
         <p className="dialog-copy">{copy.description}</p>

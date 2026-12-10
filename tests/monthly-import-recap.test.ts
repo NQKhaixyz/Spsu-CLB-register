@@ -44,6 +44,21 @@ test("Month reconciliation is exact, atomic, absent from weekly scores and close
   assert.throws(() => applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows: preview.rows }), /14 ngày/);
 });
 
+test("Month reconciliation works mid-month and includes points recorded afterward", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+07:00") });
+  const { club, admin, owner, identity } = fixture();
+  const month = "2026-12";
+  const { rows } = previewMonthlyScoreImport(owner.name + "\t2,75", monthlyScoreboard(club, month));
+  applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows });
+  assert.equal(scoreFor(club, owner.id, month).points, 2.75);
+  assert.throws(() => applyAction(club, identity(admin), "reconcileMonthlyScores", { month: "2027-01", rows }), /chưa mở/);
+
+  applyAction(club, identity(admin), "addPoints", {
+    id: "post-reconciliation-award", memberId: owner.id, month, date: today(), points: 0.25, reason: "Điểm phát sinh",
+  });
+  assert.equal(scoreFor(club, owner.id, month).points, 3);
+});
+
 test("Duty recap is private and can be written or edited only within 24 hours of the shift start", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T06:59:59.999Z") });
   const { club, admin, owner, peer, identity } = fixture();

@@ -30,8 +30,8 @@ export function previewMonthlyScoreImport(input: string, rows: readonly { member
 }
 
 export function saveMonthlyScoreImport(club: Club, month: unknown, rows: unknown, currentDay = today()) {
-  if (typeof month !== "string" || !monthPattern.test(month) || month >= currentDay.slice(0, 7))
-    throw new Error("Chỉ đối chiếu điểm cho tháng đã kết thúc");
+  if (typeof month !== "string" || !monthPattern.test(month) || month > currentDay.slice(0, 7))
+    throw new Error("Tháng đối chiếu chưa mở hoặc không hợp lệ");
   if (!canChangeMonthlyScore(month, currentDay)) throw new Error("Đã hết hạn 14 ngày để đối chiếu điểm tháng");
   if (!Array.isArray(rows) || !rows.length || rows.length > 500)
     throw new Error("Chưa có danh sách điểm hợp lệ để nhập");

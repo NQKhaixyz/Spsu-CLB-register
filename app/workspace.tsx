@@ -2753,7 +2753,7 @@ export default function Workspace() {
             {monthSelect}
             <Button variant="secondary" onClick={() => openPointEntry("add")}>{pointEntryLabels.add}</Button>
             <Button variant="danger" onClick={() => openPointEntry("deduct")}>{pointEntryLabels.deduct}</Button>
-            {month < currentDay.slice(0, 7) && canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
+            {canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
               onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
             <Button disabled={busy} onClick={exportReport}>
               <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
