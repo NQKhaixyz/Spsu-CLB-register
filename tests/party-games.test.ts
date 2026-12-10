@@ -107,6 +107,45 @@ test("Ma sói reveals only the viewer's role and resolves night, discussion and 
   assert.throws(() => move(villagers[1], "vote", wolf, step), /Lượt chơi đã đổi/);
 });
 
+test("Ma sói seats twenty players and resolves a full night and day of play", () => {
+  const { club, room, roomId, ids, act, view, start, move } = fixture("ma-soi", 4);
+  for (let index = 5; index <= 20; index++) {
+    const id = "wolf-room-player-" + index;
+    club.members.push({ ...club.members[0], id, name: id, studentId: id, userId: "qa-" + id });
+    act(id, { action: "join", roomId });
+  }
+  assert.equal(room.seats.length, 20);
+  const [listing] = view(ids[4]).open;
+  assert.equal(listing.count, 20);
+  assert.equal(listing.capacity, 20);
+  assert.throws(() => act(ids[4], { action: "join", roomId }), /đã đủ người/);
+
+  start();
+  const round = room.round;
+  assert.ok(round?.kind === "ma-soi");
+  assert.equal(round.phase, "night");
+  assert.equal(new Set(round.roles.map(entry => entry.memberId)).size, 20);
+  const wolves = round.roles.filter(entry => entry.role === "wolf").map(entry => entry.memberId);
+  const seers = round.roles.filter(entry => entry.role === "seer").map(entry => entry.memberId);
+  const villagers = round.roles.filter(entry => entry.role === "villager").map(entry => entry.memberId);
+  assert.equal(wolves.length, 5);
+  assert.equal(seers.length, 1);
+  assert.equal(villagers.length, 14);
+
+  move(seers[0], "inspect", wolves[0]);
+  for (const id of wolves) move(id, "vote", villagers[0]);
+  assert.equal(round.phase, "day");
+  assert.deepEqual(round.out, [villagers[0]]);
+
+  const alive = round.roles.map(entry => entry.memberId).filter(id => id !== villagers[0]);
+  for (const id of alive) move(id, "ready");
+  assert.equal(round.phase, "vote");
+  for (const id of alive) move(id, "vote", id === wolves[0] ? villagers[1] : wolves[0]);
+  assert.equal(round.phase, "night");
+  assert.equal(round.night, 2);
+  assert.deepEqual(round.out, [villagers[0], wolves[0]]);
+});
+
 test("Ai là gián điệp? keeps the other word and votes private until the result", () => {
   const { room, roomId, ids, start, view, move, act } = fixture("gian-diep", 3);
   start();

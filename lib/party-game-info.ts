@@ -2,7 +2,7 @@ import { isRetiredGame } from "./games-availability";
 
 export const partyGameInfo = {
   "ma-soi": {
-    title: "Ma sói", min: 4, max: 10, accent: "lavender", cover: "0% 0%", symbol: "🐺",
+    title: "Ma sói", min: 4, max: 20, accent: "lavender", cover: "0% 0%", symbol: "🐺",
     genre: "Suy luận", detail: "Ngày và đêm",
     description: "Giữ bí mật vai trò và cùng ngôi làng tìm ra phe Sói.",
     rules: [

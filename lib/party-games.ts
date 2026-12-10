@@ -395,7 +395,7 @@ function start(club: Club, room: PartyRoom, at: number, draw: Draw) {
   switch (room.game) {
     case "ma-soi": {
       const order = shuffle(seats, draw);
-      const wolves = seats.length >= 7 ? 2 : 1;
+      const wolves = Math.floor((seats.length + 1) / 4);
       const roles = order.map((memberId, index) => ({
         memberId, role: index < wolves ? "wolf" as const : index === wolves ? "seer" as const : "villager" as const,
       }));
