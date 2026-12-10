@@ -130,6 +130,8 @@ export type PointDeduction = {
   personal?: true;
   eventId?: string;
   absenceRounds?: number;
+  /** Per-round deduction after applying the penalty multiplier. */
+  eventAbsenceRateOverride?: number;
   committee?: CommitteeKind;
   ratedScope?: RatedPointScope;
   replacesId?: string;
@@ -378,6 +380,7 @@ type ActivityPointRow = {
   monthlyPointEdits?: MonthlyPointEdit[];
   ratedScope?: RatedPointScope;
   absenceRounds?: number;
+  eventAbsenceRateOverride?: number;
 };
 
 function eventRoundCents(event: Pick<ClubEvent, "points" | "participationMultiplier">, round: number) {
@@ -527,7 +530,10 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
   if (row.kind === "ddv" && row.pointsPerOccurrence !== undefined) return row.pointsPerOccurrence;
   if (row.kind === "deduction") {
     if (row.source === "bulletin") return -1;
-    if (row.eventId && !club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
+    if (row.eventId) {
+      if (!club.events?.some(event => event.id === row.eventId && !event.cancelledAt)) return 0;
+      if (row.eventAbsenceRateOverride !== undefined) return -row.eventAbsenceRateOverride || 0;
+    }
     const rule = rulesFor(club, row.date.slice(0, 7));
     return -scorePenaltyMultiplier(member, row.date, rule.executivePenaltyMultiplier);
   }
@@ -543,6 +549,9 @@ export function activityUnitPoints(club: Club, row: ActivityPointRow) {
 }
 
 export function activityPointsFor(club: Club, row: ActivityPointRow & { quantity: number }) {
+  if (row.kind === "deduction" && row.eventId && row.eventAbsenceRateOverride !== undefined) {
+    return eventQuantityPoints(activityUnitPoints(club, row), row.absenceRounds ?? (row.quantity > 0 ? 1 : 0)) || 0;
+  }
   if (row.kind === "deduction" && row.eventId && usesFixedAttendancePenalties(row.date)) {
     return activityUnitPoints(club, row) * eventQuantityPoints(fixedAbsencePenalty, row.absenceRounds ?? (row.quantity > 0 ? 1 : 0)) || 0;
   }

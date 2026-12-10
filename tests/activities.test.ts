@@ -371,6 +371,44 @@ test("Historical unapproved registrations score zero and recorded absences and l
   assert.equal(scoreFor(club, "a1", "2026-12").activityPoints.deduction, -1);
 });
 
+test("An absence deduction override applies only to that member and event", async t => {
+  const date = "2026-12-09";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(date + "T12:00:00+07:00") });
+  const club = fixture();
+  const week = weekId(date);
+  const at = new Date().toISOString();
+  const [member, other] = club.members.slice(1);
+  member.committees = ["cs"];
+  other.committees = ["cs"];
+  const event = createEvent(club, { ...eventData("event-absence-override", 0.25, date, date), scoringMode: "perRound" });
+  const anotherEvent = createEvent(club, { ...eventData("different-event-absence", 0.25, date, date), name: "Sự kiện khác", scoringMode: "perRound" });
+  club.activityRegistrations = ([
+    { eventId: event.id, memberId: member.id, quantity: 2, status: "confirmed" },
+    { eventId: event.id, memberId: other.id, quantity: 0, status: "declined" },
+    { eventId: anotherEvent.id, memberId: member.id, quantity: 0, status: "declined" },
+  ] as const).map((row, index) => ({
+    ...row, id: "absence-override-" + index, kind: "event",
+    date, week, note: "", submittedAt: at, absenceRounds: 1, absenceRecordedAt: at,
+  }));
+  const period = { month: "2026-12" };
+  const points = (label: string, person = member) => scoreDetails(club, person, period).lines.find(line => line.label === label)?.points;
+  const target = `Vắng sự kiện · ${event.name}`;
+  const otherEvent = `Vắng sự kiện · ${anotherEvent.name}`;
+  assert.equal(points(target), -2);
+  club.pointDeductions = [{ ...eventAbsenceDeduction(club, event.id, member.id)!, eventAbsenceRateOverride: 1 }];
+  assert.equal(points(target), -1);
+  assert.equal(points(event.name), 0.5);
+  assert.equal(points(target, other), -2);
+  assert.equal(points(otherEvent), -2);
+
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await makeReport(club, period.month)).buffer);
+  const details = book.getWorksheet("Chi tiết hoạt động")!;
+  const row = details.getRows(2, details.rowCount)!.find(item =>
+    item.getCell(3).value === member.studentId && item.getCell(9).value === "Vắng" && String(item.getCell(10).value).includes(event.name));
+  assert.equal(row?.getCell(8).value, -1);
+});
+
 test("Peer support moves back to rates, restores November counts and preserves each recorded rate in reports", async () => {
   const club = fixture();
   const criterion = { id: "custom-peer-support", name: "Hỗ trợ đồng đẳng", pointsPerOccurrence: 0.5, startsOn: "2026-12-07" };
