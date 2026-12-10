@@ -110,6 +110,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
   const [rosterEvent, setRosterEvent] = useState<ClubEvent>();
   const [showHistory, setShowHistory] = useState(false);
+  const [monthFilter, setMonthFilter] = useState("");
   const [eventFilter, setEventFilter] = useState("");
   const [manager, setManager] = useState<{ eventId: string; tab: ParticipantTab }>();
   const [adding, setAdding] = useState(false);
@@ -130,7 +131,11 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const now = Date.now();
   const currentTime = new Date(now);
   const events = [...(club.events ?? [])].sort(compareEventEnd);
-  const visibleEvents = events.filter(event => showHistory || isEventOpen(event, currentTime));
+  const eventMonths = new Set(events.map(event => event.endDate.slice(0, 7)));
+  if (monthFilter) eventMonths.add(monthFilter);
+  const monthChoices = [...eventMonths].sort().reverse();
+  const matchesMonth = (event: ClubEvent) => !monthFilter || event.endDate.slice(0, 7) === monthFilter;
+  const visibleEvents = events.filter(event => matchesMonth(event) && (showHistory || isEventOpen(event, currentTime)));
   const nextEventEnd = events.reduce((next, event) => {
     const end = eventEndsAt(event);
     return !event.cancelledAt && end > now ? Math.min(next, end) : next;
@@ -141,12 +146,13 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     return () => window.clearTimeout(timer);
   }, [nextEventEnd, onEvidenceSaved]);
   const visibleEventIds = new Set(visibleEvents.map(event => event.id));
-  const focusExists = !!focusEvent && events.some(event => event.id === focusEvent.id);
+  const focusMonth = events.find(event => event.id === focusEvent?.id)?.endDate.slice(0, 7);
   const focusVisible = !!focusEvent && visibleEventIds.has(focusEvent.id);
   const lastFocus = useRef<typeof focusEvent>(undefined);
   useEffect(() => {
-    if (!focusEvent || !focusExists || lastFocus.current === focusEvent) return;
+    if (!focusEvent || !focusMonth || lastFocus.current === focusEvent) return;
     if (!focusVisible) {
+      if (monthFilter && monthFilter !== focusMonth) setMonthFilter(focusMonth);
       setShowHistory(true);
       return;
     }
@@ -157,7 +163,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     card.open = true;
     card.querySelector("summary")?.focus({ preventScroll: true });
     card.scrollIntoView({ block: "nearest" });
-  }, [focusEvent, focusExists, focusVisible]);
+  }, [focusEvent, focusMonth, focusVisible, monthFilter]);
   const selectedEvent = visibleEventIds.has(eventFilter) ? eventFilter : "";
   const registrations = (club.activityRegistrations ?? []).filter(r => r.kind === "event" && (isAdmin || r.memberId === me.id));
   const reviewableMemberIds = new Set(club.members.filter(member => member.role === "member").map(member => member.id));
@@ -179,7 +185,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   });
   const cards = allCards.filter(({ event }) => visibleEventIds.has(event.id));
   const endedToReview = isAdmin && !showHistory ? allCards.filter(({ event, awaitingRegistration, proofRows }) =>
-    !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
+    matchesMonth(event) && !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
   const resultGroups = (isAdmin ? allCards.filter(({event}) => event.id === manager?.eventId)
     : cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent))
     .map(({ event, groups, scoringOpen }) => ({ event, scoringOpen, rows: groups.flatMap(group => {
@@ -288,10 +294,23 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
         {isAdmin && <Button disabled={busy} onClick={() => setEventDialog({ mode: "create" })}>
           <Plus size={17} aria-hidden="true" /> Tạo sự kiện
         </Button>}
-        <label className="event-history">
-          <input type="checkbox" checked={showHistory} onChange={e => setShowHistory(e.target.checked)} />
-          Hiện cả sự kiện đã kết thúc hoặc đã hủy
-        </label>
+        <div className="event-filters">
+          <Field label="Tháng kết thúc">
+            <select value={monthFilter} onChange={event => {
+              const month = event.currentTarget.value;
+              setMonthFilter(month);
+              setEventFilter("");
+              if (month) setShowHistory(true);
+            }}>
+              <option value="">Tất cả các tháng</option>
+              {monthChoices.map(month => <option key={month} value={month}>{monthLabel(month)}</option>)}
+            </select>
+          </Field>
+          <label className="event-history">
+            <input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.currentTarget.checked)} />
+            Hiện cả sự kiện đã kết thúc hoặc đã hủy
+          </label>
+        </div>
       </div>
       {endedToReview.length > 0 && <Button className="event-ended-review" variant="secondary" onClick={() => {
         const first = endedToReview[0];
@@ -392,7 +411,8 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             </div>
           </div>
         </details>;
-      })}</div> : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
+      })}</div> : monthFilter || showHistory ? <Empty title="Không có sự kiện phù hợp" />
+        : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
     </section>
     {!isAdmin && <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
       <PanelHead title="Kết quả tham gia của tôi" description="Điểm nhiệm vụ ghi theo ngày hoàn thành. Lượt do BĐH duyệt tính vào tuần kết thúc sự kiện" />
