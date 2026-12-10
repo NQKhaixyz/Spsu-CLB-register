@@ -15,7 +15,7 @@ import {
 import { committeeKinds, committeeLabels, committeeScoreLabel, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { activeRatedActivities, activeScoreCriteria, isPeerSupportBeforeRestoration, isRatedActivityKind, type RatedActivityKind, type ScoreCriterion } from "../lib/score-criteria";
-import { scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
+import { scoreChangeCutoff, scoreChangeDays, scoreChangeThrough } from "../lib/score-deadlines";
 import { formatScore, parseScoreInput } from "../lib/score-format";
 import { vietnamInputTime } from "../lib/vietnam-date-time";
 import { EvidencePanel, EvidenceSubmittedTime } from "./duty-evidence";
@@ -110,6 +110,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const [eventDialog, setEventDialog] = useState<EventDialog | null>(null);
   const [rosterEvent, setRosterEvent] = useState<ClubEvent>();
   const [showHistory, setShowHistory] = useState(false);
+  const [onlyEditable, setOnlyEditable] = useState(false);
   const [dateFilter, setDateFilter] = useState({ from: "", through: "" });
   const [eventFilter, setEventFilter] = useState("");
   const [manager, setManager] = useState<{ eventId: string; tab: ParticipantTab }>();
@@ -131,30 +132,39 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
   const now = Date.now();
   const currentTime = new Date(now);
   const events = [...(club.events ?? [])].sort(compareEventEnd);
+  const scoringOpenIds = new Set(events.filter(event => canChangeEventScores(event, currentTime)).map(event => event.id));
+  const isEditable = (event: ClubEvent) => scoringOpenIds.has(event.id) && !event.cancelledAt && !event.dailyQuestEvent;
   const { from, through } = dateFilter;
-  const hasDateFilter = !!(from || through);
+  const editableFilter = isAdmin && onlyEditable;
+  const hasFilters = !!(from || through || editableFilter);
   const invalidDateRange = !!from && !!through && from > through;
   const matchesDateRange = (event: ClubEvent) =>
     !invalidDateRange && (!from || event.endDate >= from) && (!through || event.startDate <= through);
-  const visibleEvents = events.filter(event => matchesDateRange(event) && (showHistory || isEventOpen(event, currentTime)));
-  const nextEventEnd = events.reduce((next, event) => {
+  const matchesEditFilter = (event: ClubEvent) => !editableFilter || isEditable(event);
+  const visibleEvents = events.filter(event =>
+    matchesDateRange(event) && matchesEditFilter(event) && (showHistory || isEventOpen(event, currentTime)));
+  const nextEventUpdate = events.reduce((next, event) => {
+    if (event.cancelledAt) return next;
     const end = eventEndsAt(event);
-    return !event.cancelledAt && end > now ? Math.min(next, end) : next;
+    const cutoff = isAdmin && !event.dailyQuestEvent ? scoreChangeCutoff(event.endDate) : Infinity;
+    return Math.min(next, end > now ? end : Infinity, cutoff > now ? cutoff : Infinity);
   }, Infinity);
   useEffect(() => {
-    if (!Number.isFinite(nextEventEnd)) return;
-    const timer = window.setTimeout(onEvidenceSaved, Math.min(2_147_000_000, Math.max(0, nextEventEnd - Date.now() + 100)));
+    if (!Number.isFinite(nextEventUpdate)) return;
+    const timer = window.setTimeout(onEvidenceSaved, Math.min(2_147_000_000, Math.max(0, nextEventUpdate - Date.now() + 100)));
     return () => window.clearTimeout(timer);
-  }, [nextEventEnd, onEvidenceSaved]);
+  }, [nextEventUpdate, onEvidenceSaved]);
   const visibleEventIds = new Set(visibleEvents.map(event => event.id));
   const focusedEvent = events.find(event => event.id === focusEvent?.id);
   const focusInRange = !!focusedEvent && matchesDateRange(focusedEvent);
+  const focusPassesEditFilter = !!focusedEvent && matchesEditFilter(focusedEvent);
   const focusVisible = !!focusEvent && visibleEventIds.has(focusEvent.id);
   const lastFocus = useRef<typeof focusEvent>(undefined);
   useEffect(() => {
     if (!focusEvent || !focusedEvent || lastFocus.current === focusEvent) return;
     if (!focusVisible) {
       if (!focusInRange) setDateFilter({ from: focusedEvent.startDate, through: focusedEvent.endDate });
+      if (!focusPassesEditFilter) setOnlyEditable(false);
       setShowHistory(true);
       return;
     }
@@ -165,7 +175,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
     card.open = true;
     card.querySelector("summary")?.focus({ preventScroll: true });
     card.scrollIntoView({ block: "nearest" });
-  }, [focusEvent, focusedEvent, focusInRange, focusVisible]);
+  }, [focusEvent, focusedEvent, focusInRange, focusPassesEditFilter, focusVisible]);
   const selectedEvent = visibleEventIds.has(eventFilter) ? eventFilter : "";
   const registrations = (club.activityRegistrations ?? []).filter(r => r.kind === "event" && (isAdmin || r.memberId === me.id));
   const reviewableMemberIds = new Set(club.members.filter(member => member.role === "member").map(member => member.id));
@@ -180,14 +190,15 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
       return isAdmin ? reviewableMemberIds.has(row.memberId) && evidence.canReview
         : evidence.canUpload && (!evidence.evidence || row.status === "declined");
     });
-    const scoringOpen = canChangeEventScores(event, currentTime);
+    const scoringOpen = scoringOpenIds.has(event.id);
     const awaitingRegistration = isAdmin && !event.cancelledAt && scoringOpen && !event.requiresEvidence
       ? groups.filter(group => group.some(row => reviewableMemberIds.has(row.memberId) && !row.supersededBy && row.status === "pending")).length : 0;
     return { event, eventRows, groups, ownRows, proofRows, awaitingRegistration, scoringOpen };
   });
   const cards = allCards.filter(({ event }) => visibleEventIds.has(event.id));
   const endedToReview = isAdmin && !showHistory ? allCards.filter(({ event, awaitingRegistration, proofRows }) =>
-    matchesDateRange(event) && !visibleEventIds.has(event.id) && (awaitingRegistration > 0 || proofRows.length > 0)) : [];
+    matchesDateRange(event) && matchesEditFilter(event) && !visibleEventIds.has(event.id) &&
+    (awaitingRegistration > 0 || proofRows.length > 0)) : [];
   const resultGroups = (isAdmin ? allCards.filter(({event}) => event.id === manager?.eventId)
     : cards.filter(({ event }) => !selectedEvent || event.id === selectedEvent))
     .map(({ event, groups, scoringOpen }) => ({ event, scoringOpen, rows: groups.flatMap(group => {
@@ -311,11 +322,24 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             <input type="date" value={through} aria-invalid={invalidDateRange || undefined}
               onChange={event => updateDateFilter({ ...dateFilter, through: event.currentTarget.value })} />
           </Field>
-          {hasDateFilter && <Button variant="secondary" onClick={() => updateDateFilter({ from: "", through: "" })}>Xóa lọc</Button>}
-          <label className="event-history">
-            <input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.currentTarget.checked)} />
-            Hiện cả sự kiện đã kết thúc hoặc đã hủy
-          </label>
+          {hasFilters && <Button variant="secondary" onClick={() => {
+            updateDateFilter({ from: "", through: "" });
+            setOnlyEditable(false);
+          }}>Xóa lọc</Button>}
+          <div className="event-filter-options">
+            <label className="event-history">
+              <input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.currentTarget.checked)} />
+              Hiện cả sự kiện đã kết thúc
+            </label>
+            {isAdmin && <label className="event-history">
+              <input type="checkbox" checked={onlyEditable} onChange={event => {
+                const checked = event.currentTarget.checked;
+                setOnlyEditable(checked);
+                if (checked) setShowHistory(true);
+              }} />
+              Chỉ hiện sự kiện còn hạn chỉnh sửa
+            </label>}
+          </div>
           {invalidDateRange && <p className="form-error" role="status">Ngày bắt đầu lọc phải trước hoặc trùng ngày kết thúc lọc.</p>}
         </div>
       </div>
@@ -390,7 +414,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
                     {event.dailyQuestEvent ? "Kết quả nhiệm vụ" : "Người tham gia"}
                   </Button>
                   <Button variant="secondary" disabled={busy} onClick={() => setEventDialog({ mode: "edit", event })}>
-                    {scoringOpen && !cancelled && !event.dailyQuestEvent ? "Sửa sự kiện" : "Sửa thông tin"}
+                    {isEditable(event) ? "Sửa sự kiện" : "Sửa thông tin"}
                   </Button>
                   {cancelled && scoringOpen && <Button variant="secondary" disabled={busy}
                     onClick={() => setEventDialog({ mode: "restore", event })}>Khôi phục sự kiện</Button>}
@@ -416,7 +440,7 @@ export default function Activities({ club, me, isAdmin, busy, onAction, onEviden
             </div>
           </div>
         </details>;
-      })}</div> : hasDateFilter || showHistory ? <Empty title="Không có sự kiện phù hợp" />
+      })}</div> : hasFilters || showHistory ? <Empty title="Không có sự kiện phù hợp" />
         : <Empty title="Chưa có sự kiện đang mở">{isAdmin ? "Bấm Tạo sự kiện để nhập tên, điểm và khoảng ngày diễn ra" : "Sự kiện do BĐH tạo sẽ xuất hiện ở đây để bạn đăng ký"}</Empty>}
     </section>
     {!isAdmin && <section className="panel activity-panel event-results" ref={results} tabIndex={-1}>
