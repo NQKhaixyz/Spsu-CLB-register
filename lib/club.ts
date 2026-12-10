@@ -18,6 +18,7 @@ import type { StoredSidebarTab } from "./workspace-navigation";
 import type { MeetingColumn } from "./meeting-columns";
 import type { ScoreColumnPeriod } from "./score-columns";
 import type { MemberPosition } from "./member-positions";
+import type { HustAcademicUnit } from "./hust-academic-units";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
@@ -50,6 +51,7 @@ export type Member = CommitteeMembership & {
   email?: string;
   role: "admin" | "member";
   position?: MemberPosition;
+  academicUnit?: HustAcademicUnit;
   avatarId?: string;
   fontPreference?: FontId;
   themePreference?: InterfaceTheme;

@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { committeeKinds, committeeLabels, memberCommittees, matchesCommittee } from "../lib/committees";
 import { makeReport } from "../lib/excel";
+import { matchesHustAcademicUnit } from "../lib/hust-academic-units";
 import { retiredScoreCriteriaLabel } from "../lib/score-criteria";
 import { workspaceView } from "../lib/workspace-view";
 import {
@@ -145,6 +146,33 @@ test("BĐH can assign, move, filter and clear committees on existing and new pro
   applyAction(club, admin, "member", { memberId, committee: "" });
   assert.ok(matchesCommittee(member, "unassigned"));
   assert.ok(!matchesCommittee(member, "cs"));
+});
+
+test("HUST school or faculty is editable by BĐH and filterable in the team directory", () => {
+  const { club, memberId } = fixture();
+  const member = club.members.find(m => m.id === memberId)!;
+  assert.ok(matchesHustAcademicUnit(member.academicUnit, "unassigned"));
+  applyAction(club, admin, "member", { memberId, academicUnit: "sofl", committees: ["tt"] });
+  applyAction(club, admin, "member", { name: "Thành viên trường khác", studentId: "SV_SOICT", academicUnit: "soict" });
+  applyAction(club, admin, "member", { memberId, email: "member@example.test" });
+
+  const stored = JSON.parse(JSON.stringify(club)) as Club;
+  const directory = workspaceView(stored, student, 1).club.members;
+  assert.deepEqual(directory.filter(m => matchesHustAcademicUnit(m.academicUnit, "sofl")).map(m => m.id), [memberId]);
+  assert.deepEqual(directory.filter(m => matchesHustAcademicUnit(m.academicUnit, "soict")).map(m => m.studentId), ["SV_SOICT"]);
+  assert.equal(directory.filter(m => matchesHustAcademicUnit(m.academicUnit, "unassigned")).length, 1);
+  assert.equal(directory.filter(m => matchesHustAcademicUnit(m.academicUnit, "all")).length, 3);
+  assert.ok(matchesCommittee(directory.find(m => m.id === memberId)!, "tt"));
+  const visitor = workspaceView(stored, { ...student, userId: "outside-directory" }, 1);
+  assert.ok(visitor.club.members.every(m => m.academicUnit === undefined));
+
+  for (const invalid of ["FL1", "__proto__", null]) {
+    assert.throws(() => applyAction(club, admin, "member", { memberId, academicUnit: invalid }), /Trường\/Khoa/);
+  }
+  assert.throws(() => applyAction(club, student, "member", { memberId, academicUnit: "soict" }), /BĐH/);
+  assert.equal(member.academicUnit, "sofl");
+  applyAction(club, admin, "member", { memberId, academicUnit: "" });
+  assert.equal(member.academicUnit, undefined);
 });
 
 test("Multiple committees round-trip with old profiles and never multiply weekly or monthly points", () => {

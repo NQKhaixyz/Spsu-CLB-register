@@ -4,6 +4,7 @@ import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, att
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
+import { hustAcademicUnitLabels, hustAcademicUnits, matchesHustAcademicUnit, type HustAcademicUnitFilter } from "../lib/hust-academic-units";
 import { availableDays, MemberProfileDialog } from "./member-profile";
 import { MemberIdentityContext, MemberName, MemberNames, MemberOption } from "./member-identity";
 import { formatBoardScore, formatScore, formatSignedBoardScore, parseScoreInput } from "../lib/score-format";
@@ -230,6 +231,7 @@ const meetingRateFields = [
 const digits = (number: number) => String(number).padStart(2, "0");
 const meetingFilterOrder: readonly Registration[] = ["attending", "absent", "unregistered", "pending"];
 const meetingRegistrationOrder: readonly Registration[] = ["absent", "pending", "unregistered", "attending"];
+const hustAcademicUnitOptions = hustAcademicUnits.map(unit => <option key={unit} value={unit}>{hustAcademicUnitLabels[unit]}</option>);
 function meetingRegistrationStatus(week: Week, entry: Entry): Registration {
   const result = meetingResultEntry(week, entry);
   return result.absent ? "absent" : result.status;
@@ -272,6 +274,7 @@ export default function Workspace() {
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
   const [pointEntry, setPointEntry] = useState<PointEntryMode>();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
+  const [academicUnitFilter, setAcademicUnitFilter] = useState<HustAcademicUnitFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
   const [mobileNav, setMobileNav] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState(weekId);
@@ -1178,6 +1181,12 @@ export default function Workspace() {
               defaultValue={member?.email}
               placeholder="Email liên hệ của thành viên"
             />
+          </Field>
+          <Field label="Trường/Khoa (HUST)">
+            <select name="academicUnit" defaultValue={member?.academicUnit ?? ""}>
+              <option value="">Chưa xác định</option>
+              {hustAcademicUnitOptions}
+            </select>
           </Field>
           <fieldset className="member-committees">
             <legend className="field-label">Ban của thành viên</legend>
@@ -2465,7 +2474,7 @@ export default function Workspace() {
 
   function committeeSelect() {
     return (
-      <label className="member-committee-filter">
+      <label className="member-filter">
         Lọc theo ban
         <select className="week-select" value={committeeFilter} onChange={e => setCommitteeFilter(e.target.value as CommitteeFilter)}>
           <option value="all">Tất cả ban</option>
@@ -2483,11 +2492,12 @@ export default function Workspace() {
 
   function members() {
     const scheduleOnly = !isAdmin && memberSection === "availability";
-    const inCommittee = club.members.filter(m => matchesCommittee(m, committeeFilter));
-    const result = inCommittee.filter((m) =>
+    const query = search.trim().toLocaleLowerCase("vi");
+    const result = club.members.filter(m => matchesCommittee(m, committeeFilter) &&
+      matchesHustAcademicUnit(m.academicUnit, academicUnitFilter) &&
       `${m.name} ${m.studentId}`
         .toLocaleLowerCase("vi")
-        .includes(search.trim().toLocaleLowerCase("vi")),
+        .includes(query),
     );
     return (
       <>
@@ -2527,7 +2537,17 @@ export default function Workspace() {
                 aria-pressed={memberSection === id} onClick={() => setMemberSection(id)}>{label}</button>
             ))}
           </nav>
-          {(!isAdmin || memberSection === "profiles") && committeeSelect()}
+          {(!isAdmin || memberSection === "profiles") && <div className="member-filters">
+            {committeeSelect()}
+            <label className="member-filter">
+              Lọc theo trường/khoa
+              <select className="week-select" value={academicUnitFilter} onChange={e => setAcademicUnitFilter(e.target.value as HustAcademicUnitFilter)}>
+                <option value="all">Tất cả trường/khoa</option>
+                {hustAcademicUnitOptions}
+                <option value="unassigned">Chưa xác định</option>
+              </select>
+            </label>
+          </div>}
         </div>
         {isAdmin && memberSection === "availability" ? <>
           <p className="notice neutral">Sửa lịch rảnh của từng người trong <button className="text-button" onClick={()=>setMemberSection("profiles")}>Hồ sơ → Chỉnh sửa</button></p>
@@ -2641,7 +2661,7 @@ export default function Workspace() {
           </div>
           {!result.length && club.members.length > 0 ? (
             <Empty title="Không có thành viên phù hợp" icon={Users}>
-              Hãy đổi ban hoặc từ khóa tìm kiếm
+              Đổi bộ lọc hoặc từ khóa tìm kiếm
             </Empty>
           ) : !result.length ? (
             <Empty

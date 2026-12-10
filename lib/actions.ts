@@ -72,6 +72,7 @@ import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommi
 import { isFontId } from "./interface-fonts";
 import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
+import { isHustAcademicUnit } from "./hust-academic-units";
 import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
 import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
@@ -1093,9 +1094,10 @@ function applyClubAction(
     const administrator = isDesignatedAdministrator(club, m);
     if (data.role !== undefined && data.role !== (administrator ? "admin" : "member"))
       throw new AuthError("Quyền Quản trị viên thuộc tài khoản đã được chỉ định.", 403);
-    const { position } = data;
+    const { position, academicUnit } = data;
     check(position === undefined || position === "" || isMemberPosition(position), "Chức vụ không hợp lệ.");
     check(!isMemberPosition(position) || !administrator, "Chức vụ này chỉ dành cho tài khoản thành viên.");
+    check(academicUnit === undefined || academicUnit === "" || isHustAcademicUnit(academicUnit), "Trường/Khoa không hợp lệ.");
     let selection: unknown = data.committees;
     if (selection === undefined && data.committee !== undefined) {
       // A single-select client cannot safely edit a profile with multiple committees.
@@ -1169,6 +1171,8 @@ function applyClubAction(
     }
     if (administrator || position === "") delete m.position;
     else if (isMemberPosition(position)) m.position = position;
+    if (academicUnit === "") delete m.academicUnit;
+    else if (isHustAcademicUnit(academicUnit)) m.academicUnit = academicUnit;
     if (selection !== undefined) {
       const selected = committeeKinds.filter(kind => selection.includes(kind));
       recordExecutiveCommitteeChange(m, selected, today());
