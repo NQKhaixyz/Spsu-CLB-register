@@ -1,5 +1,5 @@
 "use client";
-import { dutyShiftLabel } from "../lib/duty-slots";
+import { displayDutyTerms, dutyShiftLabel } from "../lib/duty-slots";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Bell, CalendarDays, Check, CheckCheck, ClipboardList, Mail, MessageSquare, MessageSquarePlus, Newspaper, Plus, Shield, Trash2, X } from "lucide-react";
@@ -42,6 +42,7 @@ export function notificationCopy(notice: InboxNotification) {
       const eventTitle = change !== undefined && change < 0 ? "Trừ điểm sự kiện" : notice.title;
       const title = change === undefined ? eventTitle : eventTitle + " · " + scoreDeltaText(change) +
         (score?.current ? " hiện tại" : "");
+      if (notice.target.area === "duty") return { title: displayDutyTerms(title), body: displayDutyTerms(notice.body), icon: CalendarDays };
       return { title, body: notice.body, icon: CalendarDays };
     }
     case "bulletin": return { title: "Bài đăng mới", body: notice.postTitle, icon: Newspaper };
@@ -57,9 +58,9 @@ export function notificationCopy(notice: InboxNotification) {
       };
     }
     case "duty": {
-      const title = notice.dutyChange === "cancelled" ? "Ca trực đã hủy"
-        : notice.dutyChange === "removed" ? "Bạn đã được gỡ khỏi ca trực"
-        : notice.dutyChange === "withdrawn" ? "Ca trực đã hủy công bố"
+      const title = notice.dutyChange === "cancelled" ? "Kíp trực đã hủy"
+        : notice.dutyChange === "removed" ? "Bạn đã được gỡ khỏi kíp trực"
+        : notice.dutyChange === "withdrawn" ? "Kíp trực đã hủy công bố"
         : notice.dutyChange === "updated" ? "Lịch trực đã thay đổi" : "Bạn có lịch trực";
       const hours = [notice.startTime, notice.endTime].filter(Boolean).join(" – ");
       return { title, body: [dutyShiftLabel(notice), dateLabel(notice.date, true), hours, notice.location].filter(Boolean).join(" · "), icon: CalendarDays };

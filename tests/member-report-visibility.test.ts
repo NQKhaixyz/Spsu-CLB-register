@@ -127,7 +127,7 @@ test("Monthly workbook follows the same cutoff in every personal worksheet, warn
   const replacement = before.rows("Chi tiết trực").find(row => row["Người thực tế phụ trách"] === reader.name);
   assert.equal(replacement?.["Người được phân ban đầu"], peer.name);
   assert.equal(replacement?.["Ban của người được phân ban đầu"], "Truyền thông, Chuyên môn");
-  assert.ok(before.warnings.includes("1 lượt trực chưa xác minh"));
+  assert.ok(before.warnings.includes("1 kíp trực chưa xác minh"));
   const after = await snapshot("2026-11-09");
   for (const sheet of ["Điểm", "Chi tiết họp", "Chi tiết hoạt động", "Chi tiết trực"]) {
     assert.ok(after.rows(sheet).every(r => !Object.values(r).includes(peer.name) && !Object.values(r).includes(peer.studentId)));
@@ -136,5 +136,5 @@ test("Monthly workbook follows the same cutoff in every personal worksheet, warn
   assert.equal(after.rows("Chi tiết trực").length, 1);
   assert.equal(after.rows("Chi tiết trực")[0]["Người thực tế phụ trách"], reader.name);
   assert.equal(after.rows("Chi tiết trực")[0]["Người được phân ban đầu"], "");
-  assert.ok(!after.warnings.some(w => w.includes("lượt trực chưa xác minh")));
+  assert.ok(!after.warnings.some(w => w.includes("kíp trực chưa xác minh")));
 });

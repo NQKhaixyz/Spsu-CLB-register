@@ -289,7 +289,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     <EvidencePhoto
       key={photoUrl}
       src={photoUrl}
-      alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng ca trực"}
+      alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng kíp trực"}
       onLoad={() => { if (!draft) setLoadedPhotoId(evidence?.id); }}
       onError={() => !draft && setPhotoFailed(true)}
     />
@@ -297,7 +297,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   return (
     <div id={id} className={inlineDuty ? "duty-evidence-panel duty-evidence-inline" : "duty-evidence-panel"}>
       {!inlineDuty && !data && !error && <p className="hint" role="status">Đang tải minh chứng…</p>}
-      {!inlineDuty && data?.expired && <p className="hint">{event ? "Minh chứng của sự kiện đã hết hạn lưu" : "Ảnh minh chứng của ca này đã hết hạn lưu"}</p>}
+      {!inlineDuty && data?.expired && <p className="hint">{event ? "Minh chứng của sự kiện đã hết hạn lưu" : "Ảnh minh chứng của kíp này đã hết hạn lưu"}</p>}
       {!inlineDuty && data && !data.expired && !evidence && <p className="hint">
         {event && Date.now() >= data.uploadExpiresAt ? "Đã hết hạn gửi minh chứng" : "Chưa gửi minh chứng"}
       </p>}
@@ -314,7 +314,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
       {data?.canUpload && (
         <>
           <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)`
-            : `Gửi ảnh trong ${dutyCheckInGraceMinutes} phút đầu ca để được tính đúng giờ. Ảnh được lưu đến 00:00 thứ Hai`}</p>
+            : `Gửi ảnh trong ${dutyCheckInGraceMinutes} phút đầu kíp để được tính đúng giờ. Ảnh được lưu đến 00:00 thứ Hai`}</p>
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={choosePhoto} />
           <input ref={filePicker} type="file" accept="image/*" hidden onChange={choosePhoto} />
           <div className="duty-evidence-actions">

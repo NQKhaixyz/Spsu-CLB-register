@@ -241,7 +241,7 @@ export function captureWorkspaceNotifications(
           notices.push({ kind: "duty", memberId, month, shiftId, hours, dutyChange: wasAssigned ? "updated" : "assigned" });
         } else if (before && after && (before.result !== after.result || before.late !== after.late)) {
           notices.push({
-            kind: "activity", memberId, title: "Kết quả ca trực đã cập nhật",
+            kind: "activity", memberId, title: "Kết quả kíp trực đã cập nhật",
             body: dateLabel(hours.date, true) + " · " + dutyNames[after.result] + (after.late ? " · Đến muộn" : ""),
             target: { area: "duty", week: weekId(hours.date), shiftId },
           });
@@ -255,7 +255,7 @@ export function captureWorkspaceNotifications(
 export function addDutyEvidenceNotice(club: Club, actor: Member, memberId: string, shift: Shift, approved: boolean, at: number) {
   const target: ActivityNoticeTarget = { area: "duty", week: weekId(shift.date), shiftId: shift.id };
   appendActivityNotices(club, actor.id, [{
-    kind: "activity", memberId, title: approved ? "Minh chứng ca trực đã duyệt" : "Minh chứng ca trực cần gửi lại",
+    kind: "activity", memberId, title: approved ? "Minh chứng kíp trực đã duyệt" : "Minh chứng kíp trực cần gửi lại",
     body: dutyShiftLabel(shift) + " · " + dateLabel(shift.date, true), target,
   }], at);
 }

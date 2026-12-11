@@ -75,7 +75,7 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
     }}>
       <NotebookPen size={16} aria-hidden="true" /> {recap ? "Sửa recap" : "Viết recap"}
     </Button>}
-    {open && <Dialog title="Recap ca trực" description={description} wide portal focusDialog={!edit}
+    {open && <Dialog title="Recap kíp trực" description={description} wide portal focusDialog={!edit}
       className="duty-recap-dialog" onClose={() => setOpen(false)} busy={busy}>
       {recap && <DutyRecapTimestamps recap={recap} />}
       {edit ? <form className="duty-recap-form" onSubmit={async event => {
@@ -104,7 +104,7 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
         <FormFooter label="Lưu recap" busy={busy} onCancel={() => setOpen(false)} />
       </form> : recap
         ? <p className="duty-recap-text">{recap.text}</p>
-        : <p role="status">Đã hết thời gian viết recap cho ca trực này</p>}
+        : <p role="status">Đã hết thời gian viết recap cho kíp trực này</p>}
     </Dialog>}
   </>;
 }

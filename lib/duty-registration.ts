@@ -31,19 +31,19 @@ export function dutyPlacementError(club: Pick<Club, "schedules">, memberId: stri
   const schedule = club.schedules.find(item => item.month === month);
   if (schedule?.shifts.some(shift => shift.id !== excluding && !shift.cancelled && dutyShiftsOverlap(shift, target) &&
       shift.assignments.some(a => a.memberId === memberId && a.result !== "cancelled"))) {
-    return "Thành viên đã có ca trực trùng giờ.";
+    return "Thành viên đã có kíp trực trùng giờ.";
   }
-  if (monthlyDutyCount(club, memberId, month, excluding) >= monthlyDutyLimit) return `Mỗi thành viên trực tối đa ${monthlyDutyLimit} ca/tháng.`;
+  if (monthlyDutyCount(club, memberId, month, excluding) >= monthlyDutyLimit) return `Mỗi thành viên trực tối đa ${monthlyDutyLimit} kíp/tháng.`;
 }
 
 function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date) {
-  if (shift.cancelled || !isUpcomingShift(shift, now)) return "Ca trực đã hủy hoặc đã bắt đầu.";
+  if (shift.cancelled || !isUpcomingShift(shift, now)) return "Kíp trực đã hủy hoặc đã bắt đầu.";
   const week = weekId(shift.date);
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
-  if (!isDutySignupDraft(schedule, shift)) return "Ca này đã đóng đăng ký.";
+  if (!isDutySignupDraft(schedule, shift)) return "Kíp này đã đóng đăng ký.";
   const at = now.getTime();
-  if (at < dutySignupOpensAt(week)) return "Tuần này chưa mở đăng ký ca trực.";
-  if (at >= dutyAutofillAt(week)) return "Đã hết hạn đăng ký ca trực của tuần này.";
+  if (at < dutySignupOpensAt(week)) return "Tuần này chưa mở đăng ký kíp trực.";
+  if (at >= dutyAutofillAt(week)) return "Đã hết hạn đăng ký kíp trực của tuần này.";
 }
 
 export function canRegisterForDuty(club: Club, schedule: Schedule, shift: Shift, now = new Date()) {
@@ -90,19 +90,19 @@ export function settleDutySwapRequests(club: Club, at = Date.now()) {
 export function applyDutyRegistrationAction(club: Club, actor: Member | undefined, action: string,
   data: Record<string, unknown>, note: (message: string) => void, at = Date.now()) {
   if (!actions.has(action)) return false;
-  requireDuty(actor?.active && isRosterMember(actor), "Đăng ký và đổi ca dành cho tài khoản thành viên đang hoạt động.");
+  requireDuty(actor?.active && isRosterMember(actor), "Đăng ký và đổi kíp dành cho tài khoản thành viên đang hoạt động.");
   const now = new Date(at);
 
   if (action === "claimDutyShift" || action === "releaseDutyShift") {
     const entry = dutyEntry(club, data.shiftId);
-    requireDuty(entry, "Ca trực không còn tồn tại.");
+    requireDuty(entry, "Kíp trực không còn tồn tại.");
     const { shift } = entry;
     const signupError = dutySignupError(club, entry.schedule, shift, now);
     requireDuty(!signupError, signupError ?? "");
     const own = shift.assignments.find(a => a.memberId === actor.id);
     if (action === "claimDutyShift") {
       if (own?.selfRegistered) return true;
-      requireDuty(shift.assignments.length < shiftCapacity(shift), "Ca này đã có người. Chọn một ca trống khác.");
+      requireDuty(shift.assignments.length < shiftCapacity(shift), "Kíp này đã có người. Chọn một kíp trống khác.");
       requireDuty(canAssignDutyMember(actor, shift.date), "Bạn chưa thể đăng ký trực vào ngày này.");
       const error = dutyPlacementError(club, actor.id, shift);
       requireDuty(!error, error ?? "");
@@ -110,7 +110,7 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
       note(`Đăng ký ${dutyShiftLabel(shift).toLowerCase()} ngày ${shift.date}`);
     } else {
       if (!own) return true;
-      requireDuty(own.selfRegistered && own.result === "unverified", "Bạn chỉ có thể bỏ ca do mình đăng ký.");
+      requireDuty(own.selfRegistered && own.result === "unverified", "Bạn chỉ có thể bỏ kíp do mình đăng ký.");
       shift.assignments = shift.assignments.filter(a => a !== own);
       note(`Bỏ đăng ký ${dutyShiftLabel(shift).toLowerCase()} ngày ${shift.date}`);
     }
@@ -120,20 +120,20 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
   if (action === "requestDutySwap") {
     const { fromShiftId, toShiftId, toMemberId } = data;
     requireDuty(typeof fromShiftId === "string" && typeof toShiftId === "string" && typeof toMemberId === "string" &&
-      fromShiftId !== toShiftId && toMemberId !== actor.id, "Chọn hai ca trực khác nhau của hai thành viên.");
+      fromShiftId !== toShiftId && toMemberId !== actor.id, "Chọn hai kíp trực khác nhau của hai thành viên.");
     const from = currentSwapEntry(club, fromShiftId, actor.id, now);
     const to = currentSwapEntry(club, toShiftId, toMemberId, now);
-    requireDuty(from && to, "Chỉ đổi được hai ca đã công bố, chưa bắt đầu và đúng người phụ trách.");
+    requireDuty(from && to, "Chỉ đổi được hai kíp đã công bố, chưa bắt đầu và đúng người phụ trách.");
     const requests = club.dutySwapRequests ?? [];
     const previous = requests.find(request => request.fromShiftId === fromShiftId && request.fromMemberId === actor.id && request.status === "pending");
     if (previous?.toShiftId === toShiftId && previous.toMemberId === toMemberId) return true;
-    requireDuty(!previous, "Ca của bạn đã có yêu cầu chờ phản hồi.");
+    requireDuty(!previous, "Kíp của bạn đã có yêu cầu chờ phản hồi.");
     validateSwapPlacement(club, from, to);
 
     (club.dutySwapRequests ??= []).unshift({ id: uid(), fromShiftId, toShiftId, fromMemberId: actor.id,
       toMemberId, status: "pending", createdAt: at });
-    appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: toMemberId, title: "Yêu cầu đổi ca trực",
-      body: `${actor.name} muốn đổi ${dutyShiftLabel(from.shift).toLowerCase()} ngày ${dateLabel(from.shift.date, true)} với ca của bạn.`,
+    appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: toMemberId, title: "Yêu cầu đổi kíp trực",
+      body: `${actor.name} muốn đổi ${dutyShiftLabel(from.shift).toLowerCase()} ngày ${dateLabel(from.shift.date, true)} với kíp của bạn.`,
       target: { area: "duty", week: weekId(to.shift.date), shiftId: toShiftId } }], at);
     return true;
   }
@@ -142,27 +142,27 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
   const decision = data.decision;
   requireDuty(request && (decision === "withdrawn" ? request.fromMemberId === actor.id
     : (decision === "accepted" || decision === "declined") && request.toMemberId === actor.id),
-  "Bạn không có quyền xử lý yêu cầu đổi ca này.");
+  "Bạn không có quyền xử lý yêu cầu đổi kíp này.");
   if (request.status === decision) return true;
   requireDuty(request.status === "pending", request.status === "expired"
-    ? "Yêu cầu đã hết hiệu lực vì ca đã bắt đầu hoặc lịch đã thay đổi."
-    : "Yêu cầu đổi ca đã kết thúc. Tải lại lịch để xem thay đổi.");
+    ? "Yêu cầu đã hết hiệu lực vì kíp đã bắt đầu hoặc lịch đã thay đổi."
+    : "Yêu cầu đổi kíp đã kết thúc. Tải lại lịch để xem thay đổi.");
   if (decision === "accepted") {
     const from = currentSwapEntry(club, request.fromShiftId, request.fromMemberId, now);
     const to = currentSwapEntry(club, request.toShiftId, request.toMemberId, now);
-    requireDuty(from && to, "Chỉ đồng ý đổi khi cả hai ca chưa bắt đầu và lịch vẫn đúng người phụ trách.");
+    requireDuty(from && to, "Chỉ đồng ý đổi khi cả hai kíp chưa bắt đầu và lịch vẫn đúng người phụ trách.");
     validateSwapPlacement(club, from, to);
     replaceDutyAssignment(from.shift, from.assignment, to.member.id);
     replaceDutyAssignment(to.shift, to.assignment, from.member.id);
-    note(`Đổi ca trực của ${from.member.name} và ${to.member.name}`);
+    note(`Đổi kíp trực của ${from.member.name} và ${to.member.name}`);
   }
   request.status = decision as "accepted" | "declined" | "withdrawn";
   request.resolvedAt = at;
   if (decision !== "withdrawn") {
     const shift = dutyEntry(club, decision === "accepted" ? request.toShiftId : request.fromShiftId)?.shift;
     if (shift) appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: request.fromMemberId,
-      title: decision === "accepted" ? "Đã đổi ca trực" : "Yêu cầu đổi ca bị từ chối",
-      body: `${actor.name} đã ${decision === "accepted" ? "đồng ý" : "từ chối"} yêu cầu đổi ca của bạn.`,
+      title: decision === "accepted" ? "Đã đổi kíp trực" : "Yêu cầu đổi kíp bị từ chối",
+      body: `${actor.name} đã ${decision === "accepted" ? "đồng ý" : "từ chối"} yêu cầu đổi kíp của bạn.`,
       target: { area: "duty", week: weekId(shift.date), shiftId: shift.id } }], at);
   }
   settleDutySwapRequests(club, at);

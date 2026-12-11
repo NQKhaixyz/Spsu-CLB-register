@@ -42,7 +42,7 @@ export function AvailabilityPreview({ rows }: { rows: AvailabilityDetail[] }) {
         </p>
       ) : null}
       <p className="dialog-copy">
-        Bản chi tiết được lưu để xem và đối chiếu, đặt mốc tuần học và giờ ca để
+        Bản chi tiết được lưu để xem và đối chiếu, đặt mốc tuần học và giờ kíp để
         áp dụng xếp lịch, những tên chưa có trong danh sách được tạo hồ sơ chờ
         BĐH bổ sung MSSV trước khi cấp tài khoản
       </p>
@@ -173,8 +173,8 @@ export default function AvailabilityPage({
             </strong>
             <p>
               {dataset.settings
-                ? `Tuần ${dataset.settings.anchorWeek} bắt đầu ${dataset.settings.anchorDate}, ca sáng ${dataset.settings.amStart}–${dataset.settings.amEnd}, ca chiều ${dataset.settings.pmStart}–${dataset.settings.pmEnd}, cho phép đến muộn tối đa ${dataset.settings.allowedLateMinutes} phút`
-                : "Đặt mốc tuần học và giờ ca bên dưới để xếp lịch, người chưa có MSSV được tạo hồ sơ theo tên, chờ BĐH bổ sung MSSV trước khi cấp tài khoản"}
+                ? `Tuần ${dataset.settings.anchorWeek} bắt đầu ${dataset.settings.anchorDate}, kíp sáng ${dataset.settings.amStart}–${dataset.settings.amEnd}, kíp chiều ${dataset.settings.pmStart}–${dataset.settings.pmEnd}, cho phép đến muộn tối đa ${dataset.settings.allowedLateMinutes} phút`
+                : "Đặt mốc tuần học và giờ kíp bên dưới để xếp lịch, người chưa có MSSV được tạo hồ sơ theo tên, chờ BĐH bổ sung MSSV trước khi cấp tài khoản"}
             </p>
           </div>
           {dataset.memberLinks ? (
@@ -240,7 +240,7 @@ export default function AvailabilityPage({
                     defaultValue={dataset.settings?.anchorDate ?? today()}
                   />
                 </Field>
-                <Field label="Bắt đầu phân ca từ ngày">
+                <Field label="Bắt đầu phân kíp từ ngày">
                   <input
                     name="startDate"
                     type="date"
@@ -258,28 +258,28 @@ export default function AvailabilityPage({
                     ).slice(0, 7)}
                   />
                 </Field>
-                <Field label="Ca sáng bắt đầu">
+                <Field label="Kíp sáng bắt đầu">
                   <TimeInput
                     name="amStart"
                     required
                     defaultValue={dataset.settings?.amStart ?? "08:30"}
                   />
                 </Field>
-                <Field label="Ca sáng kết thúc">
+                <Field label="Kíp sáng kết thúc">
                   <TimeInput
                     name="amEnd"
                     required
                     defaultValue={dataset.settings?.amEnd ?? "11:30"}
                   />
                 </Field>
-                <Field label="Ca chiều bắt đầu">
+                <Field label="Kíp chiều bắt đầu">
                   <TimeInput
                     name="pmStart"
                     required
                     defaultValue={dataset.settings?.pmStart ?? "14:00"}
                   />
                 </Field>
-                <Field label="Ca chiều kết thúc">
+                <Field label="Kíp chiều kết thúc">
                   <TimeInput
                     name="pmEnd"
                     required
@@ -296,14 +296,14 @@ export default function AvailabilityPage({
                     defaultValue={dataset.settings?.allowedLateMinutes ?? 30}
                   />
                 </Field>
-                <Field label="Số người mỗi ca của lịch cũ">
+                <Field label="Số người mỗi kíp của lịch cũ">
                   <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={peoplePerShift} />
                 </Field>
               </div>
               <p className="hint">
                 Cột ghi chú cuối file không dùng để xếp lịch, BĐH nhập ghi chú
-                ca và tích Đến muộn trong bảng theo dõi trực, chỉ các khung rảnh
-                đủ đến hết ca và bắt đầu không muộn quá mức cho phép mới được
+                kíp và tích Đến muộn trong bảng theo dõi trực, chỉ các khung rảnh
+                đủ đến hết kíp và bắt đầu không muộn quá mức cho phép mới được
                 chọn
               </p>
               <Button type="submit" disabled={busy}>

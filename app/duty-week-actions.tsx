@@ -85,15 +85,15 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "nearest" });
   }, [focusShift, canFocusShift]);
-  return <section className="panel activity-panel duty-week-actions" aria-label="Ca trực của tôi">
+  return <section className="panel activity-panel duty-week-actions" aria-label="Kíp trực của tôi">
     <div className="activity-panel-title">
-      <h2>Ca trực của tôi</h2>
+      <h2>Kíp trực của tôi</h2>
     </div>
     {!expired && !current && <p className="activity-panel-message" role="status">Đang tải trạng thái minh chứng…</p>}
     {current && "error" in current && !expired && <div className="activity-panel-message" role="alert">
       <span>{current.error}</span><Button variant="secondary" onClick={refresh}>Thử lại</Button>
     </div>}
-    {myShifts.length === 0 && <p className="activity-panel-message">Bạn chưa có ca trực đã công bố trong tuần này</p>}
+    {myShifts.length === 0 && <p className="activity-panel-message">Bạn chưa có kíp trực đã công bố trong tuần này</p>}
     {myShifts.map(({ schedule, shift }) => {
         const assignment = shift.assignments.find(row => row.memberId === me.id);
         const location = dutyLocationLabel(shift, club);
@@ -118,7 +118,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
               <p className="hint">{missedDutySubmissionLabels[assignment.missedDutySubmissions]}</p>}
           </div>
           <div className="duty-action-controls">
-            {cancelled && <Badge status="neutral">Ca đã hủy</Badge>}
+            {cancelled && <Badge status="neutral">Kíp đã hủy</Badge>}
             {!cancelled && status === "pending" && <Badge status="pending">Ảnh chờ duyệt</Badge>}
             {!cancelled && status === "approved" && <Badge status="attending">Ảnh đã duyệt</Badge>}
             {!cancelled && status === "rejected" && <Badge status="absent">Ảnh bị từ chối</Badge>}
@@ -131,7 +131,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
             {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&
-              <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi ca</Button>}
+              <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi kíp</Button>}
           </div>
         </div>;
       })}

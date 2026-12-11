@@ -495,10 +495,10 @@ function applyClubAction(
     const assignment = shift?.assignments.find(row => row.memberId === me.id && row.result !== "cancelled");
     const now = new Date();
     check(shift && assignment, "Chỉ người được phân công mới sửa được recap.");
-    check(dutyRecapOpen(shift, now), "Chỉ được viết và sửa recap trong 24 giờ kể từ giờ bắt đầu ca trực.");
+    check(dutyRecapOpen(shift, now), "Chỉ được viết và sửa recap trong 24 giờ kể từ giờ bắt đầu kíp trực.");
     const content = text.trim();
     if ((assignment.recap?.text ?? "") === content) return;
-    check((assignment.recap?.updatedAt ?? null) === expected, "Recap vừa thay đổi. Tải lại ca trực để xem bản mới.");
+    check((assignment.recap?.updatedAt ?? null) === expected, "Recap vừa thay đổi. Tải lại kíp trực để xem bản mới.");
     if (content) {
       const submittedAt = assignment.recap?.submittedAt ?? assignment.recap?.updatedAt ?? now.toISOString();
       assignment.recap = { text: content, submittedAt, updatedAt: now.toISOString() };
@@ -746,9 +746,9 @@ function applyClubAction(
       check(validDate(week) && weekId(week) === week, "Chọn tuần trực hợp lệ.");
       const capacity = week >= dutyRegistrationStart ? 1 : getCapacity();
       const count = planDutyWeek(club, week, capacity);
-      check(count > 0, "Tuần này không còn ca nháp để xếp lại.");
+      check(count > 0, "Tuần này không còn kíp nháp để xếp lại.");
       club.peoplePerShift = capacity;
-      note(`Xếp ${count} ca nháp tuần ${week}: ${capacity} người/buổi trực`);
+      note(`Xếp ${count} kíp nháp tuần ${week}: ${capacity} người/kíp trực`);
       return;
     }
     check(/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month), "Tháng không hợp lệ.");
@@ -757,23 +757,23 @@ function applyClubAction(
       check(old?.published, "Không tìm thấy lịch tháng đã công bố.");
       const now = new Date();
       if (old.pendingDutyWeek && old.pendingDutyWeek === data.week) {
-        check(!old.shifts.some((shift) => weekId(shift.date) === data.week), "Tuần này đã có ca trực. Tải lại trang để xem lịch.");
+        check(!old.shifts.some((shift) => weekId(shift.date) === data.week), "Tuần này đã có kíp trực. Tải lại trang để xem lịch.");
         const capacity = getCapacity();
         const shifts = createDutyShiftSlots(club, old.month, capacity)
           .filter((shift) => weekId(shift.date) === data.week && isUpcomingShift(shift, now))
           .map((shift) => ({ ...shift, draft: true }));
-        check(shifts.length > 0, "Tuần này không còn ca trực sắp tới để xếp.");
+        check(shifts.length > 0, "Tuần này không còn kíp trực sắp tới để xếp.");
         fillDutyShifts(club, old.month, shifts, old.shifts);
         old.shifts = [...old.shifts, ...shifts].sort((a, b) => a.id.localeCompare(b.id));
         delete old.pendingDutyWeek;
-        note(`Xếp mới ${shifts.length} ca nháp tuần ${data.week}: ${capacity} người/buổi trực`);
+        note(`Xếp mới ${shifts.length} kíp nháp tuần ${data.week}: ${capacity} người/kíp trực`);
         return;
       }
       const adminIds = adminMemberIds(club);
       const editable = old.shifts.filter((shift) =>
         weekId(shift.date) === data.week && canEditDutyDraft(shift, now, adminIds),
       );
-      check(editable.length > 0, "Tuần này không còn ca nháp trong thời gian chỉnh sửa.");
+      check(editable.length > 0, "Tuần này không còn kíp nháp trong thời gian chỉnh sửa.");
       const capacity = getCapacity();
       const previous = new Map(editable.map((shift) => [shift.id, shift.assignments]));
       for (const shift of editable) {
@@ -791,19 +791,19 @@ function applyClubAction(
           if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
         }
       }
-      note(`Xếp lại ${editable.length} ca nháp tuần ${data.week}: ${capacity} người/buổi trực`);
+      note(`Xếp lại ${editable.length} kíp nháp tuần ${data.week}: ${capacity} người/kíp trực`);
       return;
     }
     check(
       !old?.published,
-      "Lịch đã công bố. Hãy sửa từng ca để giữ kết quả đã xác minh.",
+      "Lịch đã công bố. Hãy sửa từng kíp để giữ kết quả đã xác minh.",
     );
     const capacity = getCapacity();
     const next = makeSchedule(club, data.month, capacity);
     club.peoplePerShift = capacity;
     club.schedules = club.schedules.filter((s) => s.month !== data.month);
     club.schedules.push(next);
-    note(`Xếp lịch nháp tháng ${data.month}: ${capacity} người/buổi trực`);
+    note(`Xếp lịch nháp tháng ${data.month}: ${capacity} người/kíp trực`);
   } else if (action === "withdrawDutyWeek") {
     if (data.week !== undefined) {
       const week = str(data.week, 10);
@@ -816,7 +816,7 @@ function applyClubAction(
         shift.draft = true;
         shift.wasPublished = true;
       }
-      note(`Hủy công bố ${shifts.length} ca trực tuần ${week}`);
+      note(`Hủy công bố ${shifts.length} kíp trực tuần ${week}`);
       return;
     }
     const from = today();
@@ -825,12 +825,12 @@ function applyClubAction(
     const shifts = club.schedules.flatMap((schedule) =>
       schedule.shifts.filter((shift) => canWithdrawDutyShift(schedule, shift, from, adminIds)),
     );
-    check(shifts.length > 0, "Từ hôm nay đến hết tuần không còn ca đã công bố có thể rút về nháp.");
+    check(shifts.length > 0, "Từ hôm nay đến hết tuần không còn kíp đã công bố có thể rút về nháp.");
     for (const shift of shifts) {
       shift.draft = true;
       shift.withdrawnOn = from;
     }
-    note(`Hủy công bố ${shifts.length} ca trực từ ${from} đến ${addDays(weekId(from), 6)}`);
+    note(`Hủy công bố ${shifts.length} kíp trực từ ${from} đến ${addDays(weekId(from), 6)}`);
   } else if (action === "publish") {
     const week = str(data.week, 10);
     check(validDate(week) && weekId(week) === week, "Chọn tuần cần công bố.");
@@ -853,9 +853,9 @@ function applyClubAction(
       }
       count += shifts.length;
     }
-    check(count > 0, "Tuần này không có ca nháp để công bố.");
+    check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
-    note(`Công bố ${count} ca trực tuần ${week}`);
+    note(`Công bố ${count} kíp trực tuần ${week}`);
   } else if (action === "setDutyWeekTimes" || action === "setDutyDayTimes") {
     const wholeWeek = action === "setDutyWeekTimes";
     const date = wholeWeek ? data.week : data.date;
@@ -863,7 +863,7 @@ function applyClubAction(
     const week = weekId(date);
     check(!wholeWeek || date === week, "Chọn tuần trực hợp lệ.");
     const times = data.times === null ? null : parseDutyTimes(data.times);
-    check(times !== undefined, "Nhập đủ giờ bắt đầu và kết thúc. Ca sáng và ca chiều không được trùng giờ.");
+    check(times !== undefined, "Nhập đủ giờ bắt đầu và kết thúc. Kíp sáng và kíp chiều không được trùng giờ.");
     const settings = club.dutyTimes?.[week] ?? {};
     const previous = wholeWeek ? settings.default : settings.days?.[date];
     if (sameDutyTimes(times, previous)) return;
@@ -917,49 +917,49 @@ function applyClubAction(
   } else if (action === "setDutyLocation") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
-    check(shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
+    check(shift && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
     const location = dutyLocationInput(data.location);
     const previous = shift.location ?? "";
     if (location === previous) return;
-    check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại ca để xem bản mới.");
+    check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại kíp để xem bản mới.");
     if (location) shift.location = location;
     else delete shift.location;
-    note(`Cập nhật địa điểm ca ${shift.id}`);
+    note(`Cập nhật địa điểm kíp ${shift.id}`);
   } else if (action === "addDutyMember") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
-    check(schedule && shift && !shift.cancelled, "Ca trực đã hủy hoặc không còn tồn tại.");
+    check(schedule && shift && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
     if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
     const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item));
     check(member, "Chọn thành viên đang hoạt động.");
-    check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong ca này.");
-    if (shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Ca này đã đủ một người.");
+    check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong kíp này.");
+    if (shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
     if (shift.date >= dutyRegistrationStart) {
       const error = dutyPlacementError(club, member.id, shift);
       check(!error, error ?? "");
     }
     shift.assignments.push({ memberId: member.id, manual: true, result: "unverified" });
-    note(`Thêm người vào ca ${shift.id}: ${member.name}`);
+    note(`Thêm người vào kíp ${shift.id}: ${member.name}`);
   } else if (action === "cancelShift" || action === "restoreShift") {
     const schedule = club.schedules.find((s) => s.month === data.month),
       shift = schedule?.shifts.find((t) => t.id === data.shiftId);
-    check(schedule && shift, "Không tìm thấy ca trực.");
+    check(schedule && shift, "Không tìm thấy kíp trực.");
     if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
     if (action === "cancelShift") {
-      check(!shift.cancelled, "Ca này đã hủy.");
+      check(!shift.cancelled, "Kíp này đã hủy.");
       shift.cancellationSnapshot = structuredClone(shift.assignments);
       shift.cancelled = true;
-      shift.cancelReason = str(data.reason, 500) || "BĐH hủy ca trực";
+      shift.cancelReason = str(data.reason, 500) || "BĐH hủy kíp trực";
       shift.cancelledAt = new Date().toISOString();
       for (const assignment of shift.assignments) {
         assignment.result = "cancelled";
         assignment.late = false;
       }
-      note(`Hủy cả ca ${shift.id}: ${shift.cancelReason}`);
+      note(`Hủy cả kíp ${shift.id}: ${shift.cancelReason}`);
     } else {
       check(
         shift.cancelled && shift.cancellationSnapshot,
-        "Ca này chưa bị hủy hoặc không có dữ liệu để khôi phục.",
+        "Kíp này chưa bị hủy hoặc không có dữ liệu để khôi phục.",
       );
       if (shift.date >= dutyRegistrationStart) for (const assignment of shift.cancellationSnapshot) {
         if (assignment.result === "cancelled" || !club.members.some(m => m.id === assignment.memberId && m.active)) continue;
@@ -972,20 +972,20 @@ function applyClubAction(
       delete shift.cancelledAt;
       delete shift.cancellationSnapshot;
       removeInactiveDutyAssignments(club);
-      note(`Khôi phục cả ca ${shift.id}`);
+      note(`Khôi phục cả kíp ${shift.id}`);
     }
   } else if (action === "shift") {
     const s = club.schedules.find((s) => s.month === data.month);
     const shift = s?.shifts.find((s) => s.id === data.shiftId);
-    check(s && shift, "Không tìm thấy ca trực.");
+    check(s && shift, "Không tìm thấy kíp trực.");
     check(
       !shift.cancelled,
-      "Ca đã hủy. Khôi phục ca trước khi sửa phân công hoặc kết quả.",
+      "Kíp đã hủy. Khôi phục kíp trước khi sửa phân công hoặc kết quả.",
     );
     if (data.remove) {
-      check(!isShiftPublished(s, shift) && !shift.wasPublished && !shift.withdrawnOn, "Chỉ bỏ ca chưa từng công bố.");
+      check(!isShiftPublished(s, shift) && !shift.wasPublished && !shift.withdrawnOn, "Chỉ bỏ kíp chưa từng công bố.");
       s.shifts = s.shifts.filter((t) => t.id !== shift.id);
-      note(`Bỏ ca ${shift.id}`);
+      note(`Bỏ kíp ${shift.id}`);
       return;
     }
     if (data.result !== undefined || data.late !== undefined ||
@@ -1005,11 +1005,11 @@ function applyClubAction(
     let a = assignments[position];
     check(!a || !adminIds.has(a.memberId), "Phân công trực dành cho tài khoản thành viên.");
     if (data.assignmentMemberId !== undefined) {
-      check((a?.memberId ?? null) === data.assignmentMemberId, "Phân công vừa thay đổi. Mở lại ca để thử lại.");
+      check((a?.memberId ?? null) === data.assignmentMemberId, "Phân công vừa thay đổi. Mở lại kíp để thử lại.");
     }
     if (data.replacementId !== undefined) {
       check(!shift.draft || canEditDutyDraft(shift, new Date(), adminIds) ||
-        canReplanDutyShift(s, shift, adminIds) || a?.manual, "Công bố lại ca trước khi đổi người đã xác minh.");
+        canReplanDutyShift(s, shift, adminIds) || a?.manual, "Công bố lại kíp trước khi đổi người đã xác minh.");
       const replacement = club.members.find(
         (m) => m.id === data.replacementId && canAssignDutyMember(m, shift.date),
       );
@@ -1017,7 +1017,7 @@ function applyClubAction(
         replacement,
         "Thành viên chưa hoạt động vào ngày trực.",
       );
-      if (!a && shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Ca này đã đủ một người.");
+      if (!a && shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
       if (shift.date >= dutyRegistrationStart && a?.memberId !== replacement.id) {
         const error = dutyPlacementError(club, replacement.id, shift);
         check(!error, error ?? "");
@@ -1026,12 +1026,12 @@ function applyClubAction(
         !shift.assignments.some(
           (other, i) => i !== position && other.memberId === replacement.id,
         ),
-        "Thành viên đã có trong ca này.",
+        "Thành viên đã có trong kíp này.",
       );
       check(
         availabilityForDuty(club, replacement, shift.date, shift.period, shift)
           .available,
-        "Thành viên không rảnh trong ca này theo dữ liệu hiện tại.",
+        "Thành viên không rảnh trong kíp này theo dữ liệu hiện tại.",
       );
       if (a) {
         if (a.memberId !== replacement.id) {
@@ -1070,11 +1070,11 @@ function applyClubAction(
         };
         shift.assignments.push(a);
       }
-      note(`Đổi người ca ${shift.id}: ${replacement.name}`);
+      note(`Đổi người kíp ${shift.id}: ${replacement.name}`);
     }
     if (data.result !== undefined) {
-      check(isShiftPublished(s, shift), "Công bố ca trước khi ghi nhận kết quả.");
-      check(a, "Ca chưa có người.");
+      check(isShiftPublished(s, shift), "Công bố kíp trước khi ghi nhận kết quả.");
+      check(a, "Kíp chưa có người.");
       check(
         [
           "unverified",
@@ -1089,7 +1089,7 @@ function applyClubAction(
       if (["unexcused", "excused", "cancelled"].includes(a.result)) {
         a.late = false;
       }
-      note(`Xác minh ca ${shift.id}: ${data.result}`);
+      note(`Xác minh kíp ${shift.id}: ${data.result}`);
     }
     if (data.late !== undefined) {
       check(
@@ -1099,16 +1099,16 @@ function applyClubAction(
       check(typeof data.late === "boolean", "Ô đến muộn không hợp lệ.");
       check(
         !data.late || !["unexcused", "excused", "cancelled"].includes(a.result),
-        "Người vắng hoặc ca hủy không ghi nhận đến muộn.",
+        "Người vắng hoặc kíp đã hủy không ghi nhận đến muộn.",
       );
       a.late = data.late;
       a.lateSetByAdmin = true;
-      note(`Ghi nhận đến muộn ca ${shift.id}: ${data.late ? "Có" : "Không"}`);
+      note(`Ghi nhận đến muộn kíp ${shift.id}: ${data.late ? "Có" : "Không"}`);
     }
     if (data.note !== undefined) {
-      check(a, "Ca chưa có người.");
+      check(a, "Kíp chưa có người.");
       a.note = str(data.note, 1000);
-      note(`Cập nhật ghi chú ca ${shift.id}`);
+      note(`Cập nhật ghi chú kíp ${shift.id}`);
     }
   } else if (action === "member") {
     let m = data.memberId ? getMember() : null;
@@ -1258,7 +1258,7 @@ function applyClubAction(
       clockMinutes(settings.amStart) < clockMinutes(settings.amEnd) &&
         clockMinutes(settings.amEnd) <= clockMinutes(settings.pmStart) &&
         clockMinutes(settings.pmStart) < clockMinutes(settings.pmEnd),
-      "Khung giờ ca sáng/chiều không hợp lệ.",
+      "Khung giờ kíp sáng và chiều không hợp lệ.",
     );
     validateDetailRows(dataset.rows, settings);
     const links: Record<string, string> = {};

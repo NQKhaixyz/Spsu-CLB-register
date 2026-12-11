@@ -54,7 +54,7 @@ export default function DutyRegister({
         description={`${monthLabel(schedule.month)} · Đến muộn trừ ${formatScore(rule.D ?? 0)} điểm/lượt${schedule.month >= executivePenaltyStartDate.slice(0, 7) ? ` · Điều hành ×${formatScore(rule.executivePenaltyMultiplier)}` : ""}`}
       />
       <p className="hint duty-register-hint">
-        Ảnh check-in đầu tiên gửi sau {dutyCheckInGraceMinutes} phút kể từ giờ bắt đầu ca được tính là đến muộn
+        Ảnh check-in đầu tiên gửi sau {dutyCheckInGraceMinutes} phút kể từ giờ bắt đầu kíp được tính là đến muộn
       </p>
       <div className="availability-toolbar">
         <input
@@ -77,7 +77,7 @@ export default function DutyRegister({
         <table>
           <thead>
             <tr>
-              <th>NGÀY / CA</th>
+              <th>NGÀY / KÍP</th>
               <th>THÀNH VIÊN</th>
               <th>GHI CHÚ</th>
               <th>KẾT QUẢ</th>
@@ -113,7 +113,7 @@ export default function DutyRegister({
                       {shift.draft ? <small className="duty-cell-detail">Bản nháp</small> : null}
                       {shift.cancelled ? (
                         <small className="duty-cell-detail">
-                          Đã hủy cả ca · {shift.cancelReason}
+                          Đã hủy cả kíp · {shift.cancelReason}
                         </small>
                       ) : null}
                     </td>
@@ -202,7 +202,7 @@ export default function DutyRegister({
       <div className="table-footer">
         <span>
           {rows.length
-            ? `${current * 20 + 1}–${Math.min((current + 1) * 20, rows.length)} / ${rows.length} lượt trực`
+            ? `${current * 20 + 1}–${Math.min((current + 1) * 20, rows.length)} / ${rows.length} kíp trực`
             : "Chưa có phân công phù hợp"}
         </span>
         <div className="availability-pagination">

@@ -98,7 +98,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     .filter((a) => a.result === "unverified").length;
   const warnings = [
     weeks.some((w) => !w.closed) ? "Có tuần chưa chốt" : "",
-    pendingDuties ? `${pendingDuties} lượt trực chưa xác minh` : "",
+    pendingDuties ? `${pendingDuties} kíp trực chưa xác minh` : "",
     club.weeks.some(
       (w) =>
         !w.meetingDate &&
@@ -358,19 +358,19 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     "Chi tiết trực",
     [
       "Ngày",
-      "Ca",
+      "Kíp trực",
       "MSSV",
       "Người được phân ban đầu",
       "Người thực tế phụ trách",
       "Kết quả",
       "Điểm",
-      "Khung giờ ca",
+      "Khung giờ kíp",
       "Tuần học",
       "Ghi chú",
       "Đến muộn",
       "Điểm trừ đi muộn",
-      "Trạng thái ca",
-      "Lý do hủy ca",
+      "Trạng thái kíp",
+      "Lý do hủy kíp",
       "Ban của người được phân ban đầu",
       "Ban của người thực tế phụ trách",
       "Địa điểm trực",
@@ -385,7 +385,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
           const points = t.cancelled ? 0 : dutyPointsFor(a, rule, person, t.date);
           return [
             dateLabel(t.date, true),
-            t.slot ? dutyShiftLabel(t) : t.period === "am" ? "Sáng" : "Chiều",
+            dutyShiftLabel(t),
             person?.studentId ?? "",
             original?.name ?? "",
             person?.name ?? "",
@@ -441,12 +441,12 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     "Quy tắc điểm",
     ["Mục", "Giá trị", "Diễn giải"],
     [
-      ["A", rule.A, "Cộng cho mỗi ca đã trực và được xác minh"],
-      ["B", rule.B, "Trừ cho mỗi ca trực hoặc hỗ trợ vắng không phép"],
+      ["A", rule.A, "Cộng cho mỗi kíp đã trực và được xác minh"],
+      ["B", rule.B, "Trừ cho mỗi kíp trực hoặc buổi hỗ trợ vắng không phép"],
       ["C", rule.C, "Trừ cho mỗi buổi họp vắng không phép đã chốt"],
       ["D", rule.D ?? 0, usesFixedAttendancePenalties(month)
-        ? "Trừ mỗi lượt trực hoặc hỗ trợ muộn quá 30 phút theo kết quả BĐH ghi nhận."
-        : "Trừ mỗi lượt trực được tích Đến muộn. Đi muộn sự kiện tính theo hệ số của sự kiện."],
+        ? "Trừ mỗi kíp trực hoặc hỗ trợ muộn quá 30 phút theo kết quả BĐH ghi nhận."
+        : "Trừ mỗi kíp trực được tích Đến muộn. Đi muộn sự kiện tính theo hệ số của sự kiện."],
       ["Tham gia họp", rule.E, "Cộng theo ngày họp"],
       ...(rule.F === undefined ? [] : [["Tham gia họp sau khi xin vắng có phép", rule.F, "Cộng theo ngày họp"]]),
       ...rated.map(k => [activityLabels[k], rule.activities?.[k] ?? 0, "Nhân số lượt do BĐH nhập với mức điểm mỗi lượt"]),
@@ -478,8 +478,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ],
       [
         "Lịch trực",
-        "2 ca/người/tháng là mức ưu tiên",
-        "Cho phép hơn 2 ca, ưu tiên người muốn trực thêm",
+        "2 kíp/người/tháng là mức ưu tiên",
+        "Cho phép hơn 2 kíp, ưu tiên người muốn trực thêm",
       ],
       [
         "Ngày bắt đầu áp dụng hệ số",

@@ -1,6 +1,7 @@
 import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, creditedActivitiesForMonth,
   eventLatePenalty, eventLateRounds, indexActivityScores, isMonthlyPointEntry, isRatedPointScope, monthlyPointScope, pointRecordedAt } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
+import { dutyShiftLabel } from "./duty-slots";
 import {
   addDays, dutyPointsFor, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
   rulesFor, scoreDutyEntries, scoreFor, scoreMeetingEntries, scorePenaltyMultiplier, today, weekId, weeklyScoreFor,
@@ -40,7 +41,7 @@ export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeri
   for (const month of months) {
     const rule = rulesFor(club, month);
     for (const { assignment, shift, date } of scoreDutyEntries(club, member, month, week)) {
-      const session = shift.period === "am" ? "Ca sáng" : "Ca chiều";
+      const session = dutyShiftLabel(shift);
       if (assignment.result === "completed") add(attendanceColumnLabels.completed, rule.A, date, session);
       if (assignment.result === "unexcused") add("Vắng trực không phép", dutyPointsFor(assignment, rule, member, date), date, session);
       const late = latePenaltyFor(assignment, rule, member, date);

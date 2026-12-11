@@ -43,7 +43,7 @@ export default function DutyLocationSettings({ week, value, busy, onSaveWeek, on
   const weekLocation = value?.default ?? "";
   const dayLocation = value?.days?.[date] ?? "";
   return <div className="duty-location-settings">
-    <p>Địa điểm chung áp dụng cho các ca trong tuần. Nếu một ngày hoặc một ca có địa điểm riêng, lịch sẽ hiện địa điểm đó.</p>
+    <p>Địa điểm chung áp dụng cho các kíp trong tuần. Nếu một ngày hoặc một kíp có địa điểm riêng, lịch sẽ hiện địa điểm đó.</p>
     <div className="duty-location-settings-grid">
       <div className="duty-location-scope">
         <LocationForm key={weekLocation} value={weekLocation} label="Địa điểm chung của tuần"

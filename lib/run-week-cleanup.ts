@@ -30,7 +30,7 @@ export async function runAuthorizedWeekCleanup({ id, start, end, label, plan }: 
     const { club, revision } = await readState("", false);
     const { backup, counts } = plan(club);
     const createdAt = new Date().toISOString();
-    club.logs.unshift({ at: createdAt, actor: "Chủ quản trị", text: `Xóa ${label} tuần ${start}–${end} theo yêu cầu: ${counts.removedWeeks} tuần họp, ${counts.removedEntries} đăng ký họp, ${counts.removedShifts} ca trực, ${counts.removedAssignments} phân công. Có bản khôi phục riêng.` });
+    club.logs.unshift({ at: createdAt, actor: "Chủ quản trị", text: `Xóa ${label} tuần ${start}–${end} theo yêu cầu: ${counts.removedWeeks} tuần họp, ${counts.removedEntries} đăng ký họp, ${counts.removedShifts} kíp trực, ${counts.removedAssignments} phân công. Có bản khôi phục riêng.` });
     const payload = JSON.stringify(club);
     const result = await db.batch([
       db.prepare("INSERT OR IGNORE INTO club_week_trash(id,week_start,week_end,created_at,source_revision,removed_weeks,removed_entries,removed_shifts,removed_assignments,payload) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM club_state WHERE id='main' AND revision=?)")

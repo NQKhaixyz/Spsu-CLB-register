@@ -23,7 +23,7 @@ export async function withdrawRequestedDutyWeek(now = new Date()) {
     club.logs.unshift({
       at: now.toISOString(),
       actor: "Chủ quản trị",
-      text: `Rút ${shifts.length} ca trực sắp tới tuần ${requestedWeek} về nháp`,
+      text: `Rút ${shifts.length} kíp trực sắp tới tuần ${requestedWeek} về nháp`,
     });
     if (await writeState(club, revision))
       return { ...club.dutyWithdrawal, alreadyDone: false };

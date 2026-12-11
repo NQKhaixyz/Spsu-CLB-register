@@ -8,10 +8,10 @@ import { TimeInput } from "./time-input";
 
 type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
 const fields = [
-  { key: "amStart", label: "Bắt đầu ca sáng" },
-  { key: "amEnd", label: "Kết thúc ca sáng" },
-  { key: "pmStart", label: "Bắt đầu ca chiều" },
-  { key: "pmEnd", label: "Kết thúc ca chiều" },
+  { key: "amStart", label: "Bắt đầu kíp sáng" },
+  { key: "amEnd", label: "Kết thúc kíp sáng" },
+  { key: "pmStart", label: "Bắt đầu kíp chiều" },
+  { key: "pmEnd", label: "Kết thúc kíp chiều" },
 ] as const;
 
 function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes): Partial<DutyTimes> {
@@ -34,7 +34,7 @@ function TimesForm({ value, initial, label, button, reset, disabled, onSave }: {
     if (disabled) return;
     const times = parseDutyTimes(Object.fromEntries(new FormData(event.currentTarget)));
     if (!times) {
-      setError("Nhập đủ giờ theo thứ tự. Hai ca không được trùng giờ.");
+      setError("Nhập đủ giờ theo thứ tự. Hai kíp không được trùng giờ.");
       return;
     }
     setError("");

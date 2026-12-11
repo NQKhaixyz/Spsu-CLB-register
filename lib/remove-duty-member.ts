@@ -14,16 +14,16 @@ export async function removeDutyMember(identity: Identity, data: Record<string, 
   const { month, shiftId, memberId } = data;
   if (typeof month !== "string" || typeof shiftId !== "string" || !shiftId ||
       typeof memberId !== "string" || !memberId || data.confirm !== memberId) {
-    throw new AuthError("Hãy xác nhận đúng người cần gỡ khỏi ca.");
+    throw new AuthError("Hãy xác nhận đúng người cần gỡ khỏi kíp.");
   }
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const { club, revision } = await readState(identity.userId, false);
     const admin = club.members.find(member => member.userId === identity.userId);
-    if (!admin?.active || admin.role !== "admin") throw new AuthError("Chỉ BĐH được gỡ người khỏi ca trực.", 403);
+    if (!admin?.active || admin.role !== "admin") throw new AuthError("Chỉ BĐH được gỡ người khỏi kíp trực.", 403);
     const schedule = club.schedules.find(schedule => schedule.month === month);
     const shift = schedule?.shifts.find(item => item.id === shiftId);
-    if (!schedule || !shift) throw new AuthError("Không tìm thấy ca trực.", 404);
+    if (!schedule || !shift) throw new AuthError("Không tìm thấy kíp trực.", 404);
     if (!shift.assignments.some(assignment => assignment.memberId === memberId)) {
       return { club, revision, photoDeleted: true };
     }
@@ -40,7 +40,7 @@ export async function removeDutyMember(identity: Identity, data: Record<string, 
       at: new Date().toISOString(),
       actor: admin.name,
       actorId: admin.id,
-      text: `Gỡ ${name} khỏi ca ${shift.id}`,
+      text: `Gỡ ${name} khỏi kíp ${shift.id}`,
     });
     club.logs = club.logs.slice(0, 2000);
     syncWeeks(club);

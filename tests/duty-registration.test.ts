@@ -122,7 +122,7 @@ test("Only the requested member can approve a swap and both published shifts mus
   const [request] = club.dutySwapRequests!;
   assert.equal(club.dutySwapRequests!.length, 1);
   assert.equal(workspaceView(club, gamma, 1).club.dutySwapRequests?.length, 0);
-  assert.ok(workspaceNotificationsFor(club, beta.memberId).some(notice => notice.kind === "activity" && notice.title === "Yêu cầu đổi ca trực"));
+  assert.ok(workspaceNotificationsFor(club, beta.memberId).some(notice => notice.kind === "activity" && notice.title === "Yêu cầu đổi kíp trực"));
   assert.deepEqual([from.assignments[0].memberId, to.assignments[0].memberId], [alfa.memberId, beta.memberId]);
   const reply = { id: request.id, decision: "accepted" };
   assert.throws(() => applyAction(club, alfa, "resolveDutySwap", reply), /không có quyền/);

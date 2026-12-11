@@ -75,7 +75,7 @@ export function settleDutySchedule(club: Club, at = Date.now()) {
     filled += vacancies.filter(shift => shift.assignments.length).length;
   }
   receipt.autoFilledAt = at;
-  if (filled) club.logs = [{ at: now.toISOString(), actor: "Hệ thống", text: `Tự phân ${filled} ca trực trống tuần ${dueWeek}` },
+  if (filled) club.logs = [{ at: now.toISOString(), actor: "Hệ thống", text: `Tự phân ${filled} kíp trực trống tuần ${dueWeek}` },
     ...club.logs].slice(0, 2000);
   return true;
 }

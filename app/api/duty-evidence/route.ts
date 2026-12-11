@@ -24,11 +24,11 @@ async function context(request: Request) {
   const shiftId = searchParams.get("shiftId") ?? "";
   const memberId = searchParams.get("memberId") ?? "";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !idPattern.test(shiftId) || !idPattern.test(memberId)) {
-    throw new AuthError("Ca trực hoặc thành viên không hợp lệ.", 400);
+    throw new AuthError("Kíp trực hoặc thành viên không hợp lệ.", 400);
   }
   const { club, member, revision } = user;
   const shift = findEvidenceAssignment(club, member, { month, shiftId, memberId });
-  if (!shift) throw new AuthError("Bạn không có quyền xem minh chứng ca này.", 403);
+  if (!shift) throw new AuthError("Bạn không có quyền xem minh chứng kíp này.", 403);
   const bucket = env.BUCKET;
   if (!bucket) throw new AuthError("Kho ảnh chưa được kết nối. Vui lòng thử lại sau.", 503);
 
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   try {
     verifyOrigin(request);
     const { view, userId, target, shift, expiresAt, bucket, searchParams } = await context(request);
-    if (!view.canUpload) throw new AuthError("Ca này đã hết hạn, đã được duyệt hoặc chưa đến lúc gửi ảnh.", 409);
+    if (!view.canUpload) throw new AuthError("Kíp này đã hết hạn, đã được duyệt hoặc chưa đến lúc gửi ảnh.", 409);
     const expected = searchParams.get("replace");
     if (expected !== (view.evidence?.id ?? null)) {
       throw new AuthError("Minh chứng vừa thay đổi. Mở lại để xem bản mới.", 409);
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     const bytes = await readPhoto(request);
     const id = crypto.randomUUID();
     const key = dutyPhotoKey(shift.date, id);
-    if (Date.now() >= expiresAt) throw new AuthError("Đã sang tuần mới. Ca này đã hết hạn gửi ảnh.", 410);
+    if (Date.now() >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
     const stored = await bucket.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
     if (!stored) throw new AuthError("Chưa lưu được ảnh. Vui lòng thử lại.", 503);
     const { club, revision } = await readState(userId, false);
@@ -105,8 +105,8 @@ export async function POST(request: Request) {
     if (!currentAssignment || !currentShift || currentShift.date !== shift.date ||
         !evidenceSubmissionOpen(currentShift, new Date(submittedAt))) {
       await removePhoto(bucket, key);
-      if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Ca này đã hết hạn gửi ảnh.", 410);
-      throw new AuthError("Lịch phân công đã thay đổi. Mở lại ca trực để kiểm tra.", 409);
+      if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
+      throw new AuthError("Lịch phân công đã thay đổi. Mở lại kíp trực để kiểm tra.", 409);
     }
     const evidence: DutyEvidence = {
       id, status: "pending", submittedAt, expiresAt, reviewedAt: null, reviewNote: "",

@@ -72,7 +72,7 @@ export function refreshDutyTimes(club: Club, matches: (shift: Shift) => boolean)
         const member = members.get(assignment.memberId);
         if (!member?.active) continue;
         const available = availability(member, shift.date, shift.period, shift);
-        assignment.availabilityNote = available.available ? available.note || undefined : "Giờ ca ngoài lịch rảnh của thành viên";
+        assignment.availabilityNote = available.available ? available.note || undefined : "Giờ kíp ngoài lịch rảnh của thành viên";
       }
     }
   }

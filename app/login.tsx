@@ -48,7 +48,7 @@ export default function Login({
       <section className="entry-intro" aria-labelledby="club-heading">
         <span className="eyebrow">KẾT NỐI – ĐỒNG HÀNH – PHÁT TRIỂN</span>
         <h1 id="club-heading">Cùng một nhịp</h1>
-        <p>Lịch họp, ca trực và hoạt động thành viên<br />Tất cả trong một không gian chung</p>
+        <p>Lịch họp, kíp trực và hoạt động thành viên<br />Tất cả trong một không gian chung</p>
       </section>
       <section className="login-form-side" aria-labelledby="login-heading">
         <div className="login-form-card">

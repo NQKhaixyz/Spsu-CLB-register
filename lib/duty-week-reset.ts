@@ -62,7 +62,7 @@ export async function runDutyWeekReset(expectedRevision: number) {
   club.logs.unshift({
     at: createdAt,
     actor: "Chủ quản trị",
-    text: `Dọn lịch trực tuần ${DUTY_RESET_WEEK}–${resetEnd}: ${removed.length} ca, ${assignments} phân công. Có bản sao khôi phục.`,
+    text: `Dọn lịch trực tuần ${DUTY_RESET_WEEK}–${resetEnd}: ${removed.length} kíp, ${assignments} phân công. Có bản sao khôi phục.`,
   });
   const results = await db.batch([
     db.prepare(

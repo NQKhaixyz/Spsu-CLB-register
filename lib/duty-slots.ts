@@ -13,7 +13,12 @@ export type DutySlot = (typeof dutySlots)[number]["slot"];
 type DutyTime = { date: string; period: "am" | "pm"; startTime?: string; endTime?: string };
 
 export function dutyShiftLabel(shift: Pick<DutyTime, "period"> & { slot?: DutySlot }) {
-  return shift.slot ? `Ca ${shift.slot}` : shift.period === "am" ? "Ca sáng" : "Ca chiều";
+  return shift.slot ? `Kíp ${shift.slot}` : shift.period === "am" ? "Kíp sáng" : "Kíp chiều";
+}
+
+export function displayDutyTerms(text: string) {
+  return text.replace(/\b[Cc]a(?= (?:trực|sáng|chiều|này|của|nháp|trống|đã|\d+)\b)/g, word => word === "Ca" ? "Kíp" : "kíp")
+    .replace(/\b[Ll]ượt trực\b/g, words => words.startsWith("L") ? "Kíp trực" : "kíp trực");
 }
 
 export function dutyShiftsOverlap(a: DutyTime, b: DutyTime) {

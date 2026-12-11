@@ -284,7 +284,7 @@ export const dutyNames: Record<DutyResult, string> = {
   completed: "Đã trực",
   unexcused: "Vắng không phép",
   excused: "Vắng có phép",
-  cancelled: "Ca hủy",
+  cancelled: "Kíp đã hủy",
 };
 export const uid = () => crypto.randomUUID();
 const vietnamDay = new Intl.DateTimeFormat("en-CA", {
