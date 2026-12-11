@@ -13,6 +13,7 @@ import "./casino-theme.css";
 import "./games.css";
 import "./game-lobby.css";
 import "./party-games.css";
+import "./forest-pairs.css";
 import "./mystery-box.css";
 import "./nhip-pho.css";
 import "./co-ca-ngua.css";

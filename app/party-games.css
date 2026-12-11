@@ -21,6 +21,7 @@
 .party-game-page[data-party-game="ma-soi"] { --party-accent: #655393; --party-tint: #f0eaf8; }
 .party-game-page[data-party-game="gian-diep"] { --party-accent: #326b80; --party-tint: #e5f1f6; }
 .party-game-page[data-party-game="meo-san-ca"] { --party-accent: #99601f; --party-tint: #fff0d8; }
+.party-game-page[data-party-game="bep-meo"] { --party-accent: #9b431f; --party-tint: #f9e8d2; }
 
 [data-game-theme="dark"] .party-game-page {
   --party-panel: #19253a;
@@ -173,6 +174,38 @@
   font-size: 1.75rem;
 }
 .party-fish-card[data-wave="true"] { border-color: var(--party-accent); }
+.party-kitchen-board {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--party-line);
+  border-radius: 14px;
+  background: var(--party-tint);
+}
+.party-kitchen-heat > div:first-child, .party-kitchen-heat span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.party-kitchen-heat span { font-weight: 700; }
+.party-kitchen-meter { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.party-kitchen-meter i { height: 8px; border-radius: 999px; background: var(--party-line); }
+.party-kitchen-meter [data-lit="true"] { background: #cb822c; }
+.party-kitchen-heat[data-hot="true"] .party-kitchen-meter [data-lit="true"] { background: #e26442; }
+.party-kitchen-draw { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.party-kitchen-draw p { color: var(--party-muted); font-size: .88rem; }
+.party-kitchen-card {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 56px;
+  border-radius: 10px;
+  background: var(--party-panel);
+  border: 1px solid var(--party-line);
+  font-size: 1.65rem;
+}
 .party-rules summary { cursor: pointer; font-weight: 750; }
 .party-rules ol { margin: 9px 0; display: grid; gap: 8px; padding-inline-start: 22px; line-height: 1.55; }
 .party-rules a { color: var(--party-accent); }

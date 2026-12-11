@@ -68,6 +68,70 @@ test("Mèo săn cá practice rooms stay private and run the bot turn without ano
   assert.equal(round.scores.find(score => score.memberId === partyBotId)?.fish, 2);
 });
 
+test("Bếp Mèo shares stove heat, banks servings and clears unserved portions on overheat", () => {
+  const { club, room, roomId, ids, view, start, move } = fixture("bep-meo", 2);
+  assert.ok(gameLobbyView(club, ids[4], 1, now + 5).rooms.some(entry => entry.game === "bep-meo" && entry.id === roomId));
+  start();
+  const round = room.round;
+  assert.ok(round?.kind === "bep-meo");
+  round.deck = ["chili", "chili", "mushroom", "chili"];
+
+  assert.throws(() => move(ids[1], "draw"), /Chưa đến lượt bạn/);
+  assert.ok(!Object.hasOwn(view(ids[0]).room!.round!, "deck"));
+  assert.equal(parsePartyCommand({ action: "cool", roomId, step: room.step }).action, "cool");
+  const step = room.step;
+  move(ids[0], "draw");
+  assert.equal(round.portions, 4);
+  assert.equal(round.heat, 3);
+  assert.throws(() => move(ids[0], "cool", undefined, step), /Lượt chơi đã đổi/);
+  move(ids[0], "cool");
+  assert.equal(round.heat, 1);
+  assert.throws(() => move(ids[0], "cool"), /một lần mỗi lượt/);
+  move(ids[0], "draw");
+  move(ids[0], "bank");
+  assert.equal(round.scores[0].served, 6);
+  assert.equal(round.heat, 1);
+  assert.equal(round.turn, ids[1]);
+
+  move(ids[1], "draw");
+  move(ids[1], "draw");
+  assert.equal(round.scores[1].served, 0);
+  assert.equal(round.portions, 0);
+  assert.equal(round.heat, 0);
+  assert.equal(round.lap, 2);
+  assert.match(room.notice!.text, /Món cháy/);
+
+  round.deck = ["greens", "greens", "greens"];
+  for (let draw = 0; draw < 3; draw++) move(ids[0], "draw");
+  assert.equal(round.scores[0].served, 9);
+  assert.equal(round.turn, ids[1]);
+  settlePartyRooms(club, now + 150_000, () => 0);
+  assert.equal(room.deadline, undefined);
+  assert.deepEqual(room.result?.winners, [ids[0]]);
+});
+
+test("Bếp Mèo runs a private practice round and advances the bot through cooking and serving", () => {
+  const { club, ids, roomId, act } = fixture("bep-meo", 1);
+  act(ids[0], { action: "leave", roomId });
+  const practiceId = act(ids[0], { action: "create", practice: true })!;
+  const room = club.games!.partyRooms![0];
+  const round = room.round;
+  assert.ok(round?.kind === "bep-meo");
+  assert.equal(partyView(club, "bep-meo", ids[0], 1, now + 5).room?.practice, true);
+  assert.equal(partyView(club, "bep-meo", ids[1], 1, now + 5, practiceId).room, undefined);
+  assert.deepEqual(gameLobbyView(club, ids[1], 1, now + 5).rooms, []);
+  assert.throws(() => act(ids[1], { action: "join", roomId: practiceId }), /luyện tập riêng/);
+
+  round.deck = ["greens", "chili", "greens"];
+  act(ids[0], { action: "draw", roomId: practiceId, step: room.step });
+  act(ids[0], { action: "bank", roomId: practiceId, step: room.step });
+  assert.equal(round.turn, partyBotId);
+  assert.equal(settlePartyRooms(club, now + 5_000, () => 0), true);
+  assert.equal(round.turn, ids[0]);
+  assert.equal(round.lap, 2);
+  assert.equal(round.scores.find(score => score.memberId === partyBotId)?.served, 5);
+});
+
 test("Ma sói reveals only the viewer's role and resolves night, discussion and voting", () => {
   const { room, roomId, ids, act, view, start, move } = fixture("ma-soi", 4);
   start();

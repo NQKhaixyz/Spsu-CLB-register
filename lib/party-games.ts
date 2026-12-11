@@ -1,4 +1,5 @@
 import type { Club } from "./club";
+import { kitchenCards, kitchenCoolAmount, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps, type KitchenCard } from "./cat-kitchen";
 import { secureGameIndex } from "./game-random";
 import { wordChainFunds } from "./games";
 import { isRetiredGame } from "./games-availability";
@@ -31,7 +32,11 @@ type Fishing = {
   kind: "meo-san-ca"; turn: string; lap: number; catch: number; draws: number;
   deck: FishCard[]; scores: { memberId: string; fish: number }[]; lastCard?: FishCard;
 };
-type Round = Wolves | Spy | Chain | Fishing;
+type Kitchen = {
+  kind: "bep-meo"; turn: string; lap: number; portions: number; draws: number; heat: number; cooled: boolean;
+  deck: KitchenCard[]; scores: { memberId: string; served: number }[]; lastCard?: KitchenCard;
+};
+type Round = Wolves | Spy | Chain | Fishing | Kitchen;
 
 export type PartyRoom = {
   id: string; game: PartyGame; hostId: string; seats: Seat[];
@@ -41,7 +46,8 @@ export type PartyRoom = {
   stake?: number; potCents?: number; wageredBy?: string[];
 };
 
-type Move = "vote" | "inspect" | "ready" | "clue" | "word" | "pass" | "draw" | "bank";
+const moves = ["vote", "inspect", "ready", "clue", "word", "pass", "draw", "bank", "cool"] as const;
+type Move = typeof moves[number];
 export type PartyCommand =
   | { action: "create"; practice?: true; stake?: number }
   | { action: "join" | "leave" | "start" | "rematch"; roomId: string }
@@ -57,7 +63,6 @@ function requireParty(condition: unknown, message: string, status = 400): assert
 }
 
 const roomActions = ["join", "leave", "start", "rematch"] as const;
-const moves = ["vote", "inspect", "ready", "clue", "word", "pass", "draw", "bank"] as const;
 
 export function parsePartyCommand(data: unknown): PartyCommand {
   requireParty(data && typeof data === "object" && !Array.isArray(data), "Thao tác phòng chơi không hợp lệ.");
@@ -94,13 +99,15 @@ const spyWords = [
   ["lá thư", "bưu thiếp"], ["bánh quy", "bánh kem"], ["bếp lửa", "lò nướng"],
 ] as const;
 
-const duration = { night: 55_000, day: 75_000, vote: 40_000, clue: 65_000, word: 35_000, fishing: 35_000 };
+const duration = { night: 55_000, day: 75_000, vote: 40_000, clue: 65_000, word: 35_000, fishing: 35_000, kitchen: 35_000 };
 const maxWolfNights = 8;
 const maxChainLength = 101;
 const fishingLaps = 3;
 const chatLimit = 32;
 const roomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const botDelay = 850;
+const kitchenDeck = (Object.keys(kitchenCards) as KitchenCard[]).flatMap(card =>
+  Array.from({ length: kitchenCards[card].copies }, () => card));
 
 function shuffle<T>(values: readonly T[], draw: Draw) {
   const deck = [...values];
@@ -364,7 +371,74 @@ function moveFish(room: PartyRoom, round: Fishing, id: string, command: Extract<
   else room.step++;
 }
 
-function movePartyBot(room: PartyRoom, round: Chain | Fishing, at: number, draw: Draw) {
+function finishKitchen(room: PartyRoom, round: Kitchen, at: number) {
+  const active = players(room);
+  const scores = round.scores.filter(score => active.includes(score.memberId));
+  const most = Math.max(0, ...scores.map(score => score.served));
+  finish(room, at, `Bày được nhiều nhất ${most} phần`, scores.filter(score => score.served === most).map(score => score.memberId));
+}
+
+function endKitchenTurn(room: PartyRoom, round: Kitchen, at: number, serve: boolean) {
+  const memberId = round.turn;
+  if (serve) {
+    round.scores.find(score => score.memberId === memberId)!.served += round.portions;
+    round.heat = Math.max(0, round.heat - 1);
+    room.notice = { text: round.portions ? `Đã bày ${round.portions} phần` : "Qua lượt", memberId };
+  }
+  round.portions = 0;
+  round.draws = 0;
+  round.cooled = false;
+  const active = players(room);
+  const next = nextSeat(room, memberId, active);
+  if (!next || active.length < 2) {
+    finishKitchen(room, round, at);
+    return;
+  }
+  if (room.seats.findIndex(seat => seat.memberId === next) <= room.seats.findIndex(seat => seat.memberId === memberId)) {
+    if (round.lap === kitchenLaps) {
+      finishKitchen(room, round, at);
+      return;
+    }
+    round.lap++;
+  }
+  round.turn = next;
+  advance(room, at, duration.kitchen);
+}
+
+function moveKitchen(room: PartyRoom, round: Kitchen, id: string, action: Move, at: number, draw: Draw) {
+  requireParty(round.turn === id, "Chưa đến lượt bạn.", 409);
+  if (action === "bank") {
+    endKitchenTurn(room, round, at, true);
+    return;
+  }
+  if (action === "cool") {
+    requireParty(!round.cooled && round.heat > 0, "Có thể làm mát một lần mỗi lượt khi bếp nóng.");
+    round.cooled = true;
+    round.heat = Math.max(0, round.heat - kitchenCoolAmount);
+    room.notice = { text: "Đã làm mát bếp", memberId: id };
+    room.step++;
+    return;
+  }
+  requireParty(action === "draw", "Chọn rút nguyên liệu, làm mát hoặc bày món.");
+  if (!round.deck.length) round.deck = shuffle(kitchenDeck, draw);
+  round.lastCard = round.deck.pop()!;
+  const card = kitchenCards[round.lastCard];
+  round.portions += card.portions;
+  round.draws++;
+  round.heat = Math.max(0, round.heat + card.heat);
+  if (round.heat >= kitchenHeatLimit) {
+    round.heat = 0;
+    room.notice = { text: `Rút ${card.name.toLowerCase()} · Món cháy vì bếp quá nóng`, memberId: id };
+    endKitchenTurn(room, round, at, false);
+  } else if (round.draws === kitchenDrawLimit) {
+    endKitchenTurn(room, round, at, true);
+  } else {
+    room.notice = { text: `Rút ${card.name.toLowerCase()}`, memberId: id };
+    room.step++;
+  }
+}
+
+function movePartyBot(room: PartyRoom, round: Chain | Fishing | Kitchen, at: number, draw: Draw) {
   const move = { roomId: room.id, step: room.step };
   if (round.kind === "noi-tu") {
     const used = new Set(round.chain.map(entry => normalizePartyWord(entry.phrase)));
@@ -373,11 +447,18 @@ function movePartyBot(room: PartyRoom, round: Chain | Fishing, at: number, draw:
     const choices = playable.length ? playable : possible;
     if (choices.length) moveWord(room, round, partyBotId, { ...move, action: "word", value: choices[draw(choices.length)] }, at);
     else passWord(room, round, partyBotId, at);
+    return;
+  }
+  if (round.kind === "bep-meo") {
+    const canCool = round.heat >= 3 && !round.cooled;
+    const shouldServe = round.portions >= 5 || (round.heat >= 3 && round.portions > 0);
+    const action = canCool ? "cool" : shouldServe ? "bank" : "draw";
+    moveKitchen(room, round, partyBotId, action, at, draw);
   } else {
     const action = round.catch >= 3 || round.draws >= 2 ? "bank" : "draw";
     moveFish(room, round, partyBotId, { ...move, action }, at, draw);
-    if (!room.result && round.turn === partyBotId) room.deadline = at + botDelay;
   }
+  if (!room.result && round.turn === partyBotId) room.deadline = at + botDelay;
 }
 
 function start(club: Club, room: PartyRoom, at: number, draw: Draw) {
@@ -415,6 +496,12 @@ function start(club: Club, room: PartyRoom, at: number, draw: Draw) {
       advance(room, at, duration.word);
       break;
     }
+    case "bep-meo": {
+      room.round = { kind: room.game, turn: seats[0], lap: 1, portions: 0, draws: 0, heat: 0, cooled: false,
+        deck: shuffle(kitchenDeck, draw), scores: seats.map(memberId => ({ memberId, served: 0 })) };
+      advance(room, at, duration.kitchen);
+      break;
+    }
     case "meo-san-ca": {
       room.round = { kind: room.game, turn: seats[0], lap: 1, catch: 0, draws: 0, deck: newFishDeck(draw),
         scores: seats.map(memberId => ({ memberId, fish: 0 })) };
@@ -443,6 +530,12 @@ function leave(room: PartyRoom, id: string, at: number) {
       break;
     case "noi-tu":
       passWord(room, round, id, at);
+      break;
+    case "bep-meo":
+      if (round.turn === id) {
+        room.notice = { text: "Đã rời bàn", memberId: id };
+        endKitchenTurn(room, round, at, false);
+      } else if (active.length < 2) finishKitchen(room, round, at);
       break;
     case "meo-san-ca":
       if (round.turn === id) endFishTurn(room, round, at, true);
@@ -482,6 +575,7 @@ export function settlePartyRooms(club: Club, now: number, draw: Draw = secureGam
       else if (round.kind === "ma-soi") advanceWolves(room, round, at);
       else if (round.kind === "gian-diep") advanceSpy(room, round, at);
       else if (round.kind === "noi-tu") passWord(room, round, round.turn, at);
+      else if (round.kind === "bep-meo") endKitchenTurn(room, round, at, true);
       else endFishTurn(room, round, at, true);
       changed = true;
     }
@@ -589,6 +683,7 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
   if (round.kind === "ma-soi") moveWolves(room, round, id, command, now);
   else if (round.kind === "gian-diep") moveSpy(room, round, id, command, now);
   else if (round.kind === "noi-tu") moveWord(room, round, id, command, now);
+  else if (round.kind === "bep-meo") moveKitchen(room, round, id, command.action, now, draw);
   else moveFish(room, round, id, command, now, draw);
   settleWordChainWager(club, room);
   return room.id;
@@ -617,6 +712,11 @@ function roundView(room: PartyRoom, memberId: string) {
   };
   if (round.kind === "noi-tu") return {
     kind: round.kind, turn: round.turn, out: round.out, chain: round.chain, lead: trailingWord(round),
+  };
+  if (round.kind === "bep-meo") return {
+    kind: round.kind, turn: round.turn, lap: round.lap, portions: round.portions, draws: round.draws,
+    heat: round.heat, cooled: round.cooled, lastCard: round.lastCard,
+    scores: round.scores.filter(score => players(room).includes(score.memberId)),
   };
   return { kind: round.kind, turn: round.turn, lap: round.lap, catch: round.catch, draws: round.draws, scores: round.scores, lastCard: round.lastCard };
 }

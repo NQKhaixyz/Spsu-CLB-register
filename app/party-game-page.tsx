@@ -1,7 +1,8 @@
 "use client";
 
-import { Copy, Fish, LockKeyhole, Play, Users } from "lucide-react";
+import { CookingPot, Copy, Fish, Flame, LockKeyhole, Play, Snowflake, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { kitchenCards, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps } from "../lib/cat-kitchen";
 import { NOI_TU_MAX_STAKE, partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
 import type { PartyCommand, PartyView } from "../lib/party-games";
 import { displayMessage } from "../lib/display-message";
@@ -178,6 +179,48 @@ function FishingPlay({ round, memberId, busy, move }: {
   </div>;
 }
 
+type KitchenRound = Extract<Round, { kind: "bep-meo" }>;
+
+function KitchenScores({ scores }: { scores: KitchenRound["scores"] }) {
+  return <ul className="party-standings" aria-label="Số phần đã bày">
+    {scores.map(score => <li key={score.memberId}>
+      <MemberName memberId={score.memberId} /><strong>{score.served} phần</strong>
+    </li>)}
+  </ul>;
+}
+
+function KitchenPlay({ round, memberId, busy, move }: { round: KitchenRound; memberId: string; busy: boolean; move: SendMove }) {
+  const mine = round.turn === memberId;
+  const card = round.lastCard && kitchenCards[round.lastCard];
+  return <div className="party-play">
+    <h3>Vòng {round.lap}/{kitchenLaps} · {mine ? "Đến lượt bạn" : <MemberName memberId={round.turn} />}</h3>
+    <div className="party-kitchen-board">
+      <div className="party-kitchen-heat" data-hot={round.heat >= 3}>
+        <div><span><Flame size={18} aria-hidden="true" /> Nhiệt bếp chung</span><strong>{round.heat}/{kitchenHeatLimit}</strong></div>
+        <div className="party-kitchen-meter" role="meter" aria-label="Nhiệt bếp chung" aria-valuemin={0}
+          aria-valuenow={round.heat} aria-valuemax={kitchenHeatLimit}>
+          {Array.from({ length: kitchenHeatLimit }, (_, index) => <i key={index} data-lit={index < round.heat} />)}
+        </div>
+      </div>
+      <div className="party-kitchen-draw">
+        <div className="party-kitchen-card" aria-hidden="true">{card ? card.icon : "🍲"}</div>
+        <div>
+          <strong>{round.portions} phần chưa bày</strong>
+          <p>Đã rút {round.draws}/{kitchenDrawLimit} thẻ{card && ` · Thẻ gần nhất ${card.name.toLowerCase()}`}</p>
+        </div>
+      </div>
+    </div>
+    {mine && <div className="party-actions">
+      <Button disabled={busy} onClick={() => { void move("draw"); }}><CookingPot size={17} aria-hidden="true" /> Rút nguyên liệu</Button>
+      <Button variant="secondary" disabled={busy || round.cooled || round.heat === 0} onClick={() => { void move("cool"); }}>
+        <Snowflake size={17} aria-hidden="true" /> Làm mát
+      </Button>
+      <Button variant="secondary" disabled={busy} onClick={() => { void move("bank"); }}>{round.portions ? "Bày món" : "Qua lượt"}</Button>
+    </div>}
+    <KitchenScores scores={round.scores} />
+  </div>;
+}
+
 function RoundBoard({ room, memberId, busy, move }: { room: Room; memberId: string; busy: boolean; move: SendMove }) {
   const round = room.round;
   if (!round) return null;
@@ -185,6 +228,7 @@ function RoundBoard({ room, memberId, busy, move }: { room: Room; memberId: stri
   if (round.kind === "gian-diep") return <SpyPlay round={round} step={room.step} players={room.seats.filter(seat => !seat.left).map(seat => seat.memberId)}
     memberId={memberId} busy={busy} move={move} />;
   if (round.kind === "noi-tu") return <WordPlay round={round} step={room.step} memberId={memberId} busy={busy} move={move} />;
+  if (round.kind === "bep-meo") return <KitchenPlay round={round} memberId={memberId} busy={busy} move={move} />;
   return <FishingPlay round={round} memberId={memberId} busy={busy} move={move} />;
 }
 
@@ -205,6 +249,7 @@ function GameResult({ room }: { room: Room }) {
       {roles?.map(row => <li key={row.memberId}><MemberName memberId={row.memberId} /><strong>{roleNames[row.role]}</strong></li>)}
       {scores?.map(row => <li key={row.memberId}><MemberName memberId={row.memberId} /><strong>{row.fish} cá</strong></li>)}
     </ul>}
+    {room.round?.kind === "bep-meo" && <KitchenScores scores={[...room.round.scores].sort((a, b) => b.served - a.served)} />}
   </div>;
 }
 
@@ -303,7 +348,8 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         <p>{info.description}</p>
         <span><Users size={17} aria-hidden="true" /> {info.min}–{info.max} người</span>
       </div>
-      <div className="party-cover" style={{ backgroundPosition: info.cover }} aria-hidden="true" />
+      <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: info.cover,
+        ...("image" in info ? { backgroundImage: `url(${info.image})`, backgroundSize: "cover" } : {}) }} />
     </header>
 
     <div className="party-layout">

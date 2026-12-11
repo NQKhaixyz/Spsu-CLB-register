@@ -20,6 +20,7 @@ import "./games.test";
 import "./game-lobby.test";
 import "./game-room-timeout.test";
 import "./party-games.test";
+import "./forest-pairs.test";
 import "./mystery-credits.test";
 import "./blackjack.test";
 import "./blackjack-room.test";

@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
+import { forestPairsInfo } from "../lib/forest-pairs";
 import { formatCredits } from "../lib/games";
 import { isRetiredGame } from "../lib/games-availability";
-import { isPartyGame, partyGameIds, partyGameInfo } from "../lib/party-game-info";
+import { isPartyGame, partyGameIds, partyGameInfo, supportsPartyBot } from "../lib/party-game-info";
 import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import DailyQuestsPanel from "./daily-quests";
 import { useGameSound } from "./game-sound";
@@ -36,10 +37,11 @@ const titles = {
 } as const;
 
 type Game = GameLobbyRoom["game"];
-export type GameLobbyDestination = Game | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
+type CatalogGame = Game | "noi-cap";
+export type GameLobbyDestination = CatalogGame | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
 
 type GameCatalogEntry = {
-  id: Game;
+  id: CatalogGame;
   title: string;
   subtitle: string;
   tag: string;
@@ -53,7 +55,8 @@ const catalog: readonly GameCatalogEntry[] = [
   ...partyGameIds.map((id): GameCatalogEntry => {
     const game = partyGameInfo[id];
     return { id, title: game.title, subtitle: game.description, tag: game.genre,
-      players: game.min + "–" + game.max + " người", payout: game.detail, accent: game.accent };
+      players: game.min + "–" + game.max + " người" + (supportsPartyBot(id) ? " · Có bot" : ""),
+      payout: game.detail, accent: game.accent, cover: "image" in game ? game.image : undefined };
   }),
   {
     id: "nhip-pho",
@@ -103,6 +106,16 @@ const catalog: readonly GameCatalogEntry[] = [
     payout: "Thưởng ×1,95",
     cover: "/games/covers/xo.jpg",
     accent: "sky",
+  },
+  {
+    id: "noi-cap",
+    title: forestPairsInfo.title,
+    subtitle: forestPairsInfo.description,
+    tag: "Giải đố",
+    players: "1 người",
+    payout: "Tối đa 2 góc rẽ",
+    cover: forestPairsInfo.cover,
+    accent: "mint",
   },
 ];
 
@@ -429,6 +442,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           Tất cả
         </button>
         {catalog.map(({ id: game }) => {
+          if (game === "noi-cap") return null;
           const count = allRooms.filter(room => room.status === roomStatus && room.game === game).length;
           return (
             <button key={game} type="button" aria-pressed={gameFilter === game} onClick={() => setGameFilter(game)}>

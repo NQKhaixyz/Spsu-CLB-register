@@ -4,10 +4,12 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Building2,
+  CookingPot,
   Dices,
   Disc3,
   Grid3X3,
   Landmark,
+  Leaf,
   Link2,
   Moon,
   PawPrint,
@@ -22,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { forestPairsInfo } from "../lib/forest-pairs";
 import { partyGameIds, partyGameInfo, type PartyGame } from "../lib/party-game-info";
 import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
@@ -33,6 +36,7 @@ export type GameNavTab =
   | "co-ca-ngua"
   | "mystery-box"
   | "xo"
+  | "noi-cap"
   | PartyGame
   | "exchange"
   | "creditLoans"
@@ -41,7 +45,7 @@ export type GameNavTab =
 
 type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIcon };
 
-const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish };
+const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish, "bep-meo": CookingPot };
 const playItems: readonly NavItem[] = [
   ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
   { id: "tien-len", label: "Tiến lên", icon: Spade },
@@ -49,6 +53,7 @@ const playItems: readonly NavItem[] = [
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
   { id: "mystery-box", label: "Hộp bí ẩn 3D", icon: Disc3 },
   { id: "xo", label: "Cờ caro", icon: Grid3X3 },
+  { id: "noi-cap", label: forestPairsInfo.title, icon: Leaf },
 ];
 
 const economyItems: readonly NavItem[] = [
