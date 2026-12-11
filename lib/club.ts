@@ -19,6 +19,8 @@ import type { MeetingColumn } from "./meeting-columns";
 import type { ScoreColumnPeriod } from "./score-columns";
 import type { MemberPosition } from "./member-positions";
 import type { HustAcademicUnit } from "./hust-academic-units";
+import { dutyRegistrationStart, dutyShiftsOverlap, dutySlots, monthlyDutyLimit, type DutySlot } from "./duty-slots";
+import type { DutySwapRequest } from "./duty-registration";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
@@ -94,6 +96,7 @@ export type Week = {
 export type Assignment = {
   memberId: string;
   manual?: boolean;
+  selfRegistered?: true;
   originalId?: string;
   result: DutyResult;
   late?: boolean;
@@ -108,6 +111,7 @@ export type Shift = {
   id: string;
   date: string;
   period: "am" | "pm";
+  slot?: DutySlot;
   assignments: Assignment[];
   capacity?: number;
   draft?: boolean;
@@ -228,6 +232,8 @@ export type Club = {
   days: number[];
   peoplePerShift?: number;
   availabilityVersion: string;
+  dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number }>;
+  dutySwapRequests?: DutySwapRequest[];
   deletedWeeks?: string[];
   deletedDutyDates?: string[];
   deletedMeetingWeeks?: string[];
@@ -582,7 +588,7 @@ export function reopenWeek(week: Week) {
   delete week.autoClosedAt;
   delete week.closingSnapshot;
 }
-export const shiftCapacity = (shift: Shift) => shift.capacity ?? 2;
+export const shiftCapacity = (shift: Shift) => shift.slot ? 1 : shift.capacity ?? 2;
 export const isShiftPublished = (schedule: Schedule, shift: Shift) =>
   schedule.published && !shift.draft;
 export const isDutyReportShift = (schedule: Schedule, shift: Shift) =>
@@ -770,6 +776,10 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
 }
 export function createDutyShiftSlots(club: Club, month: string, peoplePerShift: number): Shift[] {
   const detailSettings = activeAvailabilityDatasetFor(club)?.settings;
+  const existing = club.schedules.find(schedule => schedule.month === month);
+  const legacyDays = new Set(existing?.shifts.filter(shift => !shift.slot &&
+    (isDutyReportShift(existing, shift) || shift.withdrawnOn || shift.cancelled || shift.assignments.length > 0))
+    .map(shift => shift.date));
   return monthDays(month)
     .filter(
       (d) =>
@@ -782,6 +792,10 @@ export function createDutyShiftSlots(club: Club, month: string, peoplePerShift: 
       const academicWeek = dutyAcademicWeek(club, {
         date, academicWeek: detailSettings ? academicWeekFor(date, detailSettings) : undefined,
       });
+      if (date >= dutyRegistrationStart && !legacyDays.has(date)) {
+        return dutySlots.map(slot => ({ ...slot, id: `${date}-ca${slot.slot}`, date,
+          assignments: [], capacity: 1, ...(academicWeek === undefined ? {} : { academicWeek }) }));
+      }
       return (["am", "pm"] as const).map((period) => applyDutyTimes(club, {
         id: `${date}-${period}`,
         date,
@@ -853,16 +867,19 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
   const allShifts = [...shifts, ...fixedShifts];
   for (const shift of allShifts) {
     if (shift.cancelled) continue;
-    for (const { memberId } of shift.assignments) {
+    for (const { memberId, result } of shift.assignments) {
+      if (result === "cancelled") continue;
       const count = counts.get(memberId);
       if (count !== undefined) counts.set(memberId, count + 1);
     }
   }
-  const available = (s: Shift) =>
-    members.filter(
-      (m) => canAssignDutyMember(m, s.date) && availableFor(m, s.date, s.period, s).available &&
-        !s.assignments.some(a => a.memberId === m.id),
-    );
+  const canFill = (member: Member, shift: Shift) =>
+    canAssignDutyMember(member, shift.date) && availableFor(member, shift.date, shift.period, shift).available &&
+    !shift.assignments.some(a => a.memberId === member.id) &&
+    (shift.date < dutyRegistrationStart || ((counts.get(member.id) ?? 0) < monthlyDutyLimit &&
+      !allShifts.some(other => other !== shift && !other.cancelled && dutyShiftsOverlap(other, shift) &&
+        other.assignments.some(a => a.memberId === member.id && a.result !== "cancelled"))));
+  const available = (shift: Shift) => members.filter(member => canFill(member, shift));
   const sorted = [...shifts].sort(
     (a, b) =>
       available(a).length - available(b).length || a.id.localeCompare(b.id),
@@ -876,18 +893,14 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
     });
     counts.set(member.id, counts.get(member.id)! + 1);
   };
-  // Give as many eligible members as possible a first shift before filling
-  // second shifts. Reassigning an earlier match avoids stranding a member who
-  // is only free in a slot already taken by someone with other options.
+  // Reassigning an earlier match helps people with fewer available slots get a shift.
   const seats = sorted
     .filter((shift) => !shift.cancelled)
     .flatMap((shift) => Array.from({ length: Math.max(0, shiftCapacity(shift) - shift.assignments.length) }, (_, position) => ({ shift, position })));
   const seatsByMember = new Map(
     members.map((member) => [
       member.id,
-      seats.filter(({ shift }) =>
-        canAssignDutyMember(member, shift.date) && availableFor(member, shift.date, shift.period, shift).available,
-      ),
+      seats.filter(({ shift }) => canFill(member, shift)),
     ]),
   );
   const firstAssignments = new Map<(typeof seats)[number], Member>();
@@ -925,6 +938,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
       candidates.sort((a, b) => {
         const ac = counts.get(a.id)!,
           bc = counts.get(b.id)!;
+        if (shift.date >= dutyRegistrationStart && ac !== bc) return ac - bc;
         const bandA = ac < 2 ? ac : a.extraDuties ? 2 : 3;
         const bandB = bc < 2 ? bc : b.extraDuties ? 2 : 3;
         const sameDay = (id: string) =>
@@ -938,7 +952,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
             ? 1
             : 0;
         return (
-          bandA - bandB ||
+          (shift.date < dutyRegistrationStart ? bandA - bandB : 0) ||
           sameDay(a.id) - sameDay(b.id) ||
           ac - bc ||
           a.id.localeCompare(b.id)

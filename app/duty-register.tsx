@@ -14,6 +14,7 @@ import {
 import { formatScore } from "../lib/score-format";
 import { executivePenaltyStartDate } from "../lib/committees";
 import { dutyCheckInGraceMinutes } from "../lib/duty-evidence";
+import { dutyShiftLabel } from "../lib/duty-slots";
 import { Button, PanelHead } from "./ui";
 import { MemberName } from "./member-identity";
 export default function DutyRegister({
@@ -95,13 +96,13 @@ export default function DutyRegister({
                     position,
                     assignmentMemberId: a.memberId,
                   },
-                  label = `${name} ${shift.date} ${shift.period === "am" ? "sáng" : "chiều"}`;
+                  label = `${name} ${shift.date} ${dutyShiftLabel(shift)}`;
                 return (
                   <tr key={`${shift.id}-${position}-${a.memberId}`}>
                     <td>
                       {dateLabel(shift.date, true)}
                       <small className="duty-cell-detail">
-                        Ca {shift.period === "am" ? "sáng" : "chiều"}
+                        {dutyShiftLabel(shift)}
                         {shift.startTime
                           ? ` ${[shift.startTime, shift.endTime].filter(Boolean).join("–")}`
                           : ""}

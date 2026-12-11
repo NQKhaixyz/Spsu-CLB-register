@@ -33,6 +33,10 @@ import AvailabilityPage from "./availability";
 import DutyRegister from "./duty-register";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
+import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
+import { canRegisterForDuty, canSwapDutyAssignment, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
+import { dutySignupClosed } from "../lib/duty-scheduling";
+import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel, monthlyDutyLimit } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
@@ -92,7 +96,6 @@ import {
   Clock3,
   FileSpreadsheet,
   Gamepad2,
-  HeartHandshake,
   ImagePlus,
   Leaf,
   ListFilter,
@@ -979,6 +982,18 @@ export default function Workspace() {
     });
   }
   function scheduleDialog(replan: boolean, capacity?: number) {
+    if (dutyWeek >= dutyRegistrationStart) {
+      setModal({ title: "Xếp ca nháp", description: `${dateLabel(dutyWeek, true)} – ${dateLabel(addDays(dutyWeek, 6), true)}`, content: <>
+        <p className="dialog-copy">Xếp mỗi ca cho một người, ưu tiên người có ít ca trong tháng và giữ các lượt đã tự đăng ký.</p>
+        <div className="form-footer">
+          <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
+          <Button disabled={busy} onClick={() => act("schedule", { week: dutyWeek, peoplePerShift: 1 }, "Đã xếp lịch nháp trong tuần")}>
+            Xếp lịch nháp
+          </Button>
+        </div>
+      </> });
+      return;
+    }
     setModal({
       title: replan ? "Xếp lại ca nháp trong tuần" : "Xếp lịch trực tuần",
       description: `Tuần ${dateLabel(dutyWeek, true)} – ${dateLabel(addDays(dutyWeek, 6), true)}`,
@@ -1147,7 +1162,6 @@ export default function Workspace() {
                 committees: form.getAll("committees"),
                 position: isMemberPosition(f.position) ? f.position : "",
                 ...(member ? { active: f.active === "true" } : {}),
-                extraDuties: f.extraDuties === "on",
                 ...(member ? { availability: form.getAll("availability") } : {}),
               },
               "Đã lưu thành viên",
@@ -1217,14 +1231,6 @@ export default function Workspace() {
               <small className="hint">Từ thứ Hai kế tiếp sau khi tạm nghỉ, thành viên sẽ được ẩn khỏi bảng điểm và Excel</small>
             </Field>
           ) : null}
-          <label className="checkbox-label">
-            <input
-              name="extraDuties"
-              type="checkbox"
-              defaultChecked={member?.extraDuties}
-            />{" "}
-            Muốn trực thêm ngoài mức ưu tiên 2 ca/tháng
-          </label>
           {member ? (
             <div className="availability-editor">
               <span className="field-label">Lịch rảnh sáng / chiều</span>
@@ -1394,7 +1400,6 @@ export default function Workspace() {
                 return (
                   <MemberOption key={m.id} memberId={m.id}>
                     {" · "}{turns} ca
-                    {m.extraDuties ? " · Muốn trực thêm" : ""}
                   </MemberOption>
                 );
               })}
@@ -1826,10 +1831,42 @@ export default function Workspace() {
       </section>
     );
   }
+  function requestDutySwap(from: Shift) {
+    const now = new Date();
+    const candidates = club.schedules.flatMap(schedule => schedule.shifts.flatMap(shift =>
+      shift.id === from.id ? [] : shift.assignments.filter(assignment => {
+        const member = findMember(assignment.memberId);
+        return member?.id !== me!.id && !!member?.active && canSwapDutyAssignment(schedule, shift, assignment, now) &&
+          canAssignDutyMember(member, from.date) && canAssignDutyMember(me!, shift.date) &&
+          !dutyPlacementError(club, me!.id, shift, from.id) && !dutyPlacementError(club, member.id, from, shift.id);
+      }).map(assignment => ({ shift, memberId: assignment.memberId })))).sort((a, b) =>
+      a.shift.date.localeCompare(b.shift.date) || a.shift.id.localeCompare(b.shift.id));
+    setModal({ title: "Yêu cầu đổi ca", description: dutySwapShiftLabel(from), content: candidates.length ?
+      <form onSubmit={event => {
+        const form = getForm(event);
+        const [toShiftId, toMemberId] = String(form.target ?? "").split("|");
+        void act("requestDutySwap", { fromShiftId: from.id, toShiftId, toMemberId }, "Đã gửi yêu cầu đổi ca");
+      }}>
+        <Field label="Ca bạn muốn nhận">
+          <select name="target" required defaultValue="">
+            <option value="" disabled>Chọn ca và người trực</option>
+            {candidates.map(({ shift, memberId }) => <option key={`${shift.id}|${memberId}`} value={`${shift.id}|${memberId}`}>
+              {dutySwapShiftLabel(shift)} · {findMember(memberId)?.name}
+            </option>)}
+          </select>
+        </Field>
+        <p className="hint">Lịch của hai bạn sẽ tự đổi khi người kia đồng ý.</p>
+        <FormFooter label="Gửi yêu cầu" onCancel={closeModal} busy={busy} />
+      </form> : <p className="dialog-copy">Chưa có ca đã công bố phù hợp để đổi.</p> });
+  }
+
   function duties() {
     const thisDutyWeek = weekId();
+    const nextDutyWeek = addDays(thisDutyWeek, 7);
     const dutyWeekEnd = addDays(dutyWeek, 6);
     const canEditDutyResults = canChangeScoreThrough(dutyWeekEnd);
+    const registrationWeek = dutyWeek >= dutyRegistrationStart;
+    const registrationOpen = registrationWeek && !dutySignupClosed(club, dutyWeek);
     const weekLabel = (start: string) => `${dateLabel(start)} – ${dateLabel(addDays(start, 6), true)}`;
     const weeks = [...new Set([
       dutyWeek,
@@ -1851,7 +1888,8 @@ export default function Workspace() {
     const draftEntries = entries.filter(({schedule, shift}) => !isShiftPublished(schedule, shift));
     const canPublish = canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
-    const missingSlots = [...new Set([dutyWeek.slice(0, 7), dutyWeekEnd.slice(0, 7)])].some(month =>
+    const dutyMonths = [...new Set([dutyWeek.slice(0, 7), dutyWeekEnd.slice(0, 7)])];
+    const missingSlots = dutyMonths.some(month =>
       !weeklySchedules.some(schedule => schedule.month === month) &&
       createDutyShiftSlots(club, month, club.peoplePerShift ?? 2).some(shift => weekId(shift.date) === dutyWeek),
     );
@@ -1864,7 +1902,7 @@ export default function Workspace() {
     const shortage = activeShifts.reduce((n, t) => n + Math.max(0, shiftCapacity(t) - t.assignments.length), 0);
     const capacity = new Set(activeShifts.map(shiftCapacity));
     const capacityLabel = capacity.size > 1 ? "Số người theo từng ca"
-      : `${capacity.values().next().value ?? club.peoplePerShift ?? 2} người mỗi ca`;
+      : `${capacity.values().next().value ?? (registrationWeek ? 1 : club.peoplePerShift ?? 2)} người mỗi ca`;
     const linkedIds = activeDataset
       ? new Set(Object.values(activeDataset.memberLinks ?? {}))
       : null;
@@ -1888,10 +1926,10 @@ export default function Workspace() {
                   title="Địa điểm trực" aria-haspopup="dialog" onClick={() => setDutySettings("location")}>
                   <MapPin size={18} aria-hidden="true" />
                 </button>
-                <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
+                {!registrationWeek && <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
                   title="Giờ trực" aria-haspopup="dialog" onClick={() => setDutySettings("time")}>
                   <Clock3 size={18} aria-hidden="true" />
-                </button>
+                </button>}
               </div>}
             </div>
             <div className="heading-actions">
@@ -1906,12 +1944,21 @@ export default function Workspace() {
                 onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
                 Xếp ca nháp
               </Button>}
+              {!isAdmin && dutyWeek === thisDutyWeek && nextDutyWeek >= dutyRegistrationStart && !dutySignupClosed(club, nextDutyWeek) &&
+                <Button variant="secondary" onClick={() => setDutyWeek(nextDutyWeek)}>Đăng ký tuần sau</Button>}
             </div>
           </div>
           {isAdmin && <p className="activity-action-hint">
             {canEditDutyResults
               ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
               : "Đã hết hạn chỉnh kết quả trực của tuần này"}
+          </p>}
+          {registrationWeek && <p className="activity-action-hint">
+            {registrationOpen ? `Chọn ca trống để đăng ký trước khi công bố. Hệ thống lấp ca trống lúc ${dutyAutofillTime} thứ Bảy trước tuần trực.`
+              : "Đăng ký đã đóng. Thành viên có thể gửi yêu cầu đổi ca đã công bố chưa bắt đầu."}
+          </p>}
+          {registrationWeek && !isAdmin && <p className="activity-action-hint">
+            {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)}/${monthlyDutyLimit} ca`).join(" · ")}
           </p>}
         </section>
         {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : "Giờ trực"}
@@ -1929,8 +1976,13 @@ export default function Workspace() {
               onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
                 { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
         </Dialog>}
-        {!isAdmin && <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
-          focusShift={dutyFocus} saveRecap={saveDutyRecap} />}
+        {!isAdmin && <>
+          <DutySwapRequests club={club} memberId={me!.id} week={dutyWeek} busy={busy}
+            onDecide={(id, decision) => act("resolveDutySwap", { id, decision },
+              decision === "accepted" ? "Đã đổi lịch của hai bạn" : decision === "declined" ? "Đã từ chối yêu cầu" : "Đã rút yêu cầu", false)} />
+          {publishedCount > 0 && <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
+            focusShift={dutyFocus} saveRecap={saveDutyRecap} onSwap={requestDutySwap} />}
+        </>}
         {visibleShifts.length ? (
           <>
             <div className="schedule-summary">
@@ -2039,16 +2091,20 @@ export default function Workspace() {
                         {shifts.map(({ schedule, shift }) => {
                           const location = dutyLocationFor(club, shift);
                           const hours = shift.startTime && [shift.startTime, shift.endTime].filter(Boolean).join("–");
+                          const label = dutyShiftLabel(shift);
+                          const myBooking = shift.assignments.some(a => a.memberId === me!.id && a.selfRegistered);
+                          const signup = !isAdmin && canRegisterForDuty(club, schedule, shift) && (!shift.assignments.length || myBooking);
+                          const signupError = signup && !myBooking ? dutyPlacementError(club, me!.id, shift) : undefined;
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
                           return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
-                            aria-label={`Ca ${shift.period === "am" ? "sáng" : "chiều"} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${!isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
+                            aria-label={`${label} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${signup && !myBooking ? " · Đăng ký" : !isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
                             title={location}
                             key={shift.id}
                             onClick={() =>
                               setModal({
                                 title: `Ca trực · ${dateLabel(date, true)}`,
-                                description: `Ca ${shift.period === "am" ? "sáng" : "chiều"}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
+                                description: `${label}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
                                 content: (
                                   <div className="shift-detail">
                                     {isAdmin && !shift.cancelled ? (
@@ -2097,7 +2153,7 @@ export default function Workspace() {
                                                   {a.originalId &&
                                                   a.originalId !== a.memberId
                                                     ? <>Thay <MemberName memberId={a.originalId} /></>
-                                                    : a.manual ? "Thêm thủ công" : "Thành viên phụ trách"}
+                                                    : a.selfRegistered ? "Tự đăng ký" : a.manual ? "Thêm thủ công" : "Thành viên phụ trách"}
                                                 </small>
                                               </div>
                                             </div>
@@ -2284,7 +2340,15 @@ export default function Workspace() {
                                         </div>
                                       );
                                     })}
-                                    {isAdmin && !shift.cancelled && (
+                                    {signup && <div className="duty-signup-action">
+                                      {signupError && <p className="hint">{signupError}</p>}
+                                      <Button variant={myBooking ? "secondary" : "primary"} disabled={busy || !!signupError}
+                                        onClick={() => act(myBooking ? "releaseDutyShift" : "claimDutyShift", { shiftId: shift.id },
+                                          myBooking ? "Đã bỏ đăng ký" : "Đã đăng ký ca trực")}>
+                                        {myBooking ? "Bỏ đăng ký" : "Đăng ký ca này"}
+                                      </Button>
+                                    </div>}
+                                    {isAdmin && !shift.cancelled && !shift.slot && (
                                       <Button variant="secondary" disabled={busy || !canEditShift} onClick={() => addDutyMember(shift, schedule.month)}>
                                         <Plus size={16} /> Thêm người
                                       </Button>
@@ -2347,10 +2411,10 @@ export default function Workspace() {
                             )}
                             <span className="calendar-shift-content">
                               <span>
-                                {!isShiftPublished(schedule, shift) ? "Nháp · " : ""}
+                                {shift.slot ? `${label} · ` : !isShiftPublished(schedule, shift) ? "Nháp · " : ""}
                                 {shift.cancelled
-                                  ? `Ca ${shift.period === "am" ? "sáng" : "chiều"} · Đã hủy`
-                                  : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback="Chưa phân công" />}
+                                  ? shift.slot ? "Đã hủy" : `${label} · Đã hủy`
+                                  : <MemberNames memberIds={shift.assignments.map(a => a.memberId)} short fallback={signup ? "Đăng ký" : "Chưa phân công"} />}
                               </span>
                               {(hours || location) && <small>{[hours, location].filter(Boolean).join(" · ")}</small>}
                             </span>
@@ -2379,19 +2443,15 @@ export default function Workspace() {
                           <Avatar memberId={m.id} name={m.name} photoId={m.avatarId} size="small" index={i} />
                           <span>
                             <MemberName memberId={m.id} />
-                            {m.extraDuties ? (
-                              <small>Muốn trực thêm</small>
-                            ) : null}
                           </span>
-                          <strong className={n > 2 ? "extra-count" : ""}>
+                          <strong>
                             {n}
                           </strong>
                         </div>
                       ))}
                   </div>
                   <p className="distribution-note">
-                    Số ca có thể hơn 2 theo nhu cầu và lịch rảnh, các ca chưa đủ
-                    người được đánh dấu trong lịch
+                    Mỗi thành viên tối đa {monthlyDutyLimit} ca/tháng. Các ca trống được đánh dấu trong lịch.
                   </p>
                 </aside>
               ) : null}
@@ -2575,7 +2635,6 @@ export default function Workspace() {
                   {scheduleOnly ? <><th>RẢNH BUỔI SÁNG</th><th>RẢNH BUỔI CHIỀU</th></> : <>
                   <th>VAI TRÒ</th>
                   <th>LỊCH RẢNH</th>
-                  <th>TRỰC THÊM</th>
                   <th>TRẠNG THÁI</th>
                   </>}
                   <th />
@@ -2612,13 +2671,6 @@ export default function Workspace() {
                     </td>
                     <td>
                       {profileAvailability(club, m).length} buổi đã chọn
-                    </td>
-                    <td>
-                      {m.extraDuties ? (
-                        <span className="green-text">Có nguyện vọng</span>
-                      ) : (
-                        "—"
-                      )}
                     </td>
                     <td>
                       <Badge status={m.active ? "attending" : "neutral"}>
@@ -3300,7 +3352,7 @@ export default function Workspace() {
                 </div>
                 <div>
                   <strong>
-                    Ca trực {shift.period === "am" ? "sáng" : "chiều"}
+                    {dutyShiftLabel(shift)}
                   </strong>
                   <span className="duty-shift-location">{dutyLocationLabel(shift, club)}</span>
                   <span>
@@ -3326,26 +3378,6 @@ export default function Workspace() {
                 Theo dõi tại đây sau khi BĐH công bố lịch
               </Empty>
             ) : null}
-            <label className="extra-preference">
-              <input
-                type="checkbox"
-                checked={me!.extraDuties}
-                disabled={busy}
-                onChange={(e) =>
-                  act(
-                    "preferences",
-                    { extraDuties: e.target.checked },
-                    "Đã lưu nguyện vọng",
-                    false,
-                  )
-                }
-              />
-              <span>
-                <strong>Tôi muốn trực thêm</strong>
-                <small>Ưu tiên phân thêm sau khi mọi người đã có lượt</small>
-              </span>
-              <HeartHandshake size={20} />
-            </label>
           </section>
           <section className="panel personal-score">
             <PanelHead title="Đóng góp tháng này" action={monthSelect} />

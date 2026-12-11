@@ -6,7 +6,8 @@ import { addDays, today, weekId } from "../lib/club";
 import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
-import { synchronize } from "../lib/store";
+import { readState, synchronize } from "../lib/store";
+import { dutyAllocationWeek, dutyAutofillAt } from "../lib/duty-scheduling";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
 import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
@@ -38,9 +39,14 @@ function checkEventPhotoRetention(env: Cloudflare.Env, now: number) {
 }
 
 const worker = {
-  async scheduled(_event: ScheduledController, env: Cloudflare.Env) {
+  async scheduled(event: ScheduledController, env: Cloudflare.Env) {
     if (!env.DB) return;
-    await deleteExpiredChatMessages(env.DB);
+    const at = event.scheduledTime;
+    const sinceDutyDeadline = at - dutyAutofillAt(dutyAllocationWeek(at));
+    await Promise.all([
+      deleteExpiredChatMessages(env.DB),
+      ...(sinceDutyDeadline >= 0 && sinceDutyDeadline < 30 * 60_000 ? [synchronize()] : []),
+    ]);
     console.info("chat-retention:scheduled");
   },
 
@@ -53,6 +59,19 @@ const worker = {
       });
     }
     if (request.method === "GET" && path === siteVersionPath) {
+      if (url.searchParams.get("check") === "duty-autofill") {
+        try {
+          const { club } = await readState("", false);
+          const now = Date.now();
+          const week = dutyAllocationWeek(now);
+          const nextWeek = addDays(weekId(today(new Date(now))), 7);
+          return Response.json({ ok: true, week, autoFilledAt: club.dutySignupWeeks?.[week]?.autoFilledAt ?? null,
+            nextWeek, nextDeadline: new Date(dutyAutofillAt(nextWeek)).toISOString() }, { headers: { "Cache-Control": "no-store" } });
+        } catch (error) {
+          console.error("worker:duty-autofill", error);
+          return Response.json({ ok: false }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+      }
       if (url.searchParams.get("check") === "chat-retention") {
         const ok = !!env.DB && await deleteExpiredChatMessages(env.DB).then(() => true).catch(error => {
           console.error("worker:chat-retention", error);

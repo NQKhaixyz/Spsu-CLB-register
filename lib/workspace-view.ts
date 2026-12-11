@@ -12,6 +12,7 @@ import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { creditExchangePointEntries } from "./credit-exchange";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
 import { displayedGameTitle } from "./game-titles";
+import { canRegisterForDuty } from "./duty-registration";
 
 // Show current organization and role wording in the interface and reports,
 // while keeping logins, IDs, and stored history as recorded.
@@ -138,14 +139,19 @@ export function workspaceView(
       return { id, name, studentId, email, role, position, academicUnit, avatarId, active, joined, left, extraDuties, committee, committees, loginName, needsStudentId, availability };
     });
     club.weeks = club.weeks.map(({ closingSnapshot, ...w }) => ({ ...w, entries: w.entries.filter((e) => e.memberId === me?.id) }));
-    club.schedules = club.schedules.filter((s) => s.shifts.some(shift => isShiftPublished(s, shift))).map(({ pendingDutyWeek, ...s }) => ({
+    const roster = club;
+    const instant = new Date(now);
+    club.schedules = club.schedules.map(({ pendingDutyWeek, ...s }) => ({
       ...s,
-      shifts: s.shifts.filter((t) => isShiftPublished(s, t)).map((t) => {
+      shifts: s.shifts.filter(t => isShiftPublished(s, t) ||
+        (!!me?.active && canRegisterForDuty(roster, s, t, instant))).map((t) => {
         const { cancellationSnapshot, ...safeShift } = t;
         return { ...safeShift, location: dutyLocationFor(club, t),
-          assignments: t.assignments.map((a) => a.memberId === me?.id ? a : { memberId: a.memberId, result: "unverified" }) };
+          assignments: t.assignments.map((a) => a.memberId === me?.id ? a : { memberId: a.memberId, result: "unverified" as const }) };
       }),
-    }));
+    })).filter(s => s.shifts.length);
+    club.dutySwapRequests = me?.active ? club.dutySwapRequests?.filter(request =>
+      request.fromMemberId === me.id || request.toMemberId === me.id) : undefined;
     club.activityRegistrations = (club.activityRegistrations ?? []).filter((r) => r.memberId === me?.id);
     club.manualActivities = (club.manualActivities ?? []).filter((r) => r.memberId === me?.id);
     club.pointDeductions = (club.pointDeductions ?? []).filter((r) => r.memberId === me?.id);

@@ -38,6 +38,7 @@ export function dutyWeekTimesFor(club: DutyTimeScopes, week: string) {
 }
 
 export function applyDutyTimes(club: DutyTimeScopes, shift: Shift) {
+  if (shift.slot) return shift;
   const week = weekId(shift.date);
   const times = club.dutyTimes?.[week]?.days?.[shift.date] ?? dutyWeekTimesFor(club, week)?.times;
   if (times) {

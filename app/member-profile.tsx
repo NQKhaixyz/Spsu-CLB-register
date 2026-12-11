@@ -30,7 +30,6 @@ function ProfileDetails({ member, details, scheduleOnly }: {
     ["Ngày tham gia", dateLabel(member.joined, true)],
     ...(member.left ? [["Ngày tạm nghỉ", dateLabel(member.left, true)]] : []),
     ...(member.loginName ? [["Tên đăng nhập được cấp", member.loginName]] : []),
-    ["Nguyện vọng trực thêm", member.extraDuties ? "Có" : "Không"],
   ];
   return <div className="member-profile">
     {!scheduleOnly && (

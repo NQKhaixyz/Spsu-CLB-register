@@ -6,6 +6,8 @@ import { dateLabel, dutyLocationLabel, dutyNames, isShiftPublished, today, type 
 import { displayMessage } from "../lib/display-message";
 import { evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
+import { canSwapDutyAssignment } from "../lib/duty-registration";
+import { dutyShiftLabel } from "../lib/duty-slots";
 import DutyEvidenceAction, { EvidenceSubmittedTime } from "./duty-evidence";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import { Badge, Button } from "./ui";
@@ -14,15 +16,16 @@ type DutyEntry = { schedule: Schedule; shift: Shift };
 type DutyEvidenceResult = DutyEvidenceSummary | { week: string; error: string };
 
 function shiftTime(shift: Shift) {
-  const period = shift.period === "am" ? "Ca sáng" : "Ca chiều";
+  const period = dutyShiftLabel(shift);
   if (!shift.startTime) return period;
   return `${period} · ${shift.startTime}${shift.endTime ? ` – ${shift.endTime}` : ""}`;
 }
 
-export default function DutyWeekActions({ week, entries, club, me, focusShift, saveRecap }: {
+export default function DutyWeekActions({ week, entries, club, me, focusShift, saveRecap, onSwap }: {
   week: string; entries: DutyEntry[]; club: Club; me: Member;
   focusShift?: { id: string };
   saveRecap: SaveDutyRecap;
+  onSwap: (shift: Shift) => void;
 }) {
   const [result, setResult] = useState<DutyEvidenceResult>();
   const [attempt, setAttempt] = useState(0);
@@ -71,7 +74,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
   const priority = (date: string) => date === day ? 0 : date > day ? 1 : 2;
   const ordered = entries.filter(({ schedule, shift }) => isShiftPublished(schedule, shift))
     .sort((a, b) => priority(a.shift.date) - priority(b.shift.date) ||
-      a.shift.date.localeCompare(b.shift.date) || a.shift.period.localeCompare(b.shift.period));
+      a.shift.date.localeCompare(b.shift.date) || (a.shift.startTime ?? a.shift.period).localeCompare(b.shift.startTime ?? b.shift.period));
   const myShifts = ordered.filter(({ shift }) => shift.assignments.some(row => row.memberId === me.id));
   const canFocusShift = !!focusShift && myShifts.some(({ shift }) => shift.id === focusShift.id);
   useEffect(() => {
@@ -127,6 +130,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {!cancelled && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
+            {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&
+              <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi ca</Button>}
           </div>
         </div>;
       })}

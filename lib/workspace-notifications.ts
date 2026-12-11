@@ -74,9 +74,10 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
     const entry = hours ?? (schedule && shift && !shift.cancelled && isShiftPublished(schedule, shift) &&
       shift.assignments.some(item => item.memberId === viewerId && item.result !== "cancelled") ? shift : undefined);
     if (!entry) continue;
-    const { date, period, startTime, endTime } = entry;
+    const { date, period, slot, startTime, endTime } = entry;
     const location = hours ? hours.location : shift && dutyLocationFor(club, shift);
-    notifications.push({ ...details, week: weekId(date), date, period, startTime, endTime, ...(location ? { location } : {}) });
+    notifications.push({ ...details, week: weekId(date), date, period, ...(slot ? { slot } : {}),
+      startTime, endTime, ...(location ? { location } : {}) });
   }
   return notifications;
 }

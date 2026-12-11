@@ -77,6 +77,8 @@ import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation"
 import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
+import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
+import { dutyRegistrationStart } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
 import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
@@ -503,7 +505,7 @@ function applyClubAction(
     } else delete assignment.recap;
     return;
   }
-  if (applyActivityAction(club, me, action, data, note)) return;
+  if (applyDutyRegistrationAction(club, me, action, data, note) || applyActivityAction(club, me, action, data, note)) return;
   check(admin, "Chỉ BĐH được thực hiện thao tác này.");
   if (action === "reconcileMonthlyScores") {
     const count = saveMonthlyScoreImport(club, data.month, data.rows);
@@ -742,7 +744,7 @@ function applyClubAction(
     if (data.month === undefined) {
       const week = str(data.week, 10);
       check(validDate(week) && weekId(week) === week, "Chọn tuần trực hợp lệ.");
-      const capacity = getCapacity();
+      const capacity = week >= dutyRegistrationStart ? 1 : getCapacity();
       const count = planDutyWeek(club, week, capacity);
       check(count > 0, "Tuần này không còn ca nháp để xếp lại.");
       club.peoplePerShift = capacity;
@@ -776,7 +778,7 @@ function applyClubAction(
       const previous = new Map(editable.map((shift) => [shift.id, shift.assignments]));
       for (const shift of editable) {
         shift.assignments = shift.assignments.filter(a => a.manual);
-        shift.capacity = capacity;
+        shift.capacity = shift.slot ? 1 : capacity;
       }
       fillDutyShifts(club, old.month, editable, old.shifts.filter((shift) => !editable.includes(shift)));
       for (const shift of editable) {
@@ -852,6 +854,7 @@ function applyClubAction(
       count += shifts.length;
     }
     check(count > 0, "Tuần này không có ca nháp để công bố.");
+    if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
     note(`Công bố ${count} ca trực tuần ${week}`);
   } else if (action === "setDutyWeekTimes" || action === "setDutyDayTimes") {
     const wholeWeek = action === "setDutyWeekTimes";
@@ -930,6 +933,11 @@ function applyClubAction(
     const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item));
     check(member, "Chọn thành viên đang hoạt động.");
     check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong ca này.");
+    if (shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Ca này đã đủ một người.");
+    if (shift.date >= dutyRegistrationStart) {
+      const error = dutyPlacementError(club, member.id, shift);
+      check(!error, error ?? "");
+    }
     shift.assignments.push({ memberId: member.id, manual: true, result: "unverified" });
     note(`Thêm người vào ca ${shift.id}: ${member.name}`);
   } else if (action === "cancelShift" || action === "restoreShift") {
@@ -953,6 +961,11 @@ function applyClubAction(
         shift.cancelled && shift.cancellationSnapshot,
         "Ca này chưa bị hủy hoặc không có dữ liệu để khôi phục.",
       );
+      if (shift.date >= dutyRegistrationStart) for (const assignment of shift.cancellationSnapshot) {
+        if (assignment.result === "cancelled" || !club.members.some(m => m.id === assignment.memberId && m.active)) continue;
+        const error = dutyPlacementError(club, assignment.memberId, shift);
+        check(!error, error ?? "");
+      }
       shift.assignments = structuredClone(shift.cancellationSnapshot);
       delete shift.cancelled;
       delete shift.cancelReason;
@@ -1004,6 +1017,11 @@ function applyClubAction(
         replacement,
         "Thành viên chưa hoạt động vào ngày trực.",
       );
+      if (!a && shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Ca này đã đủ một người.");
+      if (shift.date >= dutyRegistrationStart && a?.memberId !== replacement.id) {
+        const error = dutyPlacementError(club, replacement.id, shift);
+        check(!error, error ?? "");
+      }
       check(
         !shift.assignments.some(
           (other, i) => i !== position && other.memberId === replacement.id,
@@ -1017,12 +1035,14 @@ function applyClubAction(
       );
       if (a) {
         if (a.memberId !== replacement.id) {
+          delete a.selfRegistered;
           delete a.recap;
           delete a.firstEvidenceSubmittedAt;
           delete a.missedDutySubmissions;
           delete a.lateSetByAdmin;
         }
         a.originalId ??= a.memberId;
+        if (shift.slot) a.manual = true;
         a.memberId = replacement.id;
         a.result = "unverified";
         a.late = false;
@@ -1037,6 +1057,7 @@ function applyClubAction(
       } else {
         a = {
           memberId: replacement.id,
+          ...(shift.slot ? { manual: true } : {}),
           result: "unverified",
           late: false,
           availabilityNote: availabilityForDuty(

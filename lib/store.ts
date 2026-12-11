@@ -23,6 +23,8 @@ import { pruneExpiredGameChat } from "./game-chat";
 import { applyCurrentCbhtRule, applyDecemberAssignmentRates } from "./club-assignments";
 import { initializeGameTitleHistory } from "./game-title-history";
 import { settlePartyRooms } from "./party-games";
+import { settleDutySchedule } from "./duty-scheduling";
+import { settleDutySwapRequests } from "./duty-registration";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -40,6 +42,8 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   }
   const absentDuties = settleMissedDutySubmissions(club, now);
   const removedInactiveDuties = removeInactiveDutyAssignments(club, new Date(now));
+  const allocatedDuties = settleDutySchedule(club, now);
+  const resolvedDutySwaps = settleDutySwapRequests(club, now);
   const changedDutyNotices = settlePublishedDutyNotices(club, now);
   const removedWithdrawals = removeWithdrawnEventRegistrations(club);
   const initializedHistory = initializeCreditHistory(club, now);
@@ -63,7 +67,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const configuredCbht = applyCurrentCbhtRule(club);
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
   return restoredPeerSupport || closedMeetings || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
-    removedInactiveDuties || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
+    removedInactiveDuties || allocatedDuties || resolvedDutySwaps || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen ||
     initializedDebt || settledForms || clearedChat || configuredCbht || updatedAssignmentRates || recoveredTitles;
 }

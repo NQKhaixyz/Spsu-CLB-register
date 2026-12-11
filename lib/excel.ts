@@ -24,6 +24,7 @@ import {
 import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
 import { creditExchangePointEntries } from "./credit-exchange";
 import { vietnamInputTime } from "./vietnam-date-time";
+import { dutyShiftLabel } from "./duty-slots";
 import {
   addDays,
   dateLabel,
@@ -384,7 +385,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
           const points = t.cancelled ? 0 : dutyPointsFor(a, rule, person, t.date);
           return [
             dateLabel(t.date, true),
-            t.period === "am" ? "Sáng" : "Chiều",
+            t.slot ? dutyShiftLabel(t) : t.period === "am" ? "Sáng" : "Chiều",
             person?.studentId ?? "",
             original?.name ?? "",
             person?.name ?? "",
@@ -523,14 +524,14 @@ export async function downloadTemplate(kind: "members" | "availability") {
     "Họ tên",
     "Email",
     ...(kind === "availability"
-      ? [...days.flatMap((d) => [`${d} sáng`, `${d} chiều`]), "Muốn trực thêm"]
+      ? days.flatMap((d) => [`${d} sáng`, `${d} chiều`])
       : []),
   ]);
   s.addRow([
     "20241001",
     "Nguyễn Minh Anh",
     "minhanh@example.com",
-    ...(kind === "availability" ? [...Array(14).fill(1), 0] : []),
+    ...(kind === "availability" ? Array(14).fill(1) : []),
   ]);
   s.columns.forEach((c) => (c.width = 22));
   s.getRow(1).font = { bold: true };

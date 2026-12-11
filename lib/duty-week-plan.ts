@@ -3,6 +3,7 @@ import {
   type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
+import { prepareDutySignupWeek } from "./duty-scheduling";
 
 export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
   return !isDutyReportShift(schedule, shift) && !shift.cancelled && shift.assignments.some(assignment =>
@@ -10,6 +11,7 @@ export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
 }
 
 export function planDutyWeek(club: Club, week: string, capacity: number) {
+  prepareDutySignupWeek(club, week);
   const months = new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)]);
   const adminIds = adminMemberIds(club);
   const dataset = activeAvailabilityDatasetFor(club);
@@ -34,7 +36,7 @@ export function planDutyWeek(club: Club, week: string, capacity: number) {
     if (!editable.length) continue;
     const previous = new Map(editable.map(shift => [shift.id, shift.assignments]));
     for (const shift of editable) {
-      shift.capacity = capacity;
+      shift.capacity = shift.slot ? 1 : capacity;
       shift.assignments = shift.assignments.filter(a => a.manual);
     }
     const changing = new Set(editable);

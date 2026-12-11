@@ -1,4 +1,5 @@
 "use client";
+import { dutyShiftLabel } from "../lib/duty-slots";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Bell, CalendarDays, Check, CheckCheck, ClipboardList, Mail, MessageSquare, MessageSquarePlus, Newspaper, Plus, Shield, Trash2, X } from "lucide-react";
@@ -61,7 +62,7 @@ export function notificationCopy(notice: InboxNotification) {
         : notice.dutyChange === "withdrawn" ? "Ca trực đã hủy công bố"
         : notice.dutyChange === "updated" ? "Lịch trực đã thay đổi" : "Bạn có lịch trực";
       const hours = [notice.startTime, notice.endTime].filter(Boolean).join(" – ");
-      return { title, body: [notice.period === "am" ? "Ca sáng" : "Ca chiều", dateLabel(notice.date, true), hours, notice.location].filter(Boolean).join(" · "), icon: CalendarDays };
+      return { title, body: [dutyShiftLabel(notice), dateLabel(notice.date, true), hours, notice.location].filter(Boolean).join(" · "), icon: CalendarDays };
     }
   }
 }

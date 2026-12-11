@@ -1,0 +1,23 @@
+export const dutyRegistrationStart = "2026-12-14";
+export const monthlyDutyLimit = 8;
+export const dutyAutofillTime = "20:00";
+
+export const dutySlots = [
+  { slot: 1, period: "am", startTime: "08:00", endTime: "09:45" },
+  { slot: 2, period: "am", startTime: "09:45", endTime: "11:30" },
+  { slot: 3, period: "pm", startTime: "14:00", endTime: "15:45" },
+  { slot: 4, period: "pm", startTime: "15:45", endTime: "17:30" },
+] as const;
+
+export type DutySlot = (typeof dutySlots)[number]["slot"];
+type DutyTime = { date: string; period: "am" | "pm"; startTime?: string; endTime?: string };
+
+export function dutyShiftLabel(shift: Pick<DutyTime, "period"> & { slot?: DutySlot }) {
+  return shift.slot ? `Ca ${shift.slot}` : shift.period === "am" ? "Ca sáng" : "Ca chiều";
+}
+
+export function dutyShiftsOverlap(a: DutyTime, b: DutyTime) {
+  if (a.date !== b.date) return false;
+  if (!a.startTime || !a.endTime || !b.startTime || !b.endTime) return a.period === b.period;
+  return a.startTime < b.endTime && b.startTime < a.endTime;
+}

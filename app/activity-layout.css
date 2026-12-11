@@ -99,6 +99,10 @@
   border-top: 1px solid var(--line);
 }
 .duty-action-row h3 { margin: 0 0 4px; color: var(--ink); font-size: 1rem; }
+.duty-swap-requests .panel-head { padding: 12px var(--activity-padding); }
+.duty-swap-requests .hint { margin-block: 4px; overflow-wrap: anywhere; }
+.duty-signup-action { margin-top: 14px; }
+.duty-signup-action > .btn { min-height: 44px; }
 .duty-action-controls > .duty-evidence { margin: 0; }
 .duty-action-controls > .duty-evidence:has([aria-expanded="true"]) { flex-basis: 100%; }
 .duty-recap-text { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -296,7 +296,7 @@ export default function AvailabilityPage({
                     defaultValue={dataset.settings?.allowedLateMinutes ?? 30}
                   />
                 </Field>
-                <Field label="Số người mỗi ca trực">
+                <Field label="Số người mỗi ca của lịch cũ">
                   <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={peoplePerShift} />
                 </Field>
               </div>

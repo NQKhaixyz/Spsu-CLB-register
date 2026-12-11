@@ -8,6 +8,7 @@ import type { ActivityNoticeDraft, ActivityNoticeTarget, ActivityUpdate, DutyHou
 import { captureScoreItems, scoreItemNotices } from "./score-notice-details";
 import { roundSharingScore } from "./sharing-scores";
 import { appendActivityNotices } from "./workspace-notifications";
+import { dutyShiftLabel } from "./duty-slots";
 
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
@@ -16,7 +17,8 @@ const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "re
   "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation", "setDutyWeekTimes", "setDutyDayTimes"]);
 
 function dutyHours(club: Club, shift: Shift): DutyHours {
-  return { date: shift.date, period: shift.period, startTime: shift.startTime, endTime: shift.endTime, location: dutyLocationFor(club, shift) };
+  return { date: shift.date, period: shift.period, ...(shift.slot ? { slot: shift.slot } : {}),
+    startTime: shift.startTime, endTime: shift.endTime, location: dutyLocationFor(club, shift) };
 }
 
 function sameDutyHours(a: DutyHours, b: DutyHours) {
@@ -254,6 +256,6 @@ export function addDutyEvidenceNotice(club: Club, actor: Member, memberId: strin
   const target: ActivityNoticeTarget = { area: "duty", week: weekId(shift.date), shiftId: shift.id };
   appendActivityNotices(club, actor.id, [{
     kind: "activity", memberId, title: approved ? "Minh chứng ca trực đã duyệt" : "Minh chứng ca trực cần gửi lại",
-    body: (shift.period === "am" ? "Ca sáng" : "Ca chiều") + " · " + dateLabel(shift.date, true), target,
+    body: dutyShiftLabel(shift) + " · " + dateLabel(shift.date, true), target,
   }], at);
 }
