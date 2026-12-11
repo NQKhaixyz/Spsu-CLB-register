@@ -1,6 +1,6 @@
 export const dutyRegistrationStart = "2026-12-14";
 export const monthlyDutyLimit = 8;
-export const dutyAutofillTime = "20:00";
+export const dutyAutofillTime = "19:00";
 
 export const dutySlots = [
   { slot: 1, period: "am", startTime: "08:00", endTime: "09:45" },

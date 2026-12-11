@@ -7,7 +7,7 @@ import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { readState, synchronize } from "../lib/store";
-import { dutyAllocationWeek, dutyAutofillAt } from "../lib/duty-scheduling";
+import { dutyAllocationWeek, dutyAutofillAt, dutyRegistrationWeek } from "../lib/duty-scheduling";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
 import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
@@ -64,7 +64,7 @@ const worker = {
           const { club } = await readState("", false);
           const now = Date.now();
           const week = dutyAllocationWeek(now);
-          const nextWeek = addDays(weekId(today(new Date(now))), 7);
+          const nextWeek = dutyRegistrationWeek(now);
           return Response.json({ ok: true, week, autoFilledAt: club.dutySignupWeeks?.[week]?.autoFilledAt ?? null,
             nextWeek, nextDeadline: new Date(dutyAutofillAt(nextWeek)).toISOString() }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {

@@ -1,9 +1,17 @@
 import { addDays, createDutyShiftSlots, fillDutyShifts, isDutyReportShift, isUpcomingShift, today, weekId,
-  type Club, type Schedule } from "./club";
+  type Club, type Schedule, type Shift } from "./club";
 import { dutyAutofillTime, dutyRegistrationStart } from "./duty-slots";
 
 export function dutyAutofillAt(week: string) {
-  return Date.parse(`${addDays(week, -2)}T${dutyAutofillTime}:00+07:00`);
+  return Date.parse(`${addDays(week, -4)}T${dutyAutofillTime}:00+07:00`);
+}
+
+export function dutySignupOpensAt(week: string) {
+  return dutyAutofillAt(addDays(week, -7));
+}
+
+export function isDutySignupDraft(schedule: Schedule, shift: Shift) {
+  return !!shift.slot && !isDutyReportShift(schedule, shift) && !shift.withdrawnOn;
 }
 
 export function dutySignupClosed(club: Club, week: string) {
@@ -44,11 +52,14 @@ export function dutyAllocationWeek(at: number) {
   return at >= dutyAutofillAt(next) ? next : current;
 }
 
+export function dutyRegistrationWeek(at: number) {
+  return addDays(dutyAllocationWeek(at), 7);
+}
+
 export function settleDutySchedule(club: Club, at = Date.now()) {
   const now = new Date(at);
-  const next = addDays(weekId(today(now)), 7);
-  let changed = prepareDutySignupWeek(club, next);
   const dueWeek = dutyAllocationWeek(at);
+  let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7));
   if (dueWeek < dutyRegistrationStart || club.deletedWeeks?.includes(dueWeek)) return changed;
   changed = prepareDutySignupWeek(club, dueWeek) || changed;
   const receipt = club.dutySignupWeeks?.[dueWeek];
@@ -56,7 +67,7 @@ export function settleDutySchedule(club: Club, at = Date.now()) {
 
   let filled = 0;
   for (const schedule of club.schedules) {
-    const vacancies = schedule.shifts.filter(shift => shift.slot && weekId(shift.date) === dueWeek &&
+    const vacancies = schedule.shifts.filter(shift => isDutySignupDraft(schedule, shift) && weekId(shift.date) === dueWeek &&
       !shift.cancelled && !shift.assignments.length && isUpcomingShift(shift, now));
     if (!vacancies.length) continue;
     const pending = new Set(vacancies);

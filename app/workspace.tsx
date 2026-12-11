@@ -35,7 +35,7 @@ import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
 import { canRegisterForDuty, canSwapDutyAssignment, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
-import { dutySignupClosed } from "../lib/duty-scheduling";
+import { dutyAutofillAt, dutyRegistrationWeek, dutySignupClosed, dutySignupOpensAt } from "../lib/duty-scheduling";
 import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel, monthlyDutyLimit } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings from "./duty-time-settings";
@@ -343,14 +343,14 @@ export default function Workspace() {
   const visibleActivityWeek = tab === "duties" ? dutyWeek : tab === "meetings" ? meetingFocusWeek : undefined;
   const workspaceRevision = view?.revision;
   const noticeRevision = notificationState.revision;
-  const meetingOrAssignments = tab === "meetings" || tab === "assignments";
+  const followsWorkspaceUpdates = tab === "meetings" || tab === "duties" || tab === "assignments";
   useEffect(() => {
-    if (!meetingOrAssignments || !activeSession || busy || workspaceRevision === undefined ||
+    if (!followsWorkspaceUpdates || !activeSession || busy || workspaceRevision === undefined ||
       noticeRevision === undefined || noticeRevision <= workspaceRevision) return;
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [meetingOrAssignments, activeSession, busy, workspaceRevision, noticeRevision, load]);
+  }, [followsWorkspaceUpdates, activeSession, busy, workspaceRevision, noticeRevision, load]);
   useEffect(() => {
     if (view?.me?.role !== "member" || workspaceRevision === undefined ||
       noticeRevision === undefined || workspaceRevision < noticeRevision) return;
@@ -621,7 +621,7 @@ export default function Workspace() {
       window.history.replaceState(window.history.state, "", url);
     }
     setFocusGameRoom(roomId);
-    if (sidebarGroups.assignments.sections.includes(next) ||
+    if (next === "duties" || sidebarGroups.assignments.sections.includes(next) ||
       (next === tab && (sidebarGroups.scoreboard.sections.includes(next) || sidebarGroups.activity.sections.includes(next)))) void load();
     setFeedbackTarget(undefined);
     setEventFocus(undefined);
@@ -1861,12 +1861,21 @@ export default function Workspace() {
   }
 
   function duties() {
-    const thisDutyWeek = weekId();
-    const nextDutyWeek = addDays(thisDutyWeek, 7);
+    const now = new Date();
+    const at = now.getTime();
+    const thisDutyWeek = weekId(today(now));
+    const signupWeek = dutyRegistrationWeek(at);
     const dutyWeekEnd = addDays(dutyWeek, 6);
     const canEditDutyResults = canChangeScoreThrough(dutyWeekEnd);
     const registrationWeek = dutyWeek >= dutyRegistrationStart;
-    const registrationOpen = registrationWeek && !dutySignupClosed(club, dutyWeek);
+    const published = dutySignupClosed(club, dutyWeek);
+    const opensAt = dutySignupOpensAt(dutyWeek);
+    const closesAt = dutyAutofillAt(dutyWeek);
+    const signupTime = (timestamp: number) => `${dutyAutofillTime} thứ Năm ${dateLabel(today(new Date(timestamp)))}`;
+    const registrationMessage = published ? "Lịch đã công bố. Thành viên có thể đổi ca khi cả hai ca chưa bắt đầu."
+      : at < opensAt ? `Mở đăng ký lúc ${signupTime(opensAt)}.`
+      : at >= closesAt ? "Đã hết hạn đăng ký. Xem danh sách trong bản nháp trước khi Ban điều hành công bố."
+      : `Đăng ký từ ${signupTime(opensAt)} đến ${signupTime(closesAt)}. Hệ thống lấp ca trống trong bản nháp khi hết hạn.`;
     const weekLabel = (start: string) => `${dateLabel(start)} – ${dateLabel(addDays(start, 6), true)}`;
     const weeks = [...new Set([
       dutyWeek,
@@ -1944,8 +1953,8 @@ export default function Workspace() {
                 onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
                 Xếp ca nháp
               </Button>}
-              {!isAdmin && dutyWeek === thisDutyWeek && nextDutyWeek >= dutyRegistrationStart && !dutySignupClosed(club, nextDutyWeek) &&
-                <Button variant="secondary" onClick={() => setDutyWeek(nextDutyWeek)}>Đăng ký tuần sau</Button>}
+              {!isAdmin && dutyWeek !== signupWeek && signupWeek >= dutyRegistrationStart && !dutySignupClosed(club, signupWeek) &&
+                <Button variant="secondary" onClick={() => setDutyWeek(signupWeek)}>Đăng ký tuần {dateLabel(signupWeek)}</Button>}
             </div>
           </div>
           {isAdmin && <p className="activity-action-hint">
@@ -1954,8 +1963,7 @@ export default function Workspace() {
               : "Đã hết hạn chỉnh kết quả trực của tuần này"}
           </p>}
           {registrationWeek && <p className="activity-action-hint">
-            {registrationOpen ? `Chọn ca trống để đăng ký trước khi công bố. Hệ thống lấp ca trống lúc ${dutyAutofillTime} thứ Bảy trước tuần trực.`
-              : "Đăng ký đã đóng. Thành viên có thể gửi yêu cầu đổi ca đã công bố chưa bắt đầu."}
+            {registrationMessage}
           </p>}
           {registrationWeek && !isAdmin && <p className="activity-action-hint">
             {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)}/${monthlyDutyLimit} ca`).join(" · ")}
@@ -2093,7 +2101,7 @@ export default function Workspace() {
                           const hours = shift.startTime && [shift.startTime, shift.endTime].filter(Boolean).join("–");
                           const label = dutyShiftLabel(shift);
                           const myBooking = shift.assignments.some(a => a.memberId === me!.id && a.selfRegistered);
-                          const signup = !isAdmin && canRegisterForDuty(club, schedule, shift) && (!shift.assignments.length || myBooking);
+                          const signup = !isAdmin && canRegisterForDuty(club, schedule, shift, now) && (!shift.assignments.length || myBooking);
                           const signupError = signup && !myBooking ? dutyPlacementError(club, me!.id, shift) : undefined;
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
                           return <button
