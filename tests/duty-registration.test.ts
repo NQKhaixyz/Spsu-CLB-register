@@ -318,6 +318,7 @@ test("A deliberate draft reset clears self-bookings and assigned seats with a ma
   const { club, members: [alfa, beta], claim } = fixture();
   prepareDutySignupWeek(club, week);
   const reserved = shiftAt(club, week + "-ca1"), manual = shiftAt(club, week + "-ca2"), recorded = shiftAt(club, week + "-ca3");
+  reserved.wasPublished = true;
   claim(alfa, reserved);
   const data = { week, operationId: "reset-test-123", expected: dutyDraftResetPreview(club, week)!.expected };
   manual.assignments.push({ memberId: beta.memberId, result: "unverified" });
