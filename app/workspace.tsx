@@ -846,7 +846,7 @@ export default function Workspace() {
     { id: "reports", label: "Điểm tháng" },
     { id: "semesterScores", label: "Học kỳ" },
   ] : activeSidebarTab === "activity" ? [
-    { id: "meetings", label: isAdmin ? "Họp hằng tuần" : "Đăng ký họp", pending: pending.length },
+    { id: "meetings", label: "Lịch họp", pending: pending.length },
     { id: "duties", label: "Lịch trực" },
     { id: "requests", label: isAdmin ? "Tạo sự kiện" : "Sự kiện", pending: activityPending },
   ] : activeSidebarTab === "personal" ? [
@@ -3229,7 +3229,7 @@ export default function Workspace() {
     const canRegister = isCurrent && !cancelled && !recorded && !!ownEntry;
     return <section className="panel activity-panel meeting-action-panel" id="personal-registration">
       <div className="activity-panel-title">
-        <Heading>Đăng ký họp</Heading>
+        <Heading>{insidePersonal ? "Đăng ký họp" : "Lịch họp"}</Heading>
         <Badge status={cancelled || closed ? "neutral" : "attending"}>
           {cancelled ? "Không tổ chức họp" : closed ? "Đã chốt" : isCurrent ? "Đang mở đăng ký" : "Tuần đã chọn"}
         </Badge>
@@ -3279,7 +3279,7 @@ export default function Workspace() {
     return <>
       <section className="panel activity-panel meeting-action-panel">
         <div className="activity-panel-title">
-          <h1>Họp hằng tuần</h1>
+          <h1>Lịch họp</h1>
           {weekSelect(week.id, id => { setSelectedWeek(id); setPage(0); })}
         </div>
         {meetingActivityFacts(week)}
