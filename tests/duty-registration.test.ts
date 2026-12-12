@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
 import { createClub, shiftCapacity, type Club, type Shift } from "../lib/club";
-import { clearRequestedDutyDraft } from "../lib/duty-draft-clearance";
+import { clearRequestedDutyDraft, dutyDraftResetPreview, resetDutyDraft } from "../lib/duty-draft-clearance";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
 import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
@@ -292,4 +292,47 @@ test("The week 16 cleanup archives preassignments once and keeps self-bookings, 
   claim(beta, preassigned);
   assert.equal(clearRequestedDutyDraft(club), undefined);
   assert.equal(preassigned.assignments[0].memberId, beta.memberId);
+});
+
+test("Same-day signup applies multiple choices together and a newly occupied slot cannot leave a partial booking", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const slots = [1, 2, 3, 4].map(slot => shiftAt(club, `${week}-ca${slot}`));
+  const select = (shift: Shift, book = true) => ({ shiftId: shift.id, book });
+  const update = (...choices: ReturnType<typeof select>[]) => applyAction(club, alfa, "saveDutySignup", { choices });
+  update(select(slots[0]), select(slots[1]));
+  assert.deepEqual(slots.map(shift => shift.assignments[0]?.memberId), [alfa.memberId, alfa.memberId, undefined, undefined]);
+  claim(beta, slots[3]);
+  const changes = [select(slots[0], false), select(slots[2]), select(slots[3])];
+  assert.throws(() => update(...changes), /đã có người/);
+  assert.deepEqual(slots.map(shift => shift.assignments[0]?.memberId), [alfa.memberId, alfa.memberId, undefined, beta.memberId]);
+  update(...changes.slice(0, 2));
+  assert.deepEqual(slots.map(shift => shift.assignments[0]?.memberId), [undefined, alfa.memberId, alfa.memberId, beta.memberId]);
+  applyAction(club, owner, "publish", { week });
+  assert.throws(() => update(select(slots[0])), /đã công bố/);
+});
+
+test("A deliberate draft reset clears self-bookings and assigned seats with a matching preview", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const reserved = shiftAt(club, week + "-ca1"), manual = shiftAt(club, week + "-ca2"), recorded = shiftAt(club, week + "-ca3");
+  claim(alfa, reserved);
+  const data = { week, operationId: "reset-test-123", expected: dutyDraftResetPreview(club, week)!.expected };
+  manual.assignments.push({ memberId: beta.memberId, result: "unverified" });
+  recorded.assignments.push({ memberId: beta.memberId, result: "completed" });
+  const actor = { id: "admin", name: "BĐH" };
+  assert.throws(() => resetDutyDraft(club, actor, data), /vừa|thay đổi/);
+  assert.equal(reserved.assignments.length, 1);
+  data.expected = dutyDraftResetPreview(club, week)!.expected;
+  const archive = resetDutyDraft(club, actor, data);
+  assert.equal(archive.count, 2);
+  assert.deepEqual(archive.shifts.map(shift => shift.id), [reserved.id, manual.id]);
+  assert.deepEqual([reserved.assignments.length, manual.assignments.length, recorded.assignments.length], [0, 0, 1]);
+  assert.equal(reserved.startTime, "08:00");
+  assert.equal(dutyDraftResetPreview(club, week)?.count, 0);
+  applyAction(club, owner, "publish", { week });
+  applyAction(club, owner, "withdrawDutyWeek", { week });
+  assert.equal(dutyDraftResetPreview(club, week), undefined);
 });

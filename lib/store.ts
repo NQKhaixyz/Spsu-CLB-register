@@ -118,6 +118,8 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   const sql = "UPDATE club_state SET payload=?,revision=revision+1 WHERE id='main' AND revision=?";
   const update = itemReceipt
     ? db.prepare(sql + " AND NOT EXISTS(SELECT 1 FROM credit_item_receipts WHERE operation_id=?)").bind(payload, revision, itemReceipt.operationId)
+    : draftClearance?.count && draftClearance.id !== dutyDraftClearanceId
+      ? db.prepare(sql + " AND NOT EXISTS(SELECT 1 FROM club_week_trash WHERE id=?)").bind(payload, revision, draftClearance.id)
     : db.prepare(sql).bind(payload, revision);
   const statements = [update];
   statements.push(...await creditHistoryWrites(db, club.games, revision + 1, payload));
@@ -134,7 +136,7 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   if (draftClearance?.count) statements.push(db.prepare(`INSERT OR IGNORE INTO club_week_trash
     (id,week_start,week_end,created_at,source_revision,removed_weeks,removed_entries,removed_shifts,removed_assignments,payload)
     SELECT ?,?,?,?,?,0,0,0,?,? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
-    .bind(dutyDraftClearanceId, draftClearance.week, draftClearance.end, new Date(draftClearance.at).toISOString(), revision,
+    .bind(draftClearance.id, draftClearance.week, draftClearance.end, new Date(draftClearance.at).toISOString(), revision,
       draftClearance.count, JSON.stringify({ shifts: draftClearance.shifts }), revision + 1, payload));
   const r = statements.length > 1 ? (await db.batch(statements))[0] : await update.run();
   if (r.meta.changes) clearPendingCreditEntries(club.games);
@@ -146,6 +148,7 @@ export async function mutate<T>(
   canInitialize = false,
   extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
   formAnswerFor?: (result: T) => FormAnswerChange | undefined,
+  dutyArchiveFor?: (result: T) => DutyDraftClearance,
 ) {
   const ownerId = typeof owner === "string" ? owner : owner.userId;
   for (let i = 0; i < 5; i++) {
@@ -161,7 +164,7 @@ export async function mutate<T>(
       const photosAfter = extraPhotoKeys(club);
       for (const key of photosBefore) if (!photosAfter.has(key)) removedObjects.push(key);
     }
-    if (await writeState(club, revision, removedObjects, undefined, formAnswerFor?.(result)))
+    if (await writeState(club, revision, removedObjects, undefined, formAnswerFor?.(result), dutyArchiveFor?.(result)))
       return { club, revision: revision + 1, result, removedObjects };
   }
   throw new Error("Có người đang cập nhật cùng lúc. Vui lòng thử lại.");

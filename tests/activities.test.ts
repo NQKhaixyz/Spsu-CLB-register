@@ -73,6 +73,47 @@ test("Batch point entry validates every monthly total before saving and supports
   assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", batch), /đã khóa/);
 });
 
+test("Month and semester details expose editable manual records to BĐH and preserve each record's scope", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:00:00+07:00") });
+  const club = fixture();
+  const member = club.members[1];
+  const month = "2026-11", date = "2026-11-28", memberId = member.id;
+  applyAction(club, admin, "saveManualActivity", { memberId, month, date, kind: "special", points: 2,
+    entryId: "detail-manual-credit", previousEntryId: null, note: "Hỗ trợ nhóm" });
+  applyAction(club, admin, "deductPoints", { memberId, month, date, points: 1, id: "detail-manual-deduction", reason: "Trừ chung" });
+  applyAction(club, admin, "saveMonthlyPoints", { memberId, month: "2026-12", mode: "add", scope: "tt", points: 0.75,
+    expectedRevision: "[]", operationId: "detail-monthly-entry", reason: "Điểm ban" });
+
+  const details = scoreDetails(club, member, { month }, true);
+  const edits = details.lines.flatMap(line => line.edits ?? []);
+  const credit = edits.find(edit => edit.kind === "manual");
+  const deduction = edits.find(edit => edit.kind === "deduction");
+  assert.ok(credit && deduction);
+  assert.equal(credit.amount, 2);
+  assert.equal(deduction.amount, 1);
+  assert.ok(scoreDetails(club, member, { month }).lines.every(line => line.edits === undefined));
+  const semester = { from: month, through: "2026-12" };
+  const report = scoreDetails(club, member, semester, true);
+  assert.equal(report.points, semesterScores(club, semester.from, semester.through).rows.find(row => row.memberId === memberId)?.points);
+  assert.ok(report.lines.some(line => line.month === "2026-12" && line.edits?.some(edit => edit.kind === "monthly" && edit.scope === "tt")));
+  assert.ok(report.lines.some(line => line.month === month && line.edits?.some(edit => edit.kind === "deduction")));
+
+  const update = { memberId, month, date, points: 0.5, replacesId: deduction.id, expectedCreatedAt: deduction.revision,
+    reason: "Cập nhật khoản trừ chung", id: "detail-update-deduction" };
+  assert.throws(() => applyAction(club, user, "deductPoints", update), /BĐH/);
+  assert.throws(() => applyAction(club, admin, "deductPoints", { ...update, expectedCreatedAt: "stale" }), /đã thay đổi/);
+  applyAction(club, admin, "deductPoints", update);
+  applyAction(club, admin, "deductPoints", update);
+  applyAction(club, admin, "saveManualActivity", { memberId, month, date, kind: "special", points: 3,
+    previousEntryId: credit.id, expectedUpdatedAt: credit.revision, note: "Cập nhật hỗ trợ nhóm" });
+  const revised = scoreDetails(club, member, { month }, true);
+  assert.equal(revised.points, 2.5);
+  assert.equal(club.pointDeductions?.length, 2);
+  assert.ok(revised.lines.some(line => line.edits?.some(edit => edit.kind === "deduction" && edit.amount === 0.5 && edit.date === date)));
+  t.mock.timers.setTime(Date.parse("2026-12-15T08:00:00+07:00"));
+  assert.ok(scoreDetails(club, member, { month }, true).lines.every(line => line.edits === undefined));
+});
+
 test("Editing a common monthly total replaces dated entries while keeping the month and latest edit date", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
   const club = fixture();

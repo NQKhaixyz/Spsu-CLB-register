@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { activityLabels, criterionPointScope, isEventRoundQuantity, isPointAmount, isRatedPointScope, monthlyPointBatchLimit, monthlyPointsFor,
   type MonthlyPointBatchRow, type MonthlyPointMode, type MonthlyPointScope } from "../lib/activity";
 import { isMemberOnDate, monthDays, monthLabel, today, uid, type Club, type Member } from "../lib/club";
@@ -10,6 +10,7 @@ import { formatScore, parseScoreInput } from "../lib/score-format";
 import { MemberName } from "./member-identity";
 import { ScoreInput } from "./score-input";
 import { Button, Dialog, Field, FormFooter } from "./ui";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../components/ui/select";
 
 type Batch = { month: string; mode: MonthlyPointMode; scope: MonthlyPointScope; operationId: string; rows: MonthlyPointBatchRow[] };
 type Props = {
@@ -23,6 +24,7 @@ type DraftEntry = { selected?: boolean; value?: string; reason?: string };
 type Preview = { operationId: string; rows: { update: MonthlyPointBatchRow; name: string; previous: number }[] };
 
 function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { onClose: () => void }) {
+  const scopeLabelId = useId();
   const [mode, setMode] = useState<MonthlyPointMode>("add");
   const [scope, setScope] = useState<MonthlyPointScope>("personal");
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
@@ -127,21 +129,29 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
             <option value="add">Cộng điểm</option>
             <option value="deduct">Trừ điểm</option>
           </select></Field>
-          <Field label="Phạm vi điểm"><select value={scope} onChange={event => {
-            setScope(event.currentTarget.value as MonthlyPointScope);
-            setCommonAmount("");
-            setQuery("");
-            setError("");
-          }}>
-            {adding ? (rated.length > 0 || criteria.length > 0) && <optgroup label="Điểm chung">
-              {rated.map(kind => <option key={kind} value={kind}>{activityLabels[kind]}</option>)}
-              {criteria.map(item => <option key={item.id} value={criterionPointScope(item.id)}>{item.name}</option>)}
-            </optgroup> : <option value="">Điểm chung</option>}
-            <optgroup label="Điểm theo ban">{committeeKinds.map(committee => <option key={committee} value={committee}>
-              {committeeLabels[committee]}
-            </option>)}</optgroup>
-            <option value="personal">{activityLabels.special}</option>
-          </select></Field>
+          <div className="field">
+            <span id={scopeLabelId}>Phạm vi điểm</span>
+            <Select value={scope || "general"} disabled={busy} onValueChange={value => {
+              setScope(value === "general" ? "" : value as MonthlyPointScope);
+              setCommonAmount("");
+              setQuery("");
+              setError("");
+            }}>
+              <SelectTrigger aria-labelledby={scopeLabelId} className="point-scope-trigger"><SelectValue /></SelectTrigger>
+              <SelectContent position="popper" align="start" sideOffset={4} className="point-scope-popup">
+                {adding ? (rated.length > 0 || criteria.length > 0) && <SelectGroup>
+                  <SelectLabel>Điểm chung</SelectLabel>
+                  {rated.map(kind => <SelectItem key={kind} value={kind}>{activityLabels[kind]}</SelectItem>)}
+                  {criteria.map(item => <SelectItem key={item.id} value={criterionPointScope(item.id)}>{item.name}</SelectItem>)}
+                </SelectGroup> : <SelectItem value="general">Điểm chung</SelectItem>}
+                <SelectGroup>
+                  <SelectLabel>Điểm theo ban</SelectLabel>
+                  {committeeKinds.map(kind => <SelectItem key={kind} value={kind}>{committeeLabels[kind]}</SelectItem>)}
+                </SelectGroup>
+                <SelectItem value="personal">{activityLabels.special}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <div className="form-grid">
           {!committee && <Field label="Ban thành viên"><select value={committeeFilter} onChange={event => {

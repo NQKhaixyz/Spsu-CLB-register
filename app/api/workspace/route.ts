@@ -15,6 +15,8 @@ import { eventPhotoKeys } from "../../../lib/event-photo-storage";
 import { assignmentStoredKeys } from "../../../lib/club-assignments";
 import { loadWorkspaceAction } from "../../../lib/work-action-upload";
 import { isNoticeId } from "../../../lib/notification-types";
+import { resetDutyDraft } from "../../../lib/duty-draft-clearance";
+import { isDesignatedAdministrator } from "../../../lib/access";
 import type { Club } from "../../../lib/club";
 
 const allWorkFileKeys = (club: Club) => new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
@@ -46,6 +48,14 @@ export async function POST(request: Request) {
     const allowed = false;
     if (action === "profile") {
       const { club, revision } = await updateOwnProfile(request, data);
+      return json(view(club, user, revision));
+    }
+    if (action === "resetDutyDraft") {
+      const { club, revision } = await mutate(user, club => {
+        const actor = club.members.find(member => member.userId === user.userId && member.active);
+        if (!actor || !isDesignatedAdministrator(club, actor)) throw new AuthError("Chỉ BĐH được xóa phân công nháp.", 403);
+        return resetDutyDraft(club, actor, data);
+      }, false, undefined, undefined, archive => archive);
       return json(view(club, user, revision));
     }
     if (action === "purgeTestData") {

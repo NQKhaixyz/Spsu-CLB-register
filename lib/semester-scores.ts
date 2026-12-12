@@ -24,8 +24,7 @@ type SemesterMember = {
   sharingAdjustment?: SharingAmounts;
 };
 
-export function semesterScores(club: Club, from: string, through: string, asOf = today(),
-  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+export function semesterMonths(from: string, through: string) {
   const months: string[] = [];
   if (validSemesterScoreRange(from, through)) {
     const end = Date.parse(through + "-01T00:00:00Z");
@@ -33,6 +32,12 @@ export function semesterScores(club: Club, from: string, through: string, asOf =
       months.push(date.toISOString().slice(0, 7));
     }
   }
+  return months;
+}
+
+export function semesterScores(club: Club, from: string, through: string, asOf = today(),
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  const months = semesterMonths(from, through);
   const totals = new Map<string, SemesterMember>();
   for (const month of months) {
     for (const member of reportMembers(club, month, asOf)) {

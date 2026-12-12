@@ -22,6 +22,7 @@ import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, type ScoreScope } from "./scoreboard";
+import type { SaveScoreDetail } from "./score-details-dialog";
 import MonthlyScoreImport from "./monthly-score-import";
 import MonthlyPointBatch from "./monthly-point-batch";
 import { ActivityHistory, ActivityHistoryList } from "./activity-history";
@@ -34,6 +35,7 @@ import MusicPlayer from "./music-player";
 import AvailabilityPage from "./availability";
 import DutyRegister from "./duty-register";
 import DutySignup from "./duty-signup";
+import { dutyDraftResetPreview } from "../lib/duty-draft-clearance";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
@@ -582,6 +584,7 @@ export default function Workspace() {
   }
   const submitFeedback: SubmitFeedback = (draft, onError) => act("sendFeedback", draft, "Đã gửi feedback", false, onError);
   const saveDutyRecap: SaveDutyRecap = (data, onError) => act("saveDutyRecap", data, "Đã lưu recap kíp trực", false, onError);
+  const saveScoreDetail: SaveScoreDetail = (action, data, onError) => act(action, data, "Đã lưu điểm", false, onError);
   const editFeedback: EditFeedback = (draft, onError) => act("editFeedback", draft, "Đã chỉnh sửa feedback", false, onError);
   const recallFeedback: RecallFeedback = (id, onError) => act("recallFeedback", { id }, "Đã xóa feedback", false, onError);
   const feedbackConversationActions: FeedbackConversationActions = {
@@ -1913,6 +1916,7 @@ export default function Workspace() {
       .filter(schedule => schedule.shifts.length);
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
+    const draftReset = isAdmin ? dutyDraftResetPreview(club, dutyWeek) : undefined;
     const weekTimes = club.dutyTimes?.[dutyWeek];
     const effectiveWeekTimes = dutyWeekTimesFor(club, dutyWeek);
     const inheritedTimes = effectiveWeekTimes?.week !== dutyWeek ? effectiveWeekTimes : undefined;
@@ -2004,9 +2008,8 @@ export default function Workspace() {
           description={`${weekLabel(dutyWeek)} · ${canBookThisWeek ? (untilPublished ? "Đến khi BĐH công bố" : `Đến ${signupTime(closesAt)}`)
             : published ? "Đã công bố" : "Đã đóng đăng ký"}`}
           now={now} busy={busy} readOnly={!canBookThisWeek} onClose={() => setDutySignupOpen(false)}
-          onBook={async (shiftId, release, onError) => {
-            const success = await act(release ? "releaseDutyShift" : "claimDutyShift", { shiftId },
-              release ? "Đã bỏ đăng ký kíp trực" : "Đã đăng ký kíp trực", false, onError);
+          onBook={async (choices, onError) => {
+            const success = await act("saveDutySignup", { choices }, "Đã cập nhật đăng ký kíp trực", false, onError);
             if (!success) void load();
             return success;
           }} />}
@@ -2055,6 +2058,16 @@ export default function Workspace() {
                     : " · Đã đủ người"}
                 </span>
               </div>
+              {draftReset && <Button variant="secondary" disabled={busy || draftReset.count === 0} onClick={() => {
+                const data = { week: dutyWeek, expected: draftReset.expected, operationId: uid() };
+                setModal({ title: "Xóa phân công nháp", description: weekLabel(dutyWeek), content: <>
+                  <p className="dialog-copy">Xóa {draftReset.count} phân công và đăng ký trong bản nháp tuần này. Các kíp trống sẽ mở cho thành viên đăng ký trong thời hạn hiện hành.</p>
+                  <div className="form-footer">
+                    <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
+                    <Button variant="danger" onClick={() => act("resetDutyDraft", data, "Đã xóa phân công nháp")}>Xóa phân công nháp</Button>
+                  </div>
+                </> });
+              }}><Trash2 size={16} aria-hidden="true" /> Xóa phân công nháp</Button>}
               {isAdmin && publishedCount > 0 ? (
                 <Button
                   variant="secondary"
@@ -2858,7 +2871,7 @@ export default function Workspace() {
     );
     return (
       <>
-        <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
+        <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport onEditPoints={saveScoreDetail}
           pageActions={<>
             {monthSelect}
             {canChangeMonthlyScore(month, currentDay) && <MonthlyPointBatch key={`batch-${month}`} club={club} month={month} roster={participants} busy={busy}
@@ -3750,7 +3763,7 @@ export default function Workspace() {
           ) : activeTab === "members" ? (
             members()
           ) : activeTab === "semesterScores" ? (
-            isAdmin ? <SemesterScoreboard club={club} monthChoices={monthChoices} initialMonth={month} busy={busy} sharingIndex={sharingIndex}
+            isAdmin ? <SemesterScoreboard club={club} monthChoices={monthChoices} initialMonth={month} busy={busy} sharingIndex={sharingIndex} onEditPoints={saveScoreDetail}
               onSave={range => act("setSemesterScoreRange", range, "Đã công bố kỳ tổng kết", false)}
               onUnpublish={range => act("unpublishSemesterScoreRange", range, "Đã hủy công bố kỳ tổng kết", false)}
               {...scoreColumnSettings("semester")} />

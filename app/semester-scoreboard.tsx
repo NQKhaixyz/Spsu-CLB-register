@@ -11,17 +11,20 @@ import { ScoreColumnOrderButton, type ScoreColumnOrderProps } from "./score-colu
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
+import type { ScoreDetailPeriod } from "../lib/score-details";
+import { ScoreDetailsDialog, type SaveScoreDetail } from "./score-details-dialog";
 import { Button, Empty, Field } from "./ui";
 
 const monthChoiceLabel = (month: string) => `${month.slice(5)}/${month.slice(0, 4)}`;
 const rangeLabel = (range: SemesterScoreRange) => `${monthChoiceLabel(range.from)} – ${monthChoiceLabel(range.through)}`;
 
 export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, sharingIndex,
-  columnOrder, orderBusy, onColumnOrderChange }: ScoreColumnOrderProps & {
+  columnOrder, orderBusy, onColumnOrderChange, onEditPoints }: ScoreColumnOrderProps & {
   club: Club; monthChoices: string[]; initialMonth: string; busy: boolean;
   onSave: (range: SemesterScoreRange) => Promise<boolean>;
   onUnpublish: (range: SemesterScoreRange) => Promise<boolean>;
   sharingIndex: SharingScoreIndex;
+  onEditPoints?: SaveScoreDetail;
 }) {
   const [draft, setDraft] = useState<SemesterScoreRange>();
   const published = club.semesterScoreRange;
@@ -66,7 +69,7 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
       </form>
     </ScorePageHeader>
     <section className="panel score-panel">
-      <SemesterResults key={`${from}:${through}`} rows={result.rows} columns={columns} />
+      <SemesterResults key={`${from}:${through}`} rows={result.rows} columns={columns} range={{ from, through }} onEditPoints={onEditPoints} />
     </section>
   </>;
 }
@@ -109,7 +112,7 @@ export function MemberSemesterScoreboard({ columnOrder }: Pick<ScoreColumnOrderP
       {report && <p className="activity-action-hint">Kỳ tổng kết {rangeLabel(report.range)}</p>}
     </ScorePageHeader>
     <section className="panel score-panel">
-      {report ? <SemesterResults key={rangeLabel(report.range)} rows={report.rows} columns={semesterScoreColumns(report, columnOrder)} />
+      {report ? <SemesterResults key={rangeLabel(report.range)} rows={report.rows} range={report.range} columns={semesterScoreColumns(report, columnOrder)} />
         : error ? <Empty title={error}><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Thử lại</Button></Empty>
         : report === null ? <Empty title="BĐH chưa công bố bảng điểm học kỳ" />
         : <p className="hint semester-loading" role="status">Đang tải bảng điểm học kỳ…</p>}
@@ -127,12 +130,22 @@ function semesterScoreColumns({ months, rows }: ReturnType<typeof semesterScores
   ], columnOrder);
 }
 
-function SemesterResults({ rows, columns }: {
-  rows: ReturnType<typeof semesterScores>["rows"]; columns: ReturnType<typeof semesterScoreColumns>;
+type SemesterRow = ReturnType<typeof semesterScores>["rows"][number];
+function SemesterResults({ rows, columns, range, onEditPoints }: {
+  rows: SemesterRow[]; columns: ReturnType<typeof semesterScoreColumns>; range: SemesterScoreRange; onEditPoints?: SaveScoreDetail;
 }) {
   const accordion = useId();
+  const [detail, setDetail] = useState<{ row: SemesterRow; period: ScoreDetailPeriod }>();
   const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
   const detailsColumns = columns.filter(column => column.key !== "total");
+  function pointButton(row: SemesterRow, points: number, column: string, mobile = false) {
+    const period = column === "total" ? range : { month: column.slice("month:".length) };
+    const label = "month" in period ? `Chi tiết điểm ${monthLabel(period.month)}` : "Chi tiết điểm học kỳ";
+    return <button type="button" className={`score-detail-trigger${mobile ? " mobile-score-total" : ""}${roundBoardScore(points) < 0 ? " score-negative" : ""}`}
+      aria-label={`${label} · ${row.name}`} onClick={event => { event.preventDefault(); event.stopPropagation(); setDetail({ row, period }); }}>
+      {formatBoardScore(points)}{mobile && <span> điểm</span>}
+    </button>;
+  }
   return rows.length > 0 ? <>
         <p className="score-tally semester-score-summary"><strong>Tổng điểm toàn Đội</strong> {formatBoardScore(teamTotal)} · {rows.length} thành viên</p>
         <ul className="mobile-score-list" role="list" aria-label="Tổng kết học kỳ">
@@ -144,9 +157,7 @@ function SemesterResults({ rows, columns }: {
                   <MemberName as="strong" memberId={row.memberId} name={row.name} showGameTitle />
                   <small className="score-committee">{row.committeeNames}</small>
                 </span>
-                <strong className={`mobile-score-total${roundBoardScore(row.points) < 0 ? " score-negative" : ""}`}>
-                  {formatBoardScore(row.points)}<span> điểm</span>
-                </strong>
+                {pointButton(row, row.points, "total", true)}
                 <ChevronDown className="mobile-score-chevron" size={16} aria-hidden="true" />
               </summary>
               <dl className="mobile-score-details">
@@ -154,7 +165,7 @@ function SemesterResults({ rows, columns }: {
                   const points = column.value(row);
                   return <div key={column.key} className="score-metric">
                     <dt>{column.label}</dt>
-                    <dd>{points === undefined ? "—" : `${formatBoardScore(points)} điểm`}</dd>
+                    <dd>{points === undefined ? "—" : column.key.startsWith("month:") ? pointButton(row, points, column.key) : `${formatBoardScore(points)} điểm`}</dd>
                   </div>;
                 })}
               </dl>
@@ -175,12 +186,13 @@ function SemesterResults({ rows, columns }: {
               {columns.map(column => {
                 const points = column.value(row);
                 return <td key={column.key} className="score-numeric">
-                  {column.key === "total" ? <strong>{formatBoardScore(row.points)}</strong>
-                    : points === undefined ? "—" : formatBoardScore(points)}
+                  {points === undefined ? "—" : column.key === "total" || column.key.startsWith("month:")
+                    ? pointButton(row, points, column.key) : formatBoardScore(points)}
                 </td>;
               })}
             </tr>)}</tbody>
           </table>
         </div>
+        {detail && <ScoreDetailsDialog member={detail.row} period={detail.period} onEdit={onEditPoints} onClose={() => setDetail(undefined)} />}
   </> : <Empty title="Chưa có thành viên trong khoảng tháng này" />;
 }

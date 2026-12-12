@@ -285,7 +285,8 @@ export function Dialog({
   }, [focusDialog]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.key === "Escape" || e.key === "Tab") && document.querySelector("dialog[open]")) return;
+      if (e.defaultPrevented || (e.key === "Escape" || e.key === "Tab") &&
+        document.querySelector('dialog[open], [data-slot="select-content"][data-state="open"]')) return;
       const active = document.querySelectorAll('.dialog[aria-modal="true"]');
       if (active[active.length - 1] !== ref.current) return;
       if (e.key === "Escape" && !busy) onClose();

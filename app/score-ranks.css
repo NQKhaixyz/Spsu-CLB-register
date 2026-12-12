@@ -538,13 +538,15 @@ option[data-name-rank] { font-weight: 700; }
 .score-detail-total { margin: 0 0 .5rem; }
 .score-detail-lines { display: grid; list-style: none; padding: 0; margin: 0; }
 .score-detail-lines li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .75rem;
+  display: grid;
+  gap: .5rem;
   padding: .7rem 0;
   border-top: 1px solid var(--line);
 }
+.score-detail-row { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.score-detail-lines li > .btn { justify-self: start; }
+.score-point-edit { padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; }
+.score-point-edit .field { margin-bottom: .7rem; }
 .score-detail-lines li div { min-width: 0; overflow-wrap: anywhere; }
 .score-detail-lines small { display: block; margin-top: .2rem; color: var(--muted); }
 .score-detail-lines b { flex-shrink: 0; font-variant-numeric: tabular-nums; }

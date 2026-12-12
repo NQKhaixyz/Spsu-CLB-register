@@ -1,15 +1,42 @@
-import { addDays, isShiftPublished, isUpcomingShift, today, type Assignment, type Club, type Shift } from "./club";
+import { addDays, isDutyReportShift, isShiftPublished, isUpcomingShift, today, weekId, type Assignment, type Club, type Shift } from "./club";
 
 const requestedWeek = "2026-12-14";
 const requestedAt = Date.parse("2026-12-12T00:00:00+07:00");
 const end = addDays(requestedWeek, 6);
 export const dutyDraftClearanceId = `owner-clear-duty-preassignments-${requestedWeek}`;
 
-export type DutyDraftClearance = { week: string; end: string; at: number; count: number; shifts: Shift[] };
+export type DutyDraftClearance = { id: string; week: string; end: string; at: number; count: number; shifts: Shift[] };
 
-const removable = (assignment: Assignment) => !assignment.selfRegistered && assignment.result === "unverified" &&
+const unrecorded = (assignment: Assignment) => assignment.result === "unverified" &&
   !assignment.late && !assignment.lateSetByAdmin && !assignment.recap && !assignment.missedDutySubmissions &&
   assignment.firstEvidenceSubmittedAt === undefined;
+const removable = (assignment: Assignment) => !assignment.selfRegistered && unrecorded(assignment);
+
+export function dutyDraftResetPreview(club: Club, week: string) {
+  if (club.dutySignupWeeks?.[week]?.published || club.deletedWeeks?.includes(week)) return;
+  const end = addDays(week, 6);
+  const entries = club.schedules.flatMap(schedule => schedule.shifts.filter(shift => shift.date >= week && shift.date <= end)
+    .map(shift => ({ schedule, shift })));
+  if (!entries.length || entries.some(({ schedule, shift }) => isDutyReportShift(schedule, shift))) return;
+  const shifts = entries.filter(({ shift }) => !shift.cancelled && shift.assignments.some(unrecorded));
+  const archived = shifts.map(({ shift }) => ({ ...shift, assignments: shift.assignments.filter(unrecorded) }));
+  const count = archived.reduce((total, shift) => total + shift.assignments.length, 0);
+  const expected = JSON.stringify(archived.map(shift => [shift.id, shift.assignments.map(assignment => assignment.memberId).sort()]).sort());
+  return { end, shifts, archived, count, expected };
+}
+
+export function resetDutyDraft(club: Club, actor: { id: string; name: string }, data: Record<string, unknown>, at = Date.now()): DutyDraftClearance {
+  const { week, operationId, expected } = data;
+  if (typeof week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week) || !Number.isFinite(Date.parse(week)) || weekId(week) !== week)
+    throw new Error("Chọn tuần trực hợp lệ.");
+  if (typeof operationId !== "string" || !/^[\w-]{8,80}$/.test(operationId)) throw new Error("Mã xác nhận không hợp lệ.");
+  const draft = dutyDraftResetPreview(club, week);
+  if (!draft?.count || draft.expected !== expected) throw new Error("Bản nháp đã thay đổi hoặc đã công bố. Mở lại lịch trước khi xóa.");
+  for (const { shift } of draft.shifts) shift.assignments = shift.assignments.filter(assignment => !unrecorded(assignment));
+  club.logs = [{ at: new Date(at).toISOString(), actor: actor.name, actorId: actor.id,
+    text: `Xóa ${draft.count} phân công nháp tuần ${week} · Đã lưu bản khôi phục` }, ...club.logs].slice(0, 2000);
+  return { id: `reset-duty-draft-${week}-${operationId}`, week, end: draft.end, count: draft.count, shifts: draft.archived, at };
+}
 
 export function clearRequestedDutyDraft(club: Club, at = Date.now()): DutyDraftClearance | undefined {
   const now = new Date(at);
@@ -33,5 +60,5 @@ export function clearRequestedDutyDraft(club: Club, at = Date.now()): DutyDraftC
   receipt.draftClearance = { at, count };
   if (count) club.logs = [{ at: now.toISOString(), actor: "Chủ quản trị",
     text: `Dọn ${count} phân công xếp sẵn trong bản nháp tuần ${requestedWeek} · Đã lưu bản khôi phục` }, ...club.logs].slice(0, 2000);
-  return { week: requestedWeek, end, at, count, shifts };
+  return { id: dutyDraftClearanceId, week: requestedWeek, end, at, count, shifts };
 }
