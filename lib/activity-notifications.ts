@@ -14,7 +14,7 @@ const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
 const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant", "declineEventParticipant"]);
 const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift",
-  "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation", "setDutyWeekTimes", "setDutyDayTimes"]);
+  "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation", "setDutyWeekTimes", "setDutyDayTimes", "setDutySlotTimes"]);
 
 function dutyHours(club: Club, shift: Shift): DutyHours {
   return { date: shift.date, period: shift.period, ...(shift.slot ? { slot: shift.slot } : {}),

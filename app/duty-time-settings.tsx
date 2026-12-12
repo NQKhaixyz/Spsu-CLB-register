@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { addDays, dateLabel, today, type Shift } from "../lib/club";
-import { parseDutyTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
+import { dutyShiftLabel } from "../lib/duty-slots";
+import { parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
 import { TimeInput } from "./time-input";
 
@@ -13,6 +14,54 @@ const fields = [
   { key: "pmStart", label: "Bắt đầu kíp chiều" },
   { key: "pmEnd", label: "Kết thúc kíp chiều" },
 ] as const;
+
+function SlotTimesForm({ shift, disabled, onSave }: {
+  shift: Shift; disabled: boolean; onSave: (times: DutySlotTimes, onError: (message: string) => void) => Promise<boolean>;
+}) {
+  const [error, setError] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled) return;
+    const times = parseDutySlotTimes(Object.fromEntries(new FormData(event.currentTarget)));
+    if (!times) {
+      setError("Giờ kết thúc phải sau giờ bắt đầu.");
+      return;
+    }
+    setError("");
+    void onSave(times, setError);
+  }
+  return <form onSubmit={submit}>
+    <fieldset className="duty-time-fieldset" disabled={disabled}>
+      <div className="duty-time-fields">
+        <Field label="Giờ bắt đầu"><TimeInput name="startTime" defaultValue={shift.startTime ?? ""} required /></Field>
+        <Field label="Giờ kết thúc"><TimeInput name="endTime" defaultValue={shift.endTime ?? ""} required /></Field>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="duty-time-controls"><Button type="submit">Lưu giờ kíp</Button></div>
+    </fieldset>
+  </form>;
+}
+
+export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onSave }: {
+  shifts: readonly Shift[]; focusShiftId?: string; busy: boolean; editable: boolean;
+  onSave: (shift: Shift, times: DutySlotTimes, onError: (message: string) => void) => Promise<boolean>;
+}) {
+  const [shiftId, setShiftId] = useState(focusShiftId);
+  const options = shifts.filter(shift => shift.slot && !shift.cancelled)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.slot ?? 0) - (b.slot ?? 0));
+  const shift = options.find(option => option.id === shiftId) ?? options[0];
+  if (!shift) return <p role="status">Tuần này chưa có kíp trực để chỉnh giờ</p>;
+  return <div className="duty-location-settings duty-time-settings">
+    <Field label="Chọn kíp trực">
+      <select value={shift.id} onChange={event => setShiftId(event.currentTarget.value)} disabled={busy}>
+        {options.map(option => <option key={option.id} value={option.id}>{dateLabel(option.date, true)} · {dutyShiftLabel(option)}</option>)}
+      </select>
+    </Field>
+    {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
+    <SlotTimesForm key={JSON.stringify([shift.id, shift.startTime, shift.endTime])} shift={shift} disabled={busy || !editable}
+      onSave={(times, onError) => onSave(shift, times, onError)} />
+  </div>;
+}
 
 function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes): Partial<DutyTimes> {
   const am = shifts.find(shift => shift.date === date && shift.period === "am");

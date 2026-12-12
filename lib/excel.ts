@@ -354,7 +354,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       }),
     ),
   );
-  addSheet(
+  const dutySheet = addSheet(
     "Chi tiết trực",
     [
       "Ngày",
@@ -376,6 +376,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       "Địa điểm trực",
       "Điểm tham gia trực",
       "Điểm trừ vắng trực",
+      "Recap",
     ],
     schedules.flatMap((s) =>
       s.shifts.flatMap((t) =>
@@ -403,11 +404,15 @@ export async function makeReport(club: Club, month: string, asOf = today(),
             dutyLocationFor(club, t) ?? "",
             !t.cancelled && a.result === "completed" ? rule.A : 0,
             a.result === "unexcused" ? -points || 0 : 0,
+            a.recap?.text ?? "",
           ];
         }),
       ),
     ),
   );
+  const recapColumn = dutySheet.getColumn(dutySheet.columnCount);
+  recapColumn.width = 64;
+  recapColumn.alignment = { vertical: "top", wrapText: true };
   addSheet("Chi tiết hoạt động",
     ["Tuần", "Ngày hoạt động / tính điểm", "MSSV", "Họ tên", "Hoạt động / tên sự kiện", "Số lượt", "Điểm/lượt", "Điểm cuối cùng", "Trạng thái", "Ghi chú / lý do trừ điểm", "Người xác nhận / nhập", "Lý do điều chỉnh kết quả", "Sự kiện từ ngày", "Sự kiện đến hết ngày", "Ban trực thuộc", "Giờ thực tế", "Ngày giờ nhập (giờ Việt Nam)"],
     activityRows.map(r => {

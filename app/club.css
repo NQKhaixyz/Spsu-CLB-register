@@ -1900,6 +1900,10 @@ tbody tr:hover {
   display: block;
   margin-top: 4px;
 }
+.activity-history-dialog .audit-list, .activity-history-dialog .table-footer { padding-inline: 0; }
+.activity-history-dialog .audit-list p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.activity-history-dialog .audit-list strong { color: var(--ink); }
+.activity-history-dialog .audit-list small { color: var(--muted); }
 .personal-top {
   display: grid;
   grid-template-columns: 1.5fr 1fr;

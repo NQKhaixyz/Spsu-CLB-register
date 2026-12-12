@@ -1,4 +1,4 @@
-import { addDays, createDutyShiftSlots, fillDutyShifts, isDutyReportShift, isShiftPublished, isUpcomingShift, today, weekId,
+import { addDays, createDutyShiftSlots, isDutyReportShift, isShiftPublished, isUpcomingShift, today, weekId,
   type Club, type Schedule, type Shift } from "./club";
 import { dutyAutofillTime, dutyRegistrationStart, dutySlots } from "./duty-slots";
 
@@ -124,27 +124,11 @@ export function settleDutySchedule(club: Club, at = Date.now()) {
   const now = new Date(at);
   const dueWeek = dutyAllocationWeek(at);
   let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7));
+  changed = prepareDutySignupWeek(club, dueWeek) || changed;
   for (const week of publicationSignupWeeks) {
     if (!dutySignupUntilPublished(week, at) || !dutySignupWindowOpen(week, at) || club.deletedWeeks?.includes(week)) continue;
     changed = prepareDutySignupWeek(club, week) || changed;
     changed = preparePublicationSignupWeek(club, week, now) || changed;
   }
-  if (dueWeek < dutyRegistrationStart || club.deletedWeeks?.includes(dueWeek) || dutySignupUntilPublished(dueWeek, at)) return changed;
-  changed = prepareDutySignupWeek(club, dueWeek) || changed;
-  const receipt = club.dutySignupWeeks?.[dueWeek];
-  if (!receipt || receipt.autoFilledAt !== undefined) return changed;
-
-  let filled = 0;
-  for (const schedule of club.schedules) {
-    const vacancies = schedule.shifts.filter(shift => isDutySignupDraft(club, schedule, shift) && weekId(shift.date) === dueWeek &&
-      !shift.cancelled && !shift.assignments.length && isUpcomingShift(shift, now));
-    if (!vacancies.length) continue;
-    const pending = new Set(vacancies);
-    fillDutyShifts(club, schedule.month, vacancies, schedule.shifts.filter(shift => !pending.has(shift)));
-    filled += vacancies.filter(shift => shift.assignments.length).length;
-  }
-  receipt.autoFilledAt = at;
-  if (filled) club.logs = [{ at: now.toISOString(), actor: "Hệ thống", text: `Tự phân ${filled} kíp trực trống tuần ${dueWeek}` },
-    ...club.logs].slice(0, 2000);
-  return true;
+  return changed;
 }

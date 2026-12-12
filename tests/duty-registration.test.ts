@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
 import { createClub, shiftCapacity, type Club, type Shift } from "../lib/club";
+import { clearRequestedDutyDraft } from "../lib/duty-draft-clearance";
+import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
 import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -63,7 +65,7 @@ test("A member reserves one numbered seat before publication and the whole week 
   assert.equal(workspaceView(club, alfa, 2).club.schedules[0].shifts.some(shift => shift.id === monday[1].id), false);
 });
 
-test("At 19:00 on Thursday auto-assignment preserves selections in the draft and respects the eight-shift monthly limit", t => {
+test("The deadline opens a new draft, and only manual planning fills empty seats within the monthly limit", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta, gamma], claim } = fixture();
   club.members.find(member => member.id === gamma.memberId)!.availability = [];
@@ -80,10 +82,20 @@ test("At 19:00 on Thursday auto-assignment preserves selections in the draft and
   assert.equal(dutyRegistrationWeek(deadline), "2026-12-21");
   assert.ok(shiftAt(club, "2026-12-21-ca1").draft);
   assert.ok(selected.assignments[0].selfRegistered);
+  assert.equal(monthlyDutyCount(club, alfa.memberId, "2026-12"), 1);
+  assert.equal(monthlyDutyCount(club, beta.memberId, "2026-12"), 0);
+  const preassigned = shiftAt(club, week + "-ca2");
+  preassigned.assignments.push({ memberId: beta.memberId, result: "unverified", note: "BĐH đã phân công" });
+  const assignment = preassigned.assignments[0];
+  t.mock.timers.setTime(deadline);
+  assert.throws(() => applyAction(club, beta, "schedule", { week }), /BĐH/);
+  applyAction(club, owner, "schedule", { week });
+  assert.equal(preassigned.assignments[0], assignment);
   assert.equal(monthlyDutyCount(club, alfa.memberId, "2026-12"), 8);
   assert.equal(monthlyDutyCount(club, beta.memberId, "2026-12"), 8);
   assert.equal(monthlyDutyCount(club, gamma.memberId, "2026-12"), 0);
   const vacant = club.schedules[0].shifts.find(shift => !shift.assignments.length)!;
+  t.mock.timers.setTime(beforeDeadline);
   assert.throws(() => claim(alfa, vacant), /tối đa 8/);
   t.mock.timers.setTime(deadline);
   assert.throws(() => claim(gamma, vacant), /hết hạn/);
@@ -96,7 +108,7 @@ test("At 19:00 on Thursday auto-assignment preserves selections in the draft and
     assert.equal(draft.assignments[0].selfRegistered, true);
   }
   assert.equal(settleDutySchedule(club, deadline + 60_000), false);
-  assert.equal(club.logs.filter(row => row.text.startsWith("Tự phân")).length, 1);
+  assert.equal(club.logs.filter(row => row.text.startsWith("Tự phân")).length, 0);
   prepareDutySignupWeek(club, "2026-12-28");
   const newMonth = shiftAt(club, "2027-01-01-ca1");
   const opening = dutySignupOpensAt("2026-12-28");
@@ -153,7 +165,8 @@ test("Weeks 16 and 17 accept self-selection until publication without rerunning 
   const chosen = shiftAt(club, week + "-ca1");
   claim(alfa, chosen);
   const oldDeadline = dutyAutofillAt(week);
-  settleDutySchedule(club, oldDeadline);
+  applyAction(club, owner, "schedule", { week });
+  (club.dutySignupWeeks ??= {})[week] = { autoFilledAt: oldDeadline };
   const generated = club.schedules.flatMap(schedule => schedule.shifts)
     .filter(shift => shift.id !== chosen.id && shift.date < "2026-12-21" && shift.assignments.length);
   assert.ok(generated.length > 2);
@@ -224,4 +237,59 @@ test("A withdrawn two-shift draft is split into four slots without losing assign
   assert.equal(settleDutySchedule(club), false);
   assert.throws(() => claim(beta, shiftAt(club, week + "-ca2")), /đã công bố/);
   assert.equal(shiftAt(club, week + "-ca4").assignments[0].memberId, gamma.memberId);
+});
+
+test("BĐH can edit one slot's hours while keeping the assignments and their evidence", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const shift = shiftAt(club, week + "-ca1");
+  const neighbor = shiftAt(club, week + "-ca2");
+  claim(alfa, shift);
+  const booking = shift.assignments[0];
+  const change = { month: "2026-12", shiftId: shift.id, expectedStartTime: "08:00", expectedEndTime: "09:45",
+    times: { startTime: "08:30", endTime: "09:45" } };
+  assert.throws(() => applyAction(club, alfa, "setDutySlotTimes", change), /BĐH/);
+  assert.throws(() => applyAction(club, owner, "setDutySlotTimes", { ...change, times: { startTime: "10:00", endTime: "08:30" } }), /phải sau/);
+  assert.throws(() => applyAction(club, owner, "setDutySlotTimes", { ...change, times: { startTime: "08:30", endTime: "10:00" } }), /trùng/);
+  applyAction(club, owner, "setDutySlotTimes", change);
+  assert.equal(shift.assignments[0], booking);
+  assert.deepEqual([shift.startTime, shift.endTime, neighbor.startTime], ["08:30", "09:45", "09:45"]);
+  assert.throws(() => applyAction(club, owner, "setDutySlotTimes", { ...change, times: { startTime: "08:15", endTime: "09:45" } }), /vừa thay đổi/);
+  applyAction(club, owner, "publish", { week });
+  for (const isOpen of [evidenceSubmissionOpen, dutyRecapOpen]) {
+    assert.equal(isOpen(shift, new Date(`${week}T08:15:00+07:00`)), false);
+    assert.equal(isOpen(shift, new Date(`${week}T08:30:00+07:00`)), true);
+  }
+  assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T08:30:00+07:00")), false);
+});
+
+test("The week 16 cleanup archives preassignments once and keeps self-bookings, evidence and other weeks", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:30:00+07:00") });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  settleDutySchedule(club);
+  const reserved = shiftAt(club, week + "-ca1");
+  const preassigned = shiftAt(club, week + "-ca2");
+  const evidenced = shiftAt(club, week + "-ca3");
+  const otherWeek = shiftAt(club, "2026-12-21-ca1");
+  claim(alfa, reserved);
+  preassigned.assignments.push({ memberId: beta.memberId, result: "unverified", manual: true });
+  evidenced.assignments.push({ memberId: gamma.memberId, result: "unverified", firstEvidenceSubmittedAt: Date.now() });
+  otherWeek.assignments.push({ memberId: beta.memberId, result: "unverified" });
+
+  const closed = structuredClone(club);
+  applyAction(closed, owner, "publish", { week });
+  assert.equal(clearRequestedDutyDraft(closed), undefined);
+  assert.equal(shiftAt(closed, preassigned.id).assignments.length, 1);
+
+  const archive = clearRequestedDutyDraft(club);
+  assert.equal(archive?.count, 1);
+  assert.deepEqual(archive?.shifts.map(shift => [shift.id, shift.assignments[0].memberId]), [[preassigned.id, beta.memberId]]);
+  assert.equal(preassigned.assignments.length, 0);
+  assert.ok(reserved.assignments[0].selfRegistered);
+  assert.equal(evidenced.assignments[0].memberId, gamma.memberId);
+  assert.equal(otherWeek.assignments[0].memberId, beta.memberId);
+  claim(beta, preassigned);
+  assert.equal(clearRequestedDutyDraft(club), undefined);
+  assert.equal(preassigned.assignments[0].memberId, beta.memberId);
 });

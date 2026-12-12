@@ -76,12 +76,12 @@ import { isHustAcademicUnit } from "./hust-academic-units";
 import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation";
 import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
-import { dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
+import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
-import { dutyRegistrationStart } from "./duty-slots";
+import { dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
-import { parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
+import { parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
@@ -746,7 +746,7 @@ function applyClubAction(
       check(validDate(week) && weekId(week) === week, "Chọn tuần trực hợp lệ.");
       const capacity = week >= dutyRegistrationStart ? 1 : getCapacity();
       const count = planDutyWeek(club, week, capacity);
-      check(count > 0, "Tuần này không còn kíp nháp để xếp lại.");
+      check(count > 0, "Tuần này không còn kíp nháp trống để xếp.");
       club.peoplePerShift = capacity;
       note(`Xếp ${count} kíp nháp tuần ${week}: ${capacity} người/kíp trực`);
       return;
@@ -770,28 +770,12 @@ function applyClubAction(
         return;
       }
       const adminIds = adminMemberIds(club);
-      const editable = old.shifts.filter((shift) =>
-        weekId(shift.date) === data.week && canEditDutyDraft(shift, now, adminIds),
-      );
-      check(editable.length > 0, "Tuần này không còn kíp nháp trong thời gian chỉnh sửa.");
+      const editable = old.shifts.filter((shift) => weekId(shift.date) === data.week &&
+        (shift.date >= dutyRegistrationStart ? canFillDutyDraft(old, shift, now) : canEditDutyDraft(shift, now, adminIds)));
+      check(editable.length > 0, "Tuần này không còn kíp nháp để xếp.");
       const capacity = getCapacity();
-      const previous = new Map(editable.map((shift) => [shift.id, shift.assignments]));
-      for (const shift of editable) {
-        shift.assignments = shift.assignments.filter(a => a.manual);
-        shift.capacity = shift.slot ? 1 : capacity;
-      }
-      fillDutyShifts(club, old.month, editable, old.shifts.filter((shift) => !editable.includes(shift)));
-      for (const shift of editable) {
-        for (const assignment of shift.assignments) {
-          const prior = previous.get(shift.id)?.find((a) => a.memberId === assignment.memberId);
-          if (prior?.note) assignment.note = prior.note;
-          if (prior?.originalId) assignment.originalId = prior.originalId;
-          if (prior?.firstEvidenceSubmittedAt !== undefined) assignment.firstEvidenceSubmittedAt = prior.firstEvidenceSubmittedAt;
-          if (prior?.lateSetByAdmin) assignment.lateSetByAdmin = true;
-          if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
-        }
-      }
-      note(`Xếp lại ${editable.length} kíp nháp tuần ${data.week}: ${capacity} người/kíp trực`);
+      allocateDutyDraftShifts(club, old, editable, capacity);
+      note(`Xếp ${editable.length} kíp nháp tuần ${data.week}: ${capacity} người/kíp trực`);
       return;
     }
     check(
@@ -856,6 +840,20 @@ function applyClubAction(
     check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
     note(`Công bố ${count} kíp trực tuần ${week}`);
+  } else if (action === "setDutySlotTimes") {
+    const schedule = club.schedules.find(item => item.month === data.month);
+    const shift = schedule?.shifts.find(item => item.id === data.shiftId);
+    check(schedule && shift?.slot && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
+    const times = parseDutySlotTimes(data.times);
+    check(times, "Giờ kết thúc phải sau giờ bắt đầu và có dạng HH:mm.");
+    if (times.startTime === shift.startTime && times.endTime === shift.endTime) return;
+    check(canChangeScoreThrough(addDays(weekId(shift.date), 6)), "Đã hết hạn chỉnh giờ trực của tuần này.");
+    check(data.expectedStartTime === (shift.startTime ?? "") && data.expectedEndTime === (shift.endTime ?? ""),
+      "Giờ kíp vừa thay đổi. Tải lại lịch trực để xem bản mới.");
+    const overlap = schedule.shifts.find(other => other.id !== shift.id && !other.cancelled && dutyShiftsOverlap({ ...shift, ...times }, other));
+    check(!overlap, overlap ? `Giờ mới trùng với ${dutyShiftLabel(overlap).toLowerCase()} cùng ngày.` : "");
+    Object.assign(shift, times);
+    note(`Cập nhật giờ ${dutyShiftLabel(shift).toLowerCase()} ngày ${shift.date} · ${times.startTime}–${times.endTime}`);
   } else if (action === "setDutyWeekTimes" || action === "setDutyDayTimes") {
     const wholeWeek = action === "setDutyWeekTimes";
     const date = wholeWeek ? data.week : data.date;

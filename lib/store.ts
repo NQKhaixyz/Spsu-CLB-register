@@ -25,6 +25,7 @@ import { initializeGameTitleHistory } from "./game-title-history";
 import { settlePartyRooms } from "./party-games";
 import { settleDutySchedule } from "./duty-scheduling";
 import { settleDutySwapRequests } from "./duty-registration";
+import { clearRequestedDutyDraft, dutyDraftClearanceId, type DutyDraftClearance } from "./duty-draft-clearance";
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -98,18 +99,19 @@ export async function readState(ownerId: string, canInitialize: boolean, { refre
     }
     const club = withClubAccountAccess(JSON.parse(row.payload) as Club);
     const timedChanges = await updateTimedRules(db, club, row.revision);
+    const draftClearance = clearRequestedDutyDraft(club);
     const mediaBefore = refreshWorkspace ? bulletinMediaIds(club) : undefined;
     const bulletinChanges = refreshWorkspace && pruneBulletinState(club);
     const weekChanges = refreshWorkspace && syncWeeks(club);
-    if (!timedChanges && !bulletinChanges && !weekChanges) return { club, revision: row.revision };
+    if (!timedChanges && !draftClearance && !bulletinChanges && !weekChanges) return { club, revision: row.revision };
     const removedObjects = bulletinChanges && mediaBefore ? removedBulletinKeys(mediaBefore, club) : [];
-    if (await writeState(club, row.revision, removedObjects)) return { club, revision: row.revision + 1 };
+    if (await writeState(club, row.revision, removedObjects, undefined, undefined, draftClearance)) return { club, revision: row.revision + 1 };
   }
   throw new Error("Dữ liệu Đội vừa thay đổi, vui lòng thử lại.");
 }
 type FormAnswerChange = FormAnswerWrite | { deleteForm: string };
 export async function writeState(club: Club, revision: number, removedObjects: string[] = [],
-  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerChange) {
+  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerChange, draftClearance?: DutyDraftClearance) {
   const db = env.DB!;
   if (itemReceipt) await ensureCreditItemReceipts(db);
   const payload = JSON.stringify(club);
@@ -129,6 +131,11 @@ export async function writeState(club: Club, revision: number, removedObjects: s
     (formAnswer.replace ? " ON CONFLICT(form_id, member_id) DO UPDATE SET answers=excluded.answers" : ""))
     .bind(formAnswer.formId, formAnswer.responseKey ?? formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
   if (removedObjects.length) statements.push(queuePhotoDeletions(db, removedObjects, revision + 1, payload));
+  if (draftClearance?.count) statements.push(db.prepare(`INSERT OR IGNORE INTO club_week_trash
+    (id,week_start,week_end,created_at,source_revision,removed_weeks,removed_entries,removed_shifts,removed_assignments,payload)
+    SELECT ?,?,?,?,?,0,0,0,?,? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
+    .bind(dutyDraftClearanceId, draftClearance.week, draftClearance.end, new Date(draftClearance.at).toISOString(), revision,
+      draftClearance.count, JSON.stringify({ shifts: draftClearance.shifts }), revision + 1, payload));
   const r = statements.length > 1 ? (await db.batch(statements))[0] : await update.run();
   if (r.meta.changes) clearPendingCreditEntries(club.games);
   return r.meta.changes > 0;
@@ -170,6 +177,8 @@ export async function synchronize() {
   const mediaBefore = bulletinMediaIds(club);
   const expired = pruneBulletinState(club);
   const settled = await updateTimedRules(db, club, row.revision);
-  if (syncWeeks(club) || expired || settled) return writeState(club, row.revision, removedBulletinKeys(mediaBefore, club));
+  const draftClearance = clearRequestedDutyDraft(club);
+  if (syncWeeks(club) || expired || settled || draftClearance)
+    return writeState(club, row.revision, removedBulletinKeys(mediaBefore, club), undefined, undefined, draftClearance);
   return false;
 }

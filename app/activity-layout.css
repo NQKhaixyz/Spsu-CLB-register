@@ -251,20 +251,23 @@
 }
 .monthly-point-batch-list > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(5rem, .45fr) minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
   gap: 6px 12px;
   border-top: 1px solid var(--line);
   padding-block: 8px;
   overflow-wrap: anywhere;
 }
-.monthly-point-batch-list .field { min-width: 0; margin: 0; }
+.monthly-batch-checkbox { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+.monthly-batch-checkbox > input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; accent-color: var(--green-dark); }
+.monthly-batch-select-all { padding-inline: 3px; font-weight: 600; }
+.monthly-point-batch-list summary { cursor: pointer; color: var(--green-dark); padding-block: 8px; }
+.monthly-point-batch-list .field { min-width: 0; margin: 0 0 6px; }
 .monthly-point-batch .month-import-result li { overflow-wrap: anywhere; }
 .monthly-point-batch-list small, .monthly-point-batch .month-import-result li small { display: block; color: var(--muted); }
 @media (max-width: 540px) {
   .monthly-point-batch > form > .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .monthly-point-batch-list > li { grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); }
-  .monthly-point-batch-list > li > div { grid-column: 1 / -1; }
+  .monthly-point-batch-list > li { grid-template-columns: minmax(0, 1fr); }
 }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) .duty-evidence { flex-basis: 100%; }

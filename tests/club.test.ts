@@ -724,7 +724,7 @@ test("Activating detailed availability creates pending MSSV profiles, is repeata
   assert.ok(c.members.some((x) => x.id === m.id));
   assert.ok(c.availabilityDataset?.settings);
 });
-test("Late checkbox deducts D and is exported with notes and the net duty score", async t => {
+test("Duty export includes late deductions, notes and the text recap on the assignment row", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:00:00Z") });
   const { c, m } = detailedFixture();
   c.rules = [{ month: "2000-01", A: 10, B: 15, C: 5, D: 5 }];
@@ -754,6 +754,8 @@ test("Late checkbox deducts D and is exported with notes and the net duty score"
     () => applyAction(c, memberIdentity, "shift", { ...data, late: false }),
     /BĐH/,
   );
+  const recap = "Đã tiếp nhận hai lượt hỗ trợ.\n=Giữ nguyên nội dung bàn giao";
+  shift.assignments[position].recap = { text: recap, updatedAt: new Date().toISOString() };
   const { buffer } = await makeReport(c, "2026-11");
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
@@ -767,6 +769,10 @@ test("Late checkbox deducts D and is exported with notes and the net duty score"
   assert.match(first.getCell(10).text, /14:30/);
   assert.equal(first.getCell(7).value, 5);
   assert.equal(first.getCell(12).value, 5);
+  assert.equal(sheet.getCell("T3").value, "Recap");
+  assert.equal(first.getCell(20).value, recap);
+  assert.ok(first.getCell(20).alignment.wrapText);
+  assert.deepEqual(sheet.getImages(), []);
   applyAction(c, adminIdentity, "shift", { ...data, late: false });
   assert.equal(shift.assignments[position].late, false);
   assert.equal(scoreFor(c, m.id, s.month).points, before);

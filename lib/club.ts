@@ -232,7 +232,7 @@ export type Club = {
   days: number[];
   peoplePerShift?: number;
   availabilityVersion: string;
-  dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number; reopenedAt?: number }>;
+  dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number; reopenedAt?: number; draftClearance?: { at: number; count: number } }>;
   dutySwapRequests?: DutySwapRequest[];
   deletedWeeks?: string[];
   deletedDutyDates?: string[];
@@ -821,16 +821,11 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
   if (!Number.isInteger(peoplePerShift) || peoplePerShift < 1 || peoplePerShift > 50)
     throw new Error("Số người mỗi buổi trực phải là số nguyên từ 1–50.");
   const dataset = activeAvailabilityDatasetFor(club);
-  const cancelled = new Map(
-    (club.schedules.find((s) => s.month === month)?.shifts ?? [])
-      .filter((t) => t.cancelled)
-      .map((t) => [t.id, t]),
-  );
-  const previous = new Map(club.schedules.find(s => s.month === month)?.shifts.map(shift => [shift.id, shift]));
+  const keyFor = (shift: Shift) => `${shift.date}:${shift.slot ?? shift.period}`;
+  const previous = new Map(club.schedules.find(s => s.month === month)?.shifts.map(shift => [keyFor(shift), shift]));
   const shifts = createDutyShiftSlots(club, month, peoplePerShift).map((shift) => {
-    const cancelledShift = cancelled.get(shift.id);
-    if (cancelledShift) return structuredClone(cancelledShift);
-    const prior = previous.get(shift.id);
+    const prior = previous.get(keyFor(shift));
+    if (prior?.cancelled || (prior && shift.date >= dutyRegistrationStart)) return structuredClone(prior);
     shift.assignments = structuredClone(prior?.assignments.filter(a => a.manual) ?? []);
     if (prior?.location) shift.location = prior.location;
     if (club.historicalDutyMorningCorrection && shift.period === "am" && shift.date < historicalDutyMorningCutoff &&
@@ -841,7 +836,13 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
     }
     return shift;
   });
-  fillDutyShifts(club, month, shifts);
+  const generated = new Set(shifts.map(keyFor));
+  for (const [key, shift] of previous) {
+    if (shift.date >= dutyRegistrationStart && !generated.has(key)) shifts.push(structuredClone(shift));
+  }
+  const fixed = shifts.filter(shift => shift.date >= dutyRegistrationStart && shift.assignments.length);
+  const assigned = new Set(fixed);
+  fillDutyShifts(club, month, shifts.filter(shift => !assigned.has(shift)), fixed);
   return {
     month,
     peoplePerShift,

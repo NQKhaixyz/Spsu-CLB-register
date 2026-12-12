@@ -629,7 +629,9 @@ export function editableManualActivities(
 export type MonthlyPointMode = "add" | "deduct";
 type RatedPointScope = RatedActivityKind | `criterion:${string}`;
 export type MonthlyPointScope = CommitteeKind | RatedPointScope | "personal" | "";
-export type MonthlyPointBatchRow = { memberId: string; amount: number; reason: string; expectedRevision: string };
+export type MonthlyPointBatchRow = { memberId: string; expectedRevision: string } & (
+  { amount: number; reason: string; clear?: false } | { clear: true; amount?: never; reason?: never }
+);
 export const monthlyPointBatchLimit = 500;
 export const criterionPointScope = (id: string) => `criterion:${id}` as const;
 const pointScopeCriterionId = (value: unknown) =>
@@ -957,12 +959,15 @@ function saveMonthlyPointsBatch(club: Club, me: Member, data: Record<string, unk
   for (const [index, row] of rows.entries()) {
     requireValue(row && typeof row === "object" && typeof row.memberId === "string" && !memberIds.has(row.memberId),
       `Thành viên ở dòng ${index + 1} không hợp lệ hoặc bị lặp.`);
-    requireValue(typeof row.amount === "number" && typeof row.reason === "string" && row.reason.length <= 500 && typeof row.expectedRevision === "string",
+    const clear = row.clear === true;
+    requireValue(typeof row.expectedRevision === "string" && (clear
+      ? row.amount === undefined && row.reason === undefined
+      : (row.clear === undefined || row.clear === false) && typeof row.amount === "number" && typeof row.reason === "string" && row.reason.length <= 500),
       `Dữ liệu điểm ở dòng ${index + 1} không hợp lệ.`);
     memberIds.add(row.memberId);
     try {
-      saveMonthlyPoints(draft, me, { month, mode, scope, operationId, memberId: row.memberId,
-        expectedRevision: row.expectedRevision, reason: row.reason, ...(countBased ? { quantity: row.amount } : { points: row.amount }) },
+      const values = clear ? { clear: true } : { reason: row.reason, ...(countBased ? { quantity: row.amount } : { points: row.amount }) };
+      saveMonthlyPoints(draft, me, { month, mode, scope, operationId, memberId: row.memberId, expectedRevision: row.expectedRevision, ...values },
       message => notes.push(message));
     } catch (error) {
       throw new Error(`${names.get(row.memberId) ?? `Dòng ${index + 1}`} · ${error instanceof Error ? error.message : "Dữ liệu điểm không hợp lệ."}`);

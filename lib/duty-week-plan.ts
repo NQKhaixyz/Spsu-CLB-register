@@ -1,18 +1,48 @@
 import {
-  addDays, adminMemberIds, canReplanDutyShift, createDutyShiftSlots, fillDutyShifts, isChargeableLate, isDutyReportShift, weekId,
+  addDays, adminMemberIds, canReplanDutyShift, createDutyShiftSlots, fillDutyShifts, isChargeableLate, isDutyReportShift,
+  isShiftPublished, isUpcomingShift, weekId,
   type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
 import { prepareDutySignupWeek } from "./duty-scheduling";
+import { dutyRegistrationStart } from "./duty-slots";
 
 export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
   return !isDutyReportShift(schedule, shift) && !shift.cancelled && shift.assignments.some(assignment =>
     assignment.result === "completed" || assignment.result === "unexcused" || isChargeableLate(assignment));
 }
 
-export function planDutyWeek(club: Club, week: string, capacity: number) {
+export function canFillDutyDraft(schedule: Schedule, shift: Shift, now = new Date()) {
+  return !isShiftPublished(schedule, shift) && !shift.cancelled && !shift.assignments.length && isUpcomingShift(shift, now);
+}
+
+export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: Shift[], capacity: number) {
+  const legacyAssignments = new Map(shifts.filter(shift => shift.date < dutyRegistrationStart).map(shift => [shift.id, shift.assignments]));
+  for (const shift of shifts) {
+    shift.capacity = shift.slot ? 1 : capacity;
+    if (legacyAssignments.has(shift.id)) shift.assignments = shift.assignments.filter(a => a.manual);
+  }
+  const changing = new Set(shifts);
+  fillDutyShifts(club, schedule.month, shifts, schedule.shifts.filter(shift => !changing.has(shift)));
+  for (const shift of shifts) {
+    const previous = legacyAssignments.get(shift.id);
+    if (!previous) continue;
+    for (const assignment of shift.assignments) {
+      const prior = previous.find(a => a.memberId === assignment.memberId);
+      if (prior?.note) assignment.note = prior.note;
+      if (prior?.originalId) assignment.originalId = prior.originalId;
+      if (prior?.firstEvidenceSubmittedAt !== undefined) assignment.firstEvidenceSubmittedAt = prior.firstEvidenceSubmittedAt;
+      if (prior?.lateSetByAdmin) assignment.lateSetByAdmin = true;
+      if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
+      if (prior?.recap) assignment.recap = prior.recap;
+    }
+  }
+}
+
+export function planDutyWeek(club: Club, week: string, capacity: number, now = new Date()) {
   prepareDutySignupWeek(club, week);
   const months = new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)]);
+  const registrationWeek = week >= dutyRegistrationStart;
   const adminIds = adminMemberIds(club);
   const dataset = activeAvailabilityDatasetFor(club);
   let planned = 0;
@@ -26,31 +56,15 @@ export function planDutyWeek(club: Club, week: string, capacity: number) {
     let shifts = schedule.shifts.filter(shift => weekId(shift.date) === week);
     if (!shifts.length) {
       shifts = createDutyShiftSlots(club, month, capacity)
-        .filter(shift => weekId(shift.date) === week)
+        .filter(shift => weekId(shift.date) === week && (!registrationWeek || isUpcomingShift(shift, now)))
         .map(shift => ({ ...shift, draft: true }));
       if (!shifts.length) continue;
       schedule.shifts = [...schedule.shifts, ...shifts].sort((a, b) => a.id.localeCompare(b.id));
       if (!existing) club.schedules.push(schedule);
     }
-    const editable = shifts.filter(shift => canReplanDutyShift(schedule, shift, adminIds));
+    const editable = shifts.filter(shift => registrationWeek ? canFillDutyDraft(schedule, shift, now) : canReplanDutyShift(schedule, shift, adminIds));
     if (!editable.length) continue;
-    const previous = new Map(editable.map(shift => [shift.id, shift.assignments]));
-    for (const shift of editable) {
-      shift.capacity = shift.slot ? 1 : capacity;
-      shift.assignments = shift.assignments.filter(a => a.manual);
-    }
-    const changing = new Set(editable);
-    fillDutyShifts(club, month, editable, schedule.shifts.filter(shift => !changing.has(shift)));
-    for (const shift of editable) {
-      for (const assignment of shift.assignments) {
-        const prior = previous.get(shift.id)?.find(a => a.memberId === assignment.memberId);
-        if (prior?.note) assignment.note = prior.note;
-        if (prior?.originalId) assignment.originalId = prior.originalId;
-        if (prior?.firstEvidenceSubmittedAt !== undefined) assignment.firstEvidenceSubmittedAt = prior.firstEvidenceSubmittedAt;
-        if (prior?.lateSetByAdmin) assignment.lateSetByAdmin = true;
-        if (prior?.missedDutySubmissions) assignment.missedDutySubmissions = prior.missedDutySubmissions;
-      }
-    }
+    allocateDutyDraftShifts(club, schedule, editable, capacity);
     if (schedule.pendingDutyWeek === week) delete schedule.pendingDutyWeek;
     planned += editable.length;
   }

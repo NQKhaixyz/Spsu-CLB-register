@@ -2,6 +2,7 @@ import { weekId, type Club, type Shift } from "./club";
 import { createDutyAvailability } from "./availability";
 
 export type DutyTimes = { amStart: string; amEnd: string; pmStart: string; pmEnd: string };
+export type DutySlotTimes = { startTime: string; endTime: string };
 export type DutyWeekTimes = { default?: DutyTimes; days?: Record<string, DutyTimes> };
 export type HistoricalDutyMorningCorrection = { shiftCount: number; skippedShiftIds: string[] };
 type DutyTimeScopes = Pick<Club, "dutyTimes" | "dutyTimeInheritanceSince">;
@@ -9,6 +10,13 @@ type DutyTimeScopes = Pick<Club, "dutyTimes" | "dutyTimeInheritanceSince">;
 const keys = ["amStart", "amEnd", "pmStart", "pmEnd"] as const;
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const historicalDutyMorningCutoff = "2026-11-30";
+
+export function parseDutySlotTimes(value: unknown): DutySlotTimes | undefined {
+  if (!value || typeof value !== "object") return;
+  const { startTime, endTime } = value as Partial<DutySlotTimes>;
+  if (typeof startTime === "string" && typeof endTime === "string" && startTime.length === 5 && endTime.length === 5 &&
+    clock.test(startTime) && clock.test(endTime) && startTime < endTime) return { startTime, endTime };
+}
 
 export function parseDutyTimes(value: unknown): DutyTimes | undefined {
   if (!value || typeof value !== "object") return;

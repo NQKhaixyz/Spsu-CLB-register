@@ -62,6 +62,13 @@ test("Batch point entry validates every monthly total before saving and supports
   applyAction(club, admin, "saveMonthlyPointsBatch", { ...batch, scope: "initiative", operationId: "batch-count-initiative",
     rows: rows.map(row => ({ ...row, amount: 2, reason: "", expectedRevision: "[]" })) });
   assert.equal(monthlyPointsFor(club, second.id, month, "add", "initiative").quantity, 2);
+  const clear = { ...batch, operationId: "batch-clear-one-total", rows: [{ memberId: first.id, clear: true,
+    expectedRevision: monthlyPointsFor(club, first.id, month, "add", scope).revision }] };
+  applyAction(club, admin, "saveMonthlyPointsBatch", clear);
+  applyAction(club, admin, "saveMonthlyPointsBatch", clear);
+  assert.equal(monthlyPointsFor(club, first.id, month, "add", scope).hasSaved, false);
+  assert.equal(monthlyPointsFor(club, second.id, month, "add", scope).points, 2.25);
+  assert.ok(club.logs.some(log => log.text.includes("Xóa tổng điểm cộng tháng")));
   t.mock.timers.setTime(Date.parse("2027-01-15T00:00:01+07:00"));
   assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", batch), /đã khóa/);
 });

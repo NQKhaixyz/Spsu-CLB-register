@@ -1,5 +1,5 @@
 "use client";
-import Activities, { PointEntryMembers, pointEntryLabels, type PointEntryMode } from "./activities";
+import Activities from "./activities";
 import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceCreditSpendPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
@@ -24,6 +24,7 @@ import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
 import MonthlyPointBatch from "./monthly-point-batch";
+import { ActivityHistory, ActivityHistoryList } from "./activity-history";
 import { ScoreInput } from "./score-input";
 import { TimeInput } from "./time-input";
 import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scoreboard";
@@ -40,7 +41,7 @@ import { canRegisterForDuty, canSwapDutyAssignment, dutyPlacementError, monthlyD
 import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, dutySignupUntilPublished, dutySignupWindowOpen, openDutySignupWeeks } from "../lib/duty-scheduling";
 import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel, monthlyDutyLimit } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
-import DutyTimeSettings from "./duty-time-settings";
+import DutyTimeSettings, { DutySlotTimeSettings } from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
@@ -68,7 +69,7 @@ import { isBulletinId } from "../lib/bulletin";
 import { bulletinScorePolicy } from "../lib/bulletin-score";
 import { evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
-import { dutyPublicationChangesScore } from "../lib/duty-week-plan";
+import { canFillDutyDraft, dutyPublicationChangesScore } from "../lib/duty-week-plan";
 import { dutyWeekTimesFor } from "../lib/duty-times";
 import { academicWeekForClub, activeAvailabilityDatasetFor, availabilityForDuty, profileAvailability, profileAvailabilityRows } from "../lib/availability";
 import {
@@ -154,6 +155,7 @@ import {
   isDutyReportShift,
   isRosterMember,
   isShiftPublished,
+  isUpcomingShift,
   statusNames,
   today,
   uid,
@@ -278,7 +280,6 @@ export default function Workspace() {
   const [feedbackTarget, setFeedbackTarget] = useState<{ id: string }>();
   const [loadedFeedbackTarget, setLoadedFeedbackTarget] = useState<{ id: string }>();
   const [memberSection, setMemberSection] = useState<"profiles" | "availability">("profiles");
-  const [pointEntry, setPointEntry] = useState<PointEntryMode>();
   const [committeeFilter, setCommitteeFilter] = useState<CommitteeFilter>("all");
   const [academicUnitFilter, setAcademicUnitFilter] = useState<HustAcademicUnitFilter>("all");
   const [scoreScope, setScoreScope] = useState<ScoreScope>("team");
@@ -288,6 +289,8 @@ export default function Workspace() {
   const [dutyWeek, setDutyWeek] = useState(weekId);
   const [dutySignupOpen, setDutySignupOpen] = useState(false);
   const [dutySettings, setDutySettings] = useState<"location" | "time">();
+  const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
+  const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -634,7 +637,7 @@ export default function Workspace() {
     setMeetingFocusWeek(undefined);
     setFocusedWork(undefined);
     setTab(next);
-    setPointEntry(undefined);
+    setActivityHistoryOpen(false);
     setFilter("all");
     setSearch("");
     setPage(0);
@@ -987,8 +990,8 @@ export default function Workspace() {
   }
   function scheduleDialog(replan: boolean, capacity?: number) {
     if (dutyWeek >= dutyRegistrationStart) {
-      setModal({ title: "Xếp kíp nháp", description: `${dateLabel(dutyWeek, true)} – ${dateLabel(addDays(dutyWeek, 6), true)}`, content: <>
-        <p className="dialog-copy">Xếp mỗi kíp cho một người, ưu tiên người có ít kíp trong tháng và giữ các kíp đã tự đăng ký</p>
+      setModal({ title: "Xếp lịch nháp tuần", description: `${dateLabel(dutyWeek, true)} – ${dateLabel(addDays(dutyWeek, 6), true)}`, content: <>
+        <p className="dialog-copy">Phân công các kíp còn trống, ưu tiên người có ít kíp trong tháng.</p>
         <div className="form-footer">
           <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
           <Button disabled={busy} onClick={() => act("schedule", { week: dutyWeek, peoplePerShift: 1 }, "Đã xếp lịch nháp trong tuần")}>
@@ -1007,7 +1010,7 @@ export default function Workspace() {
             <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={capacity ?? club.peoplePerShift ?? 2} />
           </Field>
           <p className="hint">
-            Nếu không đủ người rảnh, lịch sẽ hiển thị vị trí còn thiếu, người đã thêm thủ công vẫn có trong kíp
+            Phân công theo lịch rảnh của thành viên.
           </p>
           <div className="form-footer">
             <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
@@ -1881,7 +1884,7 @@ export default function Workspace() {
       : untilPublished ? (signupWindow ? "Tự chọn kíp còn trống đến khi BĐH công bố lịch." : "Đã qua tuần trực. Xem các kíp trong bản nháp.")
       : at < opensAt ? `Mở đăng ký lúc ${signupTime(opensAt)}.`
       : at >= closesAt ? `Đã hết hạn đăng ký lúc ${signupTime(closesAt)}. Xem các kíp trong bản nháp.`
-      : `Đăng ký từ ${signupTime(opensAt)} đến ${signupTime(closesAt)}. Hệ thống lấp kíp trống trong bản nháp khi hết hạn.`;
+      : `Đăng ký từ ${signupTime(opensAt)} đến ${signupTime(closesAt)}.`;
     const weekLabel = (start: string) => `${dateLabel(start)} – ${dateLabel(addDays(start, 6), true)}`;
     const savedWeekNumbers = new Map(club.schedules.flatMap(schedule => schedule.shifts.flatMap(shift =>
       shift.academicWeek === undefined ? [] : [[weekId(shift.date), shift.academicWeek] as const])));
@@ -1919,9 +1922,11 @@ export default function Workspace() {
     const dutyMonths = [...new Set([dutyWeek.slice(0, 7), dutyWeekEnd.slice(0, 7)])];
     const missingSlots = dutyMonths.some(month =>
       !weeklySchedules.some(schedule => schedule.month === month) &&
-      createDutyShiftSlots(club, month, club.peoplePerShift ?? 2).some(shift => weekId(shift.date) === dutyWeek),
+      createDutyShiftSlots(club, month, club.peoplePerShift ?? 2)
+        .some(shift => weekId(shift.date) === dutyWeek && (!registrationWeek || isUpcomingShift(shift, now))),
     );
-    const canPlan = missingSlots || draftEntries.some(({ schedule, shift }) => canReplanDutyShift(schedule, shift));
+    const canPlan = missingSlots || draftEntries.some(({ schedule, shift }) => registrationWeek
+      ? canFillDutyDraft(schedule, shift, now) : canReplanDutyShift(schedule, shift));
     const publishShortage = draftEntries.map(({ shift }) => shift).filter(shift => !shift.cancelled)
       .reduce((n, shift) => n + Math.max(0, shiftCapacity(shift) - shift.assignments.length), 0);
     const activeShifts = visibleShifts.filter((t) => !t.cancelled),
@@ -1954,10 +1959,13 @@ export default function Workspace() {
                   title="Địa điểm trực" aria-haspopup="dialog" onClick={() => setDutySettings("location")}>
                   <MapPin size={18} aria-hidden="true" />
                 </button>
-                {!registrationWeek && <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
-                  title="Giờ trực" aria-haspopup="dialog" onClick={() => setDutySettings("time")}>
+                <button type="button" className="btn secondary duty-setting-icon" aria-label="Giờ trực"
+                  title="Giờ trực" aria-haspopup="dialog" onClick={() => {
+                    setDutyTimeFocus(undefined);
+                    setDutySettings("time");
+                  }}>
                   <Clock3 size={18} aria-hidden="true" />
-                </button>}
+                </button>
               </div>}
             </div>
             <div className="heading-actions">
@@ -1970,7 +1978,7 @@ export default function Workspace() {
               </div>
               {isAdmin && <Button disabled={busy || !canPlan}
                 onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
-                Xếp kíp nháp
+                {registrationWeek || !visibleShifts.length ? "Xếp lịch nháp" : "Xếp lại kíp nháp"}
               </Button>}
               {signupWeeks.map((week, index) => <Button key={week} aria-haspopup="dialog"
                 variant={week === dutyWeek || !canBookThisWeek && index === 0 ? "primary" : "secondary"}
@@ -2010,6 +2018,12 @@ export default function Workspace() {
               { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
             onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
               { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />
+            : registrationWeek || visibleShifts.some(shift => shift.slot)
+            ? <DutySlotTimeSettings key={dutyWeek} shifts={visibleShifts} focusShiftId={dutyTimeFocus} busy={busy} editable={canEditDutyResults}
+              onSave={(shift, times, onError) => act("setDutySlotTimes", {
+                month: shift.date.slice(0, 7), shiftId: shift.id, times,
+                expectedStartTime: shift.startTime ?? "", expectedEndTime: shift.endTime ?? "",
+              }, "Đã lưu giờ kíp trực", false, onError)} />
             : <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes} inherited={inheritedTimes}
               shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
               onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
@@ -2150,6 +2164,12 @@ export default function Workspace() {
                                 description: `${label}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
                                 content: (
                                   <div className="shift-detail">
+                                    {isAdmin && shift.slot && !shift.cancelled && canEditDutyResults &&
+                                      <Button variant="secondary" onClick={() => {
+                                        closeModal();
+                                        setDutyTimeFocus(shift.id);
+                                        setDutySettings("time");
+                                      }}><Clock3 size={16} aria-hidden="true" /> Sửa giờ kíp</Button>}
                                     {isAdmin && !shift.cancelled ? (
                                       <form className="duty-location-form" onSubmit={(event) => act(
                                         "setDutyLocation",
@@ -2519,7 +2539,7 @@ export default function Workspace() {
               icon={CalendarDays}
             >
               {isAdmin
-                ? "Bấm Xếp kíp nháp để hệ thống gợi ý phân công"
+                ? "Bấm Xếp lịch nháp để phân công kíp trống"
                 : "BĐH sẽ công bố lịch trực sau khi kiểm tra bản nháp"}
             </Empty>
           </section>
@@ -2586,11 +2606,6 @@ export default function Workspace() {
         </select>
       </label>
     );
-  }
-
-  function openPointEntry(mode: PointEntryMode) {
-    setPointEntry(mode);
-    window.scrollTo(0, 0);
   }
 
   function members() {
@@ -2778,26 +2793,6 @@ export default function Workspace() {
 
   function reports() {
     const participants = reportMembers(club, month, currentDay);
-    if (pointEntry) {
-      const canEdit = canChangeMonthlyScore(month, currentDay);
-      const deadline = dateLabel(scoreChangeThrough(monthDays(month).at(-1)!), true);
-      return <>
-        <ScorePageHeader title={pointEntryLabels[pointEntry]} actions={<>
-          {monthSelect}
-          <Button variant="secondary" onClick={() => setPointEntry(undefined)}>Về điểm tháng</Button>
-        </>}>
-          <p className="activity-action-hint">
-            {canEdit ? `BĐH có thể ghi nhận đến hết ${deadline} theo giờ Việt Nam`
-              : month > currentDay.slice(0, 7) ? "Chưa mở thời gian ghi nhận"
-                : `Đã hết hạn chỉnh điểm vào ${deadline}`}
-          </p>
-        </ScorePageHeader>
-        <div className="member-section-tools">{committeeSelect()}</div>
-        <PointEntryMembers key={`${month}:${pointEntry}`} club={club} month={month} pointMode={pointEntry}
-          roster={participants}
-          committeeFilter={committeeFilter} canEdit={canEdit} busy={busy} onAction={act} lockedManualKeys={view?.sharingReport?.lockedManualKeys} />
-      </>;
-    }
     const participantIds = new Set(participants.map(m => m.id));
     const total = participants.map((m) => ({
       memberId: m.id,
@@ -2866,8 +2861,6 @@ export default function Workspace() {
         <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
           pageActions={<>
             {monthSelect}
-            <Button variant="secondary" onClick={() => openPointEntry("add")}>{pointEntryLabels.add}</Button>
-            <Button variant="danger" onClick={() => openPointEntry("deduct")}>{pointEntryLabels.deduct}</Button>
             {canChangeMonthlyScore(month, currentDay) && <MonthlyPointBatch key={`batch-${month}`} club={club} month={month} roster={participants} busy={busy}
               onSave={async (batch, onError) => {
                 const saved = await act("saveMonthlyPointsBatch", batch, `Đã lưu điểm cho ${batch.rows.length} thành viên`, false, onError);
@@ -3149,6 +3142,9 @@ export default function Workspace() {
           <section className="panel settings-card">
             <PanelHead title="Dữ liệu & lịch sử" />
             <div className="settings-actions">
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => setActivityHistoryOpen(true)}>
+                <Clock3 size={16} aria-hidden="true" /> Xem lịch sử thao tác
+              </Button>
               <Button
                 variant="secondary"
                 onClick={importMembersDialog}
@@ -3201,25 +3197,8 @@ export default function Workspace() {
                 </Button>
               ) : null}
             </div>
-            <div className="audit-list">
-              {club.logs.slice(0, 10).map((l, i) => (
-                <div key={`${l.at}-${i}`}>
-                  <span className="audit-dot" />
-                  <p>
-                    <strong>{displayMessage(l.text)}</strong>
-                    <small>
-                      <MemberName memberId={l.actorId} name={l.actor} /> ·{" "}
-                      {new Date(l.at).toLocaleString("vi-VN", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                      })}
-                    </small>
-                  </p>
-                </div>
-              ))}
-              {!club.logs.length ? (
-                <p className="muted">Chưa có lịch sử thay đổi</p>
-              ) : null}
-            </div>
+            <ActivityHistoryList entries={club.logs.slice(0, 10)} />
+            {activityHistoryOpen && <ActivityHistory entries={club.logs} onClose={() => setActivityHistoryOpen(false)} />}
           </section>
         </div>
       </>
