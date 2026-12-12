@@ -40,6 +40,24 @@
 .page-header-panel .heading-actions,
 .duty-schedule-header .heading-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
 
+.duty-schedule-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.duty-schedule-notes {
+  display: grid;
+  gap: 10px;
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.duty-publication-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
 .page-header-panel .activity-panel-title p { margin-block-start: 4px; }
 
 .activity-meta, .meeting-own-status, .activity-primary-actions, .duty-action-controls {
@@ -548,6 +566,7 @@
 
 @media (max-width: 760px) {
   .page-header-panel .heading-actions, .duty-schedule-header .heading-actions { justify-content: flex-start; }
+  .duty-publication-actions { justify-content: flex-start; margin-inline-start: 0; }
   .duty-action-row { grid-template-columns: minmax(0, 1fr); }
   .duty-action-row > .btn { width: fit-content; }
   .event-index .event-toolbar { grid-template-columns: minmax(0, 1fr); justify-items: start; }

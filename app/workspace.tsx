@@ -1989,19 +1989,96 @@ export default function Workspace() {
                 onClick={() => openDutySignup(week)}>Đăng ký {numberedWeek(week)}</Button>)}
             </div>
           </div>
-          {isAdmin && <p className="activity-action-hint">
-            {canEditDutyResults
-              ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
-              : "Đã hết hạn chỉnh kết quả trực của tuần này"}
-          </p>}
-          {registrationWeek && <div className="activity-meta">
-            <p className="activity-action-hint">{registrationMessage}</p>
-            {!isAdmin && !published && !signupWindow && at >= closesAt && entries.length > 0 &&
-              <LinkButton onClick={() => openDutySignup(dutyWeek)}>Xem kíp {numberedWeek(dutyWeek)}</LinkButton>}
+          {(isAdmin || registrationWeek) && <div className="duty-schedule-context">
+            <div className="duty-schedule-notes">
+              {isAdmin && <p className="activity-action-hint">
+                {canEditDutyResults
+                  ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
+                  : "Đã hết hạn chỉnh kết quả trực của tuần này"}
+              </p>}
+              {registrationWeek && <div className="activity-meta">
+                <p className="activity-action-hint">{registrationMessage}</p>
+                {!isAdmin && !published && !signupWindow && at >= closesAt && entries.length > 0 &&
+                  <LinkButton onClick={() => openDutySignup(dutyWeek)}>Xem kíp {numberedWeek(dutyWeek)}</LinkButton>}
+              </div>}
+              {registrationWeek && !isAdmin && <p className="activity-action-hint">
+                {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)}/${monthlyDutyLimit} kíp`).join(" · ")}
+              </p>}
+            </div>
+            {isAdmin && (draftReset || publishedCount > 0 || draftEntries.length > 0) &&
+              <div className="activity-primary-actions duty-publication-actions" role="group" aria-label="Quản lý lịch trực">
+                {draftReset && <Button variant="secondary" disabled={busy || draftReset.count === 0} onClick={() => {
+                  const data = { week: dutyWeek, expected: draftReset.expected, operationId: uid() };
+                  setModal({ title: "Xóa phân công nháp", description: weekLabel(dutyWeek), content: <>
+                    <p className="dialog-copy">Xóa {draftReset.count} phân công và đăng ký trong bản nháp tuần này. Các kíp trống sẽ mở cho thành viên đăng ký trong thời hạn hiện hành.</p>
+                    <div className="form-footer">
+                      <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
+                      <Button variant="danger" onClick={() => act("resetDutyDraft", data, "Đã xóa phân công nháp")}>Xóa phân công nháp</Button>
+                    </div>
+                  </> });
+                }}><Trash2 size={16} aria-hidden="true" /> Xóa phân công nháp</Button>}
+                {publishedCount > 0 && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setModal({
+                      title: "Hủy công bố tuần",
+                      description: weekLabel(dutyWeek),
+                      content: (
+                        <>
+                          <p className="dialog-copy">
+                            Đưa {publishedCount} kíp đã công bố của tuần về bản nháp, thành viên sẽ thấy lại lịch khi BĐH công bố, điểm đã xác minh được giữ
+                          </p>
+                          <div className="form-footer">
+                            <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
+                            <Button
+                              variant="danger"
+                              disabled={busy}
+                              onClick={() => act("withdrawDutyWeek", { week: dutyWeek }, "Đã hủy công bố tuần trực")}
+                            >
+                              Hủy công bố tuần
+                            </Button>
+                          </div>
+                        </>
+                      ),
+                    })}
+                  >
+                    <XCircle size={16} /> Hủy công bố tuần
+                  </Button>
+                )}
+                {draftEntries.length > 0 && (
+                  <Button
+                    disabled={busy || !canPublish}
+                    onClick={() =>
+                      setModal({
+                        title: "Công bố tuần trực",
+                        description: weekLabel(dutyWeek),
+                        content: (
+                          <>
+                            {publishShortage > 0 && <p className="dialog-copy">Lịch tuần này còn thiếu {publishShortage} lượt phân công</p>}
+                            <div className="form-footer">
+                              <Button variant="secondary" onClick={closeModal}>
+                                Kiểm tra lại
+                              </Button>
+                              <Button
+                                disabled={busy}
+                                onClick={() =>
+                                  act("publish", { week: dutyWeek }, "Đã công bố tuần trực")
+                                }
+                              >
+                                <CheckCheck size={16} /> Công bố tuần
+                              </Button>
+                            </div>
+                          </>
+                        ),
+                      })
+                    }
+                  >
+                    Công bố tuần <ArrowRight size={16} />
+                  </Button>
+                )}
+              </div>}
           </div>}
-          {registrationWeek && !isAdmin && <p className="activity-action-hint">
-            {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)}/${monthlyDutyLimit} kíp`).join(" · ")}
-          </p>}
         </section>
         {!isAdmin && dutySignupOpen && <DutySignup key={dutyWeek} club={club} member={me!} week={dutyWeek}
           title={`${canBookThisWeek ? "Đăng ký" : "Xem kíp"} ${numberedWeek(dutyWeek)}`}
@@ -2058,76 +2135,6 @@ export default function Workspace() {
                     : " · Đã đủ người"}
                 </span>
               </div>
-              {draftReset && <Button variant="secondary" disabled={busy || draftReset.count === 0} onClick={() => {
-                const data = { week: dutyWeek, expected: draftReset.expected, operationId: uid() };
-                setModal({ title: "Xóa phân công nháp", description: weekLabel(dutyWeek), content: <>
-                  <p className="dialog-copy">Xóa {draftReset.count} phân công và đăng ký trong bản nháp tuần này. Các kíp trống sẽ mở cho thành viên đăng ký trong thời hạn hiện hành.</p>
-                  <div className="form-footer">
-                    <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
-                    <Button variant="danger" onClick={() => act("resetDutyDraft", data, "Đã xóa phân công nháp")}>Xóa phân công nháp</Button>
-                  </div>
-                </> });
-              }}><Trash2 size={16} aria-hidden="true" /> Xóa phân công nháp</Button>}
-              {isAdmin && publishedCount > 0 ? (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setModal({
-                    title: "Hủy công bố tuần",
-                    description: weekLabel(dutyWeek),
-                    content: (
-                      <>
-                        <p className="dialog-copy">
-                          Đưa {publishedCount} kíp đã công bố của tuần về bản nháp, thành viên sẽ thấy lại lịch khi BĐH công bố, điểm đã xác minh được giữ
-                        </p>
-                        <div className="form-footer">
-                          <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
-                          <Button
-                            variant="danger"
-                            disabled={busy}
-                            onClick={() => act("withdrawDutyWeek", { week: dutyWeek }, "Đã hủy công bố tuần trực")}
-                          >
-                            Hủy công bố tuần
-                          </Button>
-                        </div>
-                      </>
-                    ),
-                  })}
-                >
-                  <XCircle size={16} /> Hủy công bố tuần
-                </Button>
-              ) : null}
-              {isAdmin && draftEntries.length > 0 ? (
-                <Button
-                  disabled={busy || !canPublish}
-                  onClick={() =>
-                    setModal({
-                      title: "Công bố tuần trực",
-                      description: weekLabel(dutyWeek),
-                      content: (
-                        <>
-                        {publishShortage > 0 && <p className="dialog-copy">Lịch tuần này còn thiếu {publishShortage} lượt phân công</p>}
-                        <div className="form-footer">
-                          <Button variant="secondary" onClick={closeModal}>
-                            Kiểm tra lại
-                          </Button>
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              act("publish", { week: dutyWeek }, "Đã công bố tuần trực")
-                            }
-                          >
-                            <CheckCheck size={16} /> Công bố tuần
-                          </Button>
-                        </div>
-                        </>
-                      ),
-                    })
-                  }
-                >
-                  Công bố tuần <ArrowRight size={16} />
-                </Button>
-              ) : null}
             </div>
             <div className="duty-layout">
               <section className="panel duty-calendar">
