@@ -291,7 +291,7 @@
 .monthly-batch-checkbox { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
 .monthly-batch-checkbox > input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; accent-color: var(--green-dark); }
 .monthly-batch-select-all { padding-inline: 3px; font-weight: 600; }
-.monthly-point-batch-list summary { cursor: pointer; color: var(--green-dark); padding-block: 8px; }
+.monthly-point-batch-entry { min-width: 0; display: grid; gap: 4px; }
 .monthly-point-batch-list .field { min-width: 0; margin: 0 0 6px; }
 .monthly-point-batch .month-import-result li { overflow-wrap: anywhere; }
 .monthly-point-batch-list small, .monthly-point-batch .month-import-result li small { display: block; color: var(--muted); }

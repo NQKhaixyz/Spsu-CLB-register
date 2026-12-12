@@ -1,96 +1,55 @@
-import { activeScoreCommittee, activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange,
-  creditedActivitiesForMonth, eventLatePenalty, eventLateRounds, indexActivityScores, isManualActivityKind, isMonthlyPointEntry,
-  isRatedPointScope, monthlyPointScope, monthlyPointsFor, pointRecordedAt,
-  type ActivityScoreIndex, type CreditedActivity, type ManualActivityKind, type MonthlyPointMode, type MonthlyPointScope } from "./activity";
+import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange,
+  creditedActivitiesForMonth, eventLatePenalty, eventLateRounds, indexActivityScores, isMonthlyPointEntry,
+  isRatedPointScope, monthlyPointScope, pointRecordedAt, type ActivityScoreIndex } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
 import { dutyShiftLabel } from "./duty-slots";
 import {
   addDays, dutyPointsFor, latePenaltyFor, meetingAbsence, meetingPassPoints, monthlyPointsSpentOnCredits,
-  isMemberOnDate, reportMembers, rulesFor, scoreDutyEntries, scoreFor, scoreMeetingEntries, scorePenaltyMultiplier, today, weekId, weeklyScoreFor,
+  reportMembers, rulesFor, scoreDutyEntries, scoreFor, scoreMeetingEntries, scorePenaltyMultiplier, today, weekId, weeklyScoreFor,
   type Club, type Member,
 } from "./club";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
-import { isCommitteeKind, type CommitteeKind } from "./committees";
+import { isCommitteeKind } from "./committees";
 import { attendanceColumnLabels } from "./score-columns";
-import { activeScoreCriteria, isRatedActivityKind, isRetiredRatedActivity } from "./score-criteria";
-import { canChangeMonthlyScore } from "./score-deadlines";
+import { isRatedActivityKind } from "./score-criteria";
 import { semesterMonths, type SemesterScoreRange } from "./semester-scores";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
-import { sharingKinds, sharingScoreLabels, sharingSourceKey } from "./sharing-types";
+import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
 type SingleScorePeriod = { month: string } | { week: string };
 export type ScoreDetailPeriod = SingleScorePeriod | SemesterScoreRange;
-type ScorePointEditDraft = { id: string; month: string; date: string; amount: number; reason: string; countBased: boolean };
-export type ScorePointEdit = ScorePointEditDraft & (
-  { kind: "monthly"; mode: MonthlyPointMode; scope: MonthlyPointScope; revision: string } |
-  { kind: "manual"; activityKind: ManualActivityKind; criterionId?: string; committee?: CommitteeKind; individual?: true; time?: string; revision: string } |
-  { kind: "deduction"; committee?: CommitteeKind; individual?: true; time?: string; revision: string }
-);
-export type ScoreDetailLine = { label: string; points: number; date?: string; reason?: string; month?: string; edits?: ScorePointEdit[] };
+export type ScoreDetailLine = { label: string; points: number; date?: string; reason?: string; month?: string };
 export type ScoreDetail = { points: number; lines: ScoreDetailLine[] };
 
-function editFor(club: Club, member: Member, row: CreditedActivity, scope: MonthlyPointScope | undefined, locked: ReadonlySet<string>): ScorePointEdit | undefined {
-  if ("source" in row || row.kind === "event" || !isMemberOnDate(member, row.date)) return;
-  const { id, date } = row;
-  const month = date.slice(0, 7);
-  const isManual = "updatedAt" in row;
-  if (isManual && (isRetiredRatedActivity(club, row.kind) || (row.kind === "criterion" &&
-      !activeScoreCriteria(club).some(criterion => criterion.id === row.criterionId && criterion.startsOn <= date)))) return;
-  if (scope !== undefined && isMonthlyPointEntry(row)) {
-    if (!isManual && isRatedPointScope(scope)) return;
-    const mode = isManual ? "add" : "deduct";
-    const saved = monthlyPointsFor(club, member.id, month, mode, scope);
-    const countBased = isManual && isRatedPointScope(scope);
-    return { kind: "monthly", id, month, date, mode, scope, amount: countBased ? saved.quantity : saved.points, reason: saved.reason,
-      countBased, revision: saved.revision };
-  }
-  if (isManual && isManualActivityKind(row.kind) && !locked.has(sharingSourceKey("manual", id))) {
-    const countBased = row.kind === "criterion" || isRatedActivityKind(row.kind);
-    const committee = activeScoreCommittee(row.committee);
-    if (row.kind === "committee" && !committee) return;
-    return { kind: "manual", id, month, date, activityKind: row.kind, criterionId: row.criterionId, committee,
-      individual: row.individual, time: row.time, amount: countBased ? row.quantity : row.points ?? activityPointsFor(club, row),
-      reason: row.note, countBased, revision: row.updatedAt };
-  }
-  if (row.kind === "deduction" && !row.eventId && row.points > 0) {
-    return { kind: "deduction", id, month, date, committee: activeScoreCommittee(row.committee), individual: row.individual,
-      time: row.time, amount: row.points, reason: row.reason, countBased: false, revision: row.createdAt };
-  }
-}
-
-export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeriod, allowEdits = false): ScoreDetail {
+export function scoreDetails(club: Club, member: Member, period: ScoreDetailPeriod): ScoreDetail {
   const sharing = sharingScoreBook(club).index;
   const activities = indexActivityScores(club);
   if ("from" in period) {
     const months = semesterMonths(period.from, period.through).filter(month => reportMembers(club, month).some(row => row.id === member.id));
-    const reports = months.map(month => ({ month, ...singleScoreDetails(club, member, { month }, allowEdits, sharing, activities) }));
+    const reports = months.map(month => ({ month, ...singleScoreDetails(club, member, { month }, sharing, activities) }));
     return { points: roundSharingScore(reports.reduce((total, report) => total + report.points, 0)),
       lines: reports.reverse().flatMap(report => report.lines.map(line => ({ ...line, month: report.month }))) };
   }
-  return singleScoreDetails(club, member, period, allowEdits, sharing, activities);
+  return singleScoreDetails(club, member, period, sharing, activities);
 }
 
-function singleScoreDetails(club: Club, member: Member, period: SingleScorePeriod, allowEdits: boolean,
+function singleScoreDetails(club: Club, member: Member, period: SingleScorePeriod,
   sharing: SharingScoreIndex, activities: ActivityScoreIndex): ScoreDetail {
   const week = "week" in period ? period.week : undefined;
   const months = "month" in period ? [period.month] : [...new Set([period.week.slice(0, 7), addDays(period.week, 6).slice(0, 7)])];
-  const editable = allowEdits && "month" in period && canChangeMonthlyScore(period.month);
-  const locked = editable ? new Set(club.sharing?.locked.flatMap(row => row.sourceKey ? [row.sourceKey] : [])) : undefined;
   const score = week ? weeklyScoreFor(club, member.id, week, sharing, activities)
     : scoreFor(club, member.id, months[0], undefined, sharing, activities);
   const lines: ScoreDetailLine[] = [];
-  const add = (label: string, points: number, date?: string, reason?: string, edits?: ScorePointEdit[]) => {
-    if (points || reason || edits?.length) lines.push({ label, points: roundSharingScore(points), date, reason: reason?.trim() || undefined,
-      ...(edits?.length ? { edits } : {}) });
+  const add = (label: string, points: number, date?: string, reason?: string) => {
+    if (points || reason) lines.push({ label, points: roundSharingScore(points), date, reason: reason?.trim() || undefined });
   };
-  const groups = new Map<string, { label: string; points: number; date?: string; quantity: number; notes: Set<string>; edits: ScorePointEdit[] }>();
-  function group(key: string, label: string, points: number, quantity: number, date?: string, note?: string, edit?: ScorePointEdit) {
-    const entry = groups.get(key) ?? { label, points: 0, quantity: 0, notes: new Set<string>(), edits: [] };
+  const groups = new Map<string, { label: string; points: number; date?: string; quantity: number; notes: Set<string> }>();
+  function group(key: string, label: string, points: number, quantity: number, date?: string, note?: string) {
+    const entry = groups.get(key) ?? { label, points: 0, quantity: 0, notes: new Set<string>() };
     entry.points += points;
     entry.quantity += quantity;
     if (date && (!entry.date || date > entry.date)) entry.date = date;
     if (note?.trim()) entry.notes.add(note.trim());
-    if (edit) entry.edits.push(edit);
     groups.set(key, entry);
   }
   for (const month of months) {
@@ -114,14 +73,13 @@ function singleScoreDetails(club: Club, member: Member, period: SingleScorePerio
     const label = activityName(club, row);
     const points = activityPointsFor(club, row);
     const scope = week ? undefined : monthlyPointScope(row);
-    const edit = locked && editFor(club, member, row, scope, locked);
     if ("source" in row) {
       add(`${attendanceScoreLabel} · ${label}`, points, row.date, row.reason);
     } else if (scope !== undefined && ("reason" in row || "updatedAt" in row)) {
       const reason = "reason" in row ? row.reason : row.note;
       const title = scope && row.kind === "deduction" ? `Điểm trừ · ${label}` : isCommitteeKind(scope) ? `Điểm theo ban · ${label}` : label;
       const quantity = "updatedAt" in row && isRatedPointScope(scope) ? row.quantity : 0;
-      group(`monthly:${row.kind}:${scope}`, title, points, quantity, today(new Date(pointRecordedAt(row))), reason, edit);
+      group(`monthly:${row.kind}:${scope}`, title, points, quantity, today(new Date(pointRecordedAt(row))), reason);
     } else if (row.kind === "event") {
       const date = row.reviewedAt ? today(new Date(row.reviewedAt)) : row.date;
       if (row.quantity > 0) group(`event:${row.eventId}`, label, points, row.quantity, date);
@@ -129,14 +87,14 @@ function singleScoreDetails(club: Club, member: Member, period: SingleScorePerio
       if (lateRounds > 0) group(`late:${row.eventId}`, `Đi muộn · ${label}`, -eventLatePenalty(club, row), lateRounds, date);
     } else if (row.kind === "deduction" && "reason" in row) {
       const event = row.eventId && club.events?.find(item => item.id === row.eventId);
-      add(event ? `Vắng sự kiện · ${event.name}` : `Điểm trừ${label === activityLabels.deduction ? "" : ` · ${label}`}`, points, row.date, row.reason, edit && [edit]);
+      add(event ? `Vắng sự kiện · ${event.name}` : `Điểm trừ${label === activityLabels.deduction ? "" : ` · ${label}`}`, points, row.date, row.reason);
     } else if ("updatedAt" in row) {
       const title = row.kind === "committee" && label !== activityLabels.committee ? `Điểm theo ban · ${label}` : label;
       if (row.kind === "criterion" || isRatedActivityKind(row.kind)) {
         const date = row.updatedAt ? today(new Date(row.updatedAt)) : row.date;
-        group(`criterion:${row.criterionId ?? row.kind}`, title, points, row.quantity, date, row.note, edit);
+        group(`criterion:${row.criterionId ?? row.kind}`, title, points, row.quantity, date, row.note);
       } else {
-        add(title, points, row.date, row.note, edit && [edit]);
+        add(title, points, row.date, row.note);
       }
     }
   }
@@ -175,7 +133,7 @@ function singleScoreDetails(club: Club, member: Member, period: SingleScorePerio
   }
   for (const [key, entry] of groups) {
     const count = entry.quantity ? `${key.startsWith("event:") ? "Đã duyệt " : ""}${entry.quantity} lượt` : "";
-    add(entry.label, entry.points, entry.date, [count, ...entry.notes].filter(Boolean).join(" · "), entry.edits);
+    add(entry.label, entry.points, entry.date, [count, ...entry.notes].filter(Boolean).join(" · "));
   }
   for (const kind of sharingKinds) add(sharingScoreLabels[kind], score.sharingAdjustment?.[kind] ?? 0);
   return { points: score.points, lines: lines.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")) };

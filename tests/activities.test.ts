@@ -73,7 +73,7 @@ test("Batch point entry validates every monthly total before saving and supports
   assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", batch), /đã khóa/);
 });
 
-test("Month and semester details expose editable manual records to BĐH and preserve each record's scope", t => {
+test("Replacing a saved monthly total updates read-only month and semester details", t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:00:00+07:00") });
   const club = fixture();
   const member = club.members[1];
@@ -84,34 +84,20 @@ test("Month and semester details expose editable manual records to BĐH and pres
   applyAction(club, admin, "saveMonthlyPoints", { memberId, month: "2026-12", mode: "add", scope: "tt", points: 0.75,
     expectedRevision: "[]", operationId: "detail-monthly-entry", reason: "Điểm ban" });
 
-  const details = scoreDetails(club, member, { month }, true);
-  const edits = details.lines.flatMap(line => line.edits ?? []);
-  const credit = edits.find(edit => edit.kind === "manual");
-  const deduction = edits.find(edit => edit.kind === "deduction");
-  assert.ok(credit && deduction);
-  assert.equal(credit.amount, 2);
-  assert.equal(deduction.amount, 1);
-  assert.ok(scoreDetails(club, member, { month }).lines.every(line => line.edits === undefined));
+  const details = scoreDetails(club, member, { month });
+  assert.equal(details.points, 1);
+  assert.ok(details.lines.some(line => line.points === 2 && line.reason === "Hỗ trợ nhóm"));
+  assert.ok(details.lines.some(line => line.points === -1 && line.reason === "Trừ chung"));
   const semester = { from: month, through: "2026-12" };
-  const report = scoreDetails(club, member, semester, true);
+  const saved = monthlyPointsFor(club, member.id, "2026-12", "add", "tt");
+  assert.equal(saved.points, 0.75);
+  applyAction(club, admin, "saveMonthlyPointsBatch", { month: "2026-12", mode: "add", scope: "tt", operationId: "overwrite-monthly-entry",
+    rows: [{ memberId, amount: 1.25, reason: saved.reason, expectedRevision: saved.revision }] });
+  const report = scoreDetails(club, member, semester);
   assert.equal(report.points, semesterScores(club, semester.from, semester.through).rows.find(row => row.memberId === memberId)?.points);
-  assert.ok(report.lines.some(line => line.month === "2026-12" && line.edits?.some(edit => edit.kind === "monthly" && edit.scope === "tt")));
-  assert.ok(report.lines.some(line => line.month === month && line.edits?.some(edit => edit.kind === "deduction")));
-
-  const update = { memberId, month, date, points: 0.5, replacesId: deduction.id, expectedCreatedAt: deduction.revision,
-    reason: "Cập nhật khoản trừ chung", id: "detail-update-deduction" };
-  assert.throws(() => applyAction(club, user, "deductPoints", update), /BĐH/);
-  assert.throws(() => applyAction(club, admin, "deductPoints", { ...update, expectedCreatedAt: "stale" }), /đã thay đổi/);
-  applyAction(club, admin, "deductPoints", update);
-  applyAction(club, admin, "deductPoints", update);
-  applyAction(club, admin, "saveManualActivity", { memberId, month, date, kind: "special", points: 3,
-    previousEntryId: credit.id, expectedUpdatedAt: credit.revision, note: "Cập nhật hỗ trợ nhóm" });
-  const revised = scoreDetails(club, member, { month }, true);
-  assert.equal(revised.points, 2.5);
-  assert.equal(club.pointDeductions?.length, 2);
-  assert.ok(revised.lines.some(line => line.edits?.some(edit => edit.kind === "deduction" && edit.amount === 0.5 && edit.date === date)));
-  t.mock.timers.setTime(Date.parse("2026-12-15T08:00:00+07:00"));
-  assert.ok(scoreDetails(club, member, { month }, true).lines.every(line => line.edits === undefined));
+  assert.equal(report.points, 2.25);
+  assert.deepEqual(report.lines.filter(line => line.month === "2026-12").map(line => [line.points, line.reason]), [[1.25, "Điểm ban"]]);
+  assert.ok([...details.lines, ...report.lines].every(line => !("edits" in line)));
 });
 
 test("Editing a common monthly total replaces dated entries while keeping the month and latest edit date", async t => {

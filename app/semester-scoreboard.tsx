@@ -12,19 +12,18 @@ import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
 import type { ScoreDetailPeriod } from "../lib/score-details";
-import { ScoreDetailsDialog, type SaveScoreDetail } from "./score-details-dialog";
+import { ScoreDetailsDialog } from "./score-details-dialog";
 import { Button, Empty, Field } from "./ui";
 
 const monthChoiceLabel = (month: string) => `${month.slice(5)}/${month.slice(0, 4)}`;
 const rangeLabel = (range: SemesterScoreRange) => `${monthChoiceLabel(range.from)} – ${monthChoiceLabel(range.through)}`;
 
 export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, sharingIndex,
-  columnOrder, orderBusy, onColumnOrderChange, onEditPoints }: ScoreColumnOrderProps & {
+  columnOrder, orderBusy, onColumnOrderChange }: ScoreColumnOrderProps & {
   club: Club; monthChoices: string[]; initialMonth: string; busy: boolean;
   onSave: (range: SemesterScoreRange) => Promise<boolean>;
   onUnpublish: (range: SemesterScoreRange) => Promise<boolean>;
   sharingIndex: SharingScoreIndex;
-  onEditPoints?: SaveScoreDetail;
 }) {
   const [draft, setDraft] = useState<SemesterScoreRange>();
   const published = club.semesterScoreRange;
@@ -69,7 +68,7 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
       </form>
     </ScorePageHeader>
     <section className="panel score-panel">
-      <SemesterResults key={`${from}:${through}`} rows={result.rows} columns={columns} range={{ from, through }} onEditPoints={onEditPoints} />
+      <SemesterResults key={`${from}:${through}`} rows={result.rows} columns={columns} range={{ from, through }} />
     </section>
   </>;
 }
@@ -131,8 +130,8 @@ function semesterScoreColumns({ months, rows }: ReturnType<typeof semesterScores
 }
 
 type SemesterRow = ReturnType<typeof semesterScores>["rows"][number];
-function SemesterResults({ rows, columns, range, onEditPoints }: {
-  rows: SemesterRow[]; columns: ReturnType<typeof semesterScoreColumns>; range: SemesterScoreRange; onEditPoints?: SaveScoreDetail;
+function SemesterResults({ rows, columns, range }: {
+  rows: SemesterRow[]; columns: ReturnType<typeof semesterScoreColumns>; range: SemesterScoreRange;
 }) {
   const accordion = useId();
   const [detail, setDetail] = useState<{ row: SemesterRow; period: ScoreDetailPeriod }>();
@@ -193,6 +192,6 @@ function SemesterResults({ rows, columns, range, onEditPoints }: {
             </tr>)}</tbody>
           </table>
         </div>
-        {detail && <ScoreDetailsDialog member={detail.row} period={detail.period} onEdit={onEditPoints} onClose={() => setDetail(undefined)} />}
+        {detail && <ScoreDetailsDialog member={detail.row} period={detail.period} onClose={() => setDetail(undefined)} />}
   </> : <Empty title="Chưa có thành viên trong khoảng tháng này" />;
 }

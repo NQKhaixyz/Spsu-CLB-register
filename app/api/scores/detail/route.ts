@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       : ("month" in period ? [period.month] : semesterMonths(period.from, period.through)).some(month =>
         reportMembers(club, month).some(item => item.id === id)));
     if (!member || !eligible) return json({ error: "Thành viên không có trong kỳ điểm này." }, 404);
-    return json(scoreDetails(club, member, period, admin));
+    return json(scoreDetails(club, member, period));
   } catch (error) {
     console.error("scores:detail", error);
     return json({ error: "Không tải được chi tiết điểm. Vui lòng thử lại." }, 500);

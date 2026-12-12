@@ -14,7 +14,7 @@ import { Avatar, Button, Empty, PanelHead } from "./ui";
 import { displayMessage } from "../lib/display-message";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
-import { ScoreDetailsDialog, type SaveScoreDetail } from "./score-details-dialog";
+import { ScoreDetailsDialog } from "./score-details-dialog";
 import { ScoreColumnOrderButton, type ScoreColumnOrderProps } from "./score-column-order";
 
 export function ScorePageHeader({ title, actions, children }: {
@@ -176,8 +176,8 @@ function MobileScoreList({ rows, memberId, columns, onDetails }: {
 }
 
 export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeChange, criteria,
-  rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange, pageActions, onEditPoints }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
-  title: string; reportMonth: string; rows: ScoreTableRow[]; adminReport?: boolean; pageActions?: ReactNode; onEditPoints?: SaveScoreDetail;
+  rated = ratedActivityKinds, adminReport = false, columnOrder, orderBusy, onColumnOrderChange, pageActions }: ScopeProps & ScoreCriteriaProps & ScoreColumnOrderProps & {
+  title: string; reportMonth: string; rows: ScoreTableRow[]; adminReport?: boolean; pageActions?: ReactNode;
 }) {
   const identity = useMemberIdentity();
   const [detail, setDetail] = useState<Pick<ScoreTableRow, "memberId" | "name">>();
@@ -271,7 +271,7 @@ export function Scoreboard({ title, reportMonth, rows, memberId, scope, onScopeC
         </>
       ) : <Empty title={onlyMine ? "Bạn chưa có trong bảng điểm tháng này" : "Chưa có thành viên trong tháng này"} />}
       {detail && <ScoreDetailsDialog key={`${detail.memberId}:${reportMonth}`} member={detail} period={{ month: reportMonth }}
-        onEdit={onEditPoints} onClose={() => setDetail(undefined)} />}
+        onClose={() => setDetail(undefined)} />}
     </section>
     </>
   );

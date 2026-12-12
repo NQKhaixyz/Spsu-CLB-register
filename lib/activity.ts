@@ -713,7 +713,7 @@ export function creditedActivities(club: Club) {
     ...bulletinScoreActivities(club),
   ];
 }
-export type CreditedActivity = ReturnType<typeof creditedActivities>[number];
+type CreditedActivity = ReturnType<typeof creditedActivities>[number];
 export type ActivityScoreIndex = ReadonlyMap<string, readonly CreditedActivity[]>;
 
 export function isMonthlyPointEntry(row: CreditedActivity): row is CreditedActivity & { monthlyPointEdits: MonthlyPointEdit[] } {
@@ -1590,10 +1590,8 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     requireValue(rawCommittee === undefined || rawCommittee === "" || isCommitteeKind(rawCommittee), "Chọn ban trừ điểm hợp lệ.");
     const committee = rawCommittee || undefined;
     requireValue(!event || !committee && !individual, "Điểm vắng sự kiện ghi vào Điểm trừ.");
-    const { replacesId, expectedCreatedAt } = data;
-    const editingDated = !event && typeof expectedCreatedAt === "string" && typeof replacesId === "string" && !!month;
-    requireValue(expectedCreatedAt === undefined || editingDated, "Khoản trừ cần sửa không hợp lệ.");
-    requireValue(replacesId === undefined || (typeof replacesId === "string" && !!(committee || event || editingDated)), "Chọn khoản trừ cần điều chỉnh.");
+    const { replacesId } = data;
+    requireValue(replacesId === undefined || (typeof replacesId === "string" && !!(committee || event)), "Chọn khoản trừ cần điều chỉnh.");
     const id = text(data.id, 80), note = text(data.reason);
     const reason = event ? `Vắng sự kiện ${event.name}${note ? " · " + note : ""}`.slice(0, 500) : note;
     requireValue(/^[a-zA-Z0-9_-]{8,80}$/.test(id), "Mã khoản trừ không hợp lệ. Tải lại trang và thử lại.");
@@ -1610,13 +1608,11 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       return true;
     }
     if (event) requireCurrentEventResult(event, records, data.previousResult, false);
-    else if (!individual && !editingDated) requireUnconsolidatedPoints(club, member.id, date, "deduct", committee ?? "");
+    else if (!individual) requireUnconsolidatedPoints(club, member.id, date, "deduct", committee ?? "");
     const previous = event ? previousAbsence
       : replacesId === undefined ? undefined : club.pointDeductions?.find(row => row.id === replacesId);
     requireValue(event ? previous?.id === replacesId : replacesId === undefined ||
-      (previous && !previous.eventId && previous.memberId === member.id && !previous.cancelledAt &&
-        (editingDated ? !previous.monthlyPointEdits && previous.createdAt === expectedCreatedAt && previous.date === date &&
-          activeScoreCommittee(previous.committee) === committee && previous.individual === individual : !!previous.committee) &&
+      (previous?.committee && !previous.eventId && previous.memberId === member.id && !previous.cancelledAt &&
         (month ? previous.date.startsWith(month + "-") : previous.week === week)),
       "Khoản trừ đã thay đổi hoặc không còn hợp lệ. Tải lại để kiểm tra.");
     if (previous && !event) requireUnconsolidatedPoints(club, member.id, previous.date, "deduct", monthlyPointScope(previous));
@@ -1626,8 +1622,6 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       ...(event ? { eventId: event.id } : {}),
       ...(committee ? { committee } : {}),
       ...(replacesId ? { replacesId } : {}),
-      ...(editingDated && previous?.personal ? { personal: true } : {}),
-      ...(editingDated && previous?.ratedScope ? { ratedScope: previous.ratedScope } : {}),
     };
     if (previous) revokeDeduction(previous, me, createdAt, "Đã điều chỉnh khoản trừ");
     (club.pointDeductions ??= []).push(row);
@@ -1702,11 +1696,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
       replay.individual === individual && replay.note === note, "Khoản điểm đã được lưu với nội dung khác. Tải lại trang.");
     return true;
   }
-  const explicitIndividual = month && individual && typeof data.previousEntryId === "string"
-    ? rows.find(row => row.id === data.previousEntryId && row.memberId === member.id && row.date === date && row.individual &&
-      row.kind === kind && !row.monthlyPointEdits && !locked.has(sharingSourceKey("manual", row.id))) : undefined;
-  const editable = individual ? explicitIndividual ? [explicitIndividual] : []
-    : editableManualActivities(club, member.id, month ? { month } : { week }, kind, locked, criterionId);
+  const editable = individual ? [] : editableManualActivities(club, member.id, month ? { month } : { week }, kind, locked, criterionId);
   if (criterion && !month)
     requireValue(editable.length || !rows.some(row => row.memberId === member.id && row.week === week && row.kind === kind &&
       row.criterionId === criterionId), "Khoản điểm đã chốt. Chỉ có thể xem chi tiết.");

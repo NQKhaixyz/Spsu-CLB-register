@@ -20,7 +20,7 @@ type Props = {
   busy: boolean;
   onSave: (batch: Batch, onError: (message: string) => void) => Promise<boolean>;
 };
-type DraftEntry = { selected?: boolean; value?: string; reason?: string };
+type DraftEntry = { selected?: boolean; value?: string; reason?: string; expectedRevision?: string };
 type Preview = { operationId: string; rows: { update: MonthlyPointBatchRow; name: string; previous: number }[] };
 
 function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { onClose: () => void }) {
@@ -57,9 +57,23 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
   const scopeLabel = criterion?.name ?? (committee ? committeeLabels[committee] : category ? activityLabels[category]
     : scope === "" ? "Điểm chung" : activityLabels.special);
 
+  function pointFields(member: Member) {
+    const entry = draft[member.id];
+    const saved = monthlyPointsFor(club, member.id, month, mode, scope);
+    const previous = countBased ? saved.quantity : saved.points;
+    const savedValue = saved.hasSaved ? formatScore(previous) : "";
+    const value = entry?.selected ? entry.value ?? (commonAmount.trim() || savedValue) : savedValue;
+    const reason = entry?.reason ?? (commonReason.trim() || saved.reason);
+    return { entry, saved, previous, value, reason };
+  }
+
   function changeEntry(memberId: string, entry: DraftEntry) {
     setError("");
-    setDrafts(current => ({ ...current, [key]: { ...current[key], [memberId]: { ...current[key]?.[memberId], ...entry } } }));
+    setDrafts(current => {
+      const existing = current[key]?.[memberId];
+      return { ...current, [key]: { ...current[key], [memberId]: { ...existing, ...entry,
+        expectedRevision: existing?.expectedRevision ?? entry.expectedRevision } } };
+    });
   }
 
   function selectFiltered(selected: boolean) {
@@ -85,17 +99,20 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
     }
     const rows: Preview["rows"] = [];
     for (const member of entered) {
-      const entry = draft[member.id];
-      const value = entry.value?.trim() || commonAmount.trim();
-      const saved = monthlyPointsFor(club, member.id, month, mode, scope);
-      const previous = countBased ? saved.quantity : saved.points;
-      const base = { memberId: member.id, expectedRevision: saved.revision };
-      if (!value && saved.hasSaved) {
+      const { entry, saved, previous, value, reason: pointReason } = pointFields(member);
+      const expectedRevision = entry?.expectedRevision ?? saved.revision;
+      if (expectedRevision !== saved.revision) {
+        setError(`${member.name} · Điểm vừa thay đổi. Mở lại Nhập điểm để lấy giá trị mới nhất.`);
+        return;
+      }
+      const base = { memberId: member.id, expectedRevision };
+      if (entry?.value !== undefined && !value.trim() && saved.hasSaved) {
         rows.push({ name: member.name, previous, update: { ...base, clear: true } });
         continue;
       }
       const amount = parseScoreInput(value);
-      const reason = entry.reason?.trim() || commonReason.trim();
+      const reason = pointReason.trim();
+      if (saved.hasSaved && amount === previous && reason === saved.reason.trim()) continue;
       if (!(countBased ? isEventRoundQuantity(amount) : isPointAmount(amount))) {
         setError(`${member.name} · ${countBased ? "Nhập số lượt nguyên từ 0 đến 10.000." : "Nhập điểm từ 0 đến 100.000, tối đa hai chữ số thập phân."}`);
         return;
@@ -105,6 +122,10 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
         return;
       }
       rows.push({ name: member.name, previous, update: { ...base, amount, reason } });
+    }
+    if (!rows.length) {
+      setError("Chưa có thay đổi về số điểm hoặc lý do.");
+      return;
     }
     setPreview({ operationId: uid(), rows });
   }
@@ -171,32 +192,33 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
         </label>}
         <ul className="monthly-point-batch-list" aria-label="Thành viên nhập điểm">
           {filtered.map(member => {
-            const saved = monthlyPointsFor(club, member.id, month, mode, scope);
-            const entry = draft[member.id];
+            const { saved, entry, previous, value, reason } = pointFields(member);
             const entryLabel = `Tổng ${unit} · ${member.name}`;
+            const inputHint = `Tổng ${unit}`;
+            const editValue = (next: string) => changeEntry(member.id, { value: next, selected: true, expectedRevision: saved.revision });
             return <li key={member.id}>
               <label className="monthly-batch-checkbox">
                 <input type="checkbox" checked={!!entry?.selected} onChange={event => changeEntry(member.id, { selected: event.currentTarget.checked })} />
                 <span><MemberName as="strong" memberId={member.id} name={member.name} />
-                  <small>{member.studentId} · Hiện tại {formatScore(countBased ? saved.quantity : saved.points)} {unit}</small>
+                  <small>{member.studentId} · Hiện tại {formatScore(previous)} {unit}</small>
                 </span>
               </label>
-              {entry?.selected && <details>
-                <summary>Điểm và lý do riêng</summary>
-                <Field label={`Tổng ${unit}`}>
-                  {countBased ? <input aria-label={entryLabel} type="number" min={0} max={10000} step={1} inputMode="numeric" value={entry.value ?? ""}
-                    onChange={event => changeEntry(member.id, { value: event.currentTarget.value })} /> :
-                    <ScoreInput aria-label={entryLabel} value={entry.value ?? ""} onChange={event => changeEntry(member.id, { value: event.currentTarget.value })} />}
-                </Field>
-                <Field label="Lý do riêng"><input aria-label={`Lý do riêng · ${member.name}`} maxLength={500} value={entry.reason ?? ""}
-                  onChange={event => changeEntry(member.id, { reason: event.currentTarget.value })} /></Field>
-              </details>}
+              <div className="monthly-point-batch-entry">
+                <div className="field">
+                  {countBased ? <input aria-label={entryLabel} placeholder={inputHint} type="number" min={0} max={10000} step={1}
+                    inputMode="numeric" value={value} disabled={busy} onChange={event => editValue(event.currentTarget.value)} /> :
+                    <ScoreInput aria-label={entryLabel} placeholder={inputHint} value={value} disabled={busy}
+                      onChange={event => editValue(event.currentTarget.value)} />}
+                </div>
+                {entry?.selected && <Field label="Lý do riêng"><input aria-label={`Lý do riêng · ${member.name}`} maxLength={500}
+                  value={reason} disabled={busy} onChange={event => changeEntry(member.id, { reason: event.currentTarget.value, expectedRevision: saved.revision })} /></Field>}
+              </div>
             </li>;
           })}
         </ul>
         {!filtered.length && <p className="hint" role="status">Không có thành viên phù hợp</p>}
         <div className="form-grid">
-          <Field label={`Tổng ${unit} tháng cho mỗi người đã chọn`} hint="Để trống để xóa tổng đã nhập trong phạm vi điểm đang chọn.">
+          <Field label={`Tổng ${unit} tháng cho mỗi người đã chọn`} hint="Xóa giá trị trong ô của một thành viên để xóa tổng đã nhập của người đó.">
             {countBased ? <input type="number" min={0} max={10000} step={1} inputMode="numeric" value={commonAmount}
               onChange={event => setCommonAmount(event.currentTarget.value)} /> :
               <ScoreInput value={commonAmount} onChange={event => setCommonAmount(event.currentTarget.value)} />}

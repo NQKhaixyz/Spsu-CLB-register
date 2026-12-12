@@ -22,7 +22,6 @@ import { FontSettings } from "./font-settings";
 import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, type ScoreScope } from "./scoreboard";
-import type { SaveScoreDetail } from "./score-details-dialog";
 import MonthlyScoreImport from "./monthly-score-import";
 import MonthlyPointBatch from "./monthly-point-batch";
 import { ActivityHistory, ActivityHistoryList } from "./activity-history";
@@ -584,7 +583,6 @@ export default function Workspace() {
   }
   const submitFeedback: SubmitFeedback = (draft, onError) => act("sendFeedback", draft, "Đã gửi feedback", false, onError);
   const saveDutyRecap: SaveDutyRecap = (data, onError) => act("saveDutyRecap", data, "Đã lưu recap kíp trực", false, onError);
-  const saveScoreDetail: SaveScoreDetail = (action, data, onError) => act(action, data, "Đã lưu điểm", false, onError);
   const editFeedback: EditFeedback = (draft, onError) => act("editFeedback", draft, "Đã chỉnh sửa feedback", false, onError);
   const recallFeedback: RecallFeedback = (id, onError) => act("recallFeedback", { id }, "Đã xóa feedback", false, onError);
   const feedbackConversationActions: FeedbackConversationActions = {
@@ -2878,7 +2876,7 @@ export default function Workspace() {
     );
     return (
       <>
-        <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport onEditPoints={saveScoreDetail}
+        <Scoreboard title={monthLabel(month)} reportMonth={month} rows={total} adminReport
           pageActions={<>
             {monthSelect}
             {canChangeMonthlyScore(month, currentDay) && <MonthlyPointBatch key={`batch-${month}`} club={club} month={month} roster={participants} busy={busy}
@@ -3770,7 +3768,7 @@ export default function Workspace() {
           ) : activeTab === "members" ? (
             members()
           ) : activeTab === "semesterScores" ? (
-            isAdmin ? <SemesterScoreboard club={club} monthChoices={monthChoices} initialMonth={month} busy={busy} sharingIndex={sharingIndex} onEditPoints={saveScoreDetail}
+            isAdmin ? <SemesterScoreboard club={club} monthChoices={monthChoices} initialMonth={month} busy={busy} sharingIndex={sharingIndex}
               onSave={range => act("setSemesterScoreRange", range, "Đã công bố kỳ tổng kết", false)}
               onUnpublish={range => act("unpublishSemesterScoreRange", range, "Đã hủy công bố kỳ tổng kết", false)}
               {...scoreColumnSettings("semester")} />
