@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { addDays, canAssignDutyMember, dateLabel, shiftCapacity, type Club, type Member } from "../lib/club";
+import { addDays, canAssignDutyMember, dateLabel, isUpcomingShift, shiftCapacity, type Club, type Member } from "../lib/club";
 import { canRegisterForDuty, dutyPlacementError } from "../lib/duty-registration";
 import { dutyShiftLabel } from "../lib/duty-slots";
 import { Badge, Button, Dialog, Field } from "./ui";
@@ -20,14 +20,16 @@ export default function DutySignup({ club, member, week, title, description, now
   onClose: () => void;
   onBook: (shiftId: string, release: boolean, onError: (message: string) => void) => Promise<boolean>;
 }) {
-  const [day, setDay] = useState(week);
+  const [day, setDay] = useState<string>();
   const [selectedId, setSelectedId] = useState("");
   const [status, setStatus] = useState<{ text: string; error?: true }>();
   const end = addDays(week, 6);
   const entries = club.schedules.flatMap(schedule => schedule.shifts
     .filter(shift => shift.date >= week && shift.date <= end).map(shift => ({ schedule, shift })));
   const days = [...new Set(entries.map(({ shift }) => shift.date))].sort();
-  const visibleDay = days.includes(day) ? day : days[0];
+  const firstUpcomingDay = !readOnly && days.find(date => entries.some(({ shift }) =>
+    shift.date === date && !shift.cancelled && isUpcomingShift(shift, now)));
+  const visibleDay = day && days.includes(day) ? day : firstUpcomingDay || days[0];
   const choices = entries.filter(({ shift }) => shift.date === visibleDay)
     .sort((a, b) => a.shift.startTime?.localeCompare(b.shift.startTime ?? "") || a.shift.id.localeCompare(b.shift.id))
     .map(({ schedule, shift }) => {
@@ -40,7 +42,7 @@ export default function DutySignup({ club, member, week, title, description, now
         ? dutyPlacementError(club, member.id, shift) : "Bạn chưa thể đăng ký trực vào ngày này") : undefined;
       return { shift, booked, available: canChoose && !issue, issue,
         status: shift.cancelled ? "Đã hủy" : booked ? "Bạn đã đăng ký" : own ? "Bạn được phân"
-          : full ? "Đã có người" : open ? "Còn trống" : "Chưa phân công" };
+          : full ? "Đã có người" : !isUpcomingShift(shift, now) ? "Đã bắt đầu" : open ? "Còn trống" : "Chưa phân công" };
     });
   const selected = choices.find(choice => choice.shift.id === selectedId && choice.available);
 

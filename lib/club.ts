@@ -232,7 +232,7 @@ export type Club = {
   days: number[];
   peoplePerShift?: number;
   availabilityVersion: string;
-  dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number }>;
+  dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number; reopenedAt?: number }>;
   dutySwapRequests?: DutySwapRequest[];
   deletedWeeks?: string[];
   deletedDutyDates?: string[];

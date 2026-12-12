@@ -28,6 +28,44 @@ function fixture(){
 
 const eventData=(id="event-test-1",points=6,startDate=today(),endDate=today())=>({id,name:"Ngày hội C2",points,startDate,endDate});
 
+test("Batch point entry validates every monthly total before saving and supports retry without duplicate edits", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:00:00+07:00") });
+  const club = fixture();
+  const [, first, second] = club.members;
+  const month = "2026-12";
+  const scope = "tt";
+  applyAction(club, admin, "saveMonthlyPoints", { memberId: first.id, month, scope, mode: "add", points: 1,
+    reason: "Tổng cũ", expectedRevision: "[]", operationId: "monthly-before-batch" });
+  const rows = [first, second].map((member, index) => ({ memberId: member.id, amount: index + 1.25,
+    reason: `Tổng mới ${index + 1}`, expectedRevision: monthlyPointsFor(club, member.id, month, "add", scope).revision }));
+  const batch = { month, scope, mode: "add", operationId: "monthly-batch-test", rows };
+  const before = structuredClone(club);
+  assert.throws(() => applyAction(club, user, "saveMonthlyPointsBatch", batch), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", { ...batch,
+    rows: [rows[0], { ...rows[1], expectedRevision: "stale" }] }), /Other · Điểm tháng vừa thay đổi/);
+  assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", { ...batch, rows: [rows[0], rows[0]] }), /bị lặp/);
+  assert.deepEqual(club, before);
+
+  applyAction(club, admin, "saveMonthlyPointsBatch", batch);
+  applyAction(club, admin, "saveMonthlyPointsBatch", batch);
+  assert.equal(club.manualActivities?.length, 2);
+  assert.equal(monthlyPointsFor(club, first.id, month, "add", scope).statement?.monthlyPointEdits?.length, 2);
+  assert.equal(monthlyPointsFor(club, second.id, month, "add", scope).statement?.monthlyPointEdits?.length, 1);
+  assert.equal(scoreFor(club, first.id, month).committeePoints?.tt, 1.25);
+  assert.equal(scoreFor(club, second.id, month).committeePoints?.tt, 2.25);
+  assert.ok(scoreDetails(club, second, { month }).lines.some(line => line.reason === "Tổng mới 2" && line.date === "2026-12-12"));
+
+  applyAction(club, admin, "saveMonthlyPointsBatch", { ...batch, mode: "deduct", scope: "", operationId: "batch-common-deduction",
+    rows: rows.map(row => ({ ...row, amount: 0.5, expectedRevision: "[]" })) });
+  assert.equal(scoreFor(club, first.id, month).activityPoints.deduction, -0.5);
+  assert.equal(scoreFor(club, second.id, month).activityPoints.deduction, -0.5);
+  applyAction(club, admin, "saveMonthlyPointsBatch", { ...batch, scope: "initiative", operationId: "batch-count-initiative",
+    rows: rows.map(row => ({ ...row, amount: 2, reason: "", expectedRevision: "[]" })) });
+  assert.equal(monthlyPointsFor(club, second.id, month, "add", "initiative").quantity, 2);
+  t.mock.timers.setTime(Date.parse("2027-01-15T00:00:01+07:00"));
+  assert.throws(() => applyAction(club, admin, "saveMonthlyPointsBatch", batch), /đã khóa/);
+});
+
 test("Editing a common monthly total replaces dated entries while keeping the month and latest edit date", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T10:15:00+07:00") });
   const club = fixture();

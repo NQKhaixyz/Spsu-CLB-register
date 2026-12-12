@@ -1,6 +1,6 @@
 import { canAssignDutyMember, dateLabel, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
-import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, isDutySignupDraft } from "./duty-scheduling";
+import { dutySignupClosed, dutySignupOpensAt, dutySignupWindowOpen, isDutySignupDraft } from "./duty-scheduling";
 import { dutyShiftLabel, dutyShiftsOverlap, monthlyDutyLimit } from "./duty-slots";
 import { appendActivityNotices } from "./workspace-notifications";
 
@@ -42,8 +42,8 @@ function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
   if (!isDutySignupDraft(schedule, shift)) return "Kíp này đã đóng đăng ký.";
   const at = now.getTime();
-  if (at < dutySignupOpensAt(week)) return "Tuần này chưa mở đăng ký kíp trực.";
-  if (at >= dutyAutofillAt(week)) return "Đã hết hạn đăng ký kíp trực của tuần này.";
+  if (!dutySignupWindowOpen(week, at)) return at < dutySignupOpensAt(week) ? "Tuần này chưa mở đăng ký kíp trực."
+    : "Đã hết hạn đăng ký kíp trực của tuần này.";
 }
 
 export function canRegisterForDuty(club: Club, schedule: Schedule, shift: Shift, now = new Date()) {

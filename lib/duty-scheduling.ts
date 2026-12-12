@@ -2,12 +2,24 @@ import { addDays, createDutyShiftSlots, fillDutyShifts, isDutyReportShift, isUpc
   type Club, type Schedule, type Shift } from "./club";
 import { dutyAutofillTime, dutyRegistrationStart } from "./duty-slots";
 
+const publicationSignupWeeks = ["2026-12-14", "2026-12-21"];
+const publicationSignupStartsAt = Date.parse("2026-12-12T00:00:00+07:00");
+
 export function dutyAutofillAt(week: string) {
   return Date.parse(`${addDays(week, -4)}T${dutyAutofillTime}:00+07:00`);
 }
 
 export function dutySignupOpensAt(week: string) {
   return dutyAutofillAt(addDays(week, -7));
+}
+
+export function dutySignupUntilPublished(week: string, at: number) {
+  return at >= publicationSignupStartsAt && publicationSignupWeeks.includes(week);
+}
+
+export function dutySignupWindowOpen(week: string, at: number) {
+  return dutySignupUntilPublished(week, at) ? today(new Date(at)) <= addDays(week, 6)
+    : at >= dutySignupOpensAt(week) && at < dutyAutofillAt(week);
 }
 
 export function isDutySignupDraft(schedule: Schedule, shift: Shift) {
@@ -56,11 +68,43 @@ export function dutyRegistrationWeek(at: number) {
   return addDays(dutyAllocationWeek(at), 7);
 }
 
+export function openDutySignupWeeks(club: Club, at: number) {
+  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at)])].filter(week =>
+    week >= dutyRegistrationStart && !club.deletedWeeks?.includes(week) && dutySignupWindowOpen(week, at) && !dutySignupClosed(club, week),
+  ).sort();
+}
+
+function reopenAutofilledDutyWeek(club: Club, week: string, now: Date) {
+  const receipt = club.dutySignupWeeks?.[week];
+  if (receipt?.autoFilledAt === undefined || receipt.reopenedAt !== undefined || dutySignupClosed(club, week)) return false;
+
+  let released = 0;
+  for (const schedule of club.schedules) {
+    for (const shift of schedule.shifts) {
+      if (weekId(shift.date) !== week || !isDutySignupDraft(schedule, shift) || shift.cancelled || shift.wasPublished || !isUpcomingShift(shift, now)) continue;
+      const kept = shift.assignments.filter(assignment => assignment.manual || assignment.selfRegistered || assignment.originalId ||
+        assignment.result !== "unverified" || assignment.late || assignment.lateSetByAdmin || assignment.note ||
+        assignment.firstEvidenceSubmittedAt !== undefined || assignment.recap || assignment.missedDutySubmissions);
+      released += shift.assignments.length - kept.length;
+      shift.assignments = kept;
+    }
+  }
+  receipt.reopenedAt = now.getTime();
+  if (released) club.logs = [{ at: now.toISOString(), actor: "Hệ thống", text: `Mở đăng ký lại ${released} kíp tự phân trong bản nháp tuần ${week}` },
+    ...club.logs].slice(0, 2000);
+  return true;
+}
+
 export function settleDutySchedule(club: Club, at = Date.now()) {
   const now = new Date(at);
   const dueWeek = dutyAllocationWeek(at);
   let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7));
-  if (dueWeek < dutyRegistrationStart || club.deletedWeeks?.includes(dueWeek)) return changed;
+  for (const week of publicationSignupWeeks) {
+    if (!dutySignupUntilPublished(week, at) || !dutySignupWindowOpen(week, at) || club.deletedWeeks?.includes(week)) continue;
+    changed = prepareDutySignupWeek(club, week) || changed;
+    changed = reopenAutofilledDutyWeek(club, week, now) || changed;
+  }
+  if (dueWeek < dutyRegistrationStart || club.deletedWeeks?.includes(dueWeek) || dutySignupUntilPublished(dueWeek, at)) return changed;
   changed = prepareDutySignupWeek(club, dueWeek) || changed;
   const receipt = club.dutySignupWeeks?.[dueWeek];
   if (!receipt || receipt.autoFilledAt !== undefined) return changed;

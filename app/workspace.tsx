@@ -23,6 +23,7 @@ import { InterfaceThemeSettings } from "./interface-theme-settings";
 import { AvatarEditor } from "./avatar-editor";
 import { MemberMonthlyScoreboard, Scoreboard, ScorePageHeader, type ScoreScope } from "./scoreboard";
 import MonthlyScoreImport from "./monthly-score-import";
+import MonthlyPointBatch from "./monthly-point-batch";
 import { ScoreInput } from "./score-input";
 import { TimeInput } from "./time-input";
 import SemesterScoreboard, { MemberSemesterScoreboard } from "./semester-scoreboard";
@@ -36,7 +37,7 @@ import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
 import { canRegisterForDuty, canSwapDutyAssignment, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
-import { dutyAutofillAt, dutyRegistrationWeek, dutySignupClosed, dutySignupOpensAt } from "../lib/duty-scheduling";
+import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, dutySignupUntilPublished, dutySignupWindowOpen, openDutySignupWeeks } from "../lib/duty-scheduling";
 import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel, monthlyDutyLimit } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings from "./duty-time-settings";
@@ -1867,15 +1868,17 @@ export default function Workspace() {
     const now = new Date();
     const at = now.getTime();
     const thisDutyWeek = weekId(today(now));
-    const signupWeek = dutyRegistrationWeek(at);
     const dutyWeekEnd = addDays(dutyWeek, 6);
     const canEditDutyResults = canChangeScoreThrough(dutyWeekEnd);
     const registrationWeek = dutyWeek >= dutyRegistrationStart;
     const published = dutySignupClosed(club, dutyWeek);
     const opensAt = dutySignupOpensAt(dutyWeek);
     const closesAt = dutyAutofillAt(dutyWeek);
+    const untilPublished = dutySignupUntilPublished(dutyWeek, at);
+    const signupWindow = dutySignupWindowOpen(dutyWeek, at);
     const signupTime = (timestamp: number) => `${dutyAutofillTime} thứ Năm ${dateLabel(today(new Date(timestamp)))}`;
     const registrationMessage = published ? "Lịch đã công bố. Thành viên có thể đổi kíp khi cả hai kíp chưa bắt đầu."
+      : untilPublished ? (signupWindow ? "Tự chọn kíp còn trống đến khi BĐH công bố lịch." : "Đã qua tuần trực. Xem các kíp trong bản nháp.")
       : at < opensAt ? `Mở đăng ký lúc ${signupTime(opensAt)}.`
       : at >= closesAt ? `Đã hết hạn đăng ký lúc ${signupTime(closesAt)}. Xem các kíp trong bản nháp.`
       : `Đăng ký từ ${signupTime(opensAt)} đến ${signupTime(closesAt)}. Hệ thống lấp kíp trống trong bản nháp khi hết hạn.`;
@@ -1886,9 +1889,8 @@ export default function Workspace() {
       const number = savedWeekNumbers.get(start) ?? academicWeekForClub(club, start);
       return `${prefix} ${number >= 1 && number <= 53 ? number : dateLabel(start)}`;
     };
-    const canOpenSignup = !isAdmin && !!me?.active && signupWeek >= dutyRegistrationStart &&
-      !club.deletedWeeks?.includes(signupWeek) && !dutySignupClosed(club, signupWeek);
-    const canBookThisWeek = canOpenSignup && dutyWeek === signupWeek;
+    const signupWeeks = !isAdmin && me?.active ? openDutySignupWeeks(club, at) : [];
+    const canBookThisWeek = signupWeeks.includes(dutyWeek);
     function openDutySignup(week: string) {
       setDutyWeek(week);
       setDutySignupOpen(true);
@@ -1970,9 +1972,9 @@ export default function Workspace() {
                 onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
                 Xếp kíp nháp
               </Button>}
-              {canOpenSignup && <Button aria-haspopup="dialog" onClick={() => openDutySignup(signupWeek)}>
-                Đăng ký {numberedWeek(signupWeek)}
-              </Button>}
+              {signupWeeks.map((week, index) => <Button key={week} aria-haspopup="dialog"
+                variant={week === dutyWeek || !canBookThisWeek && index === 0 ? "primary" : "secondary"}
+                onClick={() => openDutySignup(week)}>Đăng ký {numberedWeek(week)}</Button>)}
             </div>
           </div>
           {isAdmin && <p className="activity-action-hint">
@@ -1982,7 +1984,7 @@ export default function Workspace() {
           </p>}
           {registrationWeek && <div className="activity-meta">
             <p className="activity-action-hint">{registrationMessage}</p>
-            {!isAdmin && !published && at >= closesAt && entries.length > 0 &&
+            {!isAdmin && !published && !signupWindow && at >= closesAt && entries.length > 0 &&
               <LinkButton onClick={() => openDutySignup(dutyWeek)}>Xem kíp {numberedWeek(dutyWeek)}</LinkButton>}
           </div>}
           {registrationWeek && !isAdmin && <p className="activity-action-hint">
@@ -1991,7 +1993,8 @@ export default function Workspace() {
         </section>
         {!isAdmin && dutySignupOpen && <DutySignup key={dutyWeek} club={club} member={me!} week={dutyWeek}
           title={`${canBookThisWeek ? "Đăng ký" : "Xem kíp"} ${numberedWeek(dutyWeek)}`}
-          description={`${weekLabel(dutyWeek)} · ${canBookThisWeek ? `Đến ${signupTime(closesAt)}` : published ? "Đã công bố" : "Đã đóng đăng ký"}`}
+          description={`${weekLabel(dutyWeek)} · ${canBookThisWeek ? (untilPublished ? "Đến khi BĐH công bố" : `Đến ${signupTime(closesAt)}`)
+            : published ? "Đã công bố" : "Đã đóng đăng ký"}`}
           now={now} busy={busy} readOnly={!canBookThisWeek} onClose={() => setDutySignupOpen(false)}
           onBook={async (shiftId, release, onError) => {
             const success = await act(release ? "releaseDutyShift" : "claimDutyShift", { shiftId },
@@ -2865,6 +2868,12 @@ export default function Workspace() {
             {monthSelect}
             <Button variant="secondary" onClick={() => openPointEntry("add")}>{pointEntryLabels.add}</Button>
             <Button variant="danger" onClick={() => openPointEntry("deduct")}>{pointEntryLabels.deduct}</Button>
+            {canChangeMonthlyScore(month, currentDay) && <MonthlyPointBatch key={`batch-${month}`} club={club} month={month} roster={participants} busy={busy}
+              onSave={async (batch, onError) => {
+                const saved = await act("saveMonthlyPointsBatch", batch, `Đã lưu điểm cho ${batch.rows.length} thành viên`, false, onError);
+                if (!saved) void load();
+                return saved;
+              }} />}
             {canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
               onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
             <Button disabled={busy} onClick={exportReport}>

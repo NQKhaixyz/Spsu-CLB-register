@@ -626,9 +626,11 @@ export function editableManualActivities(
     !row.monthlyPointEdits && !row.individual && !locked.has(sharingSourceKey("manual", row.id)));
 }
 
-type MonthlyPointMode = "add" | "deduct";
+export type MonthlyPointMode = "add" | "deduct";
 type RatedPointScope = RatedActivityKind | `criterion:${string}`;
 export type MonthlyPointScope = CommitteeKind | RatedPointScope | "personal" | "";
+export type MonthlyPointBatchRow = { memberId: string; amount: number; reason: string; expectedRevision: string };
+export const monthlyPointBatchLimit = 500;
 export const criterionPointScope = (id: string) => `criterion:${id}` as const;
 const pointScopeCriterionId = (value: unknown) =>
   typeof value === "string" && value.startsWith("criterion:") ? value.slice("criterion:".length) : undefined;
@@ -939,6 +941,39 @@ function saveMonthlyPoints(club: Club, me: Member, data: Record<string, unknown>
   return true;
 }
 
+function saveMonthlyPointsBatch(club: Club, me: Member, data: Record<string, unknown>, log: (message: string) => void) {
+  const { month, mode, scope, operationId, rows } = data;
+  requireEditablePointsMonth(month);
+  requireValue(mode === "add" || mode === "deduct", "Chọn cộng hoặc trừ điểm.");
+  requireValue(Array.isArray(rows) && rows.length > 0 && rows.length <= monthlyPointBatchLimit,
+    `Chọn từ 1 đến ${monthlyPointBatchLimit} thành viên để nhập điểm.`);
+  const countBased = mode === "add" && isRatedPointScope(scope);
+  const memberIds = new Set<string>();
+  const names = new Map(club.members.map(member => [member.id, member.name]));
+  const notes: string[] = [];
+  const draft: Club = { ...club, ...(mode === "add"
+    ? { manualActivities: club.manualActivities?.map(row => ({ ...row })) }
+    : { pointDeductions: club.pointDeductions?.map(row => ({ ...row })) }) };
+  for (const [index, row] of rows.entries()) {
+    requireValue(row && typeof row === "object" && typeof row.memberId === "string" && !memberIds.has(row.memberId),
+      `Thành viên ở dòng ${index + 1} không hợp lệ hoặc bị lặp.`);
+    requireValue(typeof row.amount === "number" && typeof row.reason === "string" && row.reason.length <= 500 && typeof row.expectedRevision === "string",
+      `Dữ liệu điểm ở dòng ${index + 1} không hợp lệ.`);
+    memberIds.add(row.memberId);
+    try {
+      saveMonthlyPoints(draft, me, { month, mode, scope, operationId, memberId: row.memberId,
+        expectedRevision: row.expectedRevision, reason: row.reason, ...(countBased ? { quantity: row.amount } : { points: row.amount }) },
+      message => notes.push(message));
+    } catch (error) {
+      throw new Error(`${names.get(row.memberId) ?? `Dòng ${index + 1}`} · ${error instanceof Error ? error.message : "Dữ liệu điểm không hợp lệ."}`);
+    }
+  }
+  if (mode === "add") club.manualActivities = draft.manualActivities;
+  else club.pointDeductions = draft.pointDeductions;
+  notes.forEach(log);
+  return true;
+}
+
 function newEventRegistration(event: ClubEvent, memberId: string, submittedAt: string, registeredByMember: boolean, id = uid()): ActivityRegistration {
   return { id, eventId: event.id, memberId, week: weekId(event.endDate), date: event.endDate,
     kind: "event", quantity: 1, note: "", status: "pending", submittedAt, registeredByMember };
@@ -1189,7 +1224,7 @@ function configureScoreCriterion(
 }
 
 export function applyActivityAction(club: Club, me: Member, action: string, data: Record<string, unknown>, log: (message: string) => void): boolean {
-  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "saveMonthlyCommonPoints", "saveMonthlyPoints", "addPoints", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
+  if (!["createEvent", "editEvent", "cancelEvent", "restoreEvent", "registerEvent", "addEventParticipant", "declineEventParticipant", "saveEventContribution", "saveEventRounds", "setEventAttendanceDetails", "registerActivity", "withdrawActivity", "reviewActivity", "saveManualActivity", "saveMonthlyCommonPoints", "saveMonthlyPoints", "saveMonthlyPointsBatch", "addPoints", "recordSignedPoints", "deductPoints", "cancelPointDeduction", "addScoreCriterion", "retireScoreCriterion"].includes(action)) return false;
   requireValue(me.active, "Tài khoản đã ngừng hoạt động.");
   if (action === "addScoreCriterion" || action === "retireScoreCriterion") {
     configureScoreCriterion(club, me, action, data, log);
@@ -1360,6 +1395,7 @@ export function applyActivityAction(club: Club, me: Member, action: string, data
     return true;
   }
   requireValue(me.role === "admin", "Chỉ BĐH được xác nhận hoặc nhập điểm hoạt động.");
+  if (action === "saveMonthlyPointsBatch") return saveMonthlyPointsBatch(club, me, data, log);
   if (action === "saveMonthlyPoints") return saveMonthlyPoints(club, me, data, log);
   if (action === "saveMonthlyCommonPoints") return saveMonthlyPoints(club, me, { ...data, scope: "" }, log);
   if (action === "addPoints" || action === "recordSignedPoints") {

@@ -7,7 +7,7 @@ import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { readState, synchronize } from "../lib/store";
-import { dutyAllocationWeek, dutyAutofillAt, dutyRegistrationWeek } from "../lib/duty-scheduling";
+import { dutyAllocationWeek, dutyAutofillAt, dutyRegistrationWeek, dutySignupUntilPublished, openDutySignupWeeks } from "../lib/duty-scheduling";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
 import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
@@ -66,7 +66,9 @@ const worker = {
           const week = dutyAllocationWeek(now);
           const nextWeek = dutyRegistrationWeek(now);
           return Response.json({ ok: true, week, autoFilledAt: club.dutySignupWeeks?.[week]?.autoFilledAt ?? null,
-            nextWeek, nextDeadline: new Date(dutyAutofillAt(nextWeek)).toISOString() }, { headers: { "Cache-Control": "no-store" } });
+            nextWeek, nextDeadline: dutySignupUntilPublished(nextWeek, now) ? null : new Date(dutyAutofillAt(nextWeek)).toISOString(),
+            signupWeeks: openDutySignupWeeks(club, now).map(week => ({ week, untilPublished: dutySignupUntilPublished(week, now),
+              reopenedAt: club.dutySignupWeeks?.[week]?.reopenedAt ?? null })) }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {
           console.error("worker:duty-autofill", error);
           return Response.json({ ok: false }, { status: 503, headers: { "Cache-Control": "no-store" } });
