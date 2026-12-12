@@ -314,9 +314,9 @@ test("Same-day signup applies multiple choices together and a newly occupied slo
 });
 
 test("A deliberate draft reset clears self-bookings and assigned seats with a matching preview", t => {
-  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T22:00:00+07:00") });
   const { club, members: [alfa, beta], claim } = fixture();
-  prepareDutySignupWeek(club, week);
+  settleDutySchedule(club);
   const reserved = shiftAt(club, week + "-ca1"), manual = shiftAt(club, week + "-ca2"), recorded = shiftAt(club, week + "-ca3");
   reserved.wasPublished = true;
   claim(alfa, reserved);
