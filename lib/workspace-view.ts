@@ -142,12 +142,12 @@ export function workspaceView(
     club.schedules = club.schedules.map(({ pendingDutyWeek, ...s }) => ({
       ...s,
       shifts: s.shifts.filter(t => isShiftPublished(s, t) ||
-        (!!me?.active && isDutySignupDraft(s, t) && now >= dutySignupOpensAt(weekId(t.date)))).map((t) => {
+        (!!me?.active && isDutySignupDraft(club, s, t) && now >= dutySignupOpensAt(weekId(t.date)))).map((t) => {
         const { cancellationSnapshot, ...safeShift } = t;
         return { ...safeShift, location: dutyLocationFor(club, t),
           assignments: t.assignments.map(a => a.memberId === me?.id ? a : {
             memberId: a.memberId, result: "unverified" as const,
-            ...(isDutySignupDraft(s, t) && a.selfRegistered ? { selfRegistered: true as const } : {}),
+            ...(isDutySignupDraft(club, s, t) && a.selfRegistered ? { selfRegistered: true as const } : {}),
           }) };
       }),
     })).filter(s => s.shifts.length);

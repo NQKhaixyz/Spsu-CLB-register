@@ -40,14 +40,14 @@ function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date
   if (shift.cancelled || !isUpcomingShift(shift, now)) return "Kíp trực đã hủy hoặc đã bắt đầu.";
   const week = weekId(shift.date);
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
-  if (!isDutySignupDraft(schedule, shift)) return "Kíp này đã đóng đăng ký.";
+  if (!isDutySignupDraft(club, schedule, shift)) return "Kíp này đã đóng đăng ký.";
   const at = now.getTime();
   if (!dutySignupWindowOpen(week, at)) return at < dutySignupOpensAt(week) ? "Tuần này chưa mở đăng ký kíp trực."
     : "Đã hết hạn đăng ký kíp trực của tuần này.";
 }
 
 export function canRegisterForDuty(club: Club, schedule: Schedule, shift: Shift, now = new Date()) {
-  return isDutySignupDraft(schedule, shift) && !dutySignupError(club, schedule, shift, now);
+  return isDutySignupDraft(club, schedule, shift) && !dutySignupError(club, schedule, shift, now);
 }
 
 export function canSwapDutyAssignment(schedule: Schedule, shift: Shift, assignment: Assignment, now = new Date()) {

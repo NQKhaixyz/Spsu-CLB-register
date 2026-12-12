@@ -2119,7 +2119,7 @@ export default function Workspace() {
                 </div>
                 <div className="calendar-grid">
                   {Array.from({ length: 7 }, (_, i) => addDays(dutyWeek, i)).map((date) => {
-                    const shifts = entries.filter(({ shift }) => shift.date === date);
+                    const shifts = entries.filter(({ shift }) => shift.date === date).sort((a, b) => (a.shift.slot ?? 0) - (b.shift.slot ?? 0));
                     return (
                       <div
                         key={date}

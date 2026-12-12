@@ -192,3 +192,36 @@ test("Weeks 16 and 17 accept self-selection until publication without rerunning 
   applyAction(club, owner, "publish", { week: followingWeek });
   assert.throws(() => applyAction(club, gamma, "releaseDutyShift", { shiftId: nextSlot.id }), /đã công bố/);
 });
+
+test("A withdrawn two-shift draft is split into four slots without losing assignments or reopening a published week", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:30:00+07:00") });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  const morning: Shift = { id: week + "-am", date: week, period: "am", startTime: "08:00", endTime: "11:30",
+    capacity: 1, draft: true, wasPublished: true, assignments: [{ memberId: alfa.memberId, result: "unverified", note: "Giữ người phụ trách" }] };
+  const afternoon: Shift = { id: week + "-pm", date: week, period: "pm", startTime: "14:00", endTime: "17:30",
+    capacity: 1, draft: true, wasPublished: true, assignments: [{ memberId: beta.memberId, result: "unverified" }] };
+  club.schedules.push({ month: "2026-12", published: true, shifts: [morning, afternoon] });
+  club.dutySignupWeeks = { [week]: { published: true, autoFilledAt: dutyAutofillAt(week) } };
+
+  assert.equal(settleDutySchedule(club), true);
+  assert.deepEqual(openDutySignupWeeks(club, Date.now()), [week, "2026-12-21"]);
+  assert.equal(morning.slot, 1);
+  assert.equal(afternoon.slot, 3);
+  assert.equal(morning.assignments[0].memberId, alfa.memberId);
+  assert.equal(morning.assignments[0].note, "Giữ người phụ trách");
+  assert.equal(afternoon.assignments[0].memberId, beta.memberId);
+  const view = workspaceView(club, gamma, 1);
+  const visible = view.club.schedules.flatMap(schedule => schedule.shifts.filter(shift => shift.date === week))
+    .sort((a, b) => a.slot! - b.slot!);
+  assert.deepEqual(visible.map(shift => [shift.id, shift.startTime, shift.endTime]), [
+    [week + "-am", "08:00", "09:45"], [week + "-ca2", "09:45", "11:30"],
+    [week + "-pm", "14:00", "15:45"], [week + "-ca4", "15:45", "17:30"],
+  ]);
+  claim(gamma, shiftAt(club, week + "-ca4"));
+  assert.equal(settleDutySchedule(club), false);
+  applyAction(club, owner, "publish", { week });
+  applyAction(club, owner, "withdrawDutyWeek", { week });
+  assert.equal(settleDutySchedule(club), false);
+  assert.throws(() => claim(beta, shiftAt(club, week + "-ca2")), /đã công bố/);
+  assert.equal(shiftAt(club, week + "-ca4").assignments[0].memberId, gamma.memberId);
+});
