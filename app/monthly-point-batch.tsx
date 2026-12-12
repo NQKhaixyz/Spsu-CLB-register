@@ -164,12 +164,12 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
                   <SelectLabel>Điểm chung</SelectLabel>
                   {rated.map(kind => <SelectItem key={kind} value={kind}>{activityLabels[kind]}</SelectItem>)}
                   {criteria.map(item => <SelectItem key={item.id} value={criterionPointScope(item.id)}>{item.name}</SelectItem>)}
-                </SelectGroup> : <SelectItem value="general">Điểm chung</SelectItem>}
+                </SelectGroup> : <SelectItem className="point-scope-section" value="general">Điểm chung</SelectItem>}
                 <SelectGroup>
                   <SelectLabel>Điểm theo ban</SelectLabel>
                   {committeeKinds.map(kind => <SelectItem key={kind} value={kind}>{committeeLabels[kind]}</SelectItem>)}
                 </SelectGroup>
-                <SelectItem value="personal">{activityLabels.special}</SelectItem>
+                <SelectItem className="point-scope-section" value="personal">{activityLabels.special}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -192,7 +192,7 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
         </label>}
         <ul className="monthly-point-batch-list" aria-label="Thành viên nhập điểm">
           {filtered.map(member => {
-            const { saved, entry, previous, value, reason } = pointFields(member);
+            const { saved, entry, value, reason } = pointFields(member);
             const entryLabel = `Tổng ${unit} · ${member.name}`;
             const inputHint = `Tổng ${unit}`;
             const editValue = (next: string) => changeEntry(member.id, { value: next, selected: true, expectedRevision: saved.revision });
@@ -200,7 +200,7 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
               <label className="monthly-batch-checkbox">
                 <input type="checkbox" checked={!!entry?.selected} onChange={event => changeEntry(member.id, { selected: event.currentTarget.checked })} />
                 <span><MemberName as="strong" memberId={member.id} name={member.name} />
-                  <small>{member.studentId} · Hiện tại {formatScore(previous)} {unit}</small>
+                  <small>{member.studentId}</small>
                 </span>
               </label>
               <div className="monthly-point-batch-entry">

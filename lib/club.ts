@@ -19,7 +19,7 @@ import type { MeetingColumn } from "./meeting-columns";
 import type { ScoreColumnPeriod } from "./score-columns";
 import type { MemberPosition } from "./member-positions";
 import type { HustAcademicUnit } from "./hust-academic-units";
-import { dutyRegistrationStart, dutyShiftsOverlap, dutySlots, monthlyDutyLimit, type DutySlot } from "./duty-slots";
+import { dutyRegistrationStart, dutyShiftsOverlap, dutySlots, type DutySlot } from "./duty-slots";
 import type { DutySwapRequest } from "./duty-registration";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
@@ -877,9 +877,8 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
   const canFill = (member: Member, shift: Shift) =>
     canAssignDutyMember(member, shift.date) && availableFor(member, shift.date, shift.period, shift).available &&
     !shift.assignments.some(a => a.memberId === member.id) &&
-    (shift.date < dutyRegistrationStart || ((counts.get(member.id) ?? 0) < monthlyDutyLimit &&
-      !allShifts.some(other => other !== shift && !other.cancelled && dutyShiftsOverlap(other, shift) &&
-        other.assignments.some(a => a.memberId === member.id && a.result !== "cancelled"))));
+    (shift.date < dutyRegistrationStart || !allShifts.some(other => other !== shift && !other.cancelled && dutyShiftsOverlap(other, shift) &&
+      other.assignments.some(a => a.memberId === member.id && a.result !== "cancelled")));
   const available = (shift: Shift) => members.filter(member => canFill(member, shift));
   const sorted = [...shifts].sort(
     (a, b) =>

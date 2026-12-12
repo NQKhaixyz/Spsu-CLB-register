@@ -33,14 +33,14 @@ import Login from "./login";
 import MusicPlayer from "./music-player";
 import AvailabilityPage from "./availability";
 import DutyRegister from "./duty-register";
-import DutySignup from "./duty-signup";
+import DutySignup, { type DutySignupFocus } from "./duty-signup";
 import { dutyDraftResetPreview } from "../lib/duty-draft-clearance";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
 import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
 import { canRegisterForDuty, canSwapDutyAssignment, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
 import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, dutySignupUntilPublished, dutySignupWindowOpen, openDutySignupWeeks } from "../lib/duty-scheduling";
-import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel, monthlyDutyLimit } from "../lib/duty-slots";
+import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings, { DutySlotTimeSettings } from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
@@ -288,7 +288,7 @@ export default function Workspace() {
   const [selectedWeek, setSelectedWeek] = useState(weekId);
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
-  const [dutySignupOpen, setDutySignupOpen] = useState(false);
+  const [dutySignup, setDutySignup] = useState<{ initialChoice?: DutySignupFocus }>();
   const [dutySettings, setDutySettings] = useState<"location" | "time">();
   const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
@@ -1895,9 +1895,9 @@ export default function Workspace() {
     };
     const signupWeeks = !isAdmin && me?.active ? openDutySignupWeeks(club, at) : [];
     const canBookThisWeek = signupWeeks.includes(dutyWeek);
-    function openDutySignup(week: string) {
+    function openDutySignup(week: string, initialChoice?: DutySignupFocus) {
       setDutyWeek(week);
-      setDutySignupOpen(true);
+      setDutySignup({ initialChoice });
       void load();
     }
     const weeks = [...new Set([
@@ -1978,9 +1978,21 @@ export default function Workspace() {
                 </select>
                 <Button variant="secondary" aria-label="Tuần trực sau" onClick={() => setDutyWeek(addDays(dutyWeek, 7))}><ChevronRight size={16} /></Button>
               </div>
-              {isAdmin && <Button disabled={busy || !canPlan}
-                onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
-                {registrationWeek || !visibleShifts.length ? "Xếp lịch nháp" : "Xếp lại kíp nháp"}
+              {isAdmin && draftEntries.length > 0 && <Button disabled={busy || !canPublish} aria-haspopup="dialog"
+                onClick={() => setModal({
+                  title: "Công bố tuần trực",
+                  description: weekLabel(dutyWeek),
+                  content: <>
+                    {publishShortage > 0 && <p className="dialog-copy">Lịch tuần này còn thiếu {publishShortage} lượt phân công</p>}
+                    <div className="form-footer">
+                      <Button variant="secondary" onClick={closeModal}>Kiểm tra lại</Button>
+                      <Button disabled={busy} onClick={() => act("publish", { week: dutyWeek }, "Đã công bố tuần trực")}>
+                        <CheckCheck size={16} /> Công bố tuần
+                      </Button>
+                    </div>
+                  </>,
+                })}>
+                Công bố tuần <ArrowRight size={16} />
               </Button>}
               {signupWeeks.map((week, index) => <Button key={week} aria-haspopup="dialog"
                 variant={week === dutyWeek || !canBookThisWeek && index === 0 ? "primary" : "secondary"}
@@ -2000,11 +2012,15 @@ export default function Workspace() {
                   <LinkButton onClick={() => openDutySignup(dutyWeek)}>Xem kíp {numberedWeek(dutyWeek)}</LinkButton>}
               </div>}
               {registrationWeek && !isAdmin && <p className="activity-action-hint">
-                {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)}/${monthlyDutyLimit} kíp`).join(" · ")}
+                {dutyMonths.map(month => `${monthLabel(month)} · ${monthlyDutyCount(club, me!.id, month)} kíp`).join(" · ")}
               </p>}
             </div>
-            {isAdmin && (draftReset || publishedCount > 0 || draftEntries.length > 0) &&
+            {isAdmin &&
               <div className="activity-primary-actions duty-publication-actions" role="group" aria-label="Quản lý lịch trực">
+                <Button disabled={busy || !canPlan} aria-haspopup="dialog"
+                  onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
+                  {registrationWeek || !visibleShifts.length ? "Xếp lịch nháp" : "Xếp lại kíp nháp"}
+                </Button>
                 {draftReset && <Button variant="secondary" disabled={busy || draftReset.count === 0} onClick={() => {
                   const data = { week: dutyWeek, expected: draftReset.expected, operationId: uid() };
                   setModal({ title: "Xóa phân công nháp", description: weekLabel(dutyWeek), content: <>
@@ -2044,45 +2060,14 @@ export default function Workspace() {
                     <XCircle size={16} /> Hủy công bố tuần
                   </Button>
                 )}
-                {draftEntries.length > 0 && (
-                  <Button
-                    disabled={busy || !canPublish}
-                    onClick={() =>
-                      setModal({
-                        title: "Công bố tuần trực",
-                        description: weekLabel(dutyWeek),
-                        content: (
-                          <>
-                            {publishShortage > 0 && <p className="dialog-copy">Lịch tuần này còn thiếu {publishShortage} lượt phân công</p>}
-                            <div className="form-footer">
-                              <Button variant="secondary" onClick={closeModal}>
-                                Kiểm tra lại
-                              </Button>
-                              <Button
-                                disabled={busy}
-                                onClick={() =>
-                                  act("publish", { week: dutyWeek }, "Đã công bố tuần trực")
-                                }
-                              >
-                                <CheckCheck size={16} /> Công bố tuần
-                              </Button>
-                            </div>
-                          </>
-                        ),
-                      })
-                    }
-                  >
-                    Công bố tuần <ArrowRight size={16} />
-                  </Button>
-                )}
               </div>}
           </div>}
         </section>
-        {!isAdmin && dutySignupOpen && <DutySignup key={dutyWeek} club={club} member={me!} week={dutyWeek}
+        {!isAdmin && dutySignup && <DutySignup key={dutyWeek} club={club} member={me!} week={dutyWeek} initialChoice={dutySignup.initialChoice}
           title={`${canBookThisWeek ? "Đăng ký" : "Xem kíp"} ${numberedWeek(dutyWeek)}`}
           description={`${weekLabel(dutyWeek)} · ${canBookThisWeek ? (untilPublished ? "Đến khi BĐH công bố" : `Đến ${signupTime(closesAt)}`)
             : published ? "Đã công bố" : "Đã đóng đăng ký"}`}
-          now={now} busy={busy} readOnly={!canBookThisWeek} onClose={() => setDutySignupOpen(false)}
+          now={now} busy={busy} readOnly={!canBookThisWeek} onClose={() => setDutySignup(undefined)}
           onBook={async (choices, onError) => {
             const success = await act("saveDutySignup", { choices }, "Đã cập nhật đăng ký kíp trực", false, onError);
             if (!success) void load();
@@ -2424,9 +2409,11 @@ export default function Workspace() {
                                     {signup && <div className="duty-signup-action">
                                       {signupError && <p className="hint">{signupError}</p>}
                                       <Button variant={myBooking ? "secondary" : "primary"} disabled={busy || !!signupError}
-                                        onClick={() => act(myBooking ? "releaseDutyShift" : "claimDutyShift", { shiftId: shift.id },
-                                          myBooking ? "Đã bỏ đăng ký" : "Đã đăng ký kíp trực")}>
-                                        {myBooking ? "Bỏ đăng ký" : "Đăng ký kíp này"}
+                                        onClick={() => {
+                                          closeModal();
+                                          openDutySignup(dutyWeek, { shiftId: shift.id, date: shift.date, book: !myBooking });
+                                        }}>
+                                        {myBooking ? "Bỏ chọn kíp này" : "Chọn kíp này"}
                                       </Button>
                                     </div>}
                                     {isAdmin && !shift.cancelled && !shift.slot && (
@@ -2532,7 +2519,7 @@ export default function Workspace() {
                       ))}
                   </div>
                   <p className="distribution-note">
-                    Mỗi thành viên tối đa {monthlyDutyLimit} kíp/tháng. Các kíp trống được đánh dấu trong lịch.
+                    Các kíp trống được đánh dấu trong lịch.
                   </p>
                 </aside>
               ) : null}

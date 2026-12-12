@@ -1,5 +1,4 @@
 export const dutyRegistrationStart = "2026-12-14";
-export const monthlyDutyLimit = 8;
 export const dutyAutofillTime = "19:00";
 
 export const dutySlots = [

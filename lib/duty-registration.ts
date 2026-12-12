@@ -1,7 +1,7 @@
 import { canAssignDutyMember, dateLabel, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
 import { dutySignupClosed, dutySignupOpensAt, dutySignupWindowOpen, isDutySignupDraft } from "./duty-scheduling";
-import { dutyShiftLabel, dutyShiftsOverlap, dutySlots, monthlyDutyLimit } from "./duty-slots";
+import { dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { appendActivityNotices } from "./workspace-notifications";
 
 export type DutySwapRequest = {
@@ -23,9 +23,9 @@ function requireDuty(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-export function monthlyDutyCount(club: Pick<Club, "schedules">, memberId: string, month: string, excluding?: string) {
+export function monthlyDutyCount(club: Pick<Club, "schedules">, memberId: string, month: string) {
   return (club.schedules.find(schedule => schedule.month === month)?.shifts ?? []).filter(shift =>
-    shift.id !== excluding && !shift.cancelled && shift.assignments.some(a => a.memberId === memberId && a.result !== "cancelled")).length;
+    !shift.cancelled && shift.assignments.some(a => a.memberId === memberId && a.result !== "cancelled")).length;
 }
 
 export function dutyPlacementError(club: Pick<Club, "schedules">, memberId: string, target: Shift, excluding?: string) {
@@ -35,7 +35,6 @@ export function dutyPlacementError(club: Pick<Club, "schedules">, memberId: stri
       shift.assignments.some(a => a.memberId === memberId && a.result !== "cancelled"))) {
     return "Thành viên đã có kíp trực trùng giờ.";
   }
-  if (monthlyDutyCount(club, memberId, month, excluding) >= monthlyDutyLimit) return `Mỗi thành viên trực tối đa ${monthlyDutyLimit} kíp/tháng.`;
 }
 
 function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date) {
@@ -66,8 +65,7 @@ function dutyEntry(club: Club, id: unknown) {
 }
 
 function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, note: (message: string) => void) {
-  requireDuty(Array.isArray(choices) && choices.length > 0 && choices.length <= dutySlots.length,
-    "Chọn các kíp cần cập nhật trong cùng một ngày.");
+  requireDuty(Array.isArray(choices) && choices.length > 0, "Chọn ít nhất một kíp cần cập nhật.");
   const seen = new Set<string>();
   const targets = choices.map(choice => {
     requireDuty(choice && typeof choice.book === "boolean" && typeof choice.shiftId === "string" && !seen.has(choice.shiftId),
@@ -79,7 +77,6 @@ function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, 
     requireDuty(!error, error ?? "");
     return { shift: entry.shift, book: choice.book as boolean, assignments: [...entry.shift.assignments] };
   });
-  requireDuty(targets.every(target => target.shift.date === targets[0].shift.date), "Chọn các kíp trong cùng một ngày.");
   const changes = new Map(targets.map(target => [target.shift.id, target]));
   const planned = { schedules: club.schedules.map(schedule => ({ ...schedule, shifts: schedule.shifts.map(shift => {
     const target = changes.get(shift.id);
@@ -92,7 +89,8 @@ function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, 
     const own = assignments[ownIndex];
     if (book) {
       if (own?.selfRegistered) continue;
-      requireDuty(assignments.length < shiftCapacity(shift), `${dutyShiftLabel(shift)} đã có người. Chọn một kíp trống khác.`);
+      requireDuty(assignments.length < shiftCapacity(shift),
+        `${dutyShiftLabel(shift)} ngày ${dateLabel(shift.date, true)} đã có người. Chọn một kíp trống khác.`);
       requireDuty(canAssignDutyMember(actor, shift.date), "Bạn chưa thể đăng ký trực vào ngày này.");
       const error = dutyPlacementError(planned, actor.id, shift);
       requireDuty(!error, error ?? "");

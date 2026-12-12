@@ -121,6 +121,15 @@
 .duty-swap-requests .hint { margin-block: 4px; overflow-wrap: anywhere; }
 .duty-signup-action { margin-top: 14px; }
 .duty-signup-action > .btn { min-height: 44px; }
+.duty-signup-choices {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 2px 3px;
+  max-height: min(46dvh, 27rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .duty-signup-slots {
   display: grid;
   gap: 7px;
@@ -269,7 +278,9 @@
 }
 .point-scope-popup [data-slot="select-item"] { padding: .45rem .75rem .45rem 1.5rem; font-weight: 500; }
 .point-scope-popup [data-slot="select-item-indicator"] { display: none; }
-.point-scope-popup [data-slot="select-label"] { color: var(--muted); font-weight: 700; }
+.point-scope-popup [data-slot="select-label"] { color: var(--muted); }
+.point-scope-popup [data-slot="select-label"],
+.point-scope-popup [data-slot="select-item"].point-scope-section { padding-inline-start: .75rem; font-weight: 700; }
 .point-scope-popup [data-highlighted] { background: color-mix(in srgb, var(--green) 13%, var(--paper)); color: var(--ink); }
 .monthly-point-batch-list {
   list-style: none;

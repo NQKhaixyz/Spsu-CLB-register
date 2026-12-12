@@ -65,7 +65,7 @@ test("A member reserves one numbered seat before publication and the whole week 
   assert.equal(workspaceView(club, alfa, 2).club.schedules[0].shifts.some(shift => shift.id === monday[1].id), false);
 });
 
-test("The deadline opens a new draft, and only manual planning fills empty seats within the monthly limit", t => {
+test("The deadline opens a new draft, and manual planning fills empty seats without a monthly cap", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta, gamma], claim } = fixture();
   club.members.find(member => member.id === gamma.memberId)!.availability = [];
@@ -91,16 +91,16 @@ test("The deadline opens a new draft, and only manual planning fills empty seats
   assert.throws(() => applyAction(club, beta, "schedule", { week }), /BĐH/);
   applyAction(club, owner, "schedule", { week });
   assert.equal(preassigned.assignments[0], assignment);
-  assert.equal(monthlyDutyCount(club, alfa.memberId, "2026-12"), 8);
-  assert.equal(monthlyDutyCount(club, beta.memberId, "2026-12"), 8);
+  const alfaCount = monthlyDutyCount(club, alfa.memberId, "2026-12");
+  const betaCount = monthlyDutyCount(club, beta.memberId, "2026-12");
+  assert.equal(alfaCount + betaCount, 20);
+  assert.ok(alfaCount > 8 && betaCount > 8);
   assert.equal(monthlyDutyCount(club, gamma.memberId, "2026-12"), 0);
-  const vacant = club.schedules[0].shifts.find(shift => !shift.assignments.length)!;
-  t.mock.timers.setTime(beforeDeadline);
-  assert.throws(() => claim(alfa, vacant), /tối đa 8/);
-  t.mock.timers.setTime(deadline);
-  assert.throws(() => claim(gamma, vacant), /hết hạn/);
+  const vacant = shiftAt(club, "2026-12-21-ca1");
+  assert.throws(() => claim(gamma, selected), /hết hạn/);
   assert.throws(() => applyAction(club, alfa, "releaseDutyShift", { shiftId: selected.id }), /hết hạn/);
-  assert.throws(() => applyAction(club, owner, "addDutyMember", { month: "2026-12", shiftId: vacant.id, memberId: alfa.memberId }), /tối đa 8/);
+  applyAction(club, owner, "addDutyMember", { month: "2026-12", shiftId: vacant.id, memberId: alfa.memberId });
+  assert.equal(monthlyDutyCount(club, alfa.memberId, "2026-12"), alfaCount + 1);
   for (const viewer of [owner, beta]) {
     const draft = shiftAt(workspaceView(club, viewer, 2).club, selected.id);
     assert.ok(draft.draft);
@@ -294,14 +294,16 @@ test("The week 16 cleanup archives preassignments once and keeps self-bookings, 
   assert.equal(preassigned.assignments[0].memberId, beta.memberId);
 });
 
-test("Same-day signup applies multiple choices together and a newly occupied slot cannot leave a partial booking", t => {
+test("Signup saves nine choices across several days and a newly occupied slot cannot leave a partial booking", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta], claim } = fixture();
   prepareDutySignupWeek(club, week);
   const slots = [1, 2, 3, 4].map(slot => shiftAt(club, `${week}-ca${slot}`));
   const select = (shift: Shift, book = true) => ({ shiftId: shift.id, book });
   const update = (...choices: ReturnType<typeof select>[]) => applyAction(club, alfa, "saveDutySignup", { choices });
-  update(select(slots[0]), select(slots[1]));
+  const otherDays = club.schedules[0].shifts.filter(shift => shift.date > week && shift.date <= "2026-12-20").slice(0, 7);
+  update(select(slots[0]), select(slots[1]), ...otherDays.map(shift => select(shift)));
+  assert.equal(monthlyDutyCount(club, alfa.memberId, "2026-12"), 9);
   assert.deepEqual(slots.map(shift => shift.assignments[0]?.memberId), [alfa.memberId, alfa.memberId, undefined, undefined]);
   claim(beta, slots[3]);
   const changes = [select(slots[0], false), select(slots[2]), select(slots[3])];
