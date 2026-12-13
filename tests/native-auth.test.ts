@@ -177,7 +177,7 @@ test("Reset clears exactly the duty week, archives it atomically and enables a n
   assert.deepEqual(reset.weeks, before.weeks);
   assert.deepEqual(reset.schedules[0].shifts, [originalShifts[0], originalShifts[4]]);
   assert.equal(workspaceView(reset, viewer, result.revision).club.schedules[0].pendingDutyWeek, undefined);
-  assert.throws(() => applyAction(reset, owner, "publish", { month: "2026-11", week: DUTY_RESET_WEEK }), /không có ca nháp/);
+  assert.throws(() => applyAction(reset, owner, "publish", { month: "2026-11", week: DUTY_RESET_WEEK }), /không có kíp nháp/);
 
   const { club: planned } = await mutate(owner.userId, (c) => applyAction(c, owner, "schedule", {
     month: "2026-11", week: DUTY_RESET_WEEK, peoplePerShift: 3,
@@ -220,7 +220,7 @@ test("Withdrawing one week keeps past results and other weeks, hides drafts from
   assert.deepEqual(month.shifts.filter((s) => !s.draft), unchanged);
   assert.deepEqual(workspaceView(live, viewer, 8).club.schedules[0].shifts.map((s) => s.date),
     ["2026-11-10", "2026-11-12", "2026-11-16"]);
-  assert.throws(() => applyAction(live, owner, "shift", { month: month.month, shiftId: shifts[1].id, position: 0, result: "completed" }), /Công bố ca/);
+  assert.throws(() => applyAction(live, owner, "shift", { month: month.month, shiftId: shifts[1].id, position: 0, result: "completed" }), /Công bố kíp/);
   assert.throws(() => applyAction(live, viewer, "schedule", { month: month.month, week: "2026-11-09", peoplePerShift: 3 }), /BĐH/);
   applyAction(live, owner, "schedule", { month: month.month, week: "2026-11-09", peoplePerShift: 3 });
   assert.equal(month.shifts[1].assignments.length, 2);
