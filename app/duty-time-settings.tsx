@@ -151,7 +151,7 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
   const dayInitial = daily ?? inheritedHours ?? priorTimes(shifts, date, initialFallback);
   const disabled = busy || !editable;
   return <div className="duty-location-settings duty-time-settings">
-    <p>Giờ chung áp dụng cho tuần này và các tuần sau cho đến khi lưu giờ mới. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
+    <p>Lưu giờ chung một lần để áp dụng từ tuần này đến khi bạn đổi. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
     {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
     <div className="duty-location-settings-grid">

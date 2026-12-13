@@ -313,10 +313,20 @@ export function weeklyScoreEditUntil(week: string) {
 export function canEditWeeklyScore(week: string, now = new Date()) {
   return week <= today(now) && canChangeScoreThrough(addDays(week, 6), now);
 }
+export function dutyWeekLocationFor(club: Pick<Club, "dutyLocations">, week: string) {
+  let latest: { week: string; location: string } | undefined;
+  for (const [start, settings] of Object.entries(club.dutyLocations ?? {})) {
+    if (settings.default && start <= week && (!latest || start > latest.week)) {
+      latest = { week: start, location: settings.default };
+    }
+  }
+  return latest;
+}
+
 export function dutyLocationFor(club: Pick<Club, "dutyLocations">, shift: Pick<Shift, "date" | "location">) {
   if (shift.location) return shift.location;
-  const settings = club.dutyLocations?.[weekId(shift.date)];
-  return settings?.days?.[shift.date] || settings?.default;
+  const week = weekId(shift.date);
+  return club.dutyLocations?.[week]?.days?.[shift.date] || dutyWeekLocationFor(club, week)?.location;
 }
 export function dutyLocationLabel(
   shift: Pick<Shift, "location"> & Partial<Pick<Shift, "date">>,

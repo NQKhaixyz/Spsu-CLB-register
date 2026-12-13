@@ -8,8 +8,8 @@ type SaveLocation = (location: string, expectedLocation: string, onError: (messa
 
 const days = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
 
-function LocationForm({ value, label, placeholder, button, busy, onSave }: {
-  value: string; label: string; placeholder: string; button: string; busy: boolean; onSave: SaveLocation;
+function LocationForm({ value, initial = value, label, placeholder, button, busy, onSave }: {
+  value: string; initial?: string; label: string; placeholder: string; button: string; busy: boolean; onSave: SaveLocation;
 }) {
   const [error, setError] = useState("");
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -21,16 +21,17 @@ function LocationForm({ value, label, placeholder, button, busy, onSave }: {
   }
   return <form className="duty-location-scope-form" onSubmit={submit}>
     <Field label={label}>
-      <input name="location" defaultValue={value} maxLength={dutyLocationLimit} placeholder={placeholder} disabled={busy} />
+      <input name="location" defaultValue={initial} maxLength={dutyLocationLimit} placeholder={placeholder} disabled={busy} />
     </Field>
     <Button type="submit" variant="secondary" disabled={busy}>{button}</Button>
     {error && <p className="form-error" role="alert">{error}</p>}
   </form>;
 }
 
-export default function DutyLocationSettings({ week, value, busy, onSaveWeek, onSaveDay }: {
+export default function DutyLocationSettings({ week, value, inherited, busy, onSaveWeek, onSaveDay }: {
   week: string;
   value?: DutyWeekLocation;
+  inherited?: { week: string; location: string };
   busy: boolean;
   onSaveWeek: SaveLocation;
   onSaveDay: (date: string, ...args: Parameters<SaveLocation>) => Promise<boolean>;
@@ -41,12 +42,14 @@ export default function DutyLocationSettings({ week, value, busy, onSaveWeek, on
     return dates.some(day => day.date === current) ? current : week;
   });
   const weekLocation = value?.default ?? "";
+  const effectiveLocation = weekLocation || inherited?.location || "";
   const dayLocation = value?.days?.[date] ?? "";
   return <div className="duty-location-settings">
-    <p>Địa điểm chung áp dụng cho các kíp trong tuần. Nếu một ngày hoặc một kíp có địa điểm riêng, lịch sẽ hiện địa điểm đó.</p>
+    <p>Lưu địa điểm chung một lần để áp dụng từ tuần này đến khi bạn đổi. Địa điểm riêng chỉ áp dụng cho ngày hoặc kíp đã chọn.</p>
+    {inherited && <p className="hint">Đang dùng địa điểm chung từ tuần {dateLabel(inherited.week, true)}</p>}
     <div className="duty-location-settings-grid">
       <div className="duty-location-scope">
-        <LocationForm key={weekLocation} value={weekLocation} label="Địa điểm chung của tuần"
+        <LocationForm key={JSON.stringify([weekLocation, effectiveLocation])} value={weekLocation} initial={effectiveLocation} label="Địa điểm chung của tuần"
           placeholder="Nhập địa điểm cho cả tuần" button="Lưu địa điểm tuần" busy={busy} onSave={onSaveWeek} />
       </div>
       <div className="duty-location-scope">
@@ -56,7 +59,7 @@ export default function DutyLocationSettings({ week, value, busy, onSaveWeek, on
           </select>
         </Field>
         <LocationForm key={date + ":" + dayLocation} value={dayLocation} label="Địa điểm riêng của ngày"
-          placeholder={weekLocation || "Theo địa điểm tuần"} button="Lưu địa điểm ngày" busy={busy}
+          placeholder={effectiveLocation || "Theo địa điểm tuần"} button="Lưu địa điểm ngày" busy={busy}
           onSave={(location, expected, onError) => onSaveDay(date, location, expected, onError)} />
         <p className="hint">Bỏ trống để dùng địa điểm tuần</p>
       </div>

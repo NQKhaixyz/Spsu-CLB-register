@@ -108,10 +108,9 @@ export function bulletinScoreActivities(club: Club) {
       individual: true as const,
       points: Math.abs(points),
       quantity: Math.abs(points),
-      reason: (consecutive !== undefined ? `Đã xác nhận ${consecutive} bài liên tiếp`
+      reason: consecutive !== undefined ? `Đã xác nhận ${consecutive} bài liên tiếp`
         : points > 0 ? `Đã vote đủ ${required}/${required} bài`
-        : `Đã vote ${confirmed}/${required} bài · Còn thiếu ${required - confirmed} bài`) +
-        (provisional ? " · Tạm tính đến khi chốt tháng" : ""),
+        : `Đã vote ${confirmed}/${required} bài · Còn thiếu ${required - confirmed} bài`,
     }));
   });
 }

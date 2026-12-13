@@ -135,6 +135,7 @@ import {
   dutyLocationFor,
   dutyLocationLabel,
   dutyLocationLimit,
+  dutyWeekLocationFor,
   dutyNames,
   isMeetingPresent,
   monthDays,
@@ -1915,6 +1916,8 @@ export default function Workspace() {
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
     const draftReset = isAdmin ? dutyDraftResetPreview(club, dutyWeek) : undefined;
+    const effectiveWeekLocation = dutyWeekLocationFor(club, dutyWeek);
+    const inheritedLocation = effectiveWeekLocation?.week !== dutyWeek ? effectiveWeekLocation : undefined;
     const weekTimes = club.dutyTimes?.[dutyWeek];
     const effectiveWeekTimes = dutyWeekTimesFor(club, dutyWeek);
     const inheritedTimes = effectiveWeekTimes?.week !== dutyWeek ? effectiveWeekTimes : undefined;
@@ -2076,7 +2079,8 @@ export default function Workspace() {
         {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : "Giờ trực"}
           description={`Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
           onClose={() => setDutySettings(undefined)}>
-          {dutySettings === "location" ? <DutyLocationSettings key={dutyWeek} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]} busy={busy}
+          {dutySettings === "location" ? <DutyLocationSettings key={dutyWeek} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]}
+            inherited={inheritedLocation} busy={busy}
             onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
               { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
             onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",

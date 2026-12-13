@@ -102,7 +102,7 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, three.id, month).points, 0);
-  assert.match(scoreDetails(club, all, { month }).lines[0].reason ?? "", /Tạm tính/);
+  assert.equal(scoreDetails(club, all, { month }).lines[0].reason, "Đã vote đủ 9/9 bài");
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [
     { memberId: all.id, required: 9, confirmed: 9, points: 1 },
