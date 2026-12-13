@@ -1,13 +1,15 @@
 import { weekId, type Club, type Shift } from "./club";
 import { createDutyAvailability } from "./availability";
 
-export type DutyTimes = { amStart: string; amEnd: string; pmStart: string; pmEnd: string };
+export type DutyTimes = { amStart: string; amEnd: string; pmStart: string; pmEnd: string } & Partial<Record<DutySplitKey, string>>;
 export type DutySlotTimes = { startTime: string; endTime: string };
 export type DutyWeekTimes = { default?: DutyTimes; days?: Record<string, DutyTimes> };
 export type HistoricalDutyMorningCorrection = { shiftCount: number; skippedShiftIds: string[] };
 type DutyTimeScopes = Pick<Club, "dutyTimes" | "dutyTimeInheritanceSince">;
 
 const keys = ["amStart", "amEnd", "pmStart", "pmEnd"] as const;
+const splitKeys = ["amFirstEnd", "amSecondStart", "pmFirstEnd", "pmSecondStart"] as const;
+type DutySplitKey = (typeof splitKeys)[number];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const historicalDutyMorningCutoff = "2026-11-30";
 
@@ -24,12 +26,19 @@ export function parseDutyTimes(value: unknown): DutyTimes | undefined {
   if (!keys.every(key => typeof times[key] === "string" && times[key].length === 5 && clock.test(times[key]))) return;
   const { amStart, amEnd, pmStart, pmEnd } = times;
   if (amStart >= amEnd || amEnd > pmStart || pmStart >= pmEnd) return;
-  return { amStart, amEnd, pmStart, pmEnd };
+  const base = { amStart, amEnd, pmStart, pmEnd };
+  if (splitKeys.every(key => times[key] === undefined)) return base;
+  const { amFirstEnd, amSecondStart, pmFirstEnd, pmSecondStart } = times;
+  if (!splitKeys.every(key => typeof times[key] === "string" && times[key].length === 5 && clock.test(times[key]))) return;
+  if (!(amFirstEnd && amSecondStart && pmFirstEnd && pmSecondStart &&
+    amStart < amFirstEnd && amFirstEnd <= amSecondStart && amSecondStart < amEnd &&
+    pmStart < pmFirstEnd && pmFirstEnd <= pmSecondStart && pmSecondStart < pmEnd)) return;
+  return { ...base, amFirstEnd, amSecondStart, pmFirstEnd, pmSecondStart };
 }
 
 export function sameDutyTimes(a?: DutyTimes | null, b?: DutyTimes | null) {
   if (!a || !b) return !a && !b;
-  return keys.every(key => a[key] === b[key]);
+  return [...keys, ...splitKeys].every(key => a[key] === b[key]);
 }
 
 export function dutyWeekTimesFor(club: DutyTimeScopes, week: string) {
@@ -49,6 +58,23 @@ function clockMinutes(value: string) {
   return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
 }
 
+function middleTime(start?: string, end?: string) {
+  if (!start || !end) return;
+  const first = clockMinutes(start), last = clockMinutes(end);
+  if (last - first < 2) return;
+  const middle = Math.floor((first + last) / 2);
+  return [Math.floor(middle / 60), middle % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+export function dutySplitTimes(times: Partial<DutyTimes>) {
+  const amMiddle = middleTime(times.amStart, times.amEnd);
+  const pmMiddle = middleTime(times.pmStart, times.pmEnd);
+  return {
+    amFirstEnd: times.amFirstEnd ?? amMiddle, amSecondStart: times.amSecondStart ?? amMiddle,
+    pmFirstEnd: times.pmFirstEnd ?? pmMiddle, pmSecondStart: times.pmSecondStart ?? pmMiddle,
+  };
+}
+
 export function canSplitDutyTimes(times: DutyTimes) {
   return clockMinutes(times.amEnd) - clockMinutes(times.amStart) >= 2 &&
     clockMinutes(times.pmEnd) - clockMinutes(times.pmStart) >= 2;
@@ -65,10 +91,11 @@ export function applyDutyTimes(club: DutyTimeScopes, shift: Shift) {
     shift.startTime = shift.period === "am" ? times.amStart : times.pmStart;
     shift.endTime = shift.period === "am" ? times.amEnd : times.pmEnd;
     if (shift.slot) {
-      const middle = Math.floor((clockMinutes(shift.startTime) + clockMinutes(shift.endTime)) / 2);
-      const boundary = [Math.floor(middle / 60), middle % 60].map(n => String(n).padStart(2, "0")).join(":");
-      if (shift.slot === 1 || shift.slot === 3) shift.endTime = boundary;
-      else shift.startTime = boundary;
+      const split = dutySplitTimes(times);
+      if (shift.slot === 1) shift.endTime = split.amFirstEnd;
+      if (shift.slot === 2) shift.startTime = split.amSecondStart;
+      if (shift.slot === 3) shift.endTime = split.pmFirstEnd;
+      if (shift.slot === 4) shift.startTime = split.pmSecondStart;
     }
   } else if (shift.originalTimes) {
     const { startTime, endTime } = shift.originalTimes;

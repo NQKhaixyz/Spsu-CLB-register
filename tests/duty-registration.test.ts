@@ -246,15 +246,19 @@ test("Week 16 applies shared hours to existing slots, with a separate override f
   const first = shiftAt(club, week + "-ca1");
   claim(alfa, first);
   const booking = first.assignments[0];
-  const times = { amStart: "08:30", amEnd: "11:30", pmStart: "13:00", pmEnd: "17:00" };
+  const times = { amStart: "08:30", amFirstEnd: "09:40", amSecondStart: "10:00", amEnd: "11:30",
+    pmStart: "13:00", pmFirstEnd: "14:45", pmSecondStart: "15:00", pmEnd: "17:00" };
+  assert.throws(() => applyAction(club, owner, "setDutyWeekTimes", {
+    week, times: { ...times, amSecondStart: "09:30" }, expectedTimes: null,
+  }), /không được trùng/);
   applyAction(club, owner, "setDutyWeekTimes", { week, times, expectedTimes: null });
   assert.deepEqual([1, 2, 3, 4].map(n => {
     const shift = shiftAt(club, week + "-ca" + n);
     return [shift.startTime, shift.endTime];
-  }), [["08:30", "10:00"], ["10:00", "11:30"], ["13:00", "15:00"], ["15:00", "17:00"]]);
+  }), [["08:30", "09:40"], ["10:00", "11:30"], ["13:00", "14:45"], ["15:00", "17:00"]]);
   assert.equal(first.assignments[0], booking);
   const date = "2026-12-15";
-  const override = { ...times, pmStart: "14:00" };
+  const override = { ...times, pmStart: "14:00", pmSecondStart: "15:30" };
   applyAction(club, owner, "setDutyDayTimes", { date, times: override, expectedTimes: null });
   assert.equal(shiftAt(club, date + "-ca4").startTime, "15:30");
   assert.equal(shiftAt(club, "2026-12-16-ca4").startTime, "15:00");
