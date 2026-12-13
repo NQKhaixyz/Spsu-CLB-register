@@ -10,7 +10,7 @@ import { formatScore, parseScoreInput } from "../lib/score-format";
 import { MemberName } from "./member-identity";
 import { ScoreInput } from "./score-input";
 import { Button, Dialog, Field, FormFooter } from "./ui";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "../components/ui/select";
 
 const editClock = new Intl.DateTimeFormat("vi-VN", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
@@ -168,12 +168,14 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
                   <SelectLabel>Điểm chung</SelectLabel>
                   {rated.map(kind => <SelectItem key={kind} value={kind}>{activityLabels[kind]}</SelectItem>)}
                   {criteria.map(item => <SelectItem key={item.id} value={criterionPointScope(item.id)}>{item.name}</SelectItem>)}
-                </SelectGroup> : <SelectItem className="point-scope-section" value="general">Điểm chung</SelectItem>}
+                </SelectGroup> : <SelectItem value="general">Điểm chung</SelectItem>}
+                {(!adding || rated.length > 0 || criteria.length > 0) && <SelectSeparator className="point-scope-divider" />}
                 <SelectGroup>
                   <SelectLabel>Điểm theo ban</SelectLabel>
                   {committeeKinds.map(kind => <SelectItem key={kind} value={kind}>{committeeLabels[kind]}</SelectItem>)}
                 </SelectGroup>
-                <SelectItem className="point-scope-section" value="personal">{activityLabels.special}</SelectItem>
+                <SelectSeparator className="point-scope-divider" />
+                <SelectItem value="personal">{activityLabels.special}</SelectItem>
               </SelectContent>
             </Select>
           </div>
