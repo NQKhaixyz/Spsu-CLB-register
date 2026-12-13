@@ -64,13 +64,14 @@ export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onS
 }
 
 function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes): Partial<DutyTimes> {
-  const am = shifts.find(shift => shift.date === date && shift.period === "am");
-  const pm = shifts.find(shift => shift.date === date && shift.period === "pm");
+  const day = shifts.filter(shift => shift.date === date).sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+  const am = day.filter(shift => shift.period === "am");
+  const pm = day.filter(shift => shift.period === "pm");
   return {
-    amStart: am?.startTime ?? fallback?.amStart,
-    amEnd: am?.endTime ?? fallback?.amEnd,
-    pmStart: pm?.startTime ?? fallback?.pmStart,
-    pmEnd: pm?.endTime ?? fallback?.pmEnd,
+    amStart: am[0]?.startTime ?? fallback?.amStart,
+    amEnd: am.at(-1)?.endTime ?? fallback?.amEnd,
+    pmStart: pm[0]?.startTime ?? fallback?.pmStart,
+    pmEnd: pm.at(-1)?.endTime ?? fallback?.pmEnd,
   };
 }
 
@@ -129,6 +130,7 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
   const disabled = busy || !editable;
   return <div className="duty-location-settings duty-time-settings">
     <p>Giờ chung áp dụng cho tuần này và các tuần sau cho đến khi lưu giờ mới. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
+    {shifts.some(shift => shift.slot) && <p className="hint">Mỗi buổi chia đều thành hai kíp. Bạn vẫn có thể chỉnh riêng từng kíp.</p>}
     {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
     <div className="duty-location-settings-grid">

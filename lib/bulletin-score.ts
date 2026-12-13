@@ -70,7 +70,7 @@ function gradeConfirmationMonths(club: Club, months: ReturnType<typeof confirmat
       if (!required) continue;
       const missing = required - confirmed;
       const points = missing === 0 ? 1 : !provisional && missing >= 3 ? -0.25 * missing : 0;
-      if (points) adjustments.push({ memberId: member.id, required, confirmed, points, ...(provisional ? { provisional: true } : {}) });
+      adjustments.push({ memberId: member.id, required, confirmed, points, ...(provisional ? { provisional: true } : {}) });
     }
     results[month] = adjustments;
   }
@@ -110,7 +110,7 @@ export function bulletinScoreActivities(club: Club) {
       quantity: Math.abs(points),
       reason: (consecutive !== undefined ? `Đã xác nhận ${consecutive} bài liên tiếp`
         : points > 0 ? `Đã xác nhận đủ ${required}/${required} bài`
-        : `Đã xác nhận ${confirmed}/${required} bài · Thiếu ${required - confirmed}`) +
+        : `Đã xác nhận ${confirmed}/${required} bài · Thiếu ${required - confirmed} bài`) +
         (provisional ? " · Tạm tính đến khi chốt tháng" : ""),
     }));
   });

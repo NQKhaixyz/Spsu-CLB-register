@@ -298,6 +298,7 @@ test("Clearing monthly points removes the active amount and note without bringin
   for (const cleared of [award, deduction, monthlyPointsFor(club, member.id, month, "add", "initiative")]) {
     assert.equal(cleared.hasSaved, false);
     assert.equal(cleared.recordedAt, undefined);
+    assert.equal(cleared.lastEditedAt, new Date().toISOString());
     assert.equal(cleared.reason, "");
     assert.equal(cleared.points, 0);
   }

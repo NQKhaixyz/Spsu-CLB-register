@@ -2,6 +2,8 @@ import { addDays, createDutyShiftSlots, isDutyReportShift, isShiftPublished, isU
   type Club, type Schedule, type Shift } from "./club";
 import { dutyAutofillTime, dutyRegistrationStart, dutySlots } from "./duty-slots";
 
+import { applyDutyTimes } from "./duty-times";
+
 const publicationSignupWeeks = ["2026-12-14", "2026-12-21"];
 const publicationSignupStartsAt = Date.parse("2026-12-12T00:00:00+07:00");
 
@@ -108,8 +110,10 @@ function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
     const [first, other] = shift.period === "am" ? dutySlots.slice(0, 2) : dutySlots.slice(2);
     const [primary, secondary] = shift.assignments;
     Object.assign(shift, first, { capacity: 1, assignments: primary ? [primary] : [] });
-    schedule.shifts.push({ ...other, id: `${shift.date}-ca${other.slot}`, date: shift.date, draft: true, capacity: 1,
-      location: shift.location, academicWeek: shift.academicWeek, assignments: secondary ? [secondary] : [] });
+    delete shift.originalTimes;
+    applyDutyTimes(club, shift);
+    schedule.shifts.push(applyDutyTimes(club, { ...other, id: `${shift.date}-ca${other.slot}`, date: shift.date, draft: true, capacity: 1,
+      location: shift.location, academicWeek: shift.academicWeek, assignments: secondary ? [secondary] : [] }));
   }
   delete receipt.published;
   receipt.reopenedAt = now.getTime();

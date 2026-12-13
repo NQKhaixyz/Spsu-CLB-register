@@ -5,13 +5,19 @@ import { canServeWorkFileInline, workFileBytes, workFileKey, workFileLimit, work
 
 export async function workMultipart(request: Request) {
   const max = workUploadBytes + 512 * 1024;
+  const type = request.headers.get("content-type") ?? "";
+  if (type.split(";")[0].trim().toLowerCase() !== "multipart/form-data" || !request.body)
+    throw new AuthError("Nội dung gửi lên không đúng định dạng.", 415);
   const length = Number(request.headers.get("content-length"));
-  const bytes = await readBody(request, "multipart/form-data", length > 0 && length <= max ? length : max,
-    "Tổng dung lượng tải lên vượt quá 24 MB.");
-  const form = await new Response(bytes, { headers: { "Content-Type": request.headers.get("content-type")! } })
-    .formData().catch(() => { throw new AuthError("Không đọc được tệp tải lên."); });
+  const tooLarge = "Tổng dung lượng tải lên vượt quá 24 MB.";
+  if (length > max) throw new AuthError(tooLarge, 413);
+  // HTTP frames requests with a declared length. Bound chunked uploads before parsing them.
+  const source = length > 0 ? request : new Response(
+    await readBody(request, "multipart/form-data", max, tooLarge), { headers: { "Content-Type": type } },
+  );
+  const form = await source.formData().catch(() => { throw new AuthError("Không đọc được tệp tải lên."); });
   let total = 0;
-  for (const value of form.values()) if (value instanceof File) total += value.size;
+  for (const value of form.values()) if (typeof value !== "string") total += value.size;
   if (total > workUploadBytes) throw new AuthError("Tổng dung lượng tệp vượt quá 24 MB.", 413);
   return form;
 }
@@ -25,14 +31,15 @@ function imageType(prefix: Uint8Array) {
 }
 
 export async function saveWorkFiles(bucket: R2Bucket, entries: readonly FormDataEntryValue[], pending: Set<string>, imagesOnly = false) {
-  const files = entries.filter((entry): entry is File => entry instanceof File && (!!entry.name || entry.size > 0));
+  const files = entries.filter((entry): entry is File => typeof entry !== "string" && (!!entry.name || entry.size > 0));
   if (files.length > workFileLimit || pending.size + files.length > 30)
     throw new AuthError(`Mỗi lần tải tối đa ${workFileLimit} tệp.`);
   const result: WorkFile[] = [];
   for (const file of files) {
     if (!file.size || file.size > workFileBytes) throw new AuthError("Mỗi tệp phải có nội dung và không vượt quá 8 MB.", 413);
     const name = bulletinDocumentName(file.name);
-    const prefix = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const bytes = await file.arrayBuffer();
+    const prefix = new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength));
     const image = imageType(prefix);
     const document = !imagesOnly && bulletinDocumentType(name);
     const type = image || (document && validBulletinDocumentPrefix(prefix, document) ? document : undefined);
@@ -41,7 +48,12 @@ export async function saveWorkFiles(bucket: R2Bucket, entries: readonly FormData
     const id = crypto.randomUUID();
     const key = workFileKey(id);
     pending.add(key);
-    await bucket.put(key, file, { httpMetadata: { contentType: type } });
+    try {
+      await bucket.put(key, bytes, { httpMetadata: { contentType: type } });
+    } catch (error) {
+      console.error("work-file:put", error);
+      throw new AuthError("Chưa lưu được tệp vào kho bài nộp. Vui lòng thử nộp lại.", 503);
+    }
     result.push({ id, name, type, bytes: file.size });
   }
   return result;

@@ -45,17 +45,31 @@ export function dutyWeekTimesFor(club: DutyTimeScopes, week: string) {
   return inherited;
 }
 
+function clockMinutes(value: string) {
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+}
+
+export function canSplitDutyTimes(times: DutyTimes) {
+  return clockMinutes(times.amEnd) - clockMinutes(times.amStart) >= 2 &&
+    clockMinutes(times.pmEnd) - clockMinutes(times.pmStart) >= 2;
+}
+
 export function applyDutyTimes(club: DutyTimeScopes, shift: Shift) {
-  if (shift.slot) return shift;
   const week = weekId(shift.date);
   const times = club.dutyTimes?.[week]?.days?.[shift.date] ?? dutyWeekTimesFor(club, week)?.times;
-  if (times) {
+  if (times && (!shift.slot || canSplitDutyTimes(times))) {
     shift.originalTimes ??= {
       ...(shift.startTime === undefined ? {} : { startTime: shift.startTime }),
       ...(shift.endTime === undefined ? {} : { endTime: shift.endTime }),
     };
     shift.startTime = shift.period === "am" ? times.amStart : times.pmStart;
     shift.endTime = shift.period === "am" ? times.amEnd : times.pmEnd;
+    if (shift.slot) {
+      const middle = Math.floor((clockMinutes(shift.startTime) + clockMinutes(shift.endTime)) / 2);
+      const boundary = [Math.floor(middle / 60), middle % 60].map(n => String(n).padStart(2, "0")).join(":");
+      if (shift.slot === 1 || shift.slot === 3) shift.endTime = boundary;
+      else shift.startTime = boundary;
+    }
   } else if (shift.originalTimes) {
     const { startTime, endTime } = shift.originalTimes;
     if (startTime === undefined) delete shift.startTime;

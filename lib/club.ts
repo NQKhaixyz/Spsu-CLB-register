@@ -793,7 +793,7 @@ export function createDutyShiftSlots(club: Club, month: string, peoplePerShift: 
         date, academicWeek: detailSettings ? academicWeekFor(date, detailSettings) : undefined,
       });
       if (date >= dutyRegistrationStart && !legacyDays.has(date)) {
-        return dutySlots.map(slot => ({ ...slot, id: `${date}-ca${slot.slot}`, date,
+        return dutySlots.map(slot => applyDutyTimes(club, { ...slot, id: `${date}-ca${slot.slot}`, date,
           assignments: [], capacity: 1, ...(academicWeek === undefined ? {} : { academicWeek }) }));
       }
       return (["am", "pm"] as const).map((period) => applyDutyTimes(club, {
