@@ -101,7 +101,11 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   t.mock.timers.enable({ apis: ["Date"], now: cutoff - 1 });
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
-  assert.equal(scoreFor(club, three.id, month).points, 0);
+  assert.equal(scoreFor(club, one.id, month).points, 0);
+  assert.equal(scoreFor(club, two.id, month).points, 0);
+  assert.equal(attendanceScorePoints(scoreFor(club, three.id, month), month), -0.75);
+  assert.equal(scoreFor(club, three.id, month).points, -0.75);
+  assert.equal(scoreDetails(club, three, { month }).lines[0].points, -0.75);
   assert.equal(scoreDetails(club, all, { month }).lines[0].reason, "Đã vote đủ 9/9 bài");
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [

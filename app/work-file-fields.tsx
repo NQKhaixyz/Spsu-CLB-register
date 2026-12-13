@@ -1,10 +1,10 @@
 "use client";
 
-import { Download, Eye } from "lucide-react";
+import { Download, Eye, Trash2 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { bulletinDocumentAccept } from "../lib/bulletin-media";
 import { workFilePreviewKind, workFileBytes, workFileLimit, workImageAccept, workUploadBytes, type WorkFile, type WorkPreviewKind } from "../lib/work-files";
-import { Dialog, Field } from "./ui";
+import { Button, Dialog, Field } from "./ui";
 
 const WorkFilePreview = lazy(() => import("./work-file-preview"));
 
@@ -17,12 +17,22 @@ export function selectedWorkFiles(fields: FormData, name = "file", retained = 0)
   return files;
 }
 
-export function WorkFileField({ label, files = [], keepName = "keepFile" }: { label: string; files?: WorkFile[]; keepName?: string }) {
+export function WorkFileField({ label, files = [], keepName = "keepFile", removeButton = false }: {
+  label: string; files?: WorkFile[]; keepName?: string; removeButton?: boolean;
+}) {
+  const [removed, setRemoved] = useState<string[]>([]);
   return <div className="work-file-field">
     <Field label={label} hint="Hình ảnh, PDF, Word, Excel hoặc PowerPoint · Tối đa 5 tệp">
       <input type="file" name="file" multiple accept={workFileAccept} />
     </Field>
-    {files.map(file => <label className="work-keep-file" key={file.id}>
+    {removeButton ? files.filter(file => !removed.includes(file.id)).map(file => <div className="work-retained-file" key={file.id}>
+      <input type="hidden" name={keepName} value={file.id} />
+      <span>{file.name}</span>
+      <Button variant="secondary" aria-label={`Bỏ tệp ${file.name}`}
+        onClick={() => setRemoved(current => [...current, file.id])}>
+        <Trash2 size={16} aria-hidden="true" /> Bỏ tệp
+      </Button>
+    </div>) : files.map(file => <label className="work-keep-file" key={file.id}>
       <input type="checkbox" name={keepName} value={file.id} defaultChecked />
       <span>Giữ {file.name}</span>
     </label>)}

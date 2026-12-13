@@ -4,7 +4,7 @@ import {
   type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
-import { prepareDutySignupWeek } from "./duty-scheduling";
+import { prepareDutySignupWeek, synchronizeNumberedDutyDrafts } from "./duty-scheduling";
 import { dutyRegistrationStart } from "./duty-slots";
 
 export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
@@ -40,7 +40,7 @@ export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: 
 }
 
 export function planDutyWeek(club: Club, week: string, capacity: number, now = new Date()) {
-  prepareDutySignupWeek(club, week);
+  if (!prepareDutySignupWeek(club, week, now)) synchronizeNumberedDutyDrafts(club, now, week);
   const months = new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)]);
   const registrationWeek = week >= dutyRegistrationStart;
   const adminIds = adminMemberIds(club);

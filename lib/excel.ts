@@ -31,6 +31,7 @@ import {
   dutyLocationFor,
   dutyNames,
   isDutyReportShift,
+  isShiftPublished,
   isMemberOnDate,
   meetingAbsence,
   meetingPass,
@@ -49,8 +50,11 @@ import {
   statusNames,
   today,
   usesFixedAttendancePenalties,
+  type Assignment,
   type Club,
   type AvailabilityDetail,
+  type Member,
+  type Shift,
 } from "./club";
 import { committeeScoreLabel, committeesInScores, executivePenaltyStartDate, memberCommitteeNames } from "./committees";
 import { monthlyAdjustmentLabel } from "./monthly-score-import";
@@ -63,6 +67,33 @@ import { dutyAcademicWeek } from "./availability";
 import type { Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
+
+const dutyDetailColumns = [
+  "Ngày", "Kíp trực", "MSSV", "Người được phân ban đầu", "Người thực tế phụ trách", "Kết quả",
+  "Điểm", "Khung giờ kíp", "Tuần học", "Ghi chú", "Đến muộn", "Điểm trừ đi muộn", "Trạng thái kíp",
+  "Lý do hủy kíp", "Ban của người được phân ban đầu", "Ban của người thực tế phụ trách",
+  "Địa điểm trực", "Điểm tham gia trực", "Điểm trừ vắng trực", "Recap",
+];
+
+const dutyHours = (shift: Shift) => shift.startTime ? [shift.startTime, shift.endTime].filter(Boolean).join("–") : "";
+
+function dutyDetailRow(club: Club, shift: Shift, assignment: Assignment | undefined,
+  member: (id: string) => Member | undefined, rule: ReturnType<typeof rulesFor>,
+  status = shift.cancelled ? "Đã hủy" : "Hoạt động", scored = !shift.cancelled) {
+  const person = assignment && member(assignment.memberId);
+  const original = assignment && member(assignment.originalId ?? assignment.memberId);
+  const points = scored && assignment ? dutyPointsFor(assignment, rule, person, shift.date) : 0;
+  return [
+    dateLabel(shift.date, true), dutyShiftLabel(shift), person?.studentId ?? "", original?.name ?? "", person?.name ?? "",
+    assignment ? dutyNames[assignment.result] : "Chưa phân công", points, dutyHours(shift), dutyAcademicWeek(club, shift) ?? "",
+    [assignment?.availabilityNote, assignment?.note].filter(Boolean).join(" · "),
+    assignment ? (assignment.late ? "Có" : "Không") : "",
+    scored && assignment ? latePenaltyFor(assignment, rule, person, shift.date) : 0, status, shift.cancelReason ?? "",
+    memberCommitteeNames(original), memberCommitteeNames(person), dutyLocationFor(club, shift) ?? "",
+    scored && assignment?.result === "completed" ? rule.A : 0, assignment?.result === "unexcused" ? -points || 0 : 0,
+    assignment?.recap?.text ?? "",
+  ];
+}
 
 export async function makeReport(club: Club, month: string, asOf = today(),
   sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, exchangePoints = creditExchangePointEntries(club)) {
@@ -356,59 +387,9 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   );
   const dutySheet = addSheet(
     "Chi tiết trực",
-    [
-      "Ngày",
-      "Kíp trực",
-      "MSSV",
-      "Người được phân ban đầu",
-      "Người thực tế phụ trách",
-      "Kết quả",
-      "Điểm",
-      "Khung giờ kíp",
-      "Tuần học",
-      "Ghi chú",
-      "Đến muộn",
-      "Điểm trừ đi muộn",
-      "Trạng thái kíp",
-      "Lý do hủy kíp",
-      "Ban của người được phân ban đầu",
-      "Ban của người thực tế phụ trách",
-      "Địa điểm trực",
-      "Điểm tham gia trực",
-      "Điểm trừ vắng trực",
-      "Recap",
-    ],
-    schedules.flatMap((s) =>
-      s.shifts.flatMap((t) =>
-        t.assignments.map((a) => {
-          const person = member(a.memberId);
-          const original = member(a.originalId ?? a.memberId);
-          const points = t.cancelled ? 0 : dutyPointsFor(a, rule, person, t.date);
-          return [
-            dateLabel(t.date, true),
-            dutyShiftLabel(t),
-            person?.studentId ?? "",
-            original?.name ?? "",
-            person?.name ?? "",
-            dutyNames[a.result],
-            points,
-            t.startTime ? [t.startTime, t.endTime].filter(Boolean).join("–") : "",
-            dutyAcademicWeek(club, t) ?? "",
-            [a.availabilityNote, a.note].filter(Boolean).join(" · "),
-            a.late ? "Có" : "Không",
-            t.cancelled ? 0 : latePenaltyFor(a, rule, person, t.date),
-            t.cancelled ? "Đã hủy" : "Hoạt động",
-            t.cancelReason ?? "",
-            memberCommitteeNames(original),
-            memberCommitteeNames(person),
-            dutyLocationFor(club, t) ?? "",
-            !t.cancelled && a.result === "completed" ? rule.A : 0,
-            a.result === "unexcused" ? -points || 0 : 0,
-            a.recap?.text ?? "",
-          ];
-        }),
-      ),
-    ),
+    dutyDetailColumns,
+    schedules.flatMap(schedule => schedule.shifts.flatMap(shift =>
+      shift.assignments.map(assignment => dutyDetailRow(club, shift, assignment, member, rule)))),
   );
   const recapColumn = dutySheet.getColumn(dutySheet.columnCount);
   recapColumn.width = 64;
@@ -501,6 +482,82 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   }
   return { buffer: await book.xlsx.writeBuffer(), warnings };
 }
+export async function makeDutyWeekReport(club: Club, week: string) {
+  const { default: ExcelJS } = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  book.creator = "Nhịp Đội";
+  const end = addDays(week, 6);
+  const dates = Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  const byMember = new Map(club.members.map(member => [member.id, member]));
+  const member = (id: string) => byMember.get(id);
+  const entries = club.schedules.flatMap(schedule => schedule.shifts
+    .filter(shift => shift.date >= week && shift.date <= end).map(shift => ({ schedule, shift })))
+    .sort((a, b) => a.shift.date.localeCompare(b.shift.date) ||
+      (a.shift.slot ?? 0) - (b.shift.slot ?? 0) || a.shift.period.localeCompare(b.shift.period) || a.shift.id.localeCompare(b.shift.id));
+  const days = dates.map(date => entries.filter(({ shift }) => shift.date === date));
+
+  const calendar = book.addWorksheet("Lịch trực", {
+    views: [{ state: "frozen", ySplit: 3 }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 1 },
+  });
+  calendar.mergeCells("A1:G1");
+  calendar.getCell("A1").value = `Lịch trực · ${dateLabel(week, true)} – ${dateLabel(end, true)}`;
+  calendar.getCell("A1").font = { bold: true, size: 16, color: { argb: "FF17674A" } };
+  calendar.getRow(1).height = 28;
+  calendar.addRow(["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"]);
+  calendar.addRow(dates.map(date => dateLabel(date)));
+  for (let index = 0; index < Math.max(...days.map(day => day.length)); index++) {
+    const shifts = days.map(day => day[index]?.shift);
+    const labels = shifts.map(shift => {
+      if (!shift) return "";
+      const names = shift.assignments.map(assignment => member(assignment.memberId)?.name).filter(Boolean);
+      return [shift.cancelled ? "Đã hủy" : names.join("\n") || "Chưa phân công", dutyHours(shift)].filter(Boolean).join("\n");
+    });
+    const row = calendar.addRow(labels);
+    row.height = Math.min(240, Math.max(45, ...labels.map(label => 12 + label.split("\n")
+      .reduce((lines, value) => lines + Math.max(1, Math.ceil(value.length / 23)), 0) * 15)));
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      const shift = shifts[col - 1];
+      cell.alignment = { vertical: "middle", wrapText: true, indent: 1 };
+      if (shift) cell.fill = { type: "pattern", pattern: "solid",
+        fgColor: { argb: shift.cancelled ? "FFF0F0F0" : shift.period === "am" ? "FFEAF3E8" : "FFFFF1E8" } };
+    });
+  }
+  calendar.columns.forEach(column => { column.width = 25; });
+  for (const index of [2, 3]) {
+    calendar.getRow(index).height = 23;
+    calendar.getRow(index).eachCell(cell => {
+      cell.font = { bold: true, color: { argb: "FF345A48" } };
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F6F3" } };
+    });
+  }
+
+  const data = book.addWorksheet("Dữ liệu kíp trực", { views: [{ state: "frozen", ySplit: 1 }] });
+  const columns = dutyDetailColumns.map((label, index) => index === 4 ? "Họ tên" : label);
+  const heading = data.addRow(columns);
+  heading.height = 30;
+  heading.eachCell(cell => {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF17674A" } };
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.alignment = { vertical: "middle", wrapText: true };
+  });
+  for (const { schedule, shift } of entries) {
+    const state = shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp";
+    const scored = !shift.cancelled && isDutyReportShift(schedule, shift);
+    const rule = rulesFor(club, shift.date.slice(0, 7));
+    for (const assignment of shift.assignments.length ? shift.assignments : [undefined]) {
+      data.addRow(dutyDetailRow(club, shift, assignment, member, rule, state, scored));
+    }
+  }
+  data.columns.forEach((column, index) => {
+    column.width = columns[index] === "Recap" ? 64 : Math.min(42, Math.max(15, columns[index].length + 6));
+    column.alignment = { vertical: "top", wrapText: true };
+  });
+  data.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, data.rowCount), column: columns.length } };
+  return book.xlsx.writeBuffer();
+}
+
 export async function saveFile(buffer: ArrayBuffer | Uint8Array, filename: string) {
   const blob = new Blob([new Uint8Array(buffer as ArrayBuffer)], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

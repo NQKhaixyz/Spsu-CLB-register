@@ -74,7 +74,7 @@ export function AssignmentSubmissionForm({ work, onSaved }: {
       <textarea name="text" rows={4} defaultValue={base?.text} maxLength={assignmentLimits.text} />
     </Field>
     <Field label="Link bài làm"><input name="link" type="url" defaultValue={base?.link} maxLength={assignmentLimits.link} /></Field>
-    <WorkFileField label="Tệp bài làm" files={base?.files} />
+    <WorkFileField label="Tệp bài làm" files={base?.files} removeButton />
     {error && <p className="notice amber" role="alert">{error}</p>}
     {message && <p role="status" className="hint">{message}</p>}
     <div className="form-footer">

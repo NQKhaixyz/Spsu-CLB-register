@@ -69,7 +69,7 @@ function gradeConfirmationMonths(club: Club, months: ReturnType<typeof confirmat
       }
       if (!required) continue;
       const missing = required - confirmed;
-      const points = missing === 0 ? 1 : !provisional && missing >= 3 ? -0.25 * missing : 0;
+      const points = missing === 0 ? 1 : missing >= 3 ? -0.25 * missing : 0;
       adjustments.push({ memberId: member.id, required, confirmed, points, ...(provisional ? { provisional: true } : {}) });
     }
     results[month] = adjustments;

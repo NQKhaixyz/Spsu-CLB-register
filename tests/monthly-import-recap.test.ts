@@ -3,7 +3,7 @@ import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { compareEventEnd, type ClubEvent } from "../lib/activity";
 import { addDays, createClub, dateLabel, dutyLocationFor, dutyLocationLabel, makeSchedule, scoreFor, today, weeklyScoreFor, weekId, type Member, type Shift } from "../lib/club";
-import { makeReport } from "../lib/excel";
+import { makeDutyWeekReport, makeReport } from "../lib/excel";
 import { previewMonthlyScoreImport } from "../lib/monthly-score-import";
 import { semesterScores } from "../lib/semester-scores";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
@@ -323,4 +323,43 @@ test("Duty location updates notify assigned members only when the published loca
   };
   assert.deepEqual(await reportLocations(week), ["Nhà D"]);
   assert.deepEqual(await reportLocations(tuesday), ["Nhà D", "Tòa C"]);
+});
+
+test("Weekly Excel arranges dates across months and exports assigned members and recap text", async () => {
+  const { club, owner } = fixture();
+  const week = "2026-12-28";
+  owner.studentId = "00123456";
+  club.schedules = [
+    { month: "2026-12", published: true, shifts: [
+      { id: "mon1", date: week, period: "am", slot: 1, startTime: "08:00", endTime: "09:45", assignments: [
+        { memberId: owner.id, result: "completed", recap: { text: "Đã bàn giao tài liệu.", updatedAt: "2026-12-28T02:30:00Z" } },
+      ] },
+    ] },
+    { month: "2027-01", published: false, shifts: [
+      { id: "fri1", date: "2027-01-01", period: "am", slot: 1, startTime: "08:30", endTime: "10:00", assignments: [] },
+      { id: "outside", date: "2027-01-04", period: "am", slot: 1, assignments: [] },
+    ] },
+  ];
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
+  await workbook.xlsx.load(await makeDutyWeekReport(club, week));
+  const calendar = workbook.getWorksheet("Lịch trực")!;
+  assert.equal(calendar.getCell("A2").value, "Thứ Hai");
+  assert.equal(calendar.getCell("E2").value, "Thứ Sáu");
+  assert.equal(calendar.getCell("A3").value, "28-12");
+  assert.equal(calendar.getCell("E3").value, "01-01");
+  assert.equal(calendar.getCell("A4").value, `${owner.name}\n08:00–09:45`);
+  assert.equal(calendar.getCell("E4").value, "Chưa phân công\n08:30–10:00");
+
+  const details = workbook.getWorksheet("Dữ liệu kíp trực")!;
+  const headers = details.getRow(1).values as string[];
+  const cell = (row: number, header: string) => details.getRow(row).getCell(headers.indexOf(header)).value;
+  assert.equal(details.rowCount, 3);
+  assert.equal(cell(2, "MSSV"), "00123456");
+  assert.equal(cell(2, "Họ tên"), owner.name);
+  assert.equal(cell(2, "Recap"), "Đã bàn giao tài liệu.");
+  assert.equal(cell(2, "Trạng thái kíp"), "Đã công bố");
+  assert.equal(cell(3, "Ngày"), "01/01/2027");
+  assert.equal(cell(3, "Trạng thái kíp"), "Bản nháp");
+  assert.equal(calendar.getImages().length + details.getImages().length, 0);
 });

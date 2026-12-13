@@ -1630,6 +1630,17 @@ tbody tr:hover {
   font-size: 13px;
   color: #9da88b;
 }
+.duty-reset-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+}
+.duty-reset-options .btn {
+  width: 100%;
+  min-height: 44px;
+  white-space: normal;
+}
+.duty-reset-options .hint { margin-top: 8px; }
 .duty-week-nav {
   display: flex;
   align-items: center;

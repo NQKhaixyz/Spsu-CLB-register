@@ -177,6 +177,20 @@ button.assignment-work-link > span { min-width: 0; overflow-wrap: anywhere; }
 .assignment-review-audit { padding-inline-start: 20px; }
 .work-keep-file { display: flex; align-items: start; gap: 8px; overflow-wrap: anywhere; }
 .work-keep-file input { flex: none; width: auto; }
+.work-retained-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.work-retained-file > span { min-width: 0; flex: 1 1 9rem; }
+.work-retained-file > .btn { flex: none; min-height: 44px; }
 .work-file-field > .work-keep-file {
   display: grid;
   grid-template-columns: 1em minmax(0, 1fr);

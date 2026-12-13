@@ -38,12 +38,13 @@ export function dutySignupClosed(club: Club, week: string) {
       : isDutyReportShift(schedule, shift) || !!shift.withdrawnOn)));
 }
 
-export function prepareDutySignupWeek(club: Club, week: string) {
+export function prepareDutySignupWeek(club: Club, week: string, now = new Date()) {
   if (week < dutyRegistrationStart || club.deletedWeeks?.includes(week) || club.dutySignupWeeks?.[week]) return false;
   if (dutySignupClosed(club, week)) {
     (club.dutySignupWeeks ??= {})[week] = { published: true };
     return true;
   }
+  synchronizeNumberedDutyDrafts(club, now, week);
   for (const month of new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])) {
     const slots = createDutyShiftSlots(club, month, 1).filter(shift => shift.slot && weekId(shift.date) === week);
     if (!slots.length) continue;
@@ -52,11 +53,10 @@ export function prepareDutySignupWeek(club: Club, week: string) {
       schedule = { month, published: false, shifts: [], peoplePerShift: 1, availabilityVersion: club.availabilityVersion };
       club.schedules.push(schedule);
     }
-    // Empty drafts can adopt the new slots without moving anyone or changing recorded results.
-    const dates = new Set(slots.map(shift => shift.date));
-    const retained = schedule.shifts.filter(shift => shift.slot || !dates.has(shift.date));
-    const existing = new Set(retained.map(shift => `${shift.date}:${shift.slot}`));
-    schedule.shifts = [...retained, ...slots.filter(shift => !existing.has(`${shift.date}:${shift.slot}`)).map(shift => ({ ...shift, draft: true }))]
+    const existing = new Set(schedule.shifts.map(shift => `${shift.date}:${shift.slot}`));
+    const legacy = new Set(schedule.shifts.filter(shift => !shift.slot).map(shift => `${shift.date}:${shift.period}`));
+    schedule.shifts = [...schedule.shifts, ...slots.filter(shift => !existing.has(`${shift.date}:${shift.slot}`) &&
+      !legacy.has(`${shift.date}:${shift.period}`)).map(shift => ({ ...shift, draft: true }))]
       .sort((a, b) => a.id.localeCompare(b.id));
     if (schedule.pendingDutyWeek === week) delete schedule.pendingDutyWeek;
   }
@@ -80,6 +80,42 @@ export function openDutySignupWeeks(club: Club, at: number) {
   ).sort();
 }
 
+function canSplitDutyDraft(schedule: Schedule, shift: Shift, now: Date) {
+  return !shift.slot && !isShiftPublished(schedule, shift) && !shift.cancelled && isUpcomingShift(shift, now) &&
+    shift.assignments.length <= 2 && !schedule.shifts.some(other =>
+      other !== shift && other.date === shift.date && other.period === shift.period) &&
+    !shift.assignments.some(a => a.result !== "unverified" || a.late || a.lateSetByAdmin || a.recap ||
+      a.firstEvidenceSubmittedAt !== undefined || a.missedDutySubmissions);
+}
+
+function splitDutyDraft(club: Club, schedule: Schedule, shift: Shift) {
+  const [first, other] = shift.period === "am" ? dutySlots.slice(0, 2) : dutySlots.slice(2);
+  const [primary, secondary] = shift.assignments;
+  // Preserve the original shift ID and place a second preassigned member in the new slot.
+  Object.assign(shift, first, { capacity: 1, assignments: primary ? [primary] : [] });
+  delete shift.originalTimes;
+  applyDutyTimes(club, shift);
+  schedule.shifts.push(applyDutyTimes(club, { ...other, id: `${shift.date}-ca${other.slot}`, date: shift.date,
+    draft: true, capacity: 1, location: shift.location, academicWeek: shift.academicWeek,
+    assignments: secondary ? [secondary] : [] }));
+}
+
+export function synchronizeNumberedDutyDrafts(club: Club, now: Date, week?: string) {
+  let changed = false;
+  for (const schedule of club.schedules) {
+    const drafts = schedule.shifts.filter(shift => {
+      if (shift.slot || shift.date < dutyRegistrationStart || isDutyReportShift(schedule, shift) ||
+        shift.withdrawnOn || club.deletedDutyDates?.includes(shift.date)) return false;
+      const draftWeek = weekId(shift.date);
+      return (!week || draftWeek === week) && !club.deletedWeeks?.includes(draftWeek) &&
+        !club.dutySignupWeeks?.[draftWeek]?.published && canSplitDutyDraft(schedule, shift, now);
+    });
+    for (const shift of drafts) splitDutyDraft(club, schedule, shift);
+    if (drafts.length) changed = true;
+  }
+  return changed;
+}
+
 function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
   const receipt = club.dutySignupWeeks?.[week];
   if (!receipt || receipt.reopenedAt !== undefined) return false;
@@ -88,12 +124,7 @@ function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
     .map(shift => ({ schedule, shift })));
   if (!entries.length || entries.some(({ schedule, shift }) => isShiftPublished(schedule, shift))) return false;
   const legacy = entries.filter(({ shift }) => !shift.slot);
-  // Keep the original shift ID and start for the first seat of a previously withdrawn shift.
-  // Split only future drafts whose assignments have no verified attendance or submissions.
-  if (legacy.some(({ shift }) => shift.cancelled || !isUpcomingShift(shift, now) || shift.assignments.length > 2 ||
-    entries.some(other => other.shift !== shift && other.shift.date === shift.date && other.shift.period === shift.period) ||
-    shift.assignments.some(a => a.result !== "unverified" || a.late || a.lateSetByAdmin || a.recap ||
-      a.firstEvidenceSubmittedAt !== undefined || a.missedDutySubmissions))) return false;
+  if (legacy.some(({ schedule, shift }) => !canSplitDutyDraft(schedule, shift, now))) return false;
 
   let released = 0;
   if (receipt.autoFilledAt !== undefined && !dutySignupClosed(club, week)) {
@@ -106,15 +137,7 @@ function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
       shift.assignments = kept;
     }
   }
-  for (const { schedule, shift } of legacy) {
-    const [first, other] = shift.period === "am" ? dutySlots.slice(0, 2) : dutySlots.slice(2);
-    const [primary, secondary] = shift.assignments;
-    Object.assign(shift, first, { capacity: 1, assignments: primary ? [primary] : [] });
-    delete shift.originalTimes;
-    applyDutyTimes(club, shift);
-    schedule.shifts.push(applyDutyTimes(club, { ...other, id: `${shift.date}-ca${other.slot}`, date: shift.date, draft: true, capacity: 1,
-      location: shift.location, academicWeek: shift.academicWeek, assignments: secondary ? [secondary] : [] }));
-  }
+  for (const { schedule, shift } of legacy) splitDutyDraft(club, schedule, shift);
   delete receipt.published;
   receipt.reopenedAt = now.getTime();
   if (released || legacy.length) club.logs = [{ at: now.toISOString(), actor: "Hệ thống",
@@ -127,12 +150,12 @@ function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
 export function settleDutySchedule(club: Club, at = Date.now()) {
   const now = new Date(at);
   const dueWeek = dutyAllocationWeek(at);
-  let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7));
-  changed = prepareDutySignupWeek(club, dueWeek) || changed;
+  let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7), now);
+  changed = prepareDutySignupWeek(club, dueWeek, now) || changed;
   for (const week of publicationSignupWeeks) {
     if (!dutySignupUntilPublished(week, at) || !dutySignupWindowOpen(week, at) || club.deletedWeeks?.includes(week)) continue;
-    changed = prepareDutySignupWeek(club, week) || changed;
+    changed = prepareDutySignupWeek(club, week, now) || changed;
     changed = preparePublicationSignupWeek(club, week, now) || changed;
   }
-  return changed;
+  return synchronizeNumberedDutyDrafts(club, now) || changed;
 }

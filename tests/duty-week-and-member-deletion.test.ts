@@ -329,7 +329,8 @@ test("Pausing a member clears upcoming duties and cancelled shift snapshots whil
   assert.deepEqual(cancelled.assignments, []);
 });
 
-test("Meeting and duty views exclude legacy admin entries without changing regular role holders or history", () => {
+test("Meeting and duty views exclude legacy admin entries without changing regular role holders or history", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-12T12:00:00+07:00") });
   const club = fixture();
   const [admin, member] = club.members;
   const [schedule] = club.schedules;

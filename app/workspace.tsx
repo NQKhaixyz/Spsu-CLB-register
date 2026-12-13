@@ -1345,12 +1345,17 @@ export default function Workspace() {
       ),
     });
   }
-  async function exportReport() {
+  async function exportReport(week?: string) {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     try {
-      const { makeReport, saveFile } = await import("../lib/excel");
+      const { makeDutyWeekReport, makeReport, saveFile } = await import("../lib/excel");
+      if (week) {
+        await saveFile(await makeDutyWeekReport(club, week), `Lịch-trực-${week}.xlsx`);
+        notify("Đã xuất Excel lịch trực");
+        return;
+      }
       const { buffer, warnings } = await makeReport(club, month, today(), sharingIndex, view?.creditExchangePoints);
       await saveFile(
         buffer,
@@ -1915,7 +1920,8 @@ export default function Workspace() {
       .filter(schedule => schedule.shifts.length);
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
     const visibleShifts = entries.map(({ shift }) => shift);
-    const draftReset = isAdmin ? dutyDraftResetPreview(club, dutyWeek) : undefined;
+    const draftReset = isAdmin ? dutyDraftResetPreview(club, dutyWeek, now) : undefined;
+    const automaticReset = draftReset && dutyDraftResetPreview(club, dutyWeek, now, "automatic");
     const effectiveWeekLocation = dutyWeekLocationFor(club, dutyWeek);
     const inheritedLocation = effectiveWeekLocation?.week !== dutyWeek ? effectiveWeekLocation : undefined;
     const weekTimes = club.dutyTimes?.[dutyWeek];
@@ -2024,13 +2030,24 @@ export default function Workspace() {
                   onClick={() => scheduleDialog(visibleShifts.length > 0, draftEntries[0]?.shift.capacity)}>
                   {registrationWeek || !visibleShifts.length ? "Xếp lịch nháp" : "Xếp lại kíp nháp"}
                 </Button>
-                {draftReset && <Button variant="secondary" disabled={busy || draftReset.count === 0} onClick={() => {
-                  const data = { week: dutyWeek, expected: draftReset.expected, operationId: uid() };
+                {draftReset && <Button variant="secondary" aria-haspopup="dialog" disabled={busy || draftReset.count === 0} onClick={() => {
+                  const options = [
+                    { scope: "all", preview: draftReset, operationId: uid(), label: "Xóa toàn bộ phân công",
+                      hint: "Gồm phân công và kíp thành viên tự đăng ký trong bản nháp tuần này." },
+                    { scope: "automatic", preview: automaticReset, operationId: uid(), label: "Xóa phân công hệ thống",
+                      hint: "Giữ kíp thành viên tự đăng ký và phân công của BĐH." },
+                  ];
                   setModal({ title: "Xóa phân công nháp", description: weekLabel(dutyWeek), content: <>
-                    <p className="dialog-copy">Xóa {draftReset.count} phân công và đăng ký trong bản nháp tuần này. Các kíp trống sẽ mở cho thành viên đăng ký trong thời hạn hiện hành.</p>
+                    <div className="duty-reset-options">
+                      {options.map(({ scope, preview, operationId, label, hint }) => <div key={scope}>
+                        <Button variant="danger" disabled={busy || !preview?.count} onClick={() => act("resetDutyDraft", {
+                          week: dutyWeek, expected: preview?.expected, scope, operationId,
+                        }, "Đã xóa phân công nháp")}>{label} · {preview?.count ?? 0}</Button>
+                        <p className="hint">{hint}</p>
+                      </div>)}
+                    </div>
                     <div className="form-footer">
                       <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
-                      <Button variant="danger" onClick={() => act("resetDutyDraft", data, "Đã xóa phân công nháp")}>Xóa phân công nháp</Button>
                     </div>
                   </> });
                 }}><Trash2 size={16} aria-hidden="true" /> Xóa phân công nháp</Button>}
@@ -2121,6 +2138,9 @@ export default function Workspace() {
                     : " · Đã đủ người"}
                 </span>
               </div>
+              {isAdmin && <Button variant="secondary" disabled={busy} onClick={() => exportReport(dutyWeek)}>
+                <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel lịch trực
+              </Button>}
             </div>
             <div className="duty-layout">
               <section className="panel duty-calendar">
@@ -2877,8 +2897,8 @@ export default function Workspace() {
               }} />}
             {canChangeMonthlyScore(month, currentDay) && <MonthlyScoreImport key={month} month={month} rows={total} busy={busy}
               onApply={(rows, onError) => act("reconcileMonthlyScores", { month, rows }, "Đã đối chiếu điểm tháng", false, onError)} />}
-            <Button disabled={busy} onClick={exportReport}>
-              <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel
+            <Button disabled={busy} onClick={() => exportReport()}>
+              <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel điểm tháng
             </Button>
           </>}
           criteria={visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1) ?? month + "-01")}
