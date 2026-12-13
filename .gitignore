@@ -38,6 +38,13 @@ yarn-error.log*
 /.wrangler/
 /.sites-runtime/
 
+# Local databases and backups
+/.d1-backups/
+*.db
+*.db-*
+*.sqlite*
+!/db/nhip-doi-template.sqlite
+
 # Workspace scaffolding and publication archives
 /.agents/
 /.codex/
