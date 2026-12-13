@@ -119,7 +119,7 @@ export type Shift = {
   wasPublished?: true;
   startTime?: string;
   endTime?: string;
-  originalTimes?: { startTime?: string; endTime?: string };
+  originalTimes?: { startTime?: string; endTime?: string; slot?: DutySlot };
   location?: string;
   academicWeek?: number;
   cancelled?: boolean;

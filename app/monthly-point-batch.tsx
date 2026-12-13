@@ -168,14 +168,14 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
                   <SelectLabel>Điểm chung</SelectLabel>
                   {rated.map(kind => <SelectItem key={kind} value={kind}>{activityLabels[kind]}</SelectItem>)}
                   {criteria.map(item => <SelectItem key={item.id} value={criterionPointScope(item.id)}>{item.name}</SelectItem>)}
-                </SelectGroup> : <SelectItem value="general">Điểm chung</SelectItem>}
+                </SelectGroup> : <SelectItem className="point-scope-section" value="general">Điểm chung</SelectItem>}
                 {(!adding || rated.length > 0 || criteria.length > 0) && <SelectSeparator className="point-scope-divider" />}
                 <SelectGroup>
                   <SelectLabel>Điểm theo ban</SelectLabel>
                   {committeeKinds.map(kind => <SelectItem key={kind} value={kind}>{committeeLabels[kind]}</SelectItem>)}
                 </SelectGroup>
                 <SelectSeparator className="point-scope-divider" />
-                <SelectItem value="personal">{activityLabels.special}</SelectItem>
+                <SelectItem className="point-scope-section" value="personal">{activityLabels.special}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -207,7 +207,7 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
               <label className="monthly-batch-checkbox">
                 <input type="checkbox" checked={!!entry?.selected} onChange={event => changeEntry(member.id, { selected: event.currentTarget.checked })} />
                 <span><MemberName as="strong" memberId={member.id} name={member.name} />
-                  <small>{member.studentId} · Hiện tại {formatScore(saved.points)} điểm</small>
+                  <small>{member.studentId}</small>
                   <small>{Number.isFinite(editedAt) ? <>Sửa gần nhất <time dateTime={saved.lastEditedAt}>{editClock.format(editedAt)}</time></>
                     : saved.hasSaved ? "Chưa có thời gian sửa" : "Chưa nhập điểm"}</small>
                 </span>

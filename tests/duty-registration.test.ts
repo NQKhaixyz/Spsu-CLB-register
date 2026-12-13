@@ -244,6 +244,7 @@ test("Week 16 applies shared hours to existing slots, with a separate override f
   const { club, members: [alfa], claim } = fixture();
   prepareDutySignupWeek(club, week);
   const first = shiftAt(club, week + "-ca1");
+  first.originalTimes = { startTime: "08:30", endTime: "11:30" };
   claim(alfa, first);
   const booking = first.assignments[0];
   const times = { amStart: "08:30", amFirstEnd: "09:40", amSecondStart: "10:00", amEnd: "11:30",
@@ -282,6 +283,9 @@ test("Week 16 applies shared hours to existing slots, with a separate override f
   assert.equal(shiftAt(club, "2026-12-16-ca4").startTime, "15:00");
   applyAction(club, owner, "setDutyDayTimes", { date, times: null, expectedTimes: override });
   assert.equal(shiftAt(club, date + "-ca4").startTime, "15:00");
+  applyAction(club, owner, "setDutyWeekTimes", { week, times: null, expectedTimes: updated });
+  assert.deepEqual([first.startTime, first.endTime], ["08:00", "09:45"]);
+  assert.equal(nextFirst.startTime, "09:00");
 });
 
 test("BĐH can edit one slot's hours while keeping the assignments and their evidence", t => {

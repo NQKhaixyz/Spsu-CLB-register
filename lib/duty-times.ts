@@ -83,8 +83,11 @@ export function canSplitDutyTimes(times: DutyTimes) {
 export function applyDutyTimes(club: DutyTimeScopes, shift: Shift) {
   const week = weekId(shift.date);
   const times = club.dutyTimes?.[week]?.days?.[shift.date] ?? dutyWeekTimesFor(club, week)?.times;
+  // Older drafts sometimes kept the original hours of a whole morning or afternoon after splitting.
+  if (shift.slot && shift.originalTimes && shift.originalTimes.slot !== shift.slot) delete shift.originalTimes;
   if (times && (!shift.slot || canSplitDutyTimes(times))) {
     shift.originalTimes ??= {
+      ...(shift.slot === undefined ? {} : { slot: shift.slot }),
       ...(shift.startTime === undefined ? {} : { startTime: shift.startTime }),
       ...(shift.endTime === undefined ? {} : { endTime: shift.endTime }),
     };
