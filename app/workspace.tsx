@@ -2076,7 +2076,7 @@ export default function Workspace() {
             if (!success) void load();
             return success;
           }} />}
-        {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : "Giờ trực"}
+        {isAdmin && dutySettings && <Dialog title={dutySettings === "location" ? "Địa điểm trực" : dutyTimeFocus ? "Sửa giờ kíp" : "Giờ trực"}
           description={`Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
           onClose={() => setDutySettings(undefined)}>
           {dutySettings === "location" ? <DutyLocationSettings key={dutyWeek} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]}
@@ -2085,22 +2085,17 @@ export default function Workspace() {
               { week: dutyWeek, location, expectedLocation }, "Đã lưu địa điểm tuần", false, onError)}
             onSaveDay={(date, location, expectedLocation, onError) => act("setDutyDayLocation",
               { date, location, expectedLocation }, "Đã lưu địa điểm ngày", false, onError)} />
-            : <>
-              <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes} inherited={inheritedTimes}
-                shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
-                onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
-                  { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
-                onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
-                  { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />
-              {(registrationWeek || visibleShifts.some(shift => shift.slot)) && <details open={!!dutyTimeFocus}>
-                <summary>Chỉnh giờ một kíp</summary>
-                <DutySlotTimeSettings key={dutyWeek} shifts={visibleShifts} focusShiftId={dutyTimeFocus} busy={busy} editable={canEditDutyResults}
-                  onSave={(shift, times, onError) => act("setDutySlotTimes", {
-                    month: shift.date.slice(0, 7), shiftId: shift.id, times,
-                    expectedStartTime: shift.startTime ?? "", expectedEndTime: shift.endTime ?? "",
-                  }, "Đã lưu giờ kíp trực", false, onError)} />
-              </details>}
-            </>}
+            : dutyTimeFocus ? <DutySlotTimeSettings key={dutyTimeFocus} shifts={visibleShifts} focusShiftId={dutyTimeFocus} busy={busy} editable={canEditDutyResults}
+              onSave={(shift, times, onError) => act("setDutySlotTimes", {
+                month: shift.date.slice(0, 7), shiftId: shift.id, times,
+                expectedStartTime: shift.startTime ?? "", expectedEndTime: shift.endTime ?? "",
+              }, "Đã lưu giờ kíp trực", false, onError)} />
+            : <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes} inherited={inheritedTimes}
+              shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
+              onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
+                { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
+              onSaveDay={(date, times, expectedTimes, onError) => act("setDutyDayTimes",
+                { date, times, expectedTimes }, "Đã lưu giờ trực của ngày", false, onError)} />}
         </Dialog>}
         {!isAdmin && <>
           <DutySwapRequests club={club} memberId={me!.id} week={dutyWeek} busy={busy}
