@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { addDays, dateLabel, today, type Shift } from "../lib/club";
-import { dutyShiftLabel } from "../lib/duty-slots";
-import { parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
+import { dutyRegistrationStart, dutyShiftLabel, dutySlots } from "../lib/duty-slots";
+import { dutySplitTimes, parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
 import { TimeInput } from "./time-input";
 
@@ -14,6 +14,21 @@ const fields = [
   { key: "pmStart", label: "Bắt đầu kíp chiều" },
   { key: "pmEnd", label: "Kết thúc kíp chiều" },
 ] as const;
+
+const numberedFields = [
+  { key: "amStart", label: "Bắt đầu kíp 1" },
+  { key: "amFirstEnd", label: "Kết thúc kíp 1" },
+  { key: "amSecondStart", label: "Bắt đầu kíp 2" },
+  { key: "amEnd", label: "Kết thúc kíp 2" },
+  { key: "pmStart", label: "Bắt đầu kíp 3" },
+  { key: "pmFirstEnd", label: "Kết thúc kíp 3" },
+  { key: "pmSecondStart", label: "Bắt đầu kíp 4" },
+  { key: "pmEnd", label: "Kết thúc kíp 4" },
+] as const;
+const defaultHours = {
+  amStart: dutySlots[0].startTime, amEnd: dutySlots[1].endTime,
+  pmStart: dutySlots[2].startTime, pmEnd: dutySlots[3].endTime,
+};
 
 function SlotTimesForm({ shift, disabled, onSave }: {
   shift: Shift; disabled: boolean; onSave: (times: DutySlotTimes, onError: (message: string) => void) => Promise<boolean>;
@@ -64,26 +79,32 @@ export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onS
 }
 
 function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes): Partial<DutyTimes> {
-  const am = shifts.find(shift => shift.date === date && shift.period === "am");
-  const pm = shifts.find(shift => shift.date === date && shift.period === "pm");
+  const day = shifts.filter(shift => shift.date === date).sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+  const am = day.filter(shift => shift.period === "am");
+  const pm = day.filter(shift => shift.period === "pm");
   return {
-    amStart: am?.startTime ?? fallback?.amStart,
-    amEnd: am?.endTime ?? fallback?.amEnd,
-    pmStart: pm?.startTime ?? fallback?.pmStart,
-    pmEnd: pm?.endTime ?? fallback?.pmEnd,
+    amStart: am[0]?.startTime ?? fallback?.amStart,
+    amEnd: am.at(-1)?.endTime ?? fallback?.amEnd,
+    pmStart: pm[0]?.startTime ?? fallback?.pmStart,
+    pmEnd: pm.at(-1)?.endTime ?? fallback?.pmEnd,
+    amFirstEnd: day.find(shift => shift.slot === 1)?.endTime,
+    amSecondStart: day.find(shift => shift.slot === 2)?.startTime,
+    pmFirstEnd: day.find(shift => shift.slot === 3)?.endTime,
+    pmSecondStart: day.find(shift => shift.slot === 4)?.startTime,
   };
 }
 
-function TimesForm({ value, initial, label, button, reset, disabled, onSave }: {
-  value?: DutyTimes; initial: Partial<DutyTimes>; label: string; button: string; reset: string; disabled: boolean; onSave: SaveTimes;
+function TimesForm({ value, initial, label, button, reset, disabled, numbered, onSave }: {
+  value?: DutyTimes; initial: Partial<DutyTimes>; label: string; button: string; reset: string; disabled: boolean; numbered: boolean; onSave: SaveTimes;
 }) {
   const [error, setError] = useState("");
+  const displayed = numbered ? { ...initial, ...dutySplitTimes(initial) } : initial;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
     const times = parseDutyTimes(Object.fromEntries(new FormData(event.currentTarget)));
     if (!times) {
-      setError("Nhập đủ giờ theo thứ tự. Hai kíp không được trùng giờ.");
+      setError("Nhập đủ giờ theo thứ tự. Các kíp không được trùng giờ.");
       return;
     }
     setError("");
@@ -93,8 +114,8 @@ function TimesForm({ value, initial, label, button, reset, disabled, onSave }: {
     <fieldset className="duty-time-fieldset" disabled={disabled}>
       <legend>{label}</legend>
       <div className="duty-time-fields">
-        {fields.map(field => <Field key={field.key} label={field.label}>
-          <TimeInput name={field.key} defaultValue={initial[field.key] ?? ""} required />
+        {(numbered ? numberedFields : fields).map(field => <Field key={field.key} label={field.label}>
+          <TimeInput name={field.key} defaultValue={displayed[field.key] ?? ""} required />
         </Field>)}
       </div>
       <div className="duty-time-controls">
@@ -124,18 +145,20 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
   const daily = value?.days?.[date];
   const inheritedHours = weekly ?? inherited?.times;
   const withoutDayOverride = shifts.find(shift => !value?.days?.[shift.date])?.date ?? "";
-  const weekInitial = inheritedHours ?? priorTimes(shifts, withoutDayOverride, fallback);
-  const dayInitial = daily ?? inheritedHours ?? priorTimes(shifts, date, fallback);
+  const numbered = week >= dutyRegistrationStart || shifts.some(shift => shift.slot);
+  const initialFallback = fallback ?? (numbered ? defaultHours : undefined);
+  const weekInitial = inheritedHours ?? priorTimes(shifts, withoutDayOverride, initialFallback);
+  const dayInitial = daily ?? inheritedHours ?? priorTimes(shifts, date, initialFallback);
   const disabled = busy || !editable;
   return <div className="duty-location-settings duty-time-settings">
-    <p>Giờ chung áp dụng cho tuần này và các tuần sau cho đến khi lưu giờ mới. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
+    <p>Lưu giờ chung một lần để áp dụng từ tuần này đến khi bạn đổi. Giờ riêng chỉ áp dụng cho ngày đã chọn. Tất cả theo giờ Việt Nam.</p>
     {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
     <div className="duty-location-settings-grid">
       <div className="duty-location-scope">
         <TimesForm key={JSON.stringify([weekly, weekInitial])} value={weekly} initial={weekInitial}
           label="Giờ chung của tuần" button="Lưu giờ tuần" reset="Bỏ giờ chung"
-          disabled={disabled} onSave={onSaveWeek} />
+          disabled={disabled} numbered={numbered} onSave={onSaveWeek} />
       </div>
       <div className="duty-location-scope">
         <Field label="Chọn ngày chỉnh giờ trực">
@@ -145,7 +168,7 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
         </Field>
         <TimesForm key={JSON.stringify([date, daily, dayInitial])} value={daily} initial={dayInitial}
           label="Giờ riêng của ngày" button="Lưu giờ ngày" reset="Dùng giờ chung"
-          disabled={disabled} onSave={(times, expected, onError) => onSaveDay(date, times, expected, onError)} />
+          disabled={disabled} numbered={numbered} onSave={(times, expected, onError) => onSaveDay(date, times, expected, onError)} />
       </div>
     </div>
   </div>;

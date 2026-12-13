@@ -164,7 +164,7 @@ test("Events are ordered by end date and end time, with untimed events last on t
   ].sort(compareEventEnd).map(item => item.id), ["morning", "evening", "unset", "late"]);
 });
 
-test("Duty locations inherit across a week spanning two months and keep individual overrides", () => {
+test("Duty locations carry across weeks until the next saved default and keep individual overrides", () => {
   const { club, admin, owner, identity } = fixture();
   const week = "2026-11-30";
   const date = "2026-12-01";
@@ -188,8 +188,11 @@ test("Duty locations inherit across a week spanning two months and keep individu
     { month: "2026-12", shifts: [morning, afternoon, later], published: true },
   ];
   assert.deepEqual([first, morning, afternoon, later].map(shift => dutyLocationFor(club, shift)),
-    ["Nhà B", "Phòng 204", "Phòng cũ", undefined]);
-  assert.equal(dutyLocationLabel(later, club), "Chưa cập nhật địa điểm");
+    ["Nhà B", "Phòng 204", "Phòng cũ", "Nhà B"]);
+  assert.equal(dutyLocationLabel(later, club), "Nhà B");
+  const nextWeek = { week: later.date, expectedLocation: "" };
+  applyAction(club, identity(admin), "setDutyWeekLocation", { ...nextWeek, location: "Nhà B" });
+  assert.equal(club.dutyLocations?.[later.date], undefined);
   const memberClub = workspaceView(club, identity(owner), 0).club;
   const publishedMorning = memberClub.schedules[1].shifts[0];
   assert.equal(dutyLocationFor(memberClub, publishedMorning), "Phòng 204");
@@ -200,6 +203,13 @@ test("Duty locations inherit across a week spanning two months and keep individu
   setWeek("Nhà C", "Nhà B");
   assert.equal(dutyLocationFor(club, morning), "Phòng 204");
   assert.equal(dutyLocationFor(club, first), "Nhà C");
+  assert.equal(dutyLocationFor(club, later), "Nhà C");
+  applyAction(club, identity(admin), "setDutyWeekLocation", { ...nextWeek, location: "Nhà D" });
+  assert.equal(dutyLocationFor(club, later), "Nhà D");
+  assert.equal(dutyLocationFor(club, { date: "2026-12-14" }), "Nhà D");
+  assert.equal(dutyLocationFor(club, first), "Nhà C");
+  applyAction(club, identity(admin), "setDutyWeekLocation", { ...nextWeek, expectedLocation: "Nhà D", location: "" });
+  assert.equal(dutyLocationFor(club, later), "Nhà C");
   setDay("", "Phòng 204");
   assert.equal(dutyLocationFor(club, morning), "Nhà C");
   setWeek("", "Nhà C");
@@ -253,7 +263,8 @@ test("Members see resolved places on published shifts, with draft locations kept
   assert.equal(dutyLocationFor(club, club.schedules[0].shifts[1]), "Phòng CLB 101");
 });
 
-test("Duty location updates notify assigned members only when the published location changes and Excel uses the same location", async () => {
+test("Duty location updates notify assigned members only when the published location changes and Excel uses the same location", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T08:00:00+07:00") });
   const { club, admin, owner, peer, identity } = fixture();
   const week = "2026-11-30";
   const tuesday = "2026-12-01";
@@ -266,7 +277,7 @@ test("Duty location updates notify assigned members only when the published loca
       { id: "tuesday-pm", date: tuesday, period: "pm", location: "Tòa C", assignments: [{ memberId: peer.id, result: "unverified" }] },
       { id: "draft", date: "2026-12-02", period: "am", draft: true, assignments: [{ memberId: peer.id, result: "unverified" }] },
       { id: "cancelled", date: "2026-12-03", period: "am", cancelled: true, assignments: [{ memberId: peer.id, result: "cancelled" }] },
-      { id: "outside", date: "2026-12-07", period: "am", assignments: [{ memberId: peer.id, result: "unverified" }] },
+      { id: "outside", date: "2026-12-07", period: "am", assignments: [{ memberId: owner.id, result: "unverified" }] },
     ] },
   ];
   const save = (action: string, data: Record<string, string>) => applyAction(club, identity(admin), action, data);
@@ -277,18 +288,19 @@ test("Duty location updates notify assigned members only when the published loca
   const weekDraft = { week, location: "Nhà A", expectedLocation: "" };
   save("setDutyWeekLocation", weekDraft);
   save("setDutyWeekLocation", weekDraft);
-  assert.equal(club.activityNotices?.length, 2);
-  assert.deepEqual(notices(2), [[owner.id, "monday", "updated", "Nhà A"], [owner.id, "tuesday-am", "updated", "Nhà A"]]);
+  assert.equal(club.activityNotices?.length, 3);
+  assert.deepEqual(notices(3), [[owner.id, "monday", "updated", "Nhà A"], [owner.id, "outside", "updated", "Nhà A"],
+    [owner.id, "tuesday-am", "updated", "Nhà A"]]);
   const dayDraft = { date: tuesday, location: "Phòng B", expectedLocation: "" };
   save("setDutyDayLocation", dayDraft);
   save("setDutyDayLocation", dayDraft);
-  assert.equal(club.activityNotices?.length, 3);
+  assert.equal(club.activityNotices?.length, 4);
   assert.deepEqual(notices(1), [[owner.id, "tuesday-am", "updated", "Phòng B"]]);
   save("setDutyWeekLocation", { ...weekDraft, location: "Nhà D", expectedLocation: "Nhà A" });
-  assert.deepEqual(notices(1), [[owner.id, "monday", "updated", "Nhà D"]]);
+  assert.deepEqual(notices(2), [[owner.id, "monday", "updated", "Nhà D"], [owner.id, "outside", "updated", "Nhà D"]]);
   save("setDutyDayLocation", { ...dayDraft, location: "", expectedLocation: "Phòng B" });
   assert.deepEqual(notices(1), [[owner.id, "tuesday-am", "updated", "Nhà D"]]);
-  assert.equal(club.activityNotices?.length, 5);
+  assert.equal(club.activityNotices?.length, 7);
   assert.deepEqual(workspaceNotificationsFor(club, peer.id), []);
 
   const legacyId = "historical-duty-location";

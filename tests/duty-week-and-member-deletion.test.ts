@@ -171,7 +171,7 @@ test("Duty week and day hours synchronize existing shifts, notices, proof timing
   assert.equal(club.dutyTimes, undefined);
 });
 
-test("Legacy shifts inherit weekly duty hours while numbered shifts retain their fixed hours", t => {
+test("Legacy shifts inherit weekly duty hours and numbered shifts split the inherited hours", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T02:15:00Z") });
   const club = fixture();
   club.days = [1];
@@ -204,7 +204,8 @@ test("Legacy shifts inherit weekly duty hours while numbered shifts retain their
   assert.equal(anotherFuture.startTime, "09:00");
   const firstNumberedShift = createDutyShiftSlots(club, "2027-01", 2)[0];
   assert.equal(firstNumberedShift.slot, 1);
-  assert.equal(firstNumberedShift.startTime, "08:00");
+  assert.equal(firstNumberedShift.startTime, "09:00");
+  assert.equal(firstNumberedShift.endTime, "10:15");
 
   applyAction(club, owner, "setDutyWeekTimes", { week: "2026-12-14", times: null, expectedTimes: next });
   assert.equal(anotherFuture.startTime, "08:15");

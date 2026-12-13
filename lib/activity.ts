@@ -686,6 +686,7 @@ export function monthlyPointsFor(club: Club, memberId: string, month: string, mo
       ...(isRatedPointScope(scope) && "quantity" in row ? [row.quantity] : [])]));
   return {
     points, quantity, applied, revision, statement, hasSaved: latest !== undefined, recordedAt: latest && pointRecordedAt(latest),
+    lastEditedAt: lastEdit?.at || (latest && ("kind" in latest ? latest.updatedAt : latest.createdAt)),
     reason: latest ? ("reason" in latest ? latest.reason : latest.note) : "",
   };
 }

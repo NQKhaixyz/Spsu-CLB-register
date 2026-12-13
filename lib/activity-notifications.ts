@@ -133,7 +133,8 @@ function dutyScope(action: string, data: Record<string, unknown>, now: number) {
     const week = typeof data.week === "string" ? data.week.trim() : weekId(currentDay);
     return (_schedule: Schedule, shift: Shift) => action === "setDutyWeekTimes"
       ? weekId(shift.date) >= week && shift.date >= currentDay
-      : weekId(shift.date) === week;
+      : weekId(shift.date) === week ||
+        (action === "setDutyWeekLocation" && weekId(shift.date) > week && shift.date >= currentDay);
   }
   if (action === "setDutyDayLocation" || action === "setDutyDayTimes") {
     const date = typeof data.date === "string" ? data.date.trim() : "";

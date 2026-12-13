@@ -10,7 +10,11 @@ import { formatScore, parseScoreInput } from "../lib/score-format";
 import { MemberName } from "./member-identity";
 import { ScoreInput } from "./score-input";
 import { Button, Dialog, Field, FormFooter } from "./ui";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "../components/ui/select";
+
+const editClock = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
+});
 
 type Batch = { month: string; mode: MonthlyPointMode; scope: MonthlyPointScope; operationId: string; rows: MonthlyPointBatchRow[] };
 type Props = {
@@ -164,12 +168,14 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
                   <SelectLabel>Điểm chung</SelectLabel>
                   {rated.map(kind => <SelectItem key={kind} value={kind}>{activityLabels[kind]}</SelectItem>)}
                   {criteria.map(item => <SelectItem key={item.id} value={criterionPointScope(item.id)}>{item.name}</SelectItem>)}
-                </SelectGroup> : <SelectItem className="point-scope-section" value="general">Điểm chung</SelectItem>}
+                </SelectGroup> : <SelectItem value="general">Điểm chung</SelectItem>}
+                {(!adding || rated.length > 0 || criteria.length > 0) && <SelectSeparator className="point-scope-divider" />}
                 <SelectGroup>
                   <SelectLabel>Điểm theo ban</SelectLabel>
                   {committeeKinds.map(kind => <SelectItem key={kind} value={kind}>{committeeLabels[kind]}</SelectItem>)}
                 </SelectGroup>
-                <SelectItem className="point-scope-section" value="personal">{activityLabels.special}</SelectItem>
+                <SelectSeparator className="point-scope-divider" />
+                <SelectItem value="personal">{activityLabels.special}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -193,6 +199,7 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
         <ul className="monthly-point-batch-list" aria-label="Thành viên nhập điểm">
           {filtered.map(member => {
             const { saved, entry, value, reason } = pointFields(member);
+            const editedAt = Date.parse(saved.lastEditedAt ?? "");
             const entryLabel = `Tổng ${unit} · ${member.name}`;
             const inputHint = `Tổng ${unit}`;
             const editValue = (next: string) => changeEntry(member.id, { value: next, selected: true, expectedRevision: saved.revision });
@@ -200,7 +207,9 @@ function BatchEditor({ club, month, roster, busy, onSave, onClose }: Props & { o
               <label className="monthly-batch-checkbox">
                 <input type="checkbox" checked={!!entry?.selected} onChange={event => changeEntry(member.id, { selected: event.currentTarget.checked })} />
                 <span><MemberName as="strong" memberId={member.id} name={member.name} />
-                  <small>{member.studentId}</small>
+                  <small>{member.studentId} · Hiện tại {formatScore(saved.points)} điểm</small>
+                  <small>{Number.isFinite(editedAt) ? <>Sửa gần nhất <time dateTime={saved.lastEditedAt}>{editClock.format(editedAt)}</time></>
+                    : saved.hasSaved ? "Chưa có thời gian sửa" : "Chưa nhập điểm"}</small>
                 </span>
               </label>
               <div className="monthly-point-batch-entry">

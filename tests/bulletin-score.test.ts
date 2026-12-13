@@ -102,10 +102,12 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   assert.equal(settleBulletinMonthScores(club, cutoff - 1), false);
   assert.equal(scoreFor(club, all.id, month).points, 2);
   assert.equal(scoreFor(club, three.id, month).points, 0);
-  assert.match(scoreDetails(club, all, { month }).lines[0].reason ?? "", /Tạm tính/);
+  assert.equal(scoreDetails(club, all, { month }).lines[0].reason, "Đã vote đủ 9/9 bài");
   assert.equal(settleBulletinMonthScores(club, cutoff), true);
   assert.deepEqual(club.bulletinMonthScores?.[month], [
     { memberId: all.id, required: 9, confirmed: 9, points: 1 },
+    { memberId: one.id, required: 9, confirmed: 8, points: 0 },
+    { memberId: two.id, required: 9, confirmed: 7, points: 0 },
     { memberId: three.id, required: 9, confirmed: 6, points: -0.75 },
     { memberId: none.id, required: 9, confirmed: 0, points: -2.25 },
   ]);
@@ -113,6 +115,7 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   assert.equal(scoreFor(club, all.id, month).activityPoints.special, 0);
   assert.equal(attendanceScorePoints(scoreFor(club, all.id, month)), 2);
   assert.equal(weeklyScoreFor(club, all.id, "2026-12-28").bulletinPoints, 1);
+  assert.ok(scoreDetails(club, one, { month }).lines.some(line => line.points === 0 && line.reason?.includes("Đã vote 8/9 bài · Còn thiếu 1 bài")));
   assert.equal(scoreFor(club, one.id, month).points, 0);
   assert.equal(scoreFor(club, two.id, month).points, 0);
   assert.equal(weeklyScoreFor(club, three.id, "2026-12-28").bulletinPoints, -0.75);
@@ -121,7 +124,7 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   assert.equal("bulletinMonthScores" in workspaceView(club, identity(all), 1).club, false);
   assert.deepEqual(scoreDetails(club, three, { month }).lines[0], {
     label: "Điểm chuyên cần · Điểm bảng tin", date: "2026-12-31", points: -0.75,
-    reason: "Đã xác nhận 6/9 bài · Thiếu 3",
+    reason: "Đã vote 6/9 bài · Còn thiếu 3 bài",
   });
 
   const awardedAt = Date.parse("2026-12-04T12:00:00+07:00");
@@ -171,10 +174,10 @@ test("Monthly confirmations apply the missing-post thresholds and reconcile the 
   assert.equal(row(all).getCell(headings.indexOf("Điểm chuyên cần")).value, 2);
   assert.equal(row(all).getCell(headings.indexOf("Tổng điểm")).value, 2);
   assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Giới hạn chuyên cần · Từ −2 đến \+2 điểm mỗi tháng/);
-  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Đã xác nhận đủ 9\/9 bài/);
+  assert.match(String(row(all).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Đã vote đủ 9\/9 bài/);
   assert.equal(row(three).getCell(headings.indexOf("Điểm chuyên cần")).value, -0.75);
   assert.equal(row(three).getCell(headings.indexOf("Điểm trừ")).value, 0);
-  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Thiếu 3/);
+  assert.match(String(row(three).getCell(headings.indexOf("Lý do")).value), /Điểm bảng tin.*Còn thiếu 3/);
   assert.equal(row(none).getCell(headings.indexOf("Điểm chuyên cần")).value, -2);
 
   club.bulletinPosts = club.bulletinPosts.filter(post => post.id === "future-announcement");

@@ -239,6 +239,51 @@ test("A withdrawn two-shift draft is split into four slots without losing assign
   assert.equal(shiftAt(club, week + "-ca4").assignments[0].memberId, gamma.memberId);
 });
 
+test("Week 16 applies shared hours to existing slots, with a separate override for one day", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const first = shiftAt(club, week + "-ca1");
+  claim(alfa, first);
+  const booking = first.assignments[0];
+  const times = { amStart: "08:30", amFirstEnd: "09:40", amSecondStart: "10:00", amEnd: "11:30",
+    pmStart: "13:00", pmFirstEnd: "14:45", pmSecondStart: "15:00", pmEnd: "17:00" };
+  assert.throws(() => applyAction(club, owner, "setDutyWeekTimes", {
+    week, times: { ...times, amSecondStart: "09:30" }, expectedTimes: null,
+  }), /không được trùng/);
+  applyAction(club, owner, "setDutyWeekTimes", { week, times, expectedTimes: null });
+  assert.deepEqual([1, 2, 3, 4].map(n => {
+    const shift = shiftAt(club, week + "-ca" + n);
+    return [shift.startTime, shift.endTime];
+  }), [["08:30", "09:40"], ["10:00", "11:30"], ["13:00", "14:45"], ["15:00", "17:00"]]);
+  assert.equal(first.assignments[0], booking);
+  const nextWeek = "2026-12-21";
+  prepareDutySignupWeek(club, nextWeek);
+  const nextFirst = shiftAt(club, nextWeek + "-ca1");
+  assert.equal(nextFirst.startTime, "08:30");
+  assert.equal(shiftAt(club, nextWeek + "-ca2").startTime, "10:00");
+  applyAction(club, owner, "setDutyWeekTimes", { week: nextWeek, times, expectedTimes: null });
+  assert.equal(club.dutyTimes?.[nextWeek], undefined);
+
+  const updated = { ...times, amStart: "08:10" };
+  applyAction(club, owner, "setDutyWeekTimes", { week, times: updated, expectedTimes: times });
+  assert.equal(nextFirst.startTime, "08:10");
+  const nextTimes = { ...updated, amStart: "09:00", amSecondStart: "10:20" };
+  applyAction(club, owner, "setDutyWeekTimes", { week: nextWeek, times: nextTimes, expectedTimes: null });
+  prepareDutySignupWeek(club, "2026-12-28");
+  assert.equal(first.startTime, "08:10");
+  assert.equal(nextFirst.startTime, "09:00");
+  assert.equal(shiftAt(club, "2026-12-28-ca2").startTime, "10:20");
+
+  const date = "2026-12-15";
+  const override = { ...times, pmStart: "14:00", pmSecondStart: "15:30" };
+  applyAction(club, owner, "setDutyDayTimes", { date, times: override, expectedTimes: null });
+  assert.equal(shiftAt(club, date + "-ca4").startTime, "15:30");
+  assert.equal(shiftAt(club, "2026-12-16-ca4").startTime, "15:00");
+  applyAction(club, owner, "setDutyDayTimes", { date, times: null, expectedTimes: override });
+  assert.equal(shiftAt(club, date + "-ca4").startTime, "15:00");
+});
+
 test("BĐH can edit one slot's hours while keeping the assignments and their evidence", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa], claim } = fixture();

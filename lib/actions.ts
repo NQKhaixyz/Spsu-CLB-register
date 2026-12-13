@@ -18,6 +18,7 @@ import {
   createDutyShiftSlots,
   demoClub,
   dutyLocationLimit,
+  dutyWeekLocationFor,
   makeSchedule,
   fillDutyShifts,
   canEditDutyDraft,
@@ -81,7 +82,7 @@ import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registra
 import { dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
-import { parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
+import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
@@ -862,6 +863,8 @@ function applyClubAction(
     check(!wholeWeek || date === week, "Chọn tuần trực hợp lệ.");
     const times = data.times === null ? null : parseDutyTimes(data.times);
     check(times !== undefined, "Nhập đủ giờ bắt đầu và kết thúc. Kíp sáng và kíp chiều không được trùng giờ.");
+    check(!times || (!wholeWeek && date < dutyRegistrationStart) || canSplitDutyTimes(times),
+      "Mỗi buổi cần ít nhất hai phút để chia thành hai kíp.");
     const settings = club.dutyTimes?.[week] ?? {};
     const previous = wholeWeek ? settings.default : settings.days?.[date];
     if (sameDutyTimes(times, previous)) return;
@@ -869,6 +872,10 @@ function applyClubAction(
     const expected = data.expectedTimes === null ? null : parseDutyTimes(data.expectedTimes);
     check(expected !== undefined && sameDutyTimes(expected, previous), "Giờ trực vừa thay đổi. Mở lại lịch trực để xem bản mới.");
 
+    if (wholeWeek && times && !previous) {
+      const inherited = dutyWeekTimesFor(club, week)?.times;
+      if (inherited && sameDutyTimes({ ...times, ...dutySplitTimes(times) }, { ...inherited, ...dutySplitTimes(inherited) })) return;
+    }
     if (wholeWeek) {
       if (times) settings.default = times;
       else delete settings.default;
@@ -883,7 +890,13 @@ function applyClubAction(
     else delete scopes[week];
     if (!Object.keys(scopes).length) delete club.dutyTimes;
     if (wholeWeek) club.dutyTimeInheritanceSince ??= weekId();
-    refreshDutyTimes(club, shift => wholeWeek ? shift.date >= week : shift.date === date);
+    refreshDutyTimes(club, shift => {
+      if (!wholeWeek) return shift.date === date;
+      const shiftWeek = weekId(shift.date);
+      if (shiftWeek < week || club.dutyTimes?.[shiftWeek]?.days?.[shift.date]) return false;
+      const source = dutyWeekTimesFor(club, shiftWeek);
+      return !source || source.week <= week;
+    });
     note(`Cập nhật giờ trực ${wholeWeek ? "tuần" : "ngày"} ${date}`);
   } else if (action === "setDutyWeekLocation" || action === "setDutyDayLocation") {
     const wholeWeek = action === "setDutyWeekLocation";
@@ -898,6 +911,7 @@ function applyClubAction(
     if (location === previous) return;
     check(data.expectedLocation === previous, "Địa điểm vừa thay đổi. Mở lại lịch trực để xem bản mới.");
 
+    if (wholeWeek && !previous && location === dutyWeekLocationFor(club, week)?.location) return;
     if (wholeWeek) {
       if (location) settings.default = location;
       else delete settings.default;
