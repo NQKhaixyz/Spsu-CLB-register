@@ -191,7 +191,7 @@
   margin: 10px 0;
 }
 .duty-recap-images li { display: grid; gap: 4px; min-width: 0; }
-.duty-recap-images a { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.duty-recap-images .duty-photo-trigger { display: block; width: 100%; border: 1px solid var(--line); overflow: hidden; }
 .duty-recap-images img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .duty-recap-images .btn { justify-content: center; }
 .duty-recap-meta {
@@ -223,6 +223,15 @@
   border-radius: 9px;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+.calendar-shift-entry { display: flex; align-items: stretch; gap: 3px; }
+.calendar-shift-entry .calendar-shift { flex: 1; min-width: 0; }
+.calendar-shift-entry .calendar-shift-add {
+  flex: 0 0 34px;
+  justify-content: center;
+  min-height: 38px;
+  margin-block-start: 4px;
+  padding: 0;
 }
 .calendar-shift .calendar-shift-content { display: grid; min-width: 0; gap: 2px; }
 .calendar-shift-content small {

@@ -6,7 +6,7 @@ import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "../lib/
 test("Published duty auto-absence requires both timely submissions from the configured start week", () => {
   const club = createClub("test-submissions");
   const start = Date.parse("2026-11-30T08:00:00+07:00");
-  const deadline = Date.parse("2026-12-01T08:00:00+07:00");
+  const deadline = Date.parse("2026-12-01T11:30:00+07:00");
   const recap = { text: "Hỗ trợ ca trực", submittedAt: new Date(deadline - 1000).toISOString(), updatedAt: new Date(deadline - 100).toISOString() };
   const assignment = (id: string, details: Partial<Assignment> = {}): Assignment =>
     ({ memberId: id, result: "unverified", ...details });
@@ -40,6 +40,7 @@ test("Published duty auto-absence requires both timely submissions from the conf
   assert.equal(club.dutyPhotoTimestampsMigrated, true);
   assert.equal(rows[0].firstEvidenceSubmittedAt, start + 10);
   assert.equal(rows[5].late, undefined);
+  assert.equal(settleMissedDutySubmissions(club, start + 86_400_000), false);
   assert.equal(settleMissedDutySubmissions(club, deadline - 1), false);
   assert.equal(settleMissedDutySubmissions(club, deadline), true);
   assert.deepEqual(rows.map(row => [row.result, row.missedDutySubmissions]), [

@@ -1,10 +1,11 @@
 "use client";
 
-import { NotebookPen, Trash2 } from "lucide-react";
+import { NotebookPen, Trash2, ZoomIn } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Assignment, Schedule } from "../lib/club";
 import { dutyRecapDeadline, dutyRecapLimit, dutyRecapOpen, dutyShiftStart, type DutyRecapShift } from "../lib/duty-evidence";
 import { workFileLimit, workFileUrl, workImageAccept, type WorkFile } from "../lib/work-files";
+import DutyPhotoView from "./duty-photo-view";
 import { Button, Dialog, Field, FormFooter } from "./ui";
 import { selectedWorkFiles } from "./work-file-fields";
 
@@ -33,21 +34,29 @@ function RecapImages({ images, target, onRemove, busy }: {
   images?: WorkFile[]; target: { dutyRecap: string; month: string; member: string };
   onRemove?: (id: string) => void; busy?: boolean;
 }) {
+  const [preview, setPreview] = useState<{ src: string; name: string }>();
   if (!images?.length) return null;
-  return <ul className="duty-recap-images" aria-label="Ảnh recap">
-    {images.map(image => {
-      const url = workFileUrl(image.id, target);
-      return <li key={image.id}>
-        <a href={url} target="_blank" rel="noreferrer" title={image.name}>
-          <img src={url} alt={image.name} loading="lazy" />
-        </a>
-        {onRemove && <Button variant="secondary" aria-label={`Bỏ ảnh ${image.name}`}
-          disabled={busy} onClick={() => onRemove(image.id)}>
-          <Trash2 size={15} aria-hidden="true" /> Bỏ ảnh
-        </Button>}
-      </li>;
-    })}
-  </ul>;
+  return <>
+    <ul className="duty-recap-images" aria-label="Ảnh recap">
+      {images.map(image => {
+        const src = workFileUrl(image.id, target);
+        return <li key={image.id}>
+          <button type="button" className="duty-photo-trigger" title={image.name} aria-label={`Xem ảnh ${image.name}`}
+            aria-haspopup="dialog" onClick={() => setPreview({ src, name: image.name })}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={image.name} loading="lazy" />
+            <span className="duty-photo-zoom-hint" aria-hidden="true"><ZoomIn size={15} /></span>
+          </button>
+          {onRemove && <Button variant="secondary" aria-label={`Bỏ ảnh ${image.name}`}
+            disabled={busy} onClick={() => onRemove(image.id)}>
+            <Trash2 size={15} aria-hidden="true" /> Bỏ ảnh
+          </Button>}
+        </li>;
+      })}
+    </ul>
+    {preview && <DutyPhotoView src={preview.src} alt={preview.name} title="Ảnh recap" rotatable
+      onClose={() => setPreview(undefined)} />}
+  </>;
 }
 
 export default function DutyRecap({ month, shift, recap: initialRecap, memberId, save, description }: {

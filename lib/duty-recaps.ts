@@ -16,7 +16,7 @@ export function dutyRecapEdit(club: Club, member: Member | undefined, data: Reco
   const assignment = shift?.assignments.find(row => row.memberId === member.id && row.result !== "cancelled");
   if (!shift || !assignment) throw denied();
   if (!dutyRecapOpen(shift, now)) {
-    throw new AuthError("Chỉ được viết và sửa recap trong 24 giờ kể từ giờ bắt đầu kíp trực.", 409);
+    throw new AuthError("Recap mở khi kíp bắt đầu và hết hạn sau khi kíp kết thúc 24 giờ.", 409);
   }
   const previousImages = assignment.recap?.images ?? [];
   if (keepImageIds === undefined) return { assignment, text: text.trim(), images: previousImages };

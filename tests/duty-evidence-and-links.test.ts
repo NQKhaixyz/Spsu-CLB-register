@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
 import { createClub, weeklyScoreFor, type Assignment, type Member, type Shift } from "../lib/club";
-import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission } from "../lib/duty-evidence";
+import { dutyCheckInDeadline, dutyRecapDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission } from "../lib/duty-evidence";
 import { dutyPhotoKey, purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -74,6 +74,7 @@ test("Dọn ảnh qua nhiều trang chỉ xóa ảnh từ tuần trước", asyn
 test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 30 phút theo giờ Việt Nam", () => {
   const shift: Shift = { id: "duty-late", date: "2026-11-23", period: "pm", startTime: "14:30", assignments: [] };
   const threshold = Date.parse("2026-11-23T08:00:00.000Z");
+  assert.equal(dutyCheckInDeadline(shift), threshold);
   const onTime: Assignment = { memberId: member.id, result: "unverified", late: false };
   recordDutyEvidenceSubmission(shift, onTime, threshold);
   assert.equal(onTime.firstEvidenceSubmittedAt, threshold);
@@ -93,7 +94,7 @@ test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 30 phút theo gi
   assert.equal(weeklyScoreFor(club, member.id, shift.date).lateCount, 1);
 });
 
-test("Mốc ảnh lưu riêng khỏi ảnh và không ghi đè xác minh BĐH, ca thiếu giờ hay ca đã chốt", t => {
+test("Mốc ảnh lưu riêng khỏi ảnh và không ghi đè xác minh BĐH hay kíp đã chốt", t => {
   const now = new Date("2026-11-23T08:11:00Z");
   t.mock.timers.enable({ apis: ["Date"], now });
   const at = now.getTime();
@@ -133,13 +134,24 @@ test("Mốc ảnh lưu riêng khỏi ảnh và không ghi đè xác minh BĐH, c
   recordDutyEvidenceSubmission(shift, old, at, at - 1_000);
   assert.deepEqual([old.firstEvidenceSubmittedAt, old.late], [at - 1_000, false]);
   for (const [candidate, assignment, submittedAt] of [
-    [{ ...shift, startTime: undefined }, fresh(), at],
     [shift, fresh("excused"), at],
     [shift, fresh(), Date.parse("2026-12-13T17:00:00Z")],
   ] as const) {
     recordDutyEvidenceSubmission(candidate, assignment, submittedAt);
     assert.deepEqual([assignment.firstEvidenceSubmittedAt, assignment.late], [submittedAt, false]);
   }
+});
+
+test("Kíp chưa lưu giờ riêng dùng giờ mặc định tương ứng cho check-in và recap", () => {
+  const shift: Shift = { id: "default-slot-time", date: "2026-12-14", period: "am", slot: 2, assignments: [] };
+  const since = Date.parse("2026-12-14T09:45:00+07:00");
+  assert.equal(evidenceSubmissionOpen(shift, new Date(since - 1)), false);
+  assert.equal(evidenceSubmissionOpen(shift, new Date(since)), true);
+  assert.equal(dutyCheckInDeadline(shift), Date.parse("2026-12-14T10:15:00+07:00"));
+  assert.equal(dutyRecapDeadline(shift), Date.parse("2026-12-15T11:30:00+07:00"));
+  const assignment: Assignment = { memberId: member.id, result: "unverified" };
+  recordDutyEvidenceSubmission(shift, assignment, dutyCheckInDeadline(shift) + 1);
+  assert.equal(assignment.late, true);
 });
 
 test("BĐH quản lý link, thành viên đọc được nguyên văn và yêu cầu cũ không ghi đè được", () => {

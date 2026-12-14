@@ -117,13 +117,13 @@ test("Semester Excel reports exact totals and a scored breakdown with reasons fo
   assert.doesNotMatch(String(monthCell(december, "Lý do")), /Chuẩn bị tài liệu/);
 });
 
-test("Duty recap is private and can be written or edited only within 24 hours of the shift start", t => {
+test("Duty recap is private and stays editable until 24 hours after the shift ends", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-30T06:59:59.999Z") });
   const { club, admin, owner, peer, identity } = fixture();
   const date = "2026-11-30";
   const month = date.slice(0, 7);
   const shift: Shift = {
-    id: "recap-assignment", date, period: "pm", startTime: "14:00", assignments: [
+    id: "recap-assignment", date, period: "pm", startTime: "14:00", endTime: "15:45", assignments: [
       { memberId: owner.id, result: "completed" }, { memberId: peer.id, result: "completed" },
     ],
   };
@@ -136,9 +136,9 @@ test("Duty recap is private and can be written or edited only within 24 hours of
   const submittedAt = "2026-11-30T07:00:00.000Z";
   assert.deepEqual(shift.assignments[0].recap, { text: "Hỗ trợ tra cứu\nBàn giao hồ sơ", submittedAt, updatedAt: submittedAt });
   assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", { ...draft, text: "Bản khác" }), /vừa thay đổi/);
-  t.mock.timers.tick(86_399_999);
+  const updatedAt = "2026-12-01T08:44:59.999Z";
+  t.mock.timers.setTime(Date.parse(updatedAt));
   applyAction(club, identity(owner), "saveDutyRecap", { ...draft, text: "Đã bàn giao", expected: submittedAt });
-  const updatedAt = "2026-12-01T06:59:59.999Z";
   assert.deepEqual(shift.assignments[0].recap, { text: "Đã bàn giao", submittedAt, updatedAt });
   t.mock.timers.tick(1);
   assert.throws(() => applyAction(club, identity(owner), "saveDutyRecap", { ...draft, expected: updatedAt }), /24 giờ/);

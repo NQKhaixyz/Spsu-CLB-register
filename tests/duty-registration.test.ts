@@ -365,7 +365,9 @@ test("BĐH can edit one slot's hours while keeping the assignments and their evi
     assert.equal(isOpen(shift, new Date(`${week}T08:15:00+07:00`)), false);
     assert.equal(isOpen(shift, new Date(`${week}T08:30:00+07:00`)), true);
   }
-  assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T08:30:00+07:00")), false);
+  assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T08:30:00+07:00")), true);
+  assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T09:44:59.999+07:00")), true);
+  assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T09:45:00+07:00")), false);
 });
 
 test("The week 16 cleanup archives preassignments once and keeps self-bookings, evidence and other weeks", t => {

@@ -1,8 +1,9 @@
-import { addDays, isRosterMember, isShiftPublished, today, weekId, type Assignment, type Club, type Member, type Shift } from "./club";
+import { addDays, isRosterMember, isShiftPublished, weekId, type Assignment, type Club, type Member, type Shift } from "./club";
+import { dutySlots } from "./duty-slots";
 import type { PhotoEvidence, PhotoEvidenceView } from "./photo-evidence";
 import { canChangeScoreThrough } from "./score-deadlines";
 export { maxPhotoBytes as maxDutyPhotoBytes, type PhotoEvidence as DutyEvidence } from "./photo-evidence";
-export type DutyEvidenceView = PhotoEvidenceView & { firstSubmittedAt?: number };
+export type DutyEvidenceView = PhotoEvidenceView & { firstSubmittedAt?: number; checkInDeadline: number; late: boolean };
 
 export type EvidenceAssignment = { month: string; shiftId: string; memberId: string };
 export const dutyRecapLimit = 1200;
@@ -15,22 +16,27 @@ export function evidenceExpiry(date: string) {
   return Date.parse(addDays(weekId(date), 7) + "T00:00:00+07:00");
 }
 
-export function evidenceSubmissionOpen(shift: Shift, now = new Date()) {
-  const date = today(now);
-  if (shift.cancelled || shift.date > date || now.getTime() >= evidenceExpiry(shift.date)) return false;
-  const startsAt = shift.startTime && Date.parse(`${shift.date}T${shift.startTime}:00+07:00`);
-  return !startsAt || now.getTime() >= startsAt;
+export function evidenceSubmissionOpen(shift: DutyRecapShift, now = new Date()) {
+  const timestamp = now.getTime();
+  return !shift.cancelled && timestamp >= dutyShiftStart(shift) && timestamp < evidenceExpiry(shift.date);
 }
 
-export function dutyShiftStart(shift: Pick<Shift, "date" | "period" | "startTime">) {
-  const startTime = shift.startTime || (shift.period === "am" ? "08:30" : "14:00");
+export type DutyRecapShift = Pick<Shift, "id" | "date" | "period" | "slot" | "startTime" | "endTime" | "cancelled">;
+
+export function dutyShiftStart(shift: Pick<DutyRecapShift, "date" | "period" | "slot" | "startTime">) {
+  const slot = shift.slot && dutySlots[shift.slot - 1];
+  const startTime = shift.startTime || slot?.startTime || (shift.period === "am" ? "08:30" : "14:00");
   return Date.parse(`${shift.date}T${startTime}:00+07:00`);
 }
 
-export type DutyRecapShift = Pick<Shift, "id" | "date" | "period" | "startTime" | "cancelled">;
+export function dutyCheckInDeadline(shift: DutyRecapShift) {
+  return dutyShiftStart(shift) + dutyCheckInGraceMinutes * 60_000;
+}
 
 export function dutyRecapDeadline(shift: DutyRecapShift) {
-  return dutyShiftStart(shift) + 24 * 60 * 60 * 1_000;
+  const slot = shift.slot && dutySlots[shift.slot - 1];
+  const endTime = shift.endTime || slot?.endTime || (shift.period === "am" ? "11:30" : "17:30");
+  return Date.parse(`${shift.date}T${endTime}:00+07:00`) + 24 * 60 * 60 * 1_000;
 }
 
 export function dutyRecapOpen(shift: DutyRecapShift, now = new Date()) {
@@ -54,8 +60,8 @@ export function findEvidenceAssignment(club: Club, viewer: Member, target: Evide
 export function recordDutyEvidenceSubmission(shift: Shift, assignment: Assignment, submittedAt: number, previousSubmittedAt?: number) {
   if (assignment.firstEvidenceSubmittedAt !== undefined) return;
   assignment.firstEvidenceSubmittedAt = previousSubmittedAt ?? submittedAt;
-  if (previousSubmittedAt !== undefined || assignment.lateSetByAdmin || shift.cancelled || !shift.startTime ||
+  if (previousSubmittedAt !== undefined || assignment.lateSetByAdmin || shift.cancelled ||
       ["unexcused", "excused", "cancelled"].includes(assignment.result) ||
       !canChangeScoreThrough(addDays(weekId(shift.date), 6), new Date(submittedAt))) return;
-  if (submittedAt - dutyShiftStart(shift) > dutyCheckInGraceMinutes * 60_000) assignment.late = true;
+  if (submittedAt > dutyCheckInDeadline(shift)) assignment.late = true;
 }

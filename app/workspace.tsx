@@ -2220,11 +2220,12 @@ export default function Workspace() {
                           const signupError = signup && !myBooking ? (canAssignDutyMember(me!, shift.date)
                             ? dutyPlacementError(club, me!.id, shift) : "Bạn chưa thể đăng ký trực vào ngày này") : undefined;
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
-                          return <button
+                          const canAddDirectly = isAdmin && canEditShift && !shift.cancelled &&
+                            shift.assignments.length < shiftCapacity(shift);
+                          return <div className="calendar-shift-entry" key={shift.id}><button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
                             aria-label={`${label} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${signup && !myBooking ? " · Đăng ký" : !isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
                             title={location}
-                            key={shift.id}
                             onClick={() =>
                               setModal({
                                 title: `Kíp trực · ${dateLabel(date, true)}`,
@@ -2559,7 +2560,13 @@ export default function Workspace() {
                             shift.assignments.length < shiftCapacity(shift) ? (
                               <i />
                             ) : null}
-                          </button>;
+                          </button>
+                            {canAddDirectly && <Button className="calendar-shift-add" variant="secondary"
+                              aria-label={`Thêm người trực vào ${label.toLowerCase()} ngày ${dateLabel(date, true)}`}
+                              title="Thêm người trực" disabled={busy} onClick={() => addDutyMember(shift, schedule.month)}>
+                              <Plus size={16} aria-hidden="true" />
+                            </Button>}
+                          </div>;
                         })}
                       </div>
                     );

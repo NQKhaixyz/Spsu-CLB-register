@@ -3,7 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../db";
 import { dutyEvidence } from "../../../db/schema";
 import { addDutyEvidenceNotice } from "../../../lib/activity-notifications";
-import { evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
+import { isChargeableLate } from "../../../lib/club";
+import { dutyCheckInDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
 import { dutyPhotoKey } from "../../../lib/duty-photo-storage";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { AuthError } from "../../../lib/password";
@@ -45,6 +46,7 @@ async function context(request: Request) {
   const assignment = shift.assignments.find(item => item.memberId === memberId);
   const view: DutyEvidenceView = {
     evidence, expiresAt, expired, firstSubmittedAt: assignment?.firstEvidenceSubmittedAt ?? evidence?.submittedAt,
+    checkInDeadline: dutyCheckInDeadline(shift), late: !!assignment && isChargeableLate(assignment),
     canUpload: member.id === memberId && evidence?.status !== "approved" && evidenceSubmissionOpen(shift, now),
     canReview: member.role === "admin" && !expired && evidence?.status === "pending",
   };
@@ -92,20 +94,21 @@ export async function POST(request: Request) {
     const db = env.DB;
     if (!db) throw new AuthError("Chưa kết nối được cơ sở dữ liệu.", 503);
     const bytes = await readPhoto(request);
+    const submittedAt = Date.now();
     const id = crypto.randomUUID();
     const key = dutyPhotoKey(shift.date, id);
-    if (Date.now() >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
+    if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
     const stored = await bucket.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
     if (!stored) throw new AuthError("Chưa lưu được ảnh. Vui lòng thử lại.", 503);
     const { club, revision } = await readState(userId, false);
     const currentMember = club.members.find(item => item.userId === userId);
     const currentShift = currentMember && findEvidenceAssignment(club, currentMember, target);
     const currentAssignment = currentShift?.assignments.find(item => item.memberId === target.memberId);
-    const submittedAt = Date.now();
-    if (!currentAssignment || !currentShift || currentShift.date !== shift.date ||
+    const expired = Date.now() >= expiresAt;
+    if (expired || !currentAssignment || !currentShift || currentShift.date !== shift.date ||
         !evidenceSubmissionOpen(currentShift, new Date(submittedAt))) {
       await removePhoto(bucket, key);
-      if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
+      if (expired) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
       throw new AuthError("Lịch phân công đã thay đổi. Mở lại kíp trực để kiểm tra.", 409);
     }
     const evidence: DutyEvidence = {
@@ -142,7 +145,8 @@ export async function POST(request: Request) {
       throw new AuthError("Minh chứng vừa thay đổi. Mở lại để xem bản mới.", 409);
     }
     if (prior) await removePhoto(bucket, dutyPhotoKey(shift.date, prior.id));
-    return json({ ...view, evidence, firstSubmittedAt: currentAssignment.firstEvidenceSubmittedAt, canReview: false } satisfies DutyEvidenceView);
+    return json({ ...view, evidence, firstSubmittedAt: currentAssignment.firstEvidenceSubmittedAt,
+      checkInDeadline: dutyCheckInDeadline(currentShift), late: isChargeableLate(currentAssignment), canReview: false } satisfies DutyEvidenceView);
   } catch (error) {
     return errorResponse(error);
   }

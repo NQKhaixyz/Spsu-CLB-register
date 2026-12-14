@@ -1,15 +1,16 @@
 "use client";
 
-import { Camera, ImagePlus, Image as ImageIcon, Link2, Minus, Plus, X, ZoomIn } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
+import { Camera, ImagePlus, Image as ImageIcon, Link2, ZoomIn } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { isEventRoundQuantity, isPointAmount } from "../lib/activity";
-import { dutyCheckInGraceMinutes, type DutyEvidenceView, type EvidenceAssignment } from "../lib/duty-evidence";
+import type { DutyEvidenceView, EvidenceAssignment } from "../lib/duty-evidence";
 import { eventEvidenceLinkLimit, type EventEvidenceView } from "../lib/event-evidence";
 import { parseScoreInput } from "../lib/score-format";
 import { preparePhoto } from "./prepare-photo";
 import { Badge, Button, Field } from "./ui";
 import { displayMessage } from "../lib/display-message";
 import { EventRoundField } from "./event-round-field";
+import DutyPhotoView from "./duty-photo-view";
 import { ScoreInput } from "./score-input";
 
 const statusLabels = {
@@ -37,62 +38,13 @@ export function EvidenceSubmittedTime({ submittedAt, clockOnly = false, first = 
   </time>;
 }
 
-type EvidenceView = EventEvidenceView & Pick<DutyEvidenceView, "firstSubmittedAt">;
+type EvidenceView = EventEvidenceView & Partial<Pick<DutyEvidenceView, "firstSubmittedAt" | "checkInDeadline" | "late">>;
 
 async function evidenceRequest(url: string, options?: RequestInit) {
   const response = await fetch(url, options);
   const data = await response.json() as EvidenceView & { error?: string };
   if (!response.ok) throw new Error(data.error || "Chưa tải được minh chứng");
   return data;
-}
-
-function EvidencePhotoView({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
-  const title = useId();
-  const [zoom, setZoom] = useState(100);
-  const [unavailable, setUnavailable] = useState(false);
-
-  useLayoutEffect(() => {
-    const viewer = dialog.current;
-    viewer?.showModal();
-    return () => { if (viewer?.open) viewer.close(); };
-  }, []);
-
-  useLayoutEffect(() => {
-    const area = viewport.current;
-    if (!area) return;
-    area.scrollLeft = (area.scrollWidth - area.clientWidth) / 2;
-    area.scrollTop = (area.scrollHeight - area.clientHeight) / 2;
-  }, [zoom]);
-
-  return <dialog ref={dialog} className="duty-photo-view" aria-labelledby={title}
-    onClose={event => { if (!event.currentTarget.open) onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
-    <div className="duty-photo-view-heading">
-      <h2 id={title}>Ảnh minh chứng</h2>
-      {!unavailable && <div className="duty-photo-view-tools" role="group" aria-label="Thu phóng ảnh">
-        <Button variant="secondary" aria-label="Thu nhỏ" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
-          <Minus size={18} aria-hidden="true" />
-        </Button>
-        <output aria-live="polite">{zoom}%</output>
-        <Button variant="secondary" aria-label="Phóng to" disabled={zoom === 300} onClick={() => setZoom(zoom + 50)}>
-          <Plus size={18} aria-hidden="true" />
-        </Button>
-      </div>}
-      <button type="button" className="btn secondary duty-photo-view-close" aria-label="Đóng" autoFocus
-        onClick={() => dialog.current?.close()}>
-        <X size={19} aria-hidden="true" />
-      </button>
-    </div>
-    {unavailable ? <p className="duty-photo-view-error" role="status">Ảnh không còn khả dụng</p> :
-      <div ref={viewport} className="duty-photo-view-area" role="region" aria-label="Vùng xem ảnh" tabIndex={0}>
-        <div className="duty-photo-view-frame" style={{ width: `${zoom}%`, height: `${zoom}%` }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={alt} onError={() => setUnavailable(true)} />
-        </div>
-      </div>}
-  </dialog>;
 }
 
 function EvidencePhoto({ src, alt, onLoad, onError }: { src: string; alt: string; onLoad: () => void; onError: () => void }) {
@@ -105,7 +57,7 @@ function EvidencePhoto({ src, alt, onLoad, onError }: { src: string; alt: string
       <img className="duty-evidence-photo" src={src} alt={alt} onLoad={onLoad} onError={onError} />
       <span className="duty-photo-zoom-hint" aria-hidden="true"><ZoomIn size={15} /></span>
     </button>
-    {viewing && <EvidencePhotoView src={src} alt={alt} onClose={() => setViewing(false)} />}
+    {viewing && <DutyPhotoView src={src} alt={alt} title="Ảnh minh chứng" onClose={() => setViewing(false)} />}
   </>;
 }
 
@@ -270,6 +222,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   const evidence = data?.evidence;
   const status = evidence && !(evidence.status === "pending" && data.expired) ? statusLabels[evidence.status] : null;
   const firstSubmittedAt = event ? undefined : data?.firstSubmittedAt;
+  const checkInDeadline = event ? undefined : data?.checkInDeadline;
   const submittedAt = event && !status ? undefined : firstSubmittedAt ?? evidence?.submittedAt;
   const linkUrl = data && !data.expired && !draft ? evidence?.linkUrl : undefined;
   const photoUrl = data && !data.expired
@@ -281,6 +234,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
   const metadata = (submittedAt !== undefined || status) && <div className="duty-evidence-meta">
     {evidence && status && (!inlineDuty || !data?.expired) &&
       <Badge status={status.badge}>{evidence.status === "attached" && evidence.linkUrl ? "Link đính kèm" : status.label}</Badge>}
+    {!event && data?.late && <Badge status="pending">Đi muộn</Badge>}
     {submittedAt !== undefined && <EvidenceSubmittedTime submittedAt={submittedAt}
       first={firstSubmittedAt !== undefined && firstSubmittedAt !== evidence?.submittedAt} clockOnly={inlineDuty && !data?.expired} />}
   </div>;
@@ -313,8 +267,10 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
         <p className="hint">{inlineDuty ? "Ảnh không còn khả dụng" : "Ảnh không còn khả dụng, mở lại minh chứng để kiểm tra"}</p>}
       {data?.canUpload && (
         <>
-          <p className="hint">{event ? `Gửi một ảnh hoặc một link trước ${evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)`
-            : `Gửi ảnh trong ${dutyCheckInGraceMinutes} phút đầu kíp để được tính đúng giờ. Ảnh được lưu đến 00:00 thứ Hai`}</p>
+          {event && <p className="hint">Gửi một ảnh hoặc một link trước {evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)</p>}
+          {firstSubmittedAt === undefined && typeof checkInDeadline === "number" && Number.isFinite(checkInDeadline) &&
+            <p className="hint">Check-in đúng giờ đến <time dateTime={new Date(checkInDeadline).toISOString()}>{evidenceTime.format(checkInDeadline)}</time>.
+              {" "}Gửi sau mốc này tính đi muộn.</p>}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={choosePhoto} />
           <input ref={filePicker} type="file" accept="image/*" hidden onChange={choosePhoto} />
           <div className="duty-evidence-actions">
