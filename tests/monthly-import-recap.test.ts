@@ -3,7 +3,7 @@ import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { compareEventEnd, type ClubEvent } from "../lib/activity";
 import { addDays, createClub, dateLabel, dutyLocationFor, dutyLocationLabel, makeSchedule, scoreFor, today, weeklyScoreFor, weekId, type Member, type Shift } from "../lib/club";
-import { makeDutyWeekReport, makeReport } from "../lib/excel";
+import { makeDutyWeekReport, makeReport, makeSemesterScoreReport } from "../lib/excel";
 import { previewMonthlyScoreImport } from "../lib/monthly-score-import";
 import { semesterScores } from "../lib/semester-scores";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
@@ -57,6 +57,33 @@ test("Month reconciliation works mid-month and includes points recorded afterwar
     id: "post-reconciliation-award", memberId: owner.id, month, date: today(), points: 0.25, reason: "Điểm phát sinh",
   });
   assert.equal(scoreFor(club, owner.id, month).points, 3);
+});
+
+test("Semester Excel uses the selected range, saved column order and exact scoreboard values", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+07:00") });
+  const { club, admin, owner, peer, identity } = fixture();
+  const range = { from: "2026-11", through: "2026-12" };
+  owner.studentId = "00123456";
+  peer.joined = "2026-12-02";
+  for (const [month, points] of [[range.from, 1.37], [range.through, 2.75]] as const) {
+    const { rows } = previewMonthlyScoreImport(`${owner.name}\t${points}`, monthlyScoreboard(club, month));
+    applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows });
+  }
+  applyAction(club, identity(admin), "setScoreColumnOrder", { period: "semester", order: ["month:2026-12", "total"] });
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
+  await workbook.xlsx.load(await makeSemesterScoreReport(club, range));
+  const sheet = workbook.getWorksheet("Điểm học kỳ")!;
+  assert.deepEqual((sheet.getRow(2).values as string[]).slice(1), [
+    "Hạng", "MSSV", "Họ và tên", "Ban", "Tháng 12, 2026", "Tổng điểm học kỳ", "Tháng 11, 2026",
+  ]);
+  assert.equal(sheet.rowCount, 4);
+  assert.equal(sheet.getCell("B3").value, "00123456");
+  assert.equal(sheet.getCell("C3").value, owner.name);
+  assert.equal(sheet.getCell("E3").value, 2.75);
+  assert.equal(sheet.getCell("F3").value, 4.12);
+  assert.equal(sheet.getCell("G3").value, 1.37);
+  assert.equal(sheet.getCell("G4").value, null);
 });
 
 test("Duty recap is private and can be written or edited only within 24 hours of the shift start", t => {

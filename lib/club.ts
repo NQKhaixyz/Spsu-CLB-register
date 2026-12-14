@@ -85,6 +85,7 @@ export type Week = {
   meetingDate: string;
   time: string;
   location: string;
+  meetingSetupSaved?: true;
   cancelled: boolean;
   closed: boolean;
   entries: Entry[];
@@ -403,6 +404,26 @@ export const adminMemberIds = (club: Pick<Club, "members">) =>
 export const rosterAssignments = (rows: Assignment[], adminIds: ReadonlySet<string>) =>
   rows.filter(row => !adminIds.has(row.memberId));
 
+const defaultMeetingSetup = { time: "18:30", location: "Phòng sinh hoạt Đội" };
+
+function hasMeetingSetup(week: Week) {
+  return week.meetingDate || week.meetingSetupSaved || (week.time && week.time !== defaultMeetingSetup.time) ||
+    (week.location && week.location !== defaultMeetingSetup.location);
+}
+
+export function meetingSetupFor(weeks: readonly Week[], week: Week) {
+  let source = week;
+  if (!week.closed && !week.cancelled && !hasMeetingSetup(week)) {
+    let previous: Week | undefined;
+    for (const candidate of weeks) {
+      if (candidate.id < week.id && (!previous || candidate.id > previous.id) &&
+          !candidate.cancelled && candidate.time && hasMeetingSetup(candidate)) previous = candidate;
+    }
+    if (previous) source = previous;
+  }
+  return { time: source.time, location: source.location };
+}
+
 export function syncWeeks(club: Club, date = today()) {
   const current = weekId(date);
   const members = club.members.filter(isRosterMember);
@@ -417,8 +438,7 @@ export function syncWeeks(club: Club, date = today()) {
       club.weeks.push({
         id,
         meetingDate: "",
-        time: "18:30",
-        location: "Phòng sinh hoạt Đội",
+        ...defaultMeetingSetup,
         closed: false,
         cancelled: false,
         entries: members
@@ -446,8 +466,7 @@ export function syncWeeks(club: Club, date = today()) {
     club.weeks.push({
       id: current,
       meetingDate: "",
-      time: "18:30",
-      location: "Phòng sinh hoạt Đội",
+      ...defaultMeetingSetup,
       closed: false,
       cancelled: false,
       entries: members

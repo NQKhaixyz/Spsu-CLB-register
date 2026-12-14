@@ -1,8 +1,9 @@
-import { reportMembers, scoreFor, today, type Club } from "./club";
+import { monthLabel, reportMembers, scoreFor, today, type Club } from "./club";
 import { memberCommitteeNames } from "./committees";
+import { orderedScoreColumns } from "./score-columns";
 import { rankScoreRows } from "./score-ranks";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
-import type { SharingAmounts } from "./sharing-types";
+import { sharingKinds, sharingScoreLabels, type SharingAmounts } from "./sharing-types";
 
 export type SemesterScoreRange = { from: string; through: string };
 export const semesterMonthLimit = 48;
@@ -61,6 +62,17 @@ export function semesterScores(club: Club, from: string, through: string, asOf =
     points: roundSharingScore(row.points + (row.sharingAdjustment?.cupid ?? 0) + (row.sharingAdjustment?.guild ?? 0)),
   })));
   return { months, rows };
+}
+
+export type SemesterScoreRow = ReturnType<typeof semesterScores>["rows"][number];
+
+export function semesterScoreColumns({ months, rows }: ReturnType<typeof semesterScores>, columnOrder?: readonly string[]) {
+  const sharingColumns = sharingKinds.filter(kind => rows.some(row => row.sharingAdjustment?.[kind]));
+  return orderedScoreColumns([
+    { key: "total", label: "Tổng điểm học kỳ", value: (row: SemesterScoreRow) => row.points },
+    ...months.map(month => ({ key: `month:${month}`, label: monthLabel(month), value: (row: SemesterScoreRow) => row.byMonth[month] })),
+    ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: SemesterScoreRow) => row.sharingAdjustment?.[kind] ?? 0 })),
+  ], columnOrder);
 }
 
 export function publishedSemesterScores(club: Club, asOf = today()) {

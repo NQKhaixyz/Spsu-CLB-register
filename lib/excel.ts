@@ -63,8 +63,9 @@ import { activeRatedActivities, isPeerSupportBeforeRestoration, retiredScoreCrit
 import { scoreCriterionColumnLabels } from "./score-criterion-labels";
 import { attendanceColumnLabels, orderedScoreColumns } from "./score-columns";
 import { formatScore } from "./score-format";
+import { semesterScoreColumns, semesterScores, validSemesterScoreRange, type SemesterScoreRange } from "./semester-scores";
 import { dutyAcademicWeek } from "./availability";
-import type { Worksheet } from "exceljs";
+import type { Row, Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
@@ -76,6 +77,15 @@ const dutyDetailColumns = [
 ];
 
 const dutyHours = (shift: Shift) => shift.startTime ? [shift.startTime, shift.endTime].filter(Boolean).join("–") : "";
+
+function styleExcelHeader(row: Row) {
+  row.height = 30;
+  row.eachCell(cell => {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF17674A" } };
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.alignment = { vertical: "middle", wrapText: true };
+  });
+}
 
 function dutyDetailRow(club: Club, shift: Shift, assignment: Assignment | undefined,
   member: (id: string) => Member | undefined, rule: ReturnType<typeof rulesFor>,
@@ -535,13 +545,7 @@ export async function makeDutyWeekReport(club: Club, week: string) {
 
   const data = book.addWorksheet("Dữ liệu kíp trực", { views: [{ state: "frozen", ySplit: 1 }] });
   const columns = dutyDetailColumns.map((label, index) => index === 4 ? "Họ tên" : label);
-  const heading = data.addRow(columns);
-  heading.height = 30;
-  heading.eachCell(cell => {
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF17674A" } };
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cell.alignment = { vertical: "middle", wrapText: true };
-  });
+  styleExcelHeader(data.addRow(columns));
   for (const { schedule, shift } of entries) {
     const state = shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp";
     const scored = !shift.cancelled && isDutyReportShift(schedule, shift);
@@ -555,6 +559,36 @@ export async function makeDutyWeekReport(club: Club, week: string) {
     column.alignment = { vertical: "top", wrapText: true };
   });
   data.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, data.rowCount), column: columns.length } };
+  return book.xlsx.writeBuffer();
+}
+
+export async function makeSemesterScoreReport(club: Club, { from, through }: SemesterScoreRange, asOf = today(),
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  if (!validSemesterScoreRange(from, through)) throw new Error("Khoảng tháng tổng kết không hợp lệ");
+  const { default: ExcelJS } = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  book.creator = "Nhịp Đội";
+  const result = semesterScores(club, from, through, asOf, sharingIndex);
+  const columns = semesterScoreColumns(result, club.scoreColumnOrders?.semester);
+  const students = new Map(club.members.map(member => [member.id, member.studentId]));
+  const sheet = book.addWorksheet("Điểm học kỳ", { views: [{ state: "frozen", xSplit: 3, ySplit: 2 }] });
+  const headers = ["Hạng", "MSSV", "Họ và tên", "Ban", ...columns.map(column => column.label)];
+  sheet.mergeCells(1, 1, 1, headers.length);
+  const title = sheet.getCell(1, 1);
+  title.value = `${club.name} · Tổng kết học kỳ · ${monthLabel(from)} – ${monthLabel(through)}`;
+  title.font = { bold: true, size: 16, color: { argb: "FF17674A" } };
+  sheet.getRow(1).height = 28;
+  styleExcelHeader(sheet.addRow(headers));
+  for (const row of result.rows) {
+    sheet.addRow([row.rank, students.get(row.memberId) ?? "", row.name, row.committeeNames,
+      ...columns.map(column => column.value(row) ?? null)]);
+  }
+  const widths = [9, 17, 32, 27];
+  sheet.columns.forEach((column, index) => {
+    column.width = widths[index] ?? Math.max(16, headers[index].length + 4);
+    if (index === 3) column.alignment = { wrapText: true, vertical: "middle" };
+  });
+  sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: sheet.rowCount, column: headers.length } };
   return book.xlsx.writeBuffer();
 }
 
@@ -602,6 +636,36 @@ export async function downloadTemplate(kind: "members" | "availability") {
     `mau-${kind === "members" ? "thanh-vien" : "lich-ranh"}.xlsx`,
   );
 }
+
+export async function makeAvailabilityTemplate() {
+  const { default: ExcelJS } = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  book.creator = "Nhịp Đội";
+  const data = book.addWorksheet("Lịch rảnh", { views: [{ state: "frozen", ySplit: 1 }] });
+  styleExcelHeader(data.addRow(["Họ và tên", "Thứ", "Buổi", "Tuần học", "Ghi chú"]));
+  [32, 18, 22, 24, 50].forEach((width, index) => {
+    const column = data.getColumn(index + 1);
+    column.width = width;
+    column.numFmt = "@";
+  });
+
+  const guide = book.addWorksheet("Hướng dẫn");
+  styleExcelHeader(guide.addRow(["Cột", "Cách điền"]));
+  guide.addRows([
+    ["Họ và tên", "Điền đúng tên trong danh sách thành viên. Mỗi dòng là một khung giờ rảnh."],
+    ["Thứ", "Nhập Thứ 2 đến Thứ 7 hoặc Chủ nhật."],
+    ["Buổi", "Nhập Sáng, Chiều, Cả ngày hoặc khung giờ như 08:00–09:45."],
+    ["Tuần học", "Nhập số tuần như 16,18 hoặc khoảng như 16-19. Để áp dụng mọi tuần, nhập 1-53."],
+    ["Ghi chú", "Có thể để trống."],
+    ["Nhập lên web", "Điền dữ liệu từ dòng 2 của sheet Lịch rảnh. Lưu file .xlsx rồi chọn Nhập lịch rảnh trong mục Lịch rảnh."],
+  ]);
+  guide.getColumn(1).width = 19;
+  guide.getColumn(2).width = 70;
+  guide.getColumn(2).alignment = { wrapText: true, vertical: "middle" };
+  for (let row = 2; row <= guide.rowCount; row++) guide.getRow(row).height = 33;
+  return book.xlsx.writeBuffer();
+}
+
 async function loadImportSheet(file: File) {
   if (file.size > 3_000_000) throw new Error("File cần nhỏ hơn 3 MB");
   const { default: ExcelJS } = await import("exceljs");

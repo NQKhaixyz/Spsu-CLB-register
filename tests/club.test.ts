@@ -46,6 +46,7 @@ import {
   createClub,
   demoClub,
   makeSchedule,
+  meetingSetupFor,
   newEntry,
   rulesFor,
   scoreFor,
@@ -62,9 +63,10 @@ import { canInitializeClub } from "../lib/access";
 import {
   academicWeekFor,
   availabilityForDuty,
+  validateDetailRows,
   weekMatches,
 } from "../lib/availability";
-import { makeReport, readImport, readAvailabilityUpload } from "../lib/excel";
+import { makeAvailabilityTemplate, makeReport, readImport, readAvailabilityUpload } from "../lib/excel";
 
 test("Public visitors cannot claim ownership before the configured owner", () => {
   assert.equal(
@@ -244,6 +246,24 @@ test("End of week auto-closes before opening next week", () => {
   syncWeeks(c, addDays(old.id, 7));
   assert.equal(old.closed, true);
   assert.equal(c.weeks.at(-1)!.id, addDays(old.id, 7));
+});
+test("An unscheduled meeting uses the previous meeting setup until BĐH saves its own values", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T12:00:00+07:00") });
+  const club = fixture();
+  const current = club.weeks.find(week => week.id === "2026-12-14")!;
+  const previous = { id: "2026-12-07", meetingDate: "2026-12-09", time: "17:50", location: "C1-101",
+    closed: true, cancelled: false, entries: [] };
+  club.weeks.unshift(previous);
+  assert.deepEqual(meetingSetupFor(club.weeks, current), { time: "17:50", location: "C1-101" });
+  assert.equal(current.meetingDate, "");
+
+  applyAction(club, adminIdentity, "meeting", { week: current.id, meetingDate: "", time: "18:30", location: "Phòng sinh hoạt Đội" });
+  assert.deepEqual(meetingSetupFor(club.weeks, current), { time: "18:30", location: "Phòng sinh hoạt Đội" });
+  applyAction(club, adminIdentity, "meeting", { week: current.id, meetingDate: "2026-12-16", time: "19:00", location: "D6-303" });
+  const next = "2026-12-21";
+  syncWeeks(club, next);
+  assert.deepEqual(meetingSetupFor(club.weeks, club.weeks.find(week => week.id === next)!), { time: "19:00", location: "D6-303" });
+  assert.deepEqual(meetingSetupFor(club.weeks, previous), { time: "17:50", location: "C1-101" });
 });
 test("Meeting date must stay within the selected week", () => {
   const c = fixture();
@@ -563,6 +583,27 @@ test("Detailed availability preserves time windows, academic weeks, notes and so
   assert.equal(result.rows[1].weeks, "11,15,17");
   assert.equal(result.rows[2].sourceRow, 5);
   assert.equal(result.rows[2].weeks, "trừ tuần 13");
+});
+
+test("The downloadable availability template round-trips through the detailed importer", async () => {
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await makeAvailabilityTemplate());
+  const sheet = workbook.worksheets[0];
+  assert.equal(sheet.name, "Lịch rảnh");
+  assert.equal(sheet.rowCount, 1);
+  assert.equal(sheet.getColumn(4).numFmt, "@");
+  assert.ok(workbook.getWorksheet("Hướng dẫn"));
+  sheet.addRow(["Nguyễn An", "Thứ 2", "08:00–09:45", "16-19", "Rảnh đầu giờ"]);
+
+  const upload = await readAvailabilityUpload(new File([new Uint8Array(await workbook.xlsx.writeBuffer())], "mau-lich-ranh.xlsx"));
+  if (upload.format !== "details") assert.fail("Expected the detailed availability format");
+  assert.deepEqual(upload.rows, [{ sourceRow: 2, name: "Nguyễn An", day: "Thứ 2", period: "08:00–09:45",
+    weeks: "16-19", note: "Rảnh đầu giờ" }]);
+  assert.doesNotThrow(() => validateDetailRows(upload.rows, {
+    anchorWeek: 16, anchorDate: "2026-12-14", startDate: "2026-12-14",
+    amStart: "08:00", amEnd: "11:30", pmStart: "14:00", pmEnd: "17:30", allowedLateMinutes: 0, ignoreSourceNotes: true,
+  }));
 });
 
 test("Detailed availability rejects incomplete rows instead of silently dropping them", async () => {

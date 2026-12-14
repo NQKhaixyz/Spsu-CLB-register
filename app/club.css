@@ -1224,6 +1224,7 @@ tbody tr:hover {
   white-space: nowrap;
   overflow: hidden;
 }
+.person-cell small.member-academic-unit { white-space: normal; overflow-wrap: anywhere; }
 .meeting-status-reason {
   display: block;
   max-width: 13rem;
@@ -1648,7 +1649,7 @@ tbody tr:hover {
   min-width: 0;
 }
 .duty-week-nav .week-select {
-  flex: 1;
+  flex: 0 1 7.5rem;
   min-width: 0;
 }
 .duty-week-nav > .btn {
@@ -1773,6 +1774,7 @@ tbody tr:hover {
 .distribution .panel-head p {
   font-size: 13px;
 }
+.distribution-filter { padding: 0 14px; }
 .distribution-list {
   padding: 0 14px;
   max-height: 500px;

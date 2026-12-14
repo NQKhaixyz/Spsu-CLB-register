@@ -654,6 +654,7 @@ function applyClubAction(
       meetingDate: date,
       time: data.time,
       location: str(data.location, 200),
+      meetingSetupSaved: true,
       cancelled: !!data.cancelled,
     });
     note(`Cập nhật lịch họp tuần ${w.id}`);

@@ -1,16 +1,15 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { monthLabel, today, type Club } from "../lib/club";
-import { semesterMonthLimit, semesterScores, validSemesterScoreRange, type publishedSemesterScores, type SemesterScoreRange } from "../lib/semester-scores";
+import { semesterMonthLimit, semesterScoreColumns, semesterScores, validSemesterScoreRange, type publishedSemesterScores,
+  type SemesterScoreRange, type SemesterScoreRow } from "../lib/semester-scores";
 import { formatBoardScore, roundBoardScore } from "../lib/score-format";
 import { RankNumber, ScorePageHeader } from "./scoreboard";
-import { orderedScoreColumns } from "../lib/score-columns";
 import { ScoreColumnOrderButton, type ScoreColumnOrderProps } from "./score-column-order";
 import { MemberName } from "./member-identity";
 import type { SharingScoreIndex } from "../lib/sharing-scores";
-import { sharingKinds, sharingScoreLabels } from "../lib/sharing-types";
 import type { ScoreDetailPeriod } from "../lib/score-details";
 import { ScoreDetailsDialog } from "./score-details-dialog";
 import { Button, Empty, Field } from "./ui";
@@ -18,11 +17,12 @@ import { Button, Empty, Field } from "./ui";
 const monthChoiceLabel = (month: string) => `${month.slice(5)}/${month.slice(0, 4)}`;
 const rangeLabel = (range: SemesterScoreRange) => `${monthChoiceLabel(range.from)} – ${monthChoiceLabel(range.through)}`;
 
-export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, sharingIndex,
+export default function SemesterScoreboard({ club, monthChoices, initialMonth, busy, onSave, onUnpublish, onExport, sharingIndex,
   columnOrder, orderBusy, onColumnOrderChange }: ScoreColumnOrderProps & {
   club: Club; monthChoices: string[]; initialMonth: string; busy: boolean;
   onSave: (range: SemesterScoreRange) => Promise<boolean>;
   onUnpublish: (range: SemesterScoreRange) => Promise<boolean>;
+  onExport: (range: SemesterScoreRange) => void;
   sharingIndex: SharingScoreIndex;
 }) {
   const [draft, setDraft] = useState<SemesterScoreRange>();
@@ -42,8 +42,12 @@ export default function SemesterScoreboard({ club, monthChoices, initialMonth, b
   }
 
   return <>
-    <ScorePageHeader title="Tổng kết học kỳ" actions={onColumnOrderChange &&
-      <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}>
+    <ScorePageHeader title="Tổng kết học kỳ" actions={<>
+      {onColumnOrderChange && <ScoreColumnOrderButton columns={columns} busy={orderBusy} onSave={onColumnOrderChange} />}
+      <Button disabled={busy || !valid} onClick={() => onExport({ from, through })}>
+        <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel điểm học kỳ
+      </Button>
+    </>}>
       <form className="semester-score-filters" onSubmit={save}>
         <div className="semester-score-range">
           <Field label="Từ tháng">
@@ -119,25 +123,14 @@ export function MemberSemesterScoreboard({ columnOrder }: Pick<ScoreColumnOrderP
   </>;
 }
 
-function semesterScoreColumns({ months, rows }: ReturnType<typeof semesterScores>, columnOrder?: readonly string[]) {
-  const sharingColumns = sharingKinds.filter(kind => rows.some(row => row.sharingAdjustment?.[kind]));
-  type Row = (typeof rows)[number];
-  return orderedScoreColumns([
-    { key: "total", label: "Tổng điểm học kỳ", value: (row: Row) => row.points },
-    ...months.map(month => ({ key: `month:${month}`, label: monthLabel(month), value: (row: Row) => row.byMonth[month] })),
-    ...sharingColumns.map(kind => ({ key: kind, label: sharingScoreLabels[kind], value: (row: Row) => row.sharingAdjustment?.[kind] ?? 0 })),
-  ], columnOrder);
-}
-
-type SemesterRow = ReturnType<typeof semesterScores>["rows"][number];
 function SemesterResults({ rows, columns, range }: {
-  rows: SemesterRow[]; columns: ReturnType<typeof semesterScoreColumns>; range: SemesterScoreRange;
+  rows: SemesterScoreRow[]; columns: ReturnType<typeof semesterScoreColumns>; range: SemesterScoreRange;
 }) {
   const accordion = useId();
-  const [detail, setDetail] = useState<{ row: SemesterRow; period: ScoreDetailPeriod }>();
+  const [detail, setDetail] = useState<{ row: SemesterScoreRow; period: ScoreDetailPeriod }>();
   const teamTotal = Number(rows.reduce((sum, row) => sum + row.points, 0).toFixed(10));
   const detailsColumns = columns.filter(column => column.key !== "total");
-  function pointButton(row: SemesterRow, points: number, column: string, mobile = false) {
+  function pointButton(row: SemesterScoreRow, points: number, column: string, mobile = false) {
     const period = column === "total" ? range : { month: column.slice("month:".length) };
     const label = "month" in period ? `Chi tiết điểm ${monthLabel(period.month)}` : "Chi tiết điểm học kỳ";
     return <button type="button" className={`score-detail-trigger${mobile ? " mobile-score-total" : ""}${roundBoardScore(points) < 0 ? " score-negative" : ""}`}

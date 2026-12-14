@@ -166,7 +166,8 @@ test("HUST school or faculty is editable by BĐH and filterable in the team dire
   const visitor = workspaceView(stored, { ...student, userId: "outside-directory" }, 1);
   assert.ok(visitor.club.members.every(m => m.academicUnit === undefined));
 
-  for (const invalid of ["FL1", "__proto__", null]) {
+  for (const retired of ["gdqp", "gdtc", "fpt"]) assert.ok(matchesHustAcademicUnit(retired, "unassigned"));
+  for (const invalid of ["gdqp", "gdtc", "fpt", "FL1", "__proto__", null]) {
     assert.throws(() => applyAction(club, admin, "member", { memberId, academicUnit: invalid }), /Trường\/Khoa/);
   }
   assert.throws(() => applyAction(club, student, "member", { memberId, academicUnit: "soict" }), /BĐH/);

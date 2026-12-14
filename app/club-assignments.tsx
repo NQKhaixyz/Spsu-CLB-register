@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, CalendarDays, ClipboardList, Clock, ListChecks, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { assignmentClosingTime, assignmentDeadline, assignmentMissingFrom, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
 import { assignmentActivityReason, assignmentActivityScoreLabel } from "../lib/assignment-activity";
 import { dateLabel, monthLabel, type Member, type Week } from "../lib/club";
@@ -175,8 +175,8 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
           <span>{work.activityRule ? canGrade ? "Nộp lại theo danh sách" : work.activityRule.resubmit.length ? "Được nộp lại" : "1 lượt nộp"
             : work.allowResubmit ? "Cho nộp lại" : "1 lượt nộp"}</span>
-          {!!work.graders?.length && <span>Người chấm {work.graders.map((id, index) =>
-            <span key={id}>{index > 0 && ", "}<MemberName memberId={id} /></span>)}</span>}
+          {!!work.graders?.length && <span className="assignment-graders">Người chấm {work.graders.map((id, index) =>
+            <Fragment key={id}>{index > 0 && ", "}<MemberName memberId={id} /></Fragment>)}</span>}
         </div>
       </header>
       {work.activityRule ? <aside className="assignment-points" aria-label={assignmentActivityScoreLabel}>

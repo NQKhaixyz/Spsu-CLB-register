@@ -3,12 +3,14 @@
 import { TimeInput } from "./time-input";
 import { useState } from "react";
 import {
+  ArrowDownToLine,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock3,
   FileSpreadsheet,
   Search,
+  Upload,
   Users,
 } from "lucide-react";
 import {
@@ -87,6 +89,8 @@ export default function AvailabilityPage({
   dataset,
   peoplePerShift,
   onDuty,
+  onDownloadTemplate,
+  onImport,
   busy,
   onActivate,
   official,
@@ -95,6 +99,8 @@ export default function AvailabilityPage({
   dataset?: AvailabilityDataset;
   peoplePerShift: number;
   onDuty: () => void;
+  onDownloadTemplate: () => void;
+  onImport: () => void;
   busy: boolean;
   onActivate: (data: Record<string, unknown>) => Promise<boolean>;
   official: boolean;
@@ -123,15 +129,18 @@ export default function AvailabilityPage({
           </h2>
           <p>Đối chiếu khung giờ, tuần học và ghi chú từ file Excel của Đội</p>
         </div>
-        <Button variant="secondary" onClick={onDuty}>
-          <CalendarDays size={16} /> Lịch trực
-        </Button>
+        <div className="heading-actions">
+          <Button variant="secondary" onClick={onDuty}><CalendarDays size={16} aria-hidden="true" /> Lịch trực</Button>
+          <Button variant="secondary" onClick={onDownloadTemplate} disabled={busy}>
+            <ArrowDownToLine size={16} aria-hidden="true" /> Tải mẫu Excel lịch rảnh
+          </Button>
+          <Button onClick={onImport} disabled={busy}><Upload size={16} aria-hidden="true" /> Nhập lịch rảnh</Button>
+        </div>
       </div>
       {!dataset ? (
         <section className="panel">
           <Empty title="Chưa có bản lịch rảnh chi tiết" icon={CalendarDays}>
-            Vào Lịch trực để nhập file có các cột Họ và tên, Thứ, Buổi, Tuần học; cột ghi chú có
-            thể để trống
+            Tải mẫu Excel, điền lịch rảnh rồi chọn Nhập lịch rảnh để xem trước dữ liệu.
           </Empty>
         </section>
       ) : (

@@ -10,9 +10,6 @@ export const hustAcademicUnitLabels = {
   sofl: "Khoa Ngoại ngữ",
   fami: "Khoa Toán - Tin",
   sep: "Khoa Vật lý Kỹ thuật",
-  gdqp: "Khoa Giáo dục Quốc phòng và An ninh",
-  gdtc: "Khoa Giáo dục Thể chất",
-  fpt: "Khoa Lý luận Chính trị",
 } as const;
 
 export type HustAcademicUnit = keyof typeof hustAcademicUnitLabels;
@@ -23,6 +20,6 @@ export function isHustAcademicUnit(value: unknown): value is HustAcademicUnit {
   return typeof value === "string" && Object.hasOwn(hustAcademicUnitLabels, value);
 }
 
-export function matchesHustAcademicUnit(unit: HustAcademicUnit | undefined, filter: HustAcademicUnitFilter) {
-  return filter === "all" || unit === (filter === "unassigned" ? undefined : filter);
+export function matchesHustAcademicUnit(unit: unknown, filter: HustAcademicUnitFilter) {
+  return filter === "all" || (filter === "unassigned" ? !isHustAcademicUnit(unit) : unit === filter);
 }

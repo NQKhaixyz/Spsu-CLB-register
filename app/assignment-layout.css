@@ -7,6 +7,7 @@
 .assignment-toolbar { justify-content: space-between; margin-bottom: clamp(16px, 3vw, 26px); }
 .assignment-status time, .assignment-dates { font-size: .9rem; color: var(--muted); }
 .assignment-dates > span { gap: 6px; }
+.assignment-dates > .assignment-graders { display: inline; min-width: 0; overflow-wrap: anywhere; }
 .assignment-dates svg, .assignment-form-link svg, .assignment-work-link svg { flex: none; }
 .assignment-detail-grid {
   display: grid;
