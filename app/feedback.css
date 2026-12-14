@@ -86,6 +86,11 @@
   text-align: start;
 }
 .notification-toolbar button > svg, .notification-compose-button > svg { flex: none; }
+.notification-toolbar button > span, .notification-compose-button > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .notification-toolbar button:disabled { opacity: .55; cursor: default; }
 .notification-items {
   overflow: auto;
