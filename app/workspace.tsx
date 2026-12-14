@@ -1400,7 +1400,7 @@ export default function Workspace() {
         return;
       }
       if (selection) {
-        await saveFile(await makeSemesterScoreReport(club, selection, today(), sharingIndex),
+        await saveFile(await makeSemesterScoreReport(club, selection, today(), sharingIndex, view?.creditExchangePoints),
           `Điểm-học-kỳ-${selection.from}-${selection.through}.xlsx`);
         notify("Đã xuất Excel điểm học kỳ");
         return;
@@ -2022,13 +2022,9 @@ export default function Workspace() {
               </div>}
             </div>
             <div className="heading-actions">
-              <div className="duty-week-nav">
-                <Button variant="secondary" aria-label="Tuần trực trước" onClick={() => setDutyWeek(addDays(dutyWeek, -7))}><ChevronLeft size={16} /></Button>
-                <select className="week-select" aria-label="Chọn tuần trực" title={weekLabel(dutyWeek)} value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
-                  {weeks.map(start => <option key={start} value={start}>{numberedWeek(start, "Tuần")}</option>)}
-                </select>
-                <Button variant="secondary" aria-label="Tuần trực sau" onClick={() => setDutyWeek(addDays(dutyWeek, 7))}><ChevronRight size={16} /></Button>
-              </div>
+              <select className="week-select duty-week-select" aria-label="Chọn tuần trực" value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
+                {weeks.map(start => <option key={start} value={start}>{weekLabel(start)} · {numberedWeek(start, "Tuần")}</option>)}
+              </select>
               {isAdmin && draftEntries.length > 0 && <Button disabled={busy || !canPublish} aria-haspopup="dialog"
                 onClick={() => setModal({
                   title: "Công bố tuần trực",

@@ -3,7 +3,6 @@ import {
   activityName,
   activityPointsFor,
   activityUnitPoints,
-  creditedActivities,
   creditedActivitiesForMonth,
   attendanceScoreFormula,
   attendanceCreditPolicy,
@@ -16,13 +15,15 @@ import {
   eventForActivity,
   eventLatePenalty,
   eventLateRounds,
+  indexActivityScores,
   isMonthlyPointEntry,
   monthlyPointScope,
   pointRecordedAt,
   registrationStatusLabel,
+  type ActivityScoreIndex,
 } from "./activity";
 import { bulletinScoreLabel, bulletinScorePolicy } from "./bulletin-score";
-import { creditExchangePointEntries } from "./credit-exchange";
+import { creditExchangePointEntries, type CreditExchangePointEntry } from "./credit-exchange";
 import { vietnamInputTime } from "./vietnam-date-time";
 import { dutyShiftLabel } from "./duty-slots";
 import {
@@ -43,7 +44,9 @@ import {
   monthlyPointsSpentOnCredits,
   monthlyReportRoster,
   rulesFor,
+  scoreDutyEntries,
   scoreFor,
+  scoreMeetingEntries,
   scorePenaltyMultiplier,
   dutyPointsFor,
   latePenaltyFor,
@@ -65,7 +68,7 @@ import { attendanceColumnLabels, orderedScoreColumns } from "./score-columns";
 import { formatScore } from "./score-format";
 import { semesterScoreColumns, semesterScores, validSemesterScoreRange, type SemesterScoreRange } from "./semester-scores";
 import { dutyAcademicWeek } from "./availability";
-import type { Row, Worksheet } from "exceljs";
+import type { Row, Workbook, Worksheet } from "exceljs";
 import { roundSharingScore, sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { sharingKinds, sharingScoreLabels } from "./sharing-types";
 
@@ -107,15 +110,30 @@ function dutyDetailRow(club: Club, shift: Shift, assignment: Assignment | undefi
 
 export async function makeReport(club: Club, month: string, asOf = today(),
   sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, exchangePoints = creditExchangePointEntries(club)) {
-  const rated = activeRatedActivities(club).filter(kind => !isPeerSupportBeforeRestoration(club, kind, month));
-  const countedActivities = [...rated, "event"] as const;
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "Nhịp Đội";
   book.created = new Date();
+  const warnings = addMonthlyReport({ book, club, asOf, sharingIndex, exchangePoints, activityIndex: indexActivityScores(club) }, month);
+  return { buffer: await book.xlsx.writeBuffer(), warnings };
+}
+
+type MonthlyReportContext = {
+  book: Workbook;
+  club: Club;
+  asOf: string;
+  sharingIndex: SharingScoreIndex;
+  exchangePoints: readonly CreditExchangePointEntry[];
+  activityIndex: ActivityScoreIndex;
+};
+
+function addMonthlyReport({ book, club, asOf, sharingIndex, exchangePoints, activityIndex }: MonthlyReportContext,
+  month: string, monthSheetName?: string) {
+  const rated = activeRatedActivities(club).filter(kind => !isPeerSupportBeforeRestoration(club, kind, month));
+  const countedActivities = [...rated, "event"] as const;
   const rule = rulesFor(club, month);
   const { hidden, members: participants } = monthlyReportRoster(club, month, asOf);
-  const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex));
+  const scores = participants.map(member => scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex));
   const sharingColumns = sharingKinds.filter(kind => scores.some(score => score.sharingAdjustment[kind]));
   const imported = scores.some(score => score.monthlyAdjustment !== undefined);
   const committeeColumns = committeesInScores(scores);
@@ -270,7 +288,7 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     ...criteria.map(criterion => ({ key: `criterion:${criterion.id}`, label: criterion.label,
       value: (score: Score) => score.criterionCounts[criterion.id] ?? 0 })),
   ], order);
-  const activityRows = creditedActivitiesForMonth(creditedActivities(club), month)
+  const activityRows = creditedActivitiesForMonth([...activityIndex.values()].flat(), month)
     .filter(row => !hidden.has(row.memberId) &&
       (row.kind !== "criterion" || includeRetired || criterionLabels.has(row.criterionId ?? "")))
     .sort((a, b) => a.date.localeCompare(b.date) || a.memberId.localeCompare(b.memberId));
@@ -289,9 +307,10 @@ export async function makeReport(club: Club, month: string, asOf = today(),
   }
   for (const row of activityRows) {
     const reason = ("reason" in row ? row.reason : "updatedBy" in row ? row.note :
-      row.kind === "event" && row.contributionPoints !== undefined ? row.decision : undefined)?.trim();
+      row.kind === "event" && (row.contributionPoints !== undefined || monthSheetName) ? row.decision : undefined)?.trim();
+    const eventReason = monthSheetName && row.kind === "event" && row.quantity > 0 ? `Đã duyệt ${row.quantity} lượt` : undefined;
     const editTime = isMonthlyPointEntry(row) ? vietnamInputTime(Date.parse(pointRecordedAt(row))) : undefined;
-    addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason, editTime?.slice(0, 10) ?? row.date,
+    addReason(row.memberId, activityHeading(row), activityPointsFor(club, row), reason || eventReason, editTime?.slice(0, 10) ?? row.date,
       editTime?.slice(11) ?? ("time" in row ? row.time : undefined));
     if (row.kind === "event" && "status" in row && eventLateRounds(row) > 0) {
       addReason(row.memberId, `Đi muộn ${eventLateRounds(row)} lượt`, -eventLatePenalty(club, row), activityHeading(row), row.date);
@@ -315,12 +334,28 @@ export async function makeReport(club: Club, month: string, asOf = today(),
     datedExchanges.set(memberId, entry);
   }
   const overflowReasons: string[][] = [];
+  const overflowSheetName = monthSheetName ? `Lý do ${month}` : "Chi tiết lý do";
   const identityRows = participants.map((member, index) => [index + 1, member.studentId, member.name, memberCommitteeNames(member)]);
   const pointsSheet = addSheet(
-    "Điểm",
+    monthSheetName ?? "Điểm",
     [...identityColumns, ...points.map(column => column.label), reasonColumn],
     participants.map((member, index) => {
       const score = scores[index];
+      if (monthSheetName) {
+        for (const { assignment, shift, date } of scoreDutyEntries(club, member, month)) {
+          const note = [dutyShiftLabel(shift), assignment.note].filter(Boolean).join(" · ");
+          if (assignment.result === "completed") addReason(member.id, "Điểm tham gia trực", rule.A, note, date);
+          if (assignment.result === "unexcused") addReason(member.id, "Điểm trừ vắng trực",
+            dutyPointsFor(assignment, rule, member, date), note, date);
+          addReason(member.id, "Điểm trừ đi muộn", -latePenaltyFor(assignment, rule, member, date), note, date);
+        }
+        for (const { week, entry, outcome } of scoreMeetingEntries(club, member, month)) {
+          addReason(member.id, "Điểm tham gia họp", meetingPassPoints(entry, rule, week.meetingDate), "Đã ghi nhận tham gia", week.meetingDate);
+          if (meetingAbsence(week.closed, outcome)) addReason(member.id, "Điểm trừ vắng họp",
+            -rule.C * scorePenaltyMultiplier(member, week.meetingDate, rule.executivePenaltyMultiplier),
+            outcome.reason || "Vắng họp không phép", week.meetingDate);
+        }
+      }
       const dated = datedExchanges.get(member.id);
       addReason(member.id, attendanceScoreLabel, roundSharingScore(score.creditPoints - (dated?.creditsEarned ?? 0)), "Đổi hạt dẻ lấy điểm");
       addReason(member.id, attendanceScoreLabel, roundSharingScore((dated?.pointsSpent ?? 0) - monthlyPointsSpentOnCredits(club, member.id, month)), "Đổi điểm lấy hạt dẻ");
@@ -333,24 +368,37 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       return [
         ...identityRows[index],
         ...points.map(column => column.value(score)),
-        overflow ? "Xem đầy đủ trong Chi tiết lý do" : reasons,
+        overflow ? `Xem đầy đủ trong ${overflowSheetName}` : reasons,
       ];
     }),
   );
-  const countsSheet = addSheet("Lượt", [...identityColumns, ...counts.map(column => column.label)],
-    scores.map((score, index) => [...identityRows[index], ...counts.map(column => column.value(score))]));
-  for (const [sheet, columns] of [[pointsSheet, points], [countsSheet, counts]] as const) {
+  const wrapCriterionHeadings = (sheet: Worksheet, columns: SummaryColumn[]) => {
     columns.forEach((column, index) => {
       if (!column.key.startsWith("criterion:")) return;
       const heading = sheet.getCell(3, identityColumns.length + index + 1);
       heading.alignment = { ...heading.alignment, wrapText: true };
     });
-  }
+  };
+  wrapCriterionHeadings(pointsSheet, points);
   const reasonCells = pointsSheet.getColumn(identityColumns.length + points.length + 1);
   reasonCells.width = 60;
   reasonCells.eachCell((cell, row) => {
     if (row >= 3) cell.alignment = { ...cell.alignment, vertical: row === 3 ? "middle" : "top", wrapText: true };
   });
+  const addOverflowReasons = () => {
+    if (!overflowReasons.length) return;
+    const detail = addSheet(overflowSheetName, ["MSSV", "Họ tên", reasonColumn], overflowReasons);
+    const column = detail.getColumn(3);
+    column.width = 75;
+    column.alignment = { vertical: "top", wrapText: true };
+  };
+  if (monthSheetName) {
+    addOverflowReasons();
+    return warnings;
+  }
+  const countsSheet = addSheet("Lượt", [...identityColumns, ...counts.map(column => column.label)],
+    scores.map((score, index) => [...identityRows[index], ...counts.map(column => column.value(score))]));
+  wrapCriterionHeadings(countsSheet, counts);
   addSheet(
     "Chi tiết họp",
     [
@@ -484,13 +532,8 @@ export async function makeReport(club: Club, month: string, asOf = today(),
       ],
     ],
   );
-  if (overflowReasons.length) {
-    const detail = addSheet("Chi tiết lý do", ["MSSV", "Họ tên", reasonColumn], overflowReasons);
-    const column = detail.getColumn(3);
-    column.width = 75;
-    column.alignment = { vertical: "top", wrapText: true };
-  }
-  return { buffer: await book.xlsx.writeBuffer(), warnings };
+  addOverflowReasons();
+  return warnings;
 }
 export async function makeDutyWeekReport(club: Club, week: string) {
   const { default: ExcelJS } = await import("exceljs");
@@ -563,12 +606,13 @@ export async function makeDutyWeekReport(club: Club, week: string) {
 }
 
 export async function makeSemesterScoreReport(club: Club, { from, through }: SemesterScoreRange, asOf = today(),
-  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, exchangePoints = creditExchangePointEntries(club)) {
   if (!validSemesterScoreRange(from, through)) throw new Error("Khoảng tháng tổng kết không hợp lệ");
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "Nhịp Đội";
-  const result = semesterScores(club, from, through, asOf, sharingIndex);
+  const activityIndex = indexActivityScores(club);
+  const result = semesterScores(club, from, through, asOf, sharingIndex, activityIndex);
   const columns = semesterScoreColumns(result, club.scoreColumnOrders?.semester);
   const students = new Map(club.members.map(member => [member.id, member.studentId]));
   const sheet = book.addWorksheet("Điểm học kỳ", { views: [{ state: "frozen", xSplit: 3, ySplit: 2 }] });
@@ -589,6 +633,9 @@ export async function makeSemesterScoreReport(club: Club, { from, through }: Sem
     if (index === 3) column.alignment = { wrapText: true, vertical: "middle" };
   });
   sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: sheet.rowCount, column: headers.length } };
+  for (const month of result.months) {
+    addMonthlyReport({ book, club, asOf, sharingIndex, exchangePoints, activityIndex }, month, monthLabel(month));
+  }
   return book.xlsx.writeBuffer();
 }
 

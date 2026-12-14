@@ -40,6 +40,13 @@
 .page-header-panel .heading-actions,
 .duty-schedule-header .heading-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
 
+.duty-schedule-header .duty-week-select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .duty-schedule-context {
   display: flex;
   flex-wrap: wrap;
@@ -289,14 +296,18 @@
   border-radius: 7px; font-size: .9375rem; font-weight: 500; overflow-wrap: anywhere; cursor: pointer;
 }
 .point-scope-popup :is([data-slot="select-label"], [data-slot="select-item"].point-scope-section) {
+  display: block;
+  min-height: 0;
   padding: .55rem .65rem .25rem;
+  background: transparent;
   color: var(--muted);
   font-size: .8125rem;
   font-weight: 700;
+  line-height: 1.5;
 }
 .point-scope-popup [data-slot="select-item-indicator"] { display: none; }
-.point-scope-popup [data-state="checked"] { background: color-mix(in srgb, var(--green) 12%, var(--surface-warm)); font-weight: 700; }
-.point-scope-popup [data-highlighted] { outline: 2px solid var(--green); outline-offset: -2px; }
+.point-scope-popup [data-state="checked"]:not(.point-scope-section) { background: color-mix(in srgb, var(--green) 12%, var(--surface-warm)); font-weight: 700; }
+.point-scope-popup :is([data-highlighted]:not(.point-scope-section), .point-scope-section:focus-visible) { outline: 2px solid var(--green); outline-offset: -2px; }
 
 .monthly-point-batch-list {
   list-style: none;

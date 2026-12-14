@@ -59,12 +59,22 @@ test("Month reconciliation works mid-month and includes points recorded afterwar
   assert.equal(scoreFor(club, owner.id, month).points, 3);
 });
 
-test("Semester Excel uses the selected range, saved column order and exact scoreboard values", async t => {
+test("Semester Excel reports exact totals and a scored breakdown with reasons for each month", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+07:00") });
   const { club, admin, owner, peer, identity } = fixture();
   const range = { from: "2026-11", through: "2026-12" };
   owner.studentId = "00123456";
   peer.joined = "2026-12-02";
+  club.rules[0].A = 0.25;
+  club.schedules = [{ month: range.from, published: true, shifts: [
+    { id: "semester-duty-am", date: "2026-11-24", period: "am", assignments: [
+      { memberId: owner.id, result: "completed", note: "Hỗ trợ tại phòng trực" },
+    ] },
+  ] }];
+  applyAction(club, identity(admin), "addPoints", { id: "semester-extra", memberId: owner.id, month: range.from,
+    date: "2026-11-25", points: 0.5, reason: "Chuẩn bị tài liệu" });
+  applyAction(club, identity(admin), "deductPoints", { id: "semester-deduction", memberId: owner.id, month: range.through,
+    date: "2026-12-09", points: 0.75, reason: "Thiếu biên bản" });
   for (const [month, points] of [[range.from, 1.37], [range.through, 2.75]] as const) {
     const { rows } = previewMonthlyScoreImport(`${owner.name}\t${points}`, monthlyScoreboard(club, month));
     applyAction(club, identity(admin), "reconcileMonthlyScores", { month, rows });
@@ -73,6 +83,7 @@ test("Semester Excel uses the selected range, saved column order and exact score
   const { default: Excel } = await import("exceljs");
   const workbook = new Excel.Workbook();
   await workbook.xlsx.load(await makeSemesterScoreReport(club, range));
+  assert.deepEqual(workbook.worksheets.map(tab => tab.name), ["Điểm học kỳ", "Tháng 11, 2026", "Tháng 12, 2026"]);
   const sheet = workbook.getWorksheet("Điểm học kỳ")!;
   assert.deepEqual((sheet.getRow(2).values as string[]).slice(1), [
     "Hạng", "MSSV", "Họ và tên", "Ban", "Tháng 12, 2026", "Tổng điểm học kỳ", "Tháng 11, 2026",
@@ -84,6 +95,24 @@ test("Semester Excel uses the selected range, saved column order and exact score
   assert.equal(sheet.getCell("F3").value, 4.12);
   assert.equal(sheet.getCell("G3").value, 1.37);
   assert.equal(sheet.getCell("G4").value, null);
+
+  const monthCell = (name: string, label: string) => {
+    const tab = workbook.getWorksheet(name)!;
+    const headers = tab.getRow(3).values as string[];
+    assert.ok(headers.includes(label), label);
+    const row = tab.getRows(4, tab.rowCount - 3)!.find(entry => entry.getCell(2).value === owner.studentId)!;
+    return row.getCell(headers.indexOf(label)).value;
+  };
+  const november = "Tháng 11, 2026", december = "Tháng 12, 2026";
+  assert.equal(monthCell(november, "Tổng điểm"), 1.37);
+  assert.equal(monthCell(december, "Tổng điểm"), 2.75);
+  assert.equal(monthCell(november, "Điểm tham gia trực"), 0.25);
+  assert.equal(monthCell(november, "Điểm riêng"), 0.5);
+  assert.equal(monthCell(december, "Điểm trừ"), 0.75);
+  assert.match(String(monthCell(november, "Lý do")), /24\/11\/2026 · Điểm tham gia trực · \+0.25 · Kíp sáng · Hỗ trợ tại phòng trực/);
+  assert.match(String(monthCell(november, "Lý do")), /25\/11\/2026 · Điểm riêng · \+0.5 · Chuẩn bị tài liệu/);
+  assert.match(String(monthCell(december, "Lý do")), /09\/12\/2026 · Điểm trừ · -0.75 · Thiếu biên bản/);
+  assert.doesNotMatch(String(monthCell(december, "Lý do")), /Chuẩn bị tài liệu/);
 });
 
 test("Duty recap is private and can be written or edited only within 24 hours of the shift start", t => {

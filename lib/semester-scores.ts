@@ -1,3 +1,4 @@
+import { indexActivityScores, type ActivityScoreIndex } from "./activity";
 import { monthLabel, reportMembers, scoreFor, today, type Club } from "./club";
 import { memberCommitteeNames } from "./committees";
 import { orderedScoreColumns } from "./score-columns";
@@ -37,7 +38,7 @@ export function semesterMonths(from: string, through: string) {
 }
 
 export function semesterScores(club: Club, from: string, through: string, asOf = today(),
-  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index) {
+  sharingIndex: SharingScoreIndex = sharingScoreBook(club).index, activityIndex: ActivityScoreIndex = indexActivityScores(club)) {
   const months = semesterMonths(from, through);
   const totals = new Map<string, SemesterMember>();
   for (const month of months) {
@@ -45,7 +46,7 @@ export function semesterScores(club: Club, from: string, through: string, asOf =
       const row = totals.get(member.id) ?? {
         memberId: member.id, name: member.name, committeeNames: memberCommitteeNames(member), points: 0, creditPoints: 0, byMonth: {},
       };
-      const score = scoreFor(club, member.id, month, undefined, sharingIndex);
+      const score = scoreFor(club, member.id, month, undefined, sharingIndex, activityIndex);
       row.byMonth[month] = score.points;
       row.points += score.pointsBeforeSharing;
       row.creditPoints += score.creditPoints;

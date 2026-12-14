@@ -149,70 +149,40 @@ export default function AvailabilityPage({
             <Stat
               title="Thành viên trong file"
               value={peopleCount(rows)}
-              description="Thống kê theo họ tên"
               icon={Users}
             />
             <Stat
               title="Khung rảnh đã lưu"
               value={rows.length}
-              description="Giữ nguyên từng dòng nguồn"
               icon={Clock3}
               color="purple"
             />
             <Stat
               title="Ngày trong tuần"
               value={new Set(rows.map((r) => r.day)).size}
-              description="Theo dữ liệu được nhập"
               icon={CalendarDays}
               color="amber"
             />
             <Stat
               title="Dòng có ghi chú"
               value={rows.filter((r) => r.note).length}
-              description="BĐH cần đối chiếu điều kiện riêng"
               icon={FileSpreadsheet}
               color="rose"
             />
           </div>
-          <div className="notice amber availability-notice">
-            <strong>
-              {dataset.settings
-                ? "Đã áp dụng lịch rảnh theo tuần học"
-                : "Đã lưu bản chi tiết · Chưa áp dụng xếp lịch"}
-            </strong>
-            <p>
-              {dataset.settings
-                ? `Tuần ${dataset.settings.anchorWeek} bắt đầu ${dataset.settings.anchorDate}, kíp sáng ${dataset.settings.amStart}–${dataset.settings.amEnd}, kíp chiều ${dataset.settings.pmStart}–${dataset.settings.pmEnd}, cho phép đến muộn tối đa ${dataset.settings.allowedLateMinutes} phút`
-                : "Đặt mốc tuần học và giờ kíp bên dưới để xếp lịch, người chưa có MSSV được tạo hồ sơ theo tên, chờ BĐH bổ sung MSSV trước khi cấp tài khoản"}
-            </p>
+          <div className="availability-status">
+            <Badge status={dataset.settings ? "attending" : "pending"}>
+              {dataset.settings ? "Đã áp dụng lịch rảnh" : "Chưa áp dụng xếp lịch"}
+            </Badge>
+            {dataset.memberLinks && official && <Badge status="attending">
+              {Object.keys(dataset.memberLinks).length} hồ sơ chính thức
+            </Badge>}
           </div>
-          {dataset.memberLinks ? (
-            <div
-              className={`notice ${official ? "green" : "neutral"} availability-notice`}
-            >
-              <strong>
-                {official
-                  ? `${Object.keys(dataset.memberLinks).length} người đã được lưu trong danh sách chính thức`
-                  : `${Object.keys(dataset.memberLinks).length} hồ sơ từ file đã được lưu`}
-              </strong>
-              {!official ? (
-                <>
-                  <p>
-                    Chuyển sang vận hành chính thức sẽ giữ danh sách thật và
-                    lịch trực từ file, lưu riêng phần dữ liệu mẫu
-                  </p>
-                  <Button disabled={busy} onClick={onOfficial}>
-                    Dùng danh sách này làm chính thức
-                  </Button>
-                </>
-              ) : (
-                <p>
-                  BĐH bổ sung MSSV trong mục Thành viên trước khi cấp tài khoản
-                  cho người chưa có MSSV
-                </p>
-              )}
-            </div>
-          ) : null}
+          {dataset.memberLinks && !official && <div className="notice neutral availability-notice">
+            <strong>{Object.keys(dataset.memberLinks).length} hồ sơ từ file đã được lưu</strong>
+            <p>Chuyển sang vận hành chính thức sẽ giữ danh sách thật và lịch trực từ file, lưu riêng phần dữ liệu mẫu.</p>
+            <Button disabled={busy} onClick={onOfficial}>Dùng danh sách này làm chính thức</Button>
+          </div>}
           <section className="panel availability-settings">
             <PanelHead
               title="Áp dụng và xếp lịch nháp"

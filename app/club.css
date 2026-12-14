@@ -1642,20 +1642,6 @@ tbody tr:hover {
   white-space: normal;
 }
 .duty-reset-options .hint { margin-top: 8px; }
-.duty-week-nav {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.duty-week-nav .week-select {
-  flex: 0 1 7.5rem;
-  min-width: 0;
-}
-.duty-week-nav > .btn {
-  flex: 0 0 auto;
-  padding-inline: 8px;
-}
 .duty-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
@@ -4244,6 +4230,12 @@ td {
   margin-left: 14px;
 }
 
+.availability-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
 .availability-notice {
   display: block;
   margin-bottom: 22px;

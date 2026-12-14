@@ -170,7 +170,7 @@ export function Stat({
 }: {
   title: string;
   value: number | string;
-  description: string;
+  description?: string;
   icon: LucideIcon;
   color?: string;
   onClick?: () => void;
@@ -188,10 +188,10 @@ export function Stat({
         </span>
       </div>
       <strong>{value.toLocaleString("vi-VN")}</strong>
-      <div className="stat-bottom">
+      {(description || onClick) && <div className="stat-bottom">
         <span>{description}</span>
         {onClick ? <ArrowUpRight size={15} /> : null}
-      </div>
+      </div>}
     </button>
   );
 }
