@@ -33,23 +33,25 @@ export default function DutyPhotoView({ src, alt, title, rotatable = false, onCl
     <div className="duty-photo-view-heading">
       <h2 id={titleId}>{title}</h2>
       {!unavailable && <div className="duty-photo-view-tools" role="group" aria-label="Điều khiển ảnh">
-        {rotatable && <>
-          <Button variant="secondary" aria-label="Xoay trái 90 độ" title="Xoay trái"
+        {rotatable && <div className="duty-photo-view-tool-group" role="group" aria-label="Xoay ảnh">
+          <Button variant="secondary" className="duty-photo-rotate" aria-label="Xoay trái 90 độ"
             onClick={() => setRotation(angle => (angle + 270) % 360)}>
-            <RotateCcw size={18} aria-hidden="true" />
+            <RotateCcw size={18} aria-hidden="true" /> Xoay trái
           </Button>
-          <Button variant="secondary" aria-label="Xoay phải 90 độ" title="Xoay phải"
+          <Button variant="secondary" className="duty-photo-rotate" aria-label="Xoay phải 90 độ"
             onClick={() => setRotation(angle => (angle + 90) % 360)}>
-            <RotateCw size={18} aria-hidden="true" />
+            <RotateCw size={18} aria-hidden="true" /> Xoay phải
           </Button>
-        </>}
-        <Button variant="secondary" aria-label="Thu nhỏ" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
-          <Minus size={18} aria-hidden="true" />
-        </Button>
-        <output aria-live="polite">{zoom}%</output>
-        <Button variant="secondary" aria-label="Phóng to" disabled={zoom === 300} onClick={() => setZoom(zoom + 50)}>
-          <Plus size={18} aria-hidden="true" />
-        </Button>
+        </div>}
+        <div className="duty-photo-view-tool-group" role="group" aria-label="Thu phóng ảnh">
+          <Button variant="secondary" aria-label="Thu nhỏ" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
+            <Minus size={18} aria-hidden="true" />
+          </Button>
+          <output aria-live="polite">{zoom}%</output>
+          <Button variant="secondary" aria-label="Phóng to" disabled={zoom === 300} onClick={() => setZoom(zoom + 50)}>
+            <Plus size={18} aria-hidden="true" />
+          </Button>
+        </div>
       </div>}
       <button type="button" className="btn secondary duty-photo-view-close" aria-label="Đóng" autoFocus
         onClick={() => dialog.current?.close()}>

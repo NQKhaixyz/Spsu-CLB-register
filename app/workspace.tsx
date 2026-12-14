@@ -2226,6 +2226,7 @@ export default function Workspace() {
                             ? dutyPlacementError(club, me!.id, shift) : "Bạn chưa thể đăng ký trực vào ngày này") : undefined;
                           const published = isShiftPublished(schedule, shift);
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
+                          const showAddMember = isAdmin && published && !shift.cancelled;
                           return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
                             aria-label={`${label} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${signup && !myBooking ? " · Đăng ký" : !isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
@@ -2235,19 +2236,15 @@ export default function Workspace() {
                               setModal({
                                 title: `Kíp trực · ${dateLabel(date, true)}`,
                                 description: `${label}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
-                                content: (
+                                className: showAddMember ? "duty-shift-dialog" : undefined,
+                                content: (<>
                                   <div className="shift-detail">
-                                    {isAdmin && !shift.cancelled && (published || (shift.slot && canEditDutyResults)) &&
-                                      <div className="shift-assignment-actions">
-                                        {published && <Button disabled={busy || !canEditShift}
-                                          onClick={() => addDutyMember(shift, schedule.month, true)}>Thêm người trực</Button>}
-                                        {shift.slot && canEditDutyResults &&
-                                          <Button variant="secondary" onClick={() => {
-                                            closeModal();
-                                            setDutyTimeFocus(shift.id);
-                                            setDutySettings("time");
-                                          }}><Clock3 size={16} aria-hidden="true" /> Sửa giờ kíp</Button>}
-                                      </div>}
+                                    {isAdmin && shift.slot && !shift.cancelled && canEditDutyResults &&
+                                      <Button variant="secondary" onClick={() => {
+                                        closeModal();
+                                        setDutyTimeFocus(shift.id);
+                                        setDutySettings("time");
+                                      }}><Clock3 size={16} aria-hidden="true" /> Sửa giờ kíp</Button>}
                                     {isAdmin && !shift.cancelled ? (
                                       <form className="duty-location-form" onSubmit={(event) => act(
                                         "setDutyLocation",
@@ -2548,7 +2545,11 @@ export default function Workspace() {
                                       </Button>
                                     ) : null}
                                   </div>
-                                ),
+                                  {showAddMember && <div className="duty-shift-footer">
+                                    <Button aria-haspopup="dialog" disabled={busy || !canEditShift}
+                                      onClick={() => addDutyMember(shift, schedule.month, true)}>Thêm người trực</Button>
+                                  </div>}
+                                </>),
                               })
                             }
                           >

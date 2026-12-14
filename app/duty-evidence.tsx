@@ -47,17 +47,20 @@ async function evidenceRequest(url: string, options?: RequestInit) {
   return data;
 }
 
-function EvidencePhoto({ src, alt, onLoad, onError }: { src: string; alt: string; onLoad: () => void; onError: () => void }) {
+function EvidencePhoto({ src, alt, rotatable, onLoad, onError }: {
+  src: string; alt: string; rotatable: boolean; onLoad: () => void; onError: () => void;
+}) {
   const [viewing, setViewing] = useState(false);
+  const viewLabel = rotatable ? "Xem và xoay ảnh minh chứng" : "Phóng to ảnh minh chứng";
   return <>
-    <button type="button" className="duty-photo-trigger" aria-haspopup="dialog" aria-label="Phóng to ảnh minh chứng"
+    <button type="button" className="duty-photo-trigger" aria-haspopup="dialog" aria-label={viewLabel} title={viewLabel}
       onClick={() => setViewing(true)}>
       {/* The authenticated photo and local draft must bypass image optimization. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="duty-evidence-photo" src={src} alt={alt} onLoad={onLoad} onError={onError} />
       <span className="duty-photo-zoom-hint" aria-hidden="true"><ZoomIn size={15} /></span>
     </button>
-    {viewing && <DutyPhotoView src={src} alt={alt} title="Ảnh minh chứng" onClose={() => setViewing(false)} />}
+    {viewing && <DutyPhotoView src={src} alt={alt} title="Ảnh minh chứng" rotatable={rotatable} onClose={() => setViewing(false)} />}
   </>;
 }
 
@@ -243,6 +246,7 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
     <EvidencePhoto
       key={photoUrl}
       src={photoUrl}
+      rotatable={!event}
       alt={draft ? "Ảnh sẽ gửi" : event ? "Ảnh minh chứng sự kiện" : "Ảnh minh chứng kíp trực"}
       onLoad={() => { if (!draft) setLoadedPhotoId(evidence?.id); }}
       onError={() => !draft && setPhotoFailed(true)}

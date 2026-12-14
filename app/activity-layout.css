@@ -215,6 +215,33 @@
   font-variant-numeric: tabular-nums;
 }
 .duty-shift-location { overflow-wrap: anywhere; }
+.dialog.duty-shift-dialog {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.duty-shift-dialog > .dialog-heading {
+  flex: none;
+  margin: 0;
+  padding: 18px 22px 14px;
+}
+.duty-shift-dialog > .shift-detail {
+  min-height: 0;
+  padding: 0 22px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.duty-shift-footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 12px 22px;
+  border-block-start: 1px solid var(--line);
+}
+@media (max-width: 520px) {
+  .duty-shift-footer .btn { width: 100%; }
+}
 .duty-recap-inline {
   flex-basis: 100%;
   min-width: 0;
