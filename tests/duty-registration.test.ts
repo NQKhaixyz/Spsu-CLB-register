@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
-import { addDays, createClub, createDutyShiftSlots, shiftCapacity, type Club, type Shift } from "../lib/club";
+import { addDays, createClub, createDutyShiftSlots, shiftCapacity, weeklyScoreFor, type Club, type Shift } from "../lib/club";
 import { clearRequestedDutyDraft, dutyDraftResetPreview, resetDutyDraft } from "../lib/duty-draft-clearance";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
 import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
+import { settleMissedDutySubmissions } from "../lib/duty-submissions";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -133,6 +134,50 @@ test("BĐH can pick or replace the assignee of a four-slot duty shift without av
   assert.equal(shift.assignments.length, 1);
   assert.equal(shift.assignments[0].memberId, beta.memberId);
   assert.equal(shift.assignments[0].manual, true);
+});
+
+test("A published duty shift accepts supplemental assignments and direct confirmation of completed duty", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma] } = fixture();
+  club.members.filter(member => member.role === "member").forEach(member => { member.availability = []; });
+  prepareDutySignupWeek(club, week);
+  const shift = shiftAt(club, week + "-ca1");
+  const target = { month: "2026-12", shiftId: shift.id };
+  applyAction(club, owner, "addDutyMember", { ...target, memberId: alfa.memberId, expectedPublished: false });
+  const verified = { ...target, memberId: beta.memberId, result: "completed" };
+  assert.throws(() => applyAction(club, owner, "addDutyMember", verified), /Công bố kíp/);
+  applyAction(club, owner, "publish", { week });
+  t.mock.timers.setTime(Date.parse(week + "T11:00:00+07:00"));
+  assert.throws(() => applyAction(club, owner, "addDutyMember", { ...verified, expectedPublished: false }), /công bố vừa thay đổi/);
+  assert.throws(() => applyAction(club, beta, "addDutyMember", verified), /BĐH/);
+
+  const original = shift.assignments[0];
+  const submittedAt = week + "T01:05:00.000Z";
+  Object.assign(original, { result: "completed", firstEvidenceSubmittedAt: Date.parse(submittedAt),
+    recap: { text: "Bàn giao", submittedAt, updatedAt: submittedAt } });
+  applyAction(club, owner, "addDutyMember", { ...verified, expectedPublished: true });
+  applyAction(club, owner, "addDutyMember", {
+    ...target, memberId: gamma.memberId, result: "unverified", expectedPublished: true,
+  });
+  assert.throws(() => applyAction(club, owner, "addDutyMember", verified), /đã có trong kíp/);
+  assert.equal(shiftCapacity(shift), 1);
+  assert.equal(shift.assignments.length, 3);
+  assert.equal(shift.assignments[0], original);
+  assert.deepEqual(shift.assignments[1], {
+    memberId: beta.memberId, manual: true, result: "completed", attendanceVerifiedByAdmin: true,
+  });
+  assert.equal(shift.assignments[2].result, "unverified");
+  assert.equal(weeklyScoreFor(club, beta.memberId, week).completed, 1);
+
+  const afterDeadline = Date.parse("2026-12-15T09:45:00+07:00");
+  t.mock.timers.setTime(afterDeadline);
+  settleMissedDutySubmissions(club, afterDeadline);
+  assert.equal(shift.assignments[0].result, "completed");
+  assert.equal(shift.assignments[1].result, "completed");
+  assert.equal(shift.assignments[1].missedDutySubmissions, undefined);
+  assert.equal(shift.assignments[2].result, "unexcused");
+  applyAction(club, owner, "shift", { ...target, position: 1, assignmentMemberId: beta.memberId, result: "unverified" });
+  assert.equal(shift.assignments[1].attendanceVerifiedByAdmin, undefined);
 });
 
 test("Only the requested member can approve a swap and both published shifts must still be in the future", t => {

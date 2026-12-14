@@ -923,18 +923,26 @@ function applyClubAction(
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
     check(schedule && shift && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
+    const published = isShiftPublished(schedule, shift);
+    check(data.expectedPublished === undefined || data.expectedPublished === published,
+      "Trạng thái công bố vừa thay đổi. Mở lại kíp để thử lại.");
     if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
+    const result = data.result ?? "unverified";
+    check(result === "unverified" || result === "completed", "Kết quả trực không hợp lệ.");
+    check(published || result === "unverified", "Công bố kíp trước khi ghi nhận đã trực.");
     const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item) &&
       (!shift.slot || canAssignDutyMember(item, shift.date)));
     check(member, "Chọn thành viên đang hoạt động.");
     check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong kíp này.");
-    if (shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
+    if (shift.slot && !published) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
     if (shift.date >= dutyRegistrationStart) {
       const error = dutyPlacementError(club, member.id, shift);
       check(!error, error ?? "");
     }
-    shift.assignments.push({ memberId: member.id, manual: true, result: "unverified" });
-    note(`Thêm người vào kíp ${shift.id}: ${member.name}`);
+    shift.assignments.push({ memberId: member.id, manual: true, result,
+      ...(result === "completed" ? { attendanceVerifiedByAdmin: true } : {}) });
+    const description = result === "completed" ? "Thêm và ghi nhận đã trực kíp" : "Thêm người vào kíp";
+    note(`${description} ${shift.id}: ${member.name}`);
   } else if (action === "cancelShift" || action === "restoreShift") {
     const schedule = club.schedules.find((s) => s.month === data.month),
       shift = schedule?.shifts.find((t) => t.id === data.shiftId);
@@ -1037,6 +1045,7 @@ function applyClubAction(
         if (shift.slot) a.manual = true;
         a.memberId = replacement.id;
         a.result = "unverified";
+        delete a.attendanceVerifiedByAdmin;
         a.late = false;
         a.note = "";
         a.availabilityNote = availability.note;
@@ -1066,6 +1075,7 @@ function applyClubAction(
         "Kết quả không hợp lệ.",
       );
       a.result = data.result as DutyResult;
+      if (a.result !== "completed") delete a.attendanceVerifiedByAdmin;
       if (["unexcused", "excused", "cancelled"].includes(a.result)) {
         a.late = false;
       }

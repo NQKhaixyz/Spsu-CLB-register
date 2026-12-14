@@ -37,6 +37,8 @@ export function settleMissedDutySubmissions(club: Club, now = Date.now()) {
       if (!Number.isFinite(deadline) || now < deadline || !canChangeScoreThrough(addDays(weekId(shift.date), 6), currentTime)) continue;
       for (const assignment of shift.assignments) {
         if (assignment.missedDutySubmissions || (assignment.result !== "unverified" && assignment.result !== "completed")) continue;
+        // BĐH can add someone after verifying that they already worked the shift.
+        if (assignment.result === "completed" && assignment.attendanceVerifiedByAdmin) continue;
         const member = members.get(assignment.memberId);
         if (!member || !isMemberOnDate(member, shift.date)) continue;
         const photoAt = assignment.firstEvidenceSubmittedAt;

@@ -1479,7 +1479,7 @@ export default function Workspace() {
       ),
     });
   }
-  function addDutyMember(shift: Shift, shiftMonth: string) {
+  function addDutyMember(shift: Shift, shiftMonth: string, published: boolean) {
     const assigned = new Set(shift.assignments.map(assignment => assignment.memberId));
     const candidates = dutyMembers.filter(member => !assigned.has(member.id) &&
       (!shift.slot || (canAssignDutyMember(member, shift.date) && !dutyPlacementError(club, member.id, shift))))
@@ -1490,7 +1490,7 @@ export default function Workspace() {
       content: candidates.length ? (
         <form onSubmit={e => act(
           "addDutyMember",
-          { ...getForm(e), month: shiftMonth, shiftId: shift.id },
+          { ...getForm(e), month: shiftMonth, shiftId: shift.id, expectedPublished: published },
           "Đã thêm người vào kíp",
         )}>
           <Field label="Thành viên">
@@ -1499,7 +1499,12 @@ export default function Workspace() {
               {candidates.map(member => <MemberOption key={member.id} memberId={member.id}>{member.studentId ? ` · ${member.studentId}` : ""}</MemberOption>)}
             </select>
           </Field>
-          <p className="hint">Điểm được ghi theo kết quả xác minh của kíp trực</p>
+          {published && <Field label="Ghi nhận">
+            <select name="result" defaultValue="unverified">
+              <option value="unverified">Phân công trực</option>
+              <option value="completed">Đã trực</option>
+            </select>
+          </Field>}
           <FormFooter label="Thêm người" onCancel={closeModal} busy={busy} />
         </form>
       ) : <p className="dialog-copy">Không có thành viên đủ điều kiện cho kíp này</p>,
@@ -2173,7 +2178,7 @@ export default function Workspace() {
                   {draftEntries.length ? (publishedCount ? `${publishedCount} kíp đã công bố · ${draftEntries.length} kíp nháp` : "Bản nháp tuần") : "Tuần đã công bố"}
                 </Badge>
                 <span>
-                  {activeShifts.length} kíp hoạt động · {capacityLabel}
+                  {activeShifts.length} kíp hoạt động{draftEntries.length > 0 && ` · ${capacityLabel}`}
                   {cancelledCount
                     ? ` · ${cancelledCount} kíp đã hủy`
                     : ""} · {seats} phân công
@@ -2219,25 +2224,30 @@ export default function Workspace() {
                             (shift.assignments.length < shiftCapacity(shift) || myBooking);
                           const signupError = signup && !myBooking ? (canAssignDutyMember(me!, shift.date)
                             ? dutyPlacementError(club, me!.id, shift) : "Bạn chưa thể đăng ký trực vào ngày này") : undefined;
+                          const published = isShiftPublished(schedule, shift);
                           const canEditShift = canEditDutyResults || !isDutyReportShift(schedule, shift);
-                          const canAddDirectly = isAdmin && canEditShift && !shift.cancelled &&
-                            shift.assignments.length < shiftCapacity(shift);
-                          return <div className="calendar-shift-entry" key={shift.id}><button
+                          return <button
                             className={`calendar-shift ${shift.period} ${shift.cancelled ? "cancelled" : ""}`}
                             aria-label={`${label} ngày ${dateLabel(date, true)}${shift.cancelled ? " · Đã hủy" : ""}${signup && !myBooking ? " · Đăng ký" : !isShiftPublished(schedule, shift) ? " · Bản nháp" : ""}${hours ? ` · ${hours}` : ""}${location ? ` · ${location}` : ""}`}
                             title={location}
+                            key={shift.id}
                             onClick={() =>
                               setModal({
                                 title: `Kíp trực · ${dateLabel(date, true)}`,
                                 description: `${label}${hours ? ` ${hours}` : ""}${shift.academicWeek ? ` · Tuần học ${shift.academicWeek}` : ""} · ${shift.cancelled ? "Đã hủy" : isShiftPublished(schedule, shift) ? "Đã công bố" : "Bản nháp"}`,
                                 content: (
                                   <div className="shift-detail">
-                                    {isAdmin && shift.slot && !shift.cancelled && canEditDutyResults &&
-                                      <Button variant="secondary" onClick={() => {
-                                        closeModal();
-                                        setDutyTimeFocus(shift.id);
-                                        setDutySettings("time");
-                                      }}><Clock3 size={16} aria-hidden="true" /> Sửa giờ kíp</Button>}
+                                    {isAdmin && !shift.cancelled && (published || (shift.slot && canEditDutyResults)) &&
+                                      <div className="shift-assignment-actions">
+                                        {published && <Button disabled={busy || !canEditShift}
+                                          onClick={() => addDutyMember(shift, schedule.month, true)}>Thêm người trực</Button>}
+                                        {shift.slot && canEditDutyResults &&
+                                          <Button variant="secondary" onClick={() => {
+                                            closeModal();
+                                            setDutyTimeFocus(shift.id);
+                                            setDutySettings("time");
+                                          }}><Clock3 size={16} aria-hidden="true" /> Sửa giờ kíp</Button>}
+                                      </div>}
                                     {isAdmin && !shift.cancelled ? (
                                       <form className="duty-location-form" onSubmit={(event) => act(
                                         "setDutyLocation",
@@ -2284,7 +2294,7 @@ export default function Workspace() {
                                               <div>
                                                 <MemberName as="strong" memberId={m.id} />
                                                 <small>
-                                                  {a.originalId &&
+                                                  {a.result === "completed" && a.attendanceVerifiedByAdmin ? "BĐH ghi nhận đã trực" : a.originalId &&
                                                   a.originalId !== a.memberId
                                                     ? <>Thay <MemberName memberId={a.originalId} /></>
                                                     : a.selfRegistered ? "Tự đăng ký" : a.manual ? "Thêm thủ công" : "Thành viên phụ trách"}
@@ -2325,12 +2335,12 @@ export default function Workspace() {
                                             <>
                                               {a?.result === "unexcused" && a.missedDutySubmissions &&
                                                 <p className="hint">{missedDutySubmissionLabels[a.missedDutySubmissions]}</p>}
-                                              <div className="shift-assignment-actions">
+                                              {(!published || a) && <div className="shift-assignment-actions">
                                                 <Button
                                                   variant="secondary"
                                                   disabled={busy || !canAssign}
                                                   onClick={() => addToVacantSlot
-                                                    ? addDutyMember(shift, schedule.month)
+                                                    ? addDutyMember(shift, schedule.month, false)
                                                     : changeAssignment(shift, schedule.month, position)}
                                                 >
                                                   {a ? "Đổi người" : addToVacantSlot ? "Thêm người" : "Chọn người"}
@@ -2345,7 +2355,7 @@ export default function Workspace() {
                                                     <Trash2 size={15} aria-hidden="true" /> Gỡ khỏi kíp
                                                   </Button>
                                                 )}
-                                              </div>
+                                              </div>}
                                               {a && isShiftPublished(schedule, shift) ? (
                                                 <Field label="Kết quả xác minh">
                                                   <select
@@ -2486,9 +2496,9 @@ export default function Workspace() {
                                         {myBooking ? "Bỏ chọn kíp này" : "Chọn kíp này"}
                                       </Button>
                                     </div>}
-                                    {isAdmin && !shift.cancelled && !shift.slot && (
-                                      <Button variant="secondary" disabled={busy || !canEditShift} onClick={() => addDutyMember(shift, schedule.month)}>
-                                        <Plus size={16} /> Thêm người
+                                    {isAdmin && !published && !shift.cancelled && !shift.slot && (
+                                      <Button variant="secondary" disabled={busy || !canEditShift} onClick={() => addDutyMember(shift, schedule.month, false)}>
+                                        Thêm người
                                       </Button>
                                     )}
                                     {isAdmin ? (
@@ -2560,13 +2570,7 @@ export default function Workspace() {
                             shift.assignments.length < shiftCapacity(shift) ? (
                               <i />
                             ) : null}
-                          </button>
-                            {canAddDirectly && <Button className="calendar-shift-add" variant="secondary"
-                              aria-label={`Thêm người trực vào ${label.toLowerCase()} ngày ${dateLabel(date, true)}`}
-                              title="Thêm người trực" disabled={busy} onClick={() => addDutyMember(shift, schedule.month)}>
-                              <Plus size={16} aria-hidden="true" />
-                            </Button>}
-                          </div>;
+                          </button>;
                         })}
                       </div>
                     );

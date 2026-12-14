@@ -101,6 +101,7 @@ export type Assignment = {
   selfRegistered?: true;
   originalId?: string;
   result: DutyResult;
+  attendanceVerifiedByAdmin?: true;
   late?: boolean;
   lateSetByAdmin?: true;
   firstEvidenceSubmittedAt?: number;
