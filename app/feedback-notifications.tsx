@@ -9,6 +9,7 @@ import type { InboxNotification } from "../lib/feedback-notifications";
 import { MemberName } from "./member-identity";
 import { formatScore } from "../lib/score-format";
 import type { WorkspaceNotificationState } from "./use-workspace-notifications";
+import { Button, Dialog } from "./ui";
 
 export const notificationClock = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -101,10 +102,28 @@ export default function WorkspaceNotifications({ state, pending, onOpenPending, 
   const center = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState(false);
   const { notifications, loadError, loaded, refresh, read, dismiss } = state;
   const unread = notifications.filter(notice => !notice.read).length;
   const bellLabel = ["Thông báo", unread ? unread + " chưa đọc" : "", pending ? pending + " đăng ký chờ xử lý" : ""]
     .filter(Boolean).join(", ");
+
+  function closeClear() {
+    setConfirmClear(false);
+    setOpen(true);
+  }
+
+  async function clearInbox() {
+    if (clearing) return;
+    setClearing(true);
+    setClearError(false);
+    const cleared = await dismiss("all");
+    setClearing(false);
+    if (cleared) closeClear();
+    else setClearError(true);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -151,6 +170,13 @@ export default function WorkspaceNotifications({ state, pending, onOpenPending, 
         }}><Plus size={16} aria-hidden="true" /> Soạn thông báo</button>}
         {notifications.length > 0 && <button type="button" className="text-button" disabled={!unread}
           onClick={() => void read("all")}><CheckCheck size={16} aria-hidden="true" /> Đánh dấu tất cả đã đọc</button>}
+        {notifications.length > 0 && <button type="button" className="text-button notification-delete-button" aria-haspopup="dialog"
+          aria-label="Xóa tất cả thông báo" onClick={() => {
+            trigger.current?.focus();
+            setOpen(false);
+            setClearError(false);
+            setConfirmClear(true);
+          }}><Trash2 size={16} aria-hidden="true" /> Xóa tất cả</button>}
       </div>}
       {pending > 0 && <button type="button" className="notification-pending" onClick={() => {
         setOpen(false);
@@ -191,7 +217,15 @@ export default function WorkspaceNotifications({ state, pending, onOpenPending, 
             </div>
           </li>;
         })}
-      </ul> : !loadError && <p className="notification-status">{loaded ? "Chưa có thông báo" : "Đang tải thông báo…"}</p>}
+      </ul> : !loadError && <p className="notification-status" role="status">{loaded ? "Chưa có thông báo" : "Đang tải thông báo…"}</p>}
     </section>}
+    {confirmClear && <Dialog title="Xóa tất cả thông báo" description="Xóa toàn bộ thông báo đã đọc và chưa đọc trong hộp của bạn."
+      portal busy={clearing} onClose={closeClear}>
+      {clearError && <p className="notice amber" role="alert">Chưa xóa được thông báo. Vui lòng thử lại.</p>}
+      <div className="form-footer">
+        <Button variant="secondary" disabled={clearing} onClick={closeClear}>Quay lại</Button>
+        <Button variant="danger" disabled={clearing} onClick={clearInbox}>{clearing ? "Đang xóa…" : "Xóa tất cả"}</Button>
+      </div>
+    </Dialog>}
   </div>;
 }

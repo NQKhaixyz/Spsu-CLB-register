@@ -5,7 +5,8 @@ import { activityScoreFor, eventMemberResultVersion, memberEventRegistrations } 
 import { bulletinDateInput } from "../lib/bulletin";
 import { bulletinDocumentName, bulletinDocumentType, bulletinMediaByteLimit, validBulletinDocumentPrefix } from "../lib/bulletin-media";
 import { addDays, createClub, syncWeeks, today, weekId, type Club, type Member } from "../lib/club";
-import { dismissMemberNotification, memberNotificationsFor, markMemberNotificationRead, markMemberNotificationsRead, visibleMemberNotifications } from "../lib/feedback-notifications";
+import { dismissMemberNotification, dismissMemberNotifications, memberNotificationsFor, markMemberNotificationRead,
+  markMemberNotificationsRead, visibleMemberNotifications } from "../lib/feedback-notifications";
 import { removeEventNotices, workspaceNotificationsFor, markWorkspaceNotificationRead } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
 import { settleRoundEventNotices } from "../lib/round-event-notifications";
@@ -433,6 +434,37 @@ test("Dismissing a shared notice only removes it for that account and a deleted 
   removeEventNotices(club, eventId);
   assert.equal(club.activityNotices?.some(item => item.id === eventNotice.id), false);
   assert.equal(memberNotificationsFor(club, other.id)[0]?.id, directId);
+});
+
+test("Clearing an inbox persists for its owner and preserves newer notices and other accounts", t => {
+  const cutoff = Date.parse("2026-12-14T09:00:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: cutoff });
+  const { club, admin, minh, other, run } = fixture();
+  const send = (title: string, recipientId?: string) => {
+    const id = crypto.randomUUID();
+    run(admin, "sendDirectNotice", { id, title, body: "Nội dung kiểm thử", audience: recipientId ? "members" : "all",
+      recipientIds: recipientId ? [recipientId] : [] });
+    return id;
+  };
+  const shared = send("Thông báo đã đọc");
+  const privateNotice = send("Thông báo chưa đọc", minh.id);
+  const individuallyDismissed = send("Thông báo đã xóa", minh.id);
+  const otherNotice = send("Thông báo gửi người khác", other.id);
+  run(admin, "createEvent", { id: "clear-inbox-event", name: "Sinh hoạt Đội", points: 1, startDate: today(), endDate: today() });
+  const eventNotice = club.eventAnnouncements![0].id;
+  assert.equal(markMemberNotificationRead(club, minh.id, shared), true);
+  assert.equal(dismissMemberNotification(club, minh.id, individuallyDismissed), true);
+
+  t.mock.timers.setTime(cutoff + 1000);
+  const recent = send("Thông báo đến sau");
+  assert.equal(dismissMemberNotifications(club, minh.id, "all", cutoff), 3);
+  assert.equal(dismissMemberNotifications(club, minh.id, "all", cutoff), 0);
+
+  const stored = structuredClone(club);
+  assert.deepEqual(new Set(stored.dismissedNoticeIds?.[minh.id]), new Set([shared, privateNotice, individuallyDismissed, eventNotice]));
+  assert.deepEqual(memberNotificationsFor(stored, minh.id).map(notice => notice.id), [recent]);
+  assert.deepEqual(new Set(memberNotificationsFor(stored, other.id).map(notice => notice.id)), new Set([recent, otherNotice, shared, eventNotice]));
+  assert.equal(memberNotificationsFor(stored, other.id).find(notice => notice.id === shared)?.read, undefined);
 });
 
 test("Per-round events deliver one private notice on closure with the actual confirmed rounds and points", () => {

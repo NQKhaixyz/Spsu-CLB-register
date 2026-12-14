@@ -3,9 +3,11 @@ import test from "node:test";
 import { applyAction } from "../lib/actions";
 import { compareEventEnd, type ClubEvent } from "../lib/activity";
 import { addDays, createClub, dateLabel, dutyLocationFor, dutyLocationLabel, makeSchedule, scoreFor, today, weeklyScoreFor, weekId, type Member, type Shift } from "../lib/club";
+import { dutyRecapImageKeys } from "../lib/duty-recaps";
 import { makeDutyWeekReport, makeReport, makeSemesterScoreReport } from "../lib/excel";
 import { previewMonthlyScoreImport } from "../lib/monthly-score-import";
 import { semesterScores } from "../lib/semester-scores";
+import { loadWorkspaceAction } from "../lib/work-action-upload";
 import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 
@@ -165,6 +167,49 @@ test("Editing a legacy recap retains its earliest known save time and respects t
   assert.deepEqual(shift.assignments[0].recap, {
     text: "Bản sửa", submittedAt: updatedAt, updatedAt: "2026-11-30T01:30:00.000Z",
   });
+});
+
+test("A recap keeps its photos on text edits, accepts deliberate removals and rejects foreign photo IDs", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T01:30:00Z") });
+  const { club, owner, peer, identity } = fixture();
+  const month = "2026-12";
+  const shift: Shift = { id: "2026-12-14-ca1", date: "2026-12-14", period: "am", slot: 1, startTime: "08:00",
+    assignments: [{ memberId: owner.id, result: "unverified" }] };
+  club.schedules = [{ month, published: true, shifts: [shift] }];
+  const action = "saveDutyRecap";
+  const draft = { month, shiftId: shift.id, text: "Đã bàn giao", expected: null };
+  const pending = new Set<string>();
+  const stored = new Map<string, ArrayBuffer>();
+  const bucket = { put: async (key: string, bytes: ArrayBuffer) => { stored.set(key, bytes); } } as unknown as R2Bucket;
+  const multipart = () => {
+    const form = new FormData();
+    form.set("command", JSON.stringify({ action, data: draft }));
+    form.append("file", new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ioAAAAASUVORK5CYII=", "base64")],
+      { type: "image/png" }), "recap.png");
+    return new Request("https://local.test/api/workspace", { method: "POST", body: form });
+  };
+  await assert.rejects(loadWorkspaceAction(multipart(), club, peer, bucket, pending), /người được phân công/);
+  assert.equal(pending.size, 0);
+  const upload = await loadWorkspaceAction(multipart(), club, owner, bucket, pending);
+  applyAction(club, identity(owner), upload.action, upload.data);
+  const saved = shift.assignments[0].recap!;
+  assert.equal(saved.text, draft.text);
+  assert.equal(saved.images?.[0].name, "recap.png");
+  assert.deepEqual(dutyRecapImageKeys(club), new Set(stored.keys()));
+  const forged = new Request("https://local.test/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, data: { ...draft, recapImages: saved.images } }) });
+  assert.equal((await loadWorkspaceAction(forged, club, owner, bucket, pending)).data.recapImages, undefined);
+  const edited = { ...draft, expected: saved.updatedAt, text: "Đã bàn giao tài liệu" };
+  assert.throws(() => applyAction(club, identity(owner), action, { ...edited, keepImageIds: [crypto.randomUUID()] }), /Ảnh recap vừa thay đổi/);
+  applyAction(club, identity(owner), action, edited);
+  assert.deepEqual(shift.assignments[0].recap?.images, saved.images);
+  assert.throws(() => applyAction(club, identity(owner), action, { ...edited, keepImageIds: [] }), /Recap vừa thay đổi/);
+  applyAction(club, identity(owner), action, {
+    ...edited, expected: shift.assignments[0].recap?.updatedAt, keepImageIds: [],
+  });
+  assert.equal(shift.assignments[0].recap?.images, undefined);
+  assert.equal(shift.assignments[0].recap?.submittedAt, saved.submittedAt);
+  assert.equal(dutyRecapImageKeys(club).size, 0);
 });
 
 test("BĐH can update a published or draft shift location without modifying the assignment", async () => {

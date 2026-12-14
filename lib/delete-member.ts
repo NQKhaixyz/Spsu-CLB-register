@@ -6,6 +6,7 @@ import { assignmentStoredKeys } from "./club-assignments";
 import { formResponseKey, formStoredKeys } from "./club-forms";
 import { syncWeeks } from "./club";
 import { queueDutyPhotoDeletions } from "./duty-photo-storage";
+import { dutyRecapImageKeys } from "./duty-recaps";
 import { eventPhotoKey } from "./event-photo-storage";
 import { canDeleteMember, eraseMemberData, scrubWeekArchive } from "./member-deletion";
 import { AuthError } from "./password";
@@ -29,13 +30,13 @@ export async function deleteMember(identity: Identity, data: Record<string, unkn
     if (!canDeleteMember(club, admin, member)) throw new AuthError("Bạn không có quyền xóa hồ sơ này.", 403);
 
     const mediaBefore = bulletinMediaIds(club);
-    const workFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+    const workFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club), ...dutyRecapImageKeys(club)]);
     const answerKeys = [member.id, ...(club.forms ?? []).flatMap(form => [
       ...form.responses.filter(response => response.memberId === member.id).map(formResponseKey),
       ...(form.sessions ?? []).filter(session => session.memberId === member.id).map(session => session.id),
     ])];
     const eventPhotos = eraseMemberData(club, admin, member);
-    const remainingWorkFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+    const remainingWorkFiles = new Set([...assignmentStoredKeys(club), ...formStoredKeys(club), ...dutyRecapImageKeys(club)]);
     const assignmentFiles = [...workFiles].filter(key => !remainingWorkFiles.has(key));
     syncWeeks(club);
     const payload = JSON.stringify(club);

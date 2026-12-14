@@ -17,9 +17,11 @@ import { loadWorkspaceAction } from "../../../lib/work-action-upload";
 import { isNoticeId } from "../../../lib/notification-types";
 import { resetDutyDraft } from "../../../lib/duty-draft-clearance";
 import { isDesignatedAdministrator } from "../../../lib/access";
+import { dutyRecapImageKeys } from "../../../lib/duty-recaps";
 import type { Club } from "../../../lib/club";
 
-const allWorkFileKeys = (club: Club) => new Set([...assignmentStoredKeys(club), ...formStoredKeys(club)]);
+const allWorkFileKeys = (club: Club) => new Set([...assignmentStoredKeys(club), ...formStoredKeys(club), ...dutyRecapImageKeys(club)]);
+const dutyRecapActions = new Set(["saveDutyRecap", "shift", "schedule", "activateAvailabilityDetails"]);
 
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
       },
       allowed,
       action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
-        : action === "deleteForm" ? allWorkFileKeys
+        : dutyRecapActions.has(action) ? dutyRecapImageKeys : action === "deleteForm" ? allWorkFileKeys
           : action === "updateForm" || action === "saveFormTemplate" || action === "deleteFormTemplates" ? formStoredKeys : undefined,
       action === "deleteForm" && isNoticeId(data.id) ? () => ({ deleteForm: data.id as string }) : undefined,
     );

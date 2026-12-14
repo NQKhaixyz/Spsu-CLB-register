@@ -1,14 +1,16 @@
 "use client";
 
-import { NotebookPen } from "lucide-react";
+import { NotebookPen, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Assignment, Schedule } from "../lib/club";
 import { dutyRecapDeadline, dutyRecapLimit, dutyRecapOpen, dutyShiftStart, type DutyRecapShift } from "../lib/duty-evidence";
+import { workFileLimit, workFileUrl, workImageAccept, type WorkFile } from "../lib/work-files";
 import { Button, Dialog, Field, FormFooter } from "./ui";
+import { selectedWorkFiles } from "./work-file-fields";
 
 export type SaveDutyRecap = (data: {
-  month: string; shiftId: string; text: string; expected: string | null;
-}, onError: (message: string) => void) => Promise<boolean>;
+  month: string; shiftId: string; text: string; expected: string | null; keepImageIds: string[];
+}, onError: (message: string) => void, files: File[]) => Promise<boolean>;
 export const DutyRecapSchedules = createContext<readonly Schedule[] | null>(null);
 
 const recapTime = new Intl.DateTimeFormat("vi-VN", {
@@ -27,16 +29,38 @@ export function DutyRecapTimestamps({ recap }: { recap: NonNullable<Assignment["
   </div>;
 }
 
+function RecapImages({ images, target, onRemove, busy }: {
+  images?: WorkFile[]; target: { dutyRecap: string; month: string; member: string };
+  onRemove?: (id: string) => void; busy?: boolean;
+}) {
+  if (!images?.length) return null;
+  return <ul className="duty-recap-images" aria-label="Ảnh recap">
+    {images.map(image => {
+      const url = workFileUrl(image.id, target);
+      return <li key={image.id}>
+        <a href={url} target="_blank" rel="noreferrer" title={image.name}>
+          <img src={url} alt={image.name} loading="lazy" />
+        </a>
+        {onRemove && <Button variant="secondary" aria-label={`Bỏ ảnh ${image.name}`}
+          disabled={busy} onClick={() => onRemove(image.id)}>
+          <Trash2 size={15} aria-hidden="true" /> Bỏ ảnh
+        </Button>}
+      </li>;
+    })}
+  </ul>;
+}
+
 export default function DutyRecap({ month, shift, recap: initialRecap, memberId, save, description }: {
-  month: string; shift: DutyRecapShift; recap?: Assignment["recap"]; memberId?: string; save?: SaveDutyRecap; description?: string;
+  month: string; shift: DutyRecapShift; recap?: Assignment["recap"]; memberId: string; save?: SaveDutyRecap; description?: string;
 }) {
   const schedules = useContext(DutyRecapSchedules);
-  const recap = schedules && memberId
+  const recap = schedules
     ? schedules.find(schedule => schedule.month === month)?.shifts.find(item => item.id === shift.id)?.assignments
       .find(assignment => assignment.memberId === memberId)?.recap
     : initialRecap;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<WorkFile[]>([]);
   const [expected, setExpected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +69,7 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
   const deadline = dutyRecapDeadline(shift);
   const canWrite = !!save && !shift.cancelled;
   const edit = canWrite && dutyRecapOpen(shift, now) ? save : undefined;
+  const target = { dutyRecap: shift.id, month, member: memberId };
   useEffect(() => {
     if (!canWrite) return;
     const timestamp = now.getTime();
@@ -65,10 +90,12 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
       <strong>Recap</strong>
       <DutyRecapTimestamps recap={recap} />
       <p className="duty-recap-text">{recap.text}</p>
+      <RecapImages images={recap.images} target={target} />
     </div>}
     {edit && <Button variant="secondary" onClick={() => {
       setNow(new Date());
       setDraft(recap?.text ?? "");
+      setImages(recap?.images ?? []);
       setExpected(recap?.updatedAt ?? null);
       setError("");
       setOpen(true);
@@ -80,10 +107,16 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
       {recap && <DutyRecapTimestamps recap={recap} />}
       {edit ? <form className="duty-recap-form" onSubmit={async event => {
         event.preventDefault();
+        const fields = new FormData(event.currentTarget);
         setBusy(true);
         setError("");
         try {
-          if (await edit({ month, shiftId: shift.id, text: draft, expected }, setError)) setOpen(false);
+          const files = selectedWorkFiles(fields, "file", images.length);
+          if ((files.length || images.length) && !draft.trim()) throw new Error("Nhập nội dung recap để lưu ảnh.");
+          const keepImageIds = images.map(image => image.id);
+          if (await edit({ month, shiftId: shift.id, text: draft, expected, keepImageIds }, setError, files)) setOpen(false);
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "Chưa lưu được recap.");
         } finally {
           setBusy(false);
         }
@@ -92,6 +125,11 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
           <textarea rows={8} maxLength={dutyRecapLimit} value={draft} disabled={busy}
             placeholder="Ghi ngắn gọn công việc đã làm và việc cần bàn giao"
             onChange={event => setDraft(event.currentTarget.value)} />
+        </Field>
+        <RecapImages images={images} target={target} busy={busy}
+          onRemove={id => setImages(current => current.filter(image => image.id !== id))} />
+        <Field label="Thêm ảnh" hint={`JPG, PNG, GIF hoặc WebP · Tối đa ${workFileLimit} ảnh, 8 MB mỗi ảnh`}>
+          <input type="file" name="file" multiple accept={workImageAccept} disabled={busy} />
         </Field>
         <div className="duty-recap-meta">
           <div>
@@ -103,7 +141,7 @@ export default function DutyRecap({ month, shift, recap: initialRecap, memberId,
         {error && <p className="form-error" role="alert">{error}</p>}
         <FormFooter label="Lưu recap" busy={busy} onCancel={() => setOpen(false)} />
       </form> : recap
-        ? <p className="duty-recap-text">{recap.text}</p>
+        ? <><p className="duty-recap-text">{recap.text}</p><RecapImages images={recap.images} target={target} /></>
         : <p role="status">Đã hết thời gian viết recap cho kíp trực này</p>}
     </Dialog>}
   </>;

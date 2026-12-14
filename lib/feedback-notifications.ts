@@ -28,13 +28,18 @@ export function memberNotificationsFor(club: Club, viewerId: string, includeWork
   ].filter(item => !dismissed.has(item.id)).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function dismissMemberNotification(club: Club, viewerId: string, id: string, now = Date.now()) {
-  const hidden = club.dismissedNoticeIds?.[viewerId] ?? [];
-  if (hidden.includes(id)) return true;
-  if (!memberNotificationsFor(club, viewerId, true, now).some(item => item.id === id && item.createdAt <= now)) return false;
+export function dismissMemberNotifications(club: Club, viewerId: string, selection: ReadonlySet<string> | "all", now = Date.now()) {
+  const selected = new Set(memberNotificationsFor(club, viewerId, true, now)
+    .filter(item => item.createdAt <= now && (selection === "all" || selection.has(item.id))).map(item => item.id));
+  if (!selected.size) return 0;
   const dismissed = club.dismissedNoticeIds ??= Object.create(null) as Record<string, string[]>;
-  dismissed[viewerId] = [...hidden, id];
-  return true;
+  dismissed[viewerId] = [...(dismissed[viewerId] ?? []), ...selected];
+  return selected.size;
+}
+
+export function dismissMemberNotification(club: Club, viewerId: string, id: string, now = Date.now()) {
+  return !!club.dismissedNoticeIds?.[viewerId]?.includes(id) ||
+    dismissMemberNotifications(club, viewerId, new Set([id]), now) > 0;
 }
 
 export function visibleMemberNotifications(club: Club, viewerId: string, format: NotificationFormat, now = Date.now()) {

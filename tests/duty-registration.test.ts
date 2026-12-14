@@ -119,6 +119,22 @@ test("The deadline opens a new draft, and manual planning fills empty seats with
   assert.equal(monthlyDutyCount(club, alfa.memberId, "2027-01"), 1);
 });
 
+test("BĐH can pick or replace the assignee of a four-slot duty shift without availability", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta] } = fixture();
+  club.members.filter(member => member.role === "member").forEach(member => { member.availability = []; });
+  prepareDutySignupWeek(club, week);
+  const shift = shiftAt(club, week + "-ca1");
+  const target = { month: "2026-12", shiftId: shift.id };
+  assert.throws(() => applyAction(club, alfa, "addDutyMember", { ...target, memberId: alfa.memberId }), /BĐH/);
+  applyAction(club, owner, "addDutyMember", { ...target, memberId: alfa.memberId });
+  assert.throws(() => applyAction(club, owner, "addDutyMember", { ...target, memberId: beta.memberId }), /đủ một người/);
+  applyAction(club, owner, "shift", { ...target, position: 0, assignmentMemberId: alfa.memberId, replacementId: beta.memberId });
+  assert.equal(shift.assignments.length, 1);
+  assert.equal(shift.assignments[0].memberId, beta.memberId);
+  assert.equal(shift.assignments[0].manual, true);
+});
+
 test("Only the requested member can approve a swap and both published shifts must still be in the future", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta, gamma], claim } = fixture();

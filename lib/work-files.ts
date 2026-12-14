@@ -22,7 +22,8 @@ export function canServeWorkFileInline(file: WorkFile) {
 }
 
 export function workFileUrl(id: string, context: { assignment: string; member?: string; submission?: string } |
-  { form: string; attempt?: string; assignment?: string } | { template: string }) {
+  { form: string; attempt?: string; assignment?: string } | { template: string } |
+  { dutyRecap: string; month: string; member: string }) {
   const query = new URLSearchParams({ id });
   for (const [key, value] of Object.entries(context)) if (value) query.set(key, value);
   return `/api/work-file?${query}`;

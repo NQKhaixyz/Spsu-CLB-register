@@ -182,6 +182,18 @@
 }
 .duty-recap-form .field { margin-block-end: 8px; }
 .duty-recap-form .field textarea { min-height: clamp(155px, 32dvh, 320px); resize: vertical; line-height: 1.65; }
+.duty-recap-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.duty-recap-images li { display: grid; gap: 4px; min-width: 0; }
+.duty-recap-images a { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.duty-recap-images img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.duty-recap-images .btn { justify-content: center; }
 .duty-recap-meta {
   display: flex;
   flex-wrap: wrap;

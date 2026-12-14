@@ -1,4 +1,5 @@
 import { activityKinds, activityScoreFor, attendanceScoreCapAdjustment, type ActivityScoreIndex, type ActivityRates, type ActivityRegistration, type ManualActivity, type ClubEvent, type PointDeduction, type CommitteeRates } from "./activity";
+import type { WorkFile } from "./work-files";
 import type { StoredActivityNotice, StoredDirectNotice, StoredEventAnnouncement } from "./notification-types";
 import type { GamesState } from "./games";
 import type { CityState } from "./nhip-pho";
@@ -106,7 +107,7 @@ export type Assignment = {
   missedDutySubmissions?: "photo" | "recap" | "both";
   availabilityNote?: string;
   note?: string;
-  recap?: { text: string; submittedAt?: string; updatedAt: string };
+  recap?: { text: string; submittedAt?: string; updatedAt: string; images?: WorkFile[] };
 };
 export type Shift = {
   id: string;

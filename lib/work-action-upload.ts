@@ -1,7 +1,9 @@
 import type { Club, Member } from "./club";
 import { canGradeAssignment } from "./club-assignments";
+import { dutyRecapEdit } from "./duty-recaps";
 import { AuthError } from "./password";
 import { saveWorkFiles, workMultipart } from "./work-file-storage";
+import { workFileLimit } from "./work-files";
 
 const gradingUploads = new Set(["saveAssignmentGrade", "returnAssignmentGrade"]);
 const assignmentUploads = new Set(["assignClubWork", "editClubAssignment", "publishAssignmentSolution", ...gradingUploads]);
@@ -17,7 +19,20 @@ export async function loadWorkspaceAction(request: Request, club: Club, actor: M
   const data: Record<string, unknown> = payload.data ?? {};
   delete data.workFiles;
   delete data.workImages;
+  delete data.recapImages;
   if (fields) {
+    if (action === "saveDutyRecap") {
+      const recap = dutyRecapEdit(club, actor, data, new Date());
+      const files = fields.getAll("file");
+      if ((recap.assignment.recap?.updatedAt ?? null) !== data.expected)
+        throw new AuthError("Recap vừa thay đổi. Tải lại kíp trực để xem bản mới.", 409);
+      if (files.length + recap.images.length > workFileLimit)
+        throw new AuthError(`Mỗi recap đính kèm tối đa ${workFileLimit} ảnh.`);
+      if (!recap.text && (recap.images.length || files.length)) throw new AuthError("Nhập nội dung recap để lưu ảnh.");
+      if (!bucket) throw new AuthError("Kho tệp chưa được kết nối.", 503);
+      data.recapImages = await saveWorkFiles(bucket, files, pending, true);
+      return { action, data };
+    }
     const work = gradingUploads.has(action) ? club.clubAssignments?.find(item => item.id === data.id) : undefined;
     const grader = work && typeof data.memberId === "string" && canGradeAssignment(work, actor, data.memberId);
     if (!actor.active || (actor.role !== "admin" && !grader)) throw new AuthError("Bạn không có quyền đính kèm tài liệu ở đây.", 403);

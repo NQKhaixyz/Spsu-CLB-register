@@ -127,7 +127,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {showEvidence && <DutyEvidenceAction target={{ month: schedule.month, shiftId: shift.id, memberId: me.id }}
               canSend={canSend} isAdmin={false} label={label} variant={label === "Xem minh chứng" ? "secondary" : "primary"}
               onSaved={refresh} />}
-            {!cancelled && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap}
+            {!cancelled && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
             {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&

@@ -586,7 +586,8 @@ export default function Workspace() {
     }
   }
   const submitFeedback: SubmitFeedback = (draft, onError) => act("sendFeedback", draft, "Đã gửi feedback", false, onError);
-  const saveDutyRecap: SaveDutyRecap = (data, onError) => act("saveDutyRecap", data, "Đã lưu recap kíp trực", false, onError);
+  const saveDutyRecap: SaveDutyRecap = (data, onError, files) =>
+    act("saveDutyRecap", data, "Đã lưu recap kíp trực", false, onError, files.map(file => ["file", file]));
   const editFeedback: EditFeedback = (draft, onError) => act("editFeedback", draft, "Đã chỉnh sửa feedback", false, onError);
   const recallFeedback: RecallFeedback = (id, onError) => act("recallFeedback", { id }, "Đã xóa feedback", false, onError);
   const feedbackConversationActions: FeedbackConversationActions = {
@@ -1427,8 +1428,8 @@ export default function Workspace() {
     const candidates = dutyMembers.filter(
       (m) =>
         canAssignDutyMember(m, shift.date) &&
-        availabilityForDuty(club, m, shift.date, shift.period, shift)
-          .available &&
+        (shift.slot ? m.id !== current?.memberId && !dutyPlacementError(club, m.id, shift)
+          : availabilityForDuty(club, m, shift.date, shift.period, shift).available) &&
         !shift.assignments.some(
           (a, i) => i !== position && a.memberId === m.id,
         ),
@@ -1446,11 +1447,11 @@ export default function Workspace() {
             )
           }
         >
-          <Field label="Thành viên phù hợp">
+          <Field label="Thành viên">
             <select
               name="replacementId"
               required
-              defaultValue={current?.memberId ?? ""}
+              defaultValue={shift.slot ? "" : current?.memberId ?? ""}
             >
               <option value="" disabled>
                 Chọn người trực
@@ -1470,17 +1471,19 @@ export default function Workspace() {
           </Field>
           {!candidates.length ? (
             <div className="notice amber">
-              Chưa có người phù hợp, kiểm tra lịch rảnh trước
+              {shift.slot ? "Không có thành viên đủ điều kiện cho kíp này" : "Chưa có người phù hợp, kiểm tra lịch rảnh trước"}
             </div>
           ) : null}
-          <FormFooter label="Lưu phân công" onCancel={closeModal} busy={busy} />
+          <FormFooter label="Lưu phân công" onCancel={closeModal} busy={busy} disabled={!candidates.length} />
         </form>
       ),
     });
   }
   function addDutyMember(shift: Shift, shiftMonth: string) {
     const assigned = new Set(shift.assignments.map(assignment => assignment.memberId));
-    const candidates = dutyMembers.filter(member => !assigned.has(member.id)).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    const candidates = dutyMembers.filter(member => !assigned.has(member.id) &&
+      (!shift.slot || (canAssignDutyMember(member, shift.date) && !dutyPlacementError(club, member.id, shift))))
+      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
     setModal({
       title: "Thêm người vào kíp",
       description: `${dateLabel(shift.date, true)} · ${dutyShiftLabel(shift)}`,
@@ -1488,7 +1491,7 @@ export default function Workspace() {
         <form onSubmit={e => act(
           "addDutyMember",
           { ...getForm(e), month: shiftMonth, shiftId: shift.id },
-          "Đã thêm người vào ca",
+          "Đã thêm người vào kíp",
         )}>
           <Field label="Thành viên">
             <select name="memberId" required defaultValue="">
@@ -1499,7 +1502,7 @@ export default function Workspace() {
           <p className="hint">Điểm được ghi theo kết quả xác minh của kíp trực</p>
           <FormFooter label="Thêm người" onCancel={closeModal} busy={busy} />
         </form>
-      ) : <p className="dialog-copy">Tất cả thành viên đang hoạt động đã có trong kíp này</p>,
+      ) : <p className="dialog-copy">Không có thành viên đủ điều kiện cho kíp này</p>,
     });
   }
   function confirmDutyMemberRemoval(shift: Shift, shiftMonth: string, memberId: string, memberName: string) {
@@ -2118,6 +2121,9 @@ export default function Workspace() {
                     <XCircle size={16} /> Hủy công bố tuần
                   </Button>
                 )}
+                {visibleShifts.length > 0 && <Button variant="secondary" disabled={busy} onClick={() => exportReport(dutyWeek)}>
+                  <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel lịch trực
+                </Button>}
               </div>}
           </div>}
         </section>
@@ -2176,9 +2182,6 @@ export default function Workspace() {
                     : " · Đã đủ người"}
                 </span>
               </div>
-              {isAdmin && <Button variant="secondary" disabled={busy} onClick={() => exportReport(dutyWeek)}>
-                <ArrowDownToLine size={16} aria-hidden="true" /> Xuất Excel lịch trực
-              </Button>}
             </div>
             <div className="duty-layout">
               <section className="panel duty-calendar">
@@ -2261,6 +2264,9 @@ export default function Workspace() {
                                     {Array.from({ length: Math.max(shiftCapacity(shift), shift.assignments.length) }, (_, position) => {
                                       const a = shift.assignments[position],
                                         m = a ? findMember(a.memberId) : null;
+                                      const addToVacantSlot = !!shift.slot && !a;
+                                      const canAssign = canEditShift && !shift.cancelled && (addToVacantSlot ||
+                                        isShiftPublished(schedule, shift) || canReplanDutyShift(schedule, shift) || a?.manual);
                                       return (
                                         <div
                                           className="shift-person"
@@ -2321,10 +2327,12 @@ export default function Workspace() {
                                               <div className="shift-assignment-actions">
                                                 <Button
                                                   variant="secondary"
-                                                  disabled={busy || !canEditShift || shift.cancelled || (!isShiftPublished(schedule, shift) && !canReplanDutyShift(schedule, shift) && !a?.manual)}
-                                                  onClick={() => changeAssignment(shift, schedule.month, position)}
+                                                  disabled={busy || !canAssign}
+                                                  onClick={() => addToVacantSlot
+                                                    ? addDutyMember(shift, schedule.month)
+                                                    : changeAssignment(shift, schedule.month, position)}
                                                 >
-                                                  {m ? "Đổi người" : "Chọn người"}
+                                                  {a ? "Đổi người" : addToVacantSlot ? "Thêm người" : "Chọn người"}
                                                 </Button>
                                                 {a && (
                                                   <Button

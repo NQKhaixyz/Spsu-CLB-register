@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { assignmentIsVisible, canGradeAssignment, getAssignmentSubmission, linkedAssignment } from "../../../lib/club-assignments";
 import { canRespondToForm, formResponseKey } from "../../../lib/club-forms";
 import { formEntryIdentity } from "../../../lib/form-entry-auth";
+import { findEvidenceAssignment } from "../../../lib/duty-evidence";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { isNoticeId } from "../../../lib/notification-types";
 import { requireTemplateAdmin } from "../../../lib/form-templates";
@@ -39,6 +40,15 @@ export async function GET(request: Request) {
       return await workFileResponse(env.BUCKET, file, params.get("download") === "1", params.get("preview") === "1");
     }
     if (!user) throw new AuthError("Vui lòng đăng nhập.", 401);
+    const shiftId = params.get("dutyRecap");
+    if (shiftId) {
+      const memberId = params.get("member") ?? user.member.id;
+      const shift = findEvidenceAssignment(user.club, user.member, { month: params.get("month") ?? "", shiftId, memberId });
+      const assignment = shift?.assignments.find(row => row.memberId === memberId && row.result !== "cancelled");
+      const file = assignment?.recap?.images?.find(image => image.id === id);
+      if (!file || !env.BUCKET) throw denied();
+      return await workFileResponse(env.BUCKET, file, params.get("download") === "1");
+    }
     const templateId = params.get("template");
     if (templateId) {
       requireTemplateAdmin(user.member);

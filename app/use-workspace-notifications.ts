@@ -121,24 +121,27 @@ export function useWorkspaceNotifications(memberId?: string) {
     }
   }, [memberId, receive, refresh]);
 
-  const dismiss = useCallback(async (id: string) => {
-    if (!memberId || dismissing.current.has(id)) return;
+  const dismiss = useCallback(async (selection: string) => {
+    if (!memberId || dismissing.current.has(selection) || dismissing.current.has("all")) return false;
     const pending = dismissing.current;
-    pending.add(id);
+    pending.add(selection);
     try {
       const response = await fetch(inboxPath, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, dismiss: true }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(selection === "all" ? { all: true, dismiss: true } : { id: selection, dismiss: true }),
       });
       if (response.status === 404 || response.status === 401) {
         void refresh();
-        return;
+        return false;
       }
       if (!response.ok) throw new Error("Chưa xóa được thông báo");
       receive(memberId, await response.json());
+      return true;
     } catch {
       if (owner.current === memberId) setLoadError(true);
+      return false;
     } finally {
-      pending.delete(id);
+      pending.delete(selection);
     }
   }, [memberId, receive, refresh]);
 

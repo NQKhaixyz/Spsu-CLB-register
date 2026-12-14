@@ -81,7 +81,7 @@ import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore,
 import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
 import { dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
-import { dutyRecapLimit, dutyRecapOpen, findEvidenceAssignment } from "./duty-evidence";
+import { saveDutyRecap } from "./duty-recaps";
 import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
@@ -486,26 +486,7 @@ function applyClubAction(
     note(`${post ? "Cập nhật bài đăng" : "Đăng bài"} ${title}`);
     return;
   }
-  if (action === "saveDutyRecap") {
-    check(me?.active && isRosterMember(me), "Chỉ người được phân công mới sửa được recap.");
-    const { month, shiftId, text, expected } = data;
-    check(typeof month === "string" && typeof shiftId === "string" &&
-      typeof text === "string" && text.length <= dutyRecapLimit &&
-      (expected === null || typeof expected === "string"), "Nội dung recap không hợp lệ.");
-    const shift = findEvidenceAssignment(club, me, { month, shiftId, memberId: me.id });
-    const assignment = shift?.assignments.find(row => row.memberId === me.id && row.result !== "cancelled");
-    const now = new Date();
-    check(shift && assignment, "Chỉ người được phân công mới sửa được recap.");
-    check(dutyRecapOpen(shift, now), "Chỉ được viết và sửa recap trong 24 giờ kể từ giờ bắt đầu kíp trực.");
-    const content = text.trim();
-    if ((assignment.recap?.text ?? "") === content) return;
-    check((assignment.recap?.updatedAt ?? null) === expected, "Recap vừa thay đổi. Tải lại kíp trực để xem bản mới.");
-    if (content) {
-      const submittedAt = assignment.recap?.submittedAt ?? assignment.recap?.updatedAt ?? now.toISOString();
-      assignment.recap = { text: content, submittedAt, updatedAt: now.toISOString() };
-    } else delete assignment.recap;
-    return;
-  }
+  if (action === "saveDutyRecap") return saveDutyRecap(club, me, data, data.recapImages);
   if (applyDutyRegistrationAction(club, me, action, data, note) || applyActivityAction(club, me, action, data, note)) return;
   check(admin, "Chỉ BĐH được thực hiện thao tác này.");
   if (action === "reconcileMonthlyScores") {
@@ -943,7 +924,8 @@ function applyClubAction(
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
     check(schedule && shift && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
     if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
-    const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item));
+    const member = club.members.find(item => item.id === data.memberId && item.active && isRosterMember(item) &&
+      (!shift.slot || canAssignDutyMember(item, shift.date)));
     check(member, "Chọn thành viên đang hoạt động.");
     check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong kíp này.");
     if (shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
@@ -1041,11 +1023,8 @@ function applyClubAction(
         ),
         "Thành viên đã có trong kíp này.",
       );
-      check(
-        availabilityForDuty(club, replacement, shift.date, shift.period, shift)
-          .available,
-        "Thành viên không rảnh trong kíp này theo dữ liệu hiện tại.",
-      );
+      const availability = availabilityForDuty(club, replacement, shift.date, shift.period, shift);
+      check(shift.slot || availability.available, "Thành viên không rảnh trong kíp này theo dữ liệu hiện tại.");
       if (a) {
         if (a.memberId !== replacement.id) {
           delete a.selfRegistered;
@@ -1060,26 +1039,14 @@ function applyClubAction(
         a.result = "unverified";
         a.late = false;
         a.note = "";
-        a.availabilityNote = availabilityForDuty(
-          club,
-          replacement,
-          shift.date,
-          shift.period,
-          shift,
-        ).note;
+        a.availabilityNote = availability.note;
       } else {
         a = {
           memberId: replacement.id,
           ...(shift.slot ? { manual: true } : {}),
           result: "unverified",
           late: false,
-          availabilityNote: availabilityForDuty(
-            club,
-            replacement,
-            shift.date,
-            shift.period,
-            shift,
-          ).note,
+          availabilityNote: availability.note,
         };
         shift.assignments.push(a);
       }

@@ -77,6 +77,7 @@
 }
 .notification-toolbar button { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; }
 .notification-toolbar button:disabled { opacity: .55; cursor: default; }
+.notification-toolbar .notification-delete-button { margin-inline-start: auto; }
 .notification-items {
   overflow: auto;
   overscroll-behavior: contain;
