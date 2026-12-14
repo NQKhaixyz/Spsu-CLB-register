@@ -158,25 +158,27 @@ export default function WorkspaceNotifications({ state, pending, onOpenPending, 
     {open && <section id={panelId} className="notification-panel" aria-label="Danh sách thông báo">
       <div className="notification-heading">
         <h2>Thông báo</h2>
-        <button type="button" className="icon-button" aria-label="Đóng danh sách thông báo" onClick={() => {
-          setOpen(false);
-          trigger.current?.focus();
-        }}><X size={18} aria-hidden="true" /></button>
+        <div className="notification-heading-actions">
+          {onCompose && <button type="button" className="text-button notification-compose-button" onClick={() => {
+            setOpen(false);
+            onCompose();
+          }}><Plus size={16} aria-hidden="true" /> <span>Soạn thông báo</span></button>}
+          <button type="button" className="icon-button" aria-label="Đóng danh sách thông báo" onClick={() => {
+            setOpen(false);
+            trigger.current?.focus();
+          }}><X size={18} aria-hidden="true" /></button>
+        </div>
       </div>
-      {(onCompose || notifications.length > 0) && <div className="notification-toolbar">
-        {onCompose && <button type="button" className="text-button" onClick={() => {
-          setOpen(false);
-          onCompose();
-        }}><Plus size={16} aria-hidden="true" /> Soạn thông báo</button>}
-        {notifications.length > 0 && <button type="button" className="text-button" disabled={!unread}
-          onClick={() => void read("all")}><CheckCheck size={16} aria-hidden="true" /> Đánh dấu tất cả đã đọc</button>}
-        {notifications.length > 0 && <button type="button" className="text-button notification-delete-button" aria-haspopup="dialog"
+      {notifications.length > 0 && <div className="notification-toolbar">
+        <button type="button" className="text-button" disabled={!unread}
+          onClick={() => void read("all")}><CheckCheck size={16} aria-hidden="true" /> <span>Đánh dấu tất cả đã đọc</span></button>
+        <button type="button" className="text-button notification-delete-button" aria-haspopup="dialog"
           aria-label="Xóa tất cả thông báo" onClick={() => {
             trigger.current?.focus();
             setOpen(false);
             setClearError(false);
             setConfirmClear(true);
-          }}><Trash2 size={16} aria-hidden="true" /> Xóa tất cả</button>}
+          }}><Trash2 size={16} aria-hidden="true" /> <span>Xóa tất cả</span></button>
       </div>}
       {pending > 0 && <button type="button" className="notification-pending" onClick={() => {
         setOpen(false);
