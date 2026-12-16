@@ -14,6 +14,7 @@ export const GAME_CHAT_GAMES = [
   "blackjack",
   "mystery-box",
   "xo",
+  "co-vua",
   "coinflip",
   "wheel",
   "plinko",

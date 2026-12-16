@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Building2,
+  ChessKnight,
   CookingPot,
   Dices,
   Disc3,
@@ -36,6 +37,7 @@ export type GameNavTab =
   | "co-ca-ngua"
   | "mystery-box"
   | "xo"
+  | "co-vua"
   | "noi-cap"
   | PartyGame
   | "exchange"
@@ -53,6 +55,7 @@ const playItems: readonly NavItem[] = [
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
   { id: "mystery-box", label: "Hộp bí ẩn 3D", icon: Disc3 },
   { id: "xo", label: "Cờ caro", icon: Grid3X3 },
+  { id: "co-vua", label: "Cờ vua", icon: ChessKnight },
   { id: "noi-cap", label: forestPairsInfo.title, icon: Leaf },
 ];
 

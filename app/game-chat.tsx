@@ -45,6 +45,7 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   blackjack: { label: "Xì Dách", tone: "amber" },
   "mystery-box": { label: "Roulette", tone: "lavender" },
   xo: { label: "Cờ XO", tone: "wood" },
+  "co-vua": { label: "Cờ vua", tone: "wood" },
   coinflip: { label: "Tung Xu", tone: "gold" },
   wheel: { label: "Vòng Quay", tone: "rainbow" },
   plinko: { label: "Plinko", tone: "gold" },

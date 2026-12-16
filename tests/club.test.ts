@@ -18,6 +18,7 @@ import "./workspace-notifications.test";
 import "./bulletin-score.test";
 import "./games.test";
 import "./game-lobby.test";
+import "./co-vua.test";
 import "./game-room-timeout.test";
 import "./party-games.test";
 import "./forest-pairs.test";

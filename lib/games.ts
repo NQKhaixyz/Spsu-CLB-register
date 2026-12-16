@@ -1,4 +1,5 @@
 import type { Club } from "./club";
+import type { ChessRoom } from "./co-vua-rooms";
 import type { PartyRoom } from "./party-games";
 import { NOI_TU_MAX_STAKE } from "./party-game-info";
 import { secureGameIndex } from "./game-random";
@@ -305,6 +306,7 @@ export type GamesState = {
   blackjackRooms?: BlackjackRoom[];
   mysteryRooms?: MysteryRoom[];
   partyRooms?: PartyRoom[];
+  chessRooms?: ChessRoom[];
   ludoRooms?: LudoRoom[];
   tienLenRooms?: TienLenRoom[];
   chat?: StoredGameChatMessage[];
@@ -2768,6 +2770,19 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
     removeCityMember(club.cityGame, memberId, at, club.games ? cityFunds(club, at) : undefined, erase);
   const games = club.games;
   if (!games) return;
+  if (games.chessRooms) {
+    games.chessRooms = games.chessRooms.filter(room => {
+      if (room.hostId !== memberId && room.guestId !== memberId) return true;
+      if (erase || !room.guestId) return false;
+      if (!room.result) {
+        room.result = { reason: "unavailable", winner: null };
+        delete room.drawOfferedBy;
+        room.version++;
+        room.updatedAt = at;
+      }
+      return true;
+    });
+  }
   for (const room of games.offGameRooms ?? []) {
     if (room.status === "open" && room.memberIds.includes(memberId)) cancelOffGameRoom(club, room, at);
   }

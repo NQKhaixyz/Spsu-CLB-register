@@ -4,12 +4,13 @@ import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
 import { cityView } from "./nhip-pho";
 import { tienLenVariantName, tienLenView } from "./tien-len";
+import { chessLobbyRooms } from "./co-vua-rooms";
 import { partyLobbyRooms } from "./party-games";
 import type { PartyGame } from "./party-game-info";
 
 export type GameLobbyRoom = {
   id: string;
-  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "xo" | "mystery-box" | PartyGame;
+  game: "nhip-pho" | "co-ca-ngua" | "tien-len" | "xo" | "co-vua" | "mystery-box" | PartyGame;
   name: string;
   count: number;
   capacity: number;
@@ -87,6 +88,9 @@ export function gameLobbyView(club: Club, memberId: string, revision: number, no
   for (const room of games.openRooms) {
     rooms.push({ id: room.id, game: "xo", name: nameFor(room.hostId), count: 1, capacity: 2,
       status: "waiting", member: room.hostId === memberId, stake: room.stake, meta: `${room.size} × ${room.size}` });
+  }
+  for (const { hostId, ...room } of chessLobbyRooms(club, memberId, now)) {
+    rooms.push({ ...room, game: "co-vua", name: nameFor(hostId), capacity: 2, meta: `Mã ${room.id}` });
   }
 
   const mystery = mysteryView(club.games?.mysteryRooms, memberId, now);

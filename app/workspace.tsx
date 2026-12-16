@@ -219,7 +219,7 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "noi-cap", ...partyGameIds,
+const gameTabs: readonly Tab[] = ["games", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "co-vua", "noi-cap", ...partyGameIds,
   "exchange", "creditLoans", "creditItems", "creditsRank"];
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const NhipPho = lazy(() => import("./nhip-pho"));
@@ -227,6 +227,7 @@ const TienLen = lazy(() => import("./tien-len"));
 const MysteryBox = lazy(() => import("./mystery-box"));
 const PartyGamePage = lazy(() => import("./party-game-page"));
 const ForestPairs = lazy(() => import("./forest-pairs"));
+const CoVua = lazy(() => import("./co-vua"));
 const getForm = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -3736,6 +3737,10 @@ export default function Workspace() {
                 </Suspense>
               ) : activeTab === "xo" ? (
                 <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
+              ) : activeTab === "co-vua" ? (
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở Cờ vua</p>}>
+                  <CoVua key={`${me.id}:${focusGameRoom ?? ""}`} memberId={me.id} focusRoomId={focusGameRoom} />
+                </Suspense>
               ) : activeTab === "noi-cap" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Nối Cặp Rừng Nhỏ</p>}>
                   <ForestPairs key={me.id} />

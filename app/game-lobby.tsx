@@ -34,6 +34,7 @@ const titles = {
   "tien-len": "Tiến lên Bắc và Nam",
   "mystery-box": "Hộp bí ẩn 3D",
   xo: "Cờ caro",
+  "co-vua": "Cờ vua",
 } as const;
 
 type Game = GameLobbyRoom["game"];
@@ -106,6 +107,16 @@ const catalog: readonly GameCatalogEntry[] = [
     payout: "Thưởng ×1,95",
     cover: "/games/covers/xo.jpg",
     accent: "sky",
+  },
+  {
+    id: "co-vua",
+    title: titles["co-vua"],
+    subtitle: "Chơi một ván với bạn bè hoặc luyện tập với máy",
+    tag: "Chiến thuật",
+    players: "2 người · Có máy",
+    payout: "Bàn cờ 8 × 8",
+    cover: "/games/covers/co-vua.webp",
+    accent: "mint",
   },
   {
     id: "noi-cap",
