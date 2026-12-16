@@ -85,6 +85,9 @@ function StaffingForm({ shift, busy, onSave }: { shift: Shift; busy: boolean; on
   const assigned = shift.assignments.length;
   const min = Math.max(1, assigned);
   const currentCapacity = shiftCapacity(shift);
+  const available = currentCapacity - assigned;
+  const staffingStatus = shift.staffing?.mode === "auto" && available > 0
+    ? `Đã có ${assigned} người · Còn ${available} chỗ trống` : `Đã có ${assigned}/${currentCapacity} người`;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -109,7 +112,7 @@ function StaffingForm({ shift, busy, onSave }: { shift: Shift; busy: boolean; on
           </select>
         </Field>
       </div>
-      <p className="hint" role="status">Đã có {assigned}/{currentCapacity} người</p>
+      <p className="hint" role="status">{staffingStatus}</p>
       <p className="hint">{mode === "signup" ? "Mở riêng kíp này đến khi kíp bắt đầu hoặc BĐH công bố lịch."
         : "Xếp các chỗ còn trống theo lịch rảnh và giữ người đã có trong kíp."}</p>
       {error && <p className="form-error" role="alert">{error}</p>}

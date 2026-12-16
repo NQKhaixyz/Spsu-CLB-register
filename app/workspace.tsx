@@ -2170,7 +2170,7 @@ export default function Workspace() {
               options={dutyStaffingOptions(club, dutyWeek, now)} focusShiftId={dutyTimeFocus} busy={busy}
               onSaveStaffing={(shift, { capacity, mode }, onError) => act("setDutyStaffing", {
                 date: shift.date, slot: shift.slot, expectedStaffing: shift.staffing ?? null, capacity, mode,
-              }, mode === "signup" ? "Đã mở đăng ký kíp trực" : "Đã xếp kíp trong bản nháp", false, onError)}>
+              }, mode === "signup" ? "Đã mở đăng ký kíp trực" : "Đã lưu cách xếp kíp trực", false, onError)}>
               {timeFields}
             </DutyTimeOptions> : timeFields}
         </Dialog>}
