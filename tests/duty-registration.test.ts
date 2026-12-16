@@ -5,7 +5,7 @@ import { addDays, createClub, createDutyShiftSlots, shiftCapacity, weeklyScoreFo
 import { clearRequestedDutyDraft, dutyDraftResetPreview, resetDutyDraft } from "../lib/duty-draft-clearance";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
 import { monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
-import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
+import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, dutyStaffingOptions, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
 import { settleMissedDutySubmissions } from "../lib/duty-submissions";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
 import { workspaceView } from "../lib/workspace-view";
@@ -64,6 +64,72 @@ test("A member reserves one numbered seat before publication and the whole week 
   applyAction(club, owner, "withdrawDutyWeek", { week });
   assert.throws(() => claim(alfa, monday[1]), /đã công bố/);
   assert.equal(workspaceView(club, alfa, 2).club.schedules[0].shifts.some(shift => shift.id === monday[1].id), false);
+});
+
+test("BĐH can open a future kíp for multiple signups ahead of its week without opening neighboring kíp", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  const futureWeek = "2027-01-04";
+  const date = "2027-01-06";
+  const setting = { date, slot: 2, capacity: 2, mode: "signup", expectedStaffing: null };
+  assert.equal(club.schedules.length, 0);
+  assert.ok(dutyStaffingOptions(club, futureWeek, new Date()).some(shift => shift.date === date && shift.slot === 2));
+  assert.throws(() => applyAction(club, alfa, "setDutyStaffing", setting), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, owner, "setDutyStaffing", { ...setting, capacity: 2.5 }), /số nguyên/);
+  assert.equal(club.schedules.length, 0);
+  applyAction(club, owner, "setDutyStaffing", setting);
+  const chosen = shiftAt(club, `${date}-ca2`);
+  const neighbor = shiftAt(club, `${date}-ca1`);
+  assert.deepEqual(chosen.staffing, { capacity: 2, mode: "signup" });
+  assert.equal(shiftCapacity(neighbor), 1);
+  const memberView = workspaceView(club, alfa, 1).club;
+  assert.ok(openDutySignupWeeks(memberView, Date.now()).includes(futureWeek));
+  assert.equal(shiftCapacity(shiftAt(memberView, chosen.id)), 2);
+  assert.throws(() => claim(alfa, neighbor), /chưa mở đăng ký/);
+
+  club.members.find(member => member.id === beta.memberId)!.availability = [];
+  claim(alfa, chosen);
+  claim(beta, chosen);
+  assert.throws(() => claim(gamma, chosen), /hết chỗ/);
+  assert.throws(() => applyAction(club, owner, "setDutyStaffing", { ...setting, capacity: 3 }), /vừa thay đổi/);
+  assert.throws(() => applyAction(club, owner, "setDutyStaffing", { ...setting, capacity: 1, expectedStaffing: chosen.staffing }), /đã có 2 người/);
+  assert.deepEqual(chosen.assignments.map(a => a.memberId), [alfa.memberId, beta.memberId]);
+  applyAction(club, owner, "publish", { week: futureWeek });
+  assert.throws(() => applyAction(club, beta, "releaseDutyShift", { shiftId: chosen.id }), /đã công bố/);
+  assert.throws(() => applyAction(club, owner, "setDutyStaffing", { ...setting, expectedStaffing: chosen.staffing }), /bản nháp/);
+});
+
+test("Per-kíp autofill keeps signups, fills only that kíp, and the weekly planner respects both staffing modes", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  const gammaMember = club.members.find(member => member.id === gamma.memberId)!;
+  const ordinaryAvailability = gammaMember.availability;
+  gammaMember.availability = [];
+  prepareDutySignupWeek(club, week);
+  const selected = shiftAt(club, `${week}-ca1`);
+  const signupOnly = shiftAt(club, `${week}-ca2`);
+  const other = shiftAt(club, `${week}-ca3`);
+  claim(alfa, selected);
+  claim(alfa, signupOnly);
+  const original = selected.assignments[0];
+  applyAction(club, owner, "setDutyStaffing", { date: week, slot: 2, capacity: 3, mode: "signup", expectedStaffing: null });
+  applyAction(club, owner, "setDutyStaffing", { date: week, slot: 1, capacity: 3, mode: "auto", expectedStaffing: null });
+  assert.equal(shiftCapacity(selected), 3);
+  assert.equal(selected.assignments[0], original);
+  assert.equal(selected.assignments[0].selfRegistered, true);
+  assert.deepEqual(selected.assignments.map(a => a.memberId), [alfa.memberId, beta.memberId]);
+  assert.equal(other.assignments.length, 0);
+  assert.equal(shiftCapacity(other), 1);
+  assert.throws(() => claim(gamma, selected), /hệ thống xếp lịch/);
+
+  gammaMember.availability = ordinaryAvailability;
+  applyAction(club, owner, "schedule", { week });
+  assert.equal(selected.assignments.length, 3);
+  assert.equal(selected.assignments[0], original);
+  assert.equal(signupOnly.assignments.length, 1);
+  assert.equal(other.assignments.length, 1);
+  claim(gamma, signupOnly);
+  assert.equal(signupOnly.assignments.length, 2);
 });
 
 test("The deadline opens a new draft, and manual planning fills empty seats without a monthly cap", t => {

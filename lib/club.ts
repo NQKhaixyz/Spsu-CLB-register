@@ -110,6 +110,7 @@ export type Assignment = {
   note?: string;
   recap?: { text: string; submittedAt?: string; updatedAt: string; images?: WorkFile[] };
 };
+export type DutyStaffing = { capacity: number; mode: "signup" | "auto" };
 export type Shift = {
   id: string;
   date: string;
@@ -117,6 +118,7 @@ export type Shift = {
   slot?: DutySlot;
   assignments: Assignment[];
   capacity?: number;
+  staffing?: DutyStaffing;
   draft?: boolean;
   withdrawnOn?: string;
   wasPublished?: true;
@@ -619,7 +621,7 @@ export function reopenWeek(week: Week) {
   delete week.autoClosedAt;
   delete week.closingSnapshot;
 }
-export const shiftCapacity = (shift: Shift) => shift.slot ? 1 : shift.capacity ?? 2;
+export const shiftCapacity = (shift: Shift) => shift.staffing?.capacity ?? (shift.slot ? 1 : shift.capacity ?? 2);
 export const isShiftPublished = (schedule: Schedule, shift: Shift) =>
   schedule.published && !shift.draft;
 export const isDutyReportShift = (schedule: Schedule, shift: Shift) =>
@@ -888,7 +890,8 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
   const availableFor = createDutyAvailability(club);
   const adminIds = adminMemberIds(club);
   const inactive = inactiveDutyMemberIds(club);
-  for (const shift of shifts) {
+  const targets = shifts.filter(shift => shift.staffing?.mode !== "signup");
+  for (const shift of targets) {
     if (!shift.cancelled) shift.assignments = rosterAssignments(shift.assignments, adminIds)
       .filter(assignment => !inactive.has(assignment.memberId) || !isUnverifiedDutyAssignment(assignment));
   }
@@ -911,7 +914,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
     (shift.date < dutyRegistrationStart || !allShifts.some(other => other !== shift && !other.cancelled && dutyShiftsOverlap(other, shift) &&
       other.assignments.some(a => a.memberId === member.id && a.result !== "cancelled")));
   const available = (shift: Shift) => members.filter(member => canFill(member, shift));
-  const sorted = [...shifts].sort(
+  const sorted = targets.sort(
     (a, b) =>
       available(a).length - available(b).length || a.id.localeCompare(b.id),
   );

@@ -40,8 +40,11 @@ export function dutyPlacementError(club: Pick<Club, "schedules">, memberId: stri
 function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date) {
   if (shift.cancelled || !isUpcomingShift(shift, now)) return "Kíp trực đã hủy hoặc đã bắt đầu.";
   const week = weekId(shift.date);
+  if (club.deletedWeeks?.includes(week) || club.deletedDutyDates?.includes(shift.date)) return "Kíp này đã đóng đăng ký.";
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
   if (!isDutySignupDraft(club, schedule, shift)) return "Kíp này đã đóng đăng ký.";
+  if (shift.staffing?.mode === "auto") return "Kíp này do hệ thống xếp lịch.";
+  if (shift.staffing?.mode === "signup") return;
   const at = now.getTime();
   if (!dutySignupWindowOpen(week, at)) return at < dutySignupOpensAt(week) ? "Tuần này chưa mở đăng ký kíp trực."
     : "Đã hết hạn đăng ký kíp trực của tuần này.";
@@ -89,8 +92,9 @@ function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, 
     const own = assignments[ownIndex];
     if (book) {
       if (own?.selfRegistered) continue;
-      requireDuty(assignments.length < shiftCapacity(shift),
-        `${dutyShiftLabel(shift)} ngày ${dateLabel(shift.date, true)} đã có người. Chọn một kíp trống khác.`);
+      const capacity = shiftCapacity(shift);
+      requireDuty(assignments.length < capacity,
+        `${dutyShiftLabel(shift)} ngày ${dateLabel(shift.date, true)} ${capacity === 1 ? "đã có người" : "đã hết chỗ"}. Chọn một kíp còn trống.`);
       requireDuty(canAssignDutyMember(actor, shift.date), "Bạn chưa thể đăng ký trực vào ngày này.");
       const error = dutyPlacementError(planned, actor.id, shift);
       requireDuty(!error, error ?? "");

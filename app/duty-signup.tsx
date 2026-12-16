@@ -36,14 +36,16 @@ export default function DutySignup({ club, member, week, title, description, now
     .map(({ schedule, shift }) => {
       const own = shift.assignments.find(assignment => assignment.memberId === member.id);
       const booked = own?.selfRegistered === true && own.result === "unverified";
-      const full = shift.assignments.length >= shiftCapacity(shift);
+      const remaining = shiftCapacity(shift) - shift.assignments.length;
+      const full = remaining <= 0;
       const open = !readOnly && canRegisterForDuty(club, schedule, shift, now);
       const canChoose = open && (booked || (!own && !full));
       const issue = canChoose && !booked && !canAssignDutyMember(member, shift.date) ? "Bạn chưa thể đăng ký trực vào ngày này" : undefined;
       const pending = Object.hasOwn(selections, shift.id) && selections[shift.id] !== booked;
       return { shift, booked, pending, available: canChoose && !issue, issue,
         status: shift.cancelled ? "Đã hủy" : booked ? "Bạn đã đăng ký" : own ? "Bạn được phân"
-          : full ? "Đã có người" : !isUpcomingShift(shift, now) ? "Đã bắt đầu" : open ? "Còn trống" : "Chưa phân công" };
+          : full ? "Đã đủ người" : !isUpcomingShift(shift, now) ? "Đã bắt đầu" : open ? `Còn ${remaining} chỗ`
+          : shift.staffing?.mode === "auto" ? "Hệ thống xếp lịch" : "Chưa phân công" };
     });
   const selected = choices.filter(choice => choice.pending)
     .map(({ shift }) => ({ shiftId: shift.id, book: selections[shift.id] }));
@@ -82,6 +84,7 @@ export default function DutySignup({ club, member, week, title, description, now
             <span className="duty-signup-slot-time">
               <strong>{dutyShiftLabel(shift)}</strong>
               {shift.startTime && <span>{[shift.startTime, shift.endTime].filter(Boolean).join("–")}</span>}
+              {shift.staffing && <small>{shift.assignments.length}/{shiftCapacity(shift)} người</small>}
               {issue && <small>{issue}</small>}
             </span>
             <Badge status={booked ? "attending" : available ? "pending" : "neutral"}>{slotStatus}</Badge>

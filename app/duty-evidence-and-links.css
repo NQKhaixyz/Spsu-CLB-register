@@ -210,3 +210,10 @@ html:has(.duty-photo-view[open]) { overflow: hidden; }
 .duty-time-fields .field input { width: 100%; min-width: 0; }
 .duty-time-controls { display: flex; flex-wrap: wrap; gap: 7px; }
 .duty-time-settings p:is(.form-error, .duty-time-deadline) { margin-block-start: 7px; }
+.duty-time-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.duty-staffing-fields select { width: 100%; min-width: 0; }
+.duty-staffing-fields ~ .duty-time-controls { margin-top: 10px; }
+
+@media (max-width: 520px) {
+  .duty-staffing-fields { grid-template-columns: minmax(0, 1fr); }
+}

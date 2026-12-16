@@ -1,6 +1,6 @@
 import {
   addDays, adminMemberIds, canReplanDutyShift, createDutyShiftSlots, fillDutyShifts, isChargeableLate, isDutyReportShift,
-  isShiftPublished, isUpcomingShift, weekId,
+  isShiftPublished, isUpcomingShift, shiftCapacity, weekId,
   type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
@@ -13,13 +13,14 @@ export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
 }
 
 export function canFillDutyDraft(schedule: Schedule, shift: Shift, now = new Date()) {
-  return !isShiftPublished(schedule, shift) && !shift.cancelled && !shift.assignments.length && isUpcomingShift(shift, now);
+  return !isShiftPublished(schedule, shift) && !shift.cancelled && shift.staffing?.mode !== "signup" &&
+    shift.assignments.length < (shift.slot ? shiftCapacity(shift) : 1) && isUpcomingShift(shift, now);
 }
 
 export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: Shift[], capacity: number) {
   const legacyAssignments = new Map(shifts.filter(shift => shift.date < dutyRegistrationStart).map(shift => [shift.id, shift.assignments]));
   for (const shift of shifts) {
-    shift.capacity = shift.slot ? 1 : capacity;
+    if (!shift.slot) shift.capacity = capacity;
     if (legacyAssignments.has(shift.id)) shift.assignments = shift.assignments.filter(a => a.manual);
   }
   const changing = new Set(shifts);

@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { addDays, dateLabel, today, type Shift } from "../lib/club";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { addDays, dateLabel, shiftCapacity, today, type DutyStaffing, type Shift } from "../lib/club";
 import { dutyRegistrationStart, dutyShiftLabel, dutySlots } from "../lib/duty-slots";
 import { dutySplitTimes, parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
 import { TimeInput } from "./time-input";
 
 type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
+type SaveStaffing = (shift: Shift, staffing: DutyStaffing, onError: (message: string) => void) => Promise<boolean>;
 const fields = [
   { key: "amStart", label: "Bắt đầu kíp sáng" },
   { key: "amEnd", label: "Kết thúc kíp sáng" },
@@ -76,6 +77,94 @@ export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onS
     <SlotTimesForm key={JSON.stringify([shift.id, shift.startTime, shift.endTime])} shift={shift} disabled={busy || !editable}
       onSave={(times, onError) => onSave(shift, times, onError)} />
   </div>;
+}
+
+function StaffingForm({ shift, busy, onSave }: { shift: Shift; busy: boolean; onSave: SaveStaffing }) {
+  const [mode, setMode] = useState<DutyStaffing["mode"]>(shift.staffing?.mode ?? "signup");
+  const [error, setError] = useState("");
+  const assigned = shift.assignments.length;
+  const min = Math.max(1, assigned);
+  const currentCapacity = shiftCapacity(shift);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const capacity = Number(new FormData(event.currentTarget).get("capacity"));
+    if (!Number.isInteger(capacity) || capacity < min || capacity > 50) {
+      setError(`Nhập số người trực từ ${min} đến 50.`);
+      return;
+    }
+    setError("");
+    void onSave(shift, { capacity, mode }, setError);
+  }
+
+  return <form onSubmit={submit}>
+    <fieldset className="duty-time-fieldset" disabled={busy}>
+      <div className="duty-time-fields duty-staffing-fields">
+        <Field label="Số người trực"><input name="capacity" type="number" min={min} max={50} step={1} required
+          defaultValue={Math.max(min, currentCapacity)} /></Field>
+        <Field label="Cách phân công">
+          <select value={mode} onChange={event => setMode(event.currentTarget.value === "auto" ? "auto" : "signup")}>
+            <option value="signup">Mở cho thành viên đăng ký</option>
+            <option value="auto">Hệ thống xếp lịch</option>
+          </select>
+        </Field>
+      </div>
+      <p className="hint" role="status">Đã có {assigned}/{currentCapacity} người</p>
+      <p className="hint">{mode === "signup" ? "Mở riêng kíp này đến khi kíp bắt đầu hoặc BĐH công bố lịch."
+        : "Xếp các chỗ còn trống theo lịch rảnh và giữ người đã có trong kíp."}</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="duty-time-controls">
+        <Button type="submit">{mode === "signup" ? "Lưu và mở đăng ký" : "Lưu và xếp kíp"}</Button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+function DutyStaffingSettings({ options, focusShiftId, busy, onSave }: {
+  options: readonly Shift[]; focusShiftId?: string; busy: boolean; onSave: SaveStaffing;
+}) {
+  const initial = options.find(shift => shift.id === focusShiftId) ?? options[0];
+  const [date, setDate] = useState(initial?.date ?? "");
+  const [shiftId, setShiftId] = useState<string | undefined>(initial?.id);
+  const days = [...new Set(options.map(shift => shift.date))];
+  const selectedDate = days.includes(date) ? date : days[0];
+  const shifts = options.filter(shift => shift.date === selectedDate);
+  const selected = shifts.find(shift => shift.id === shiftId) ?? shifts[0];
+  if (!selected) return <p className="dialog-copy">Chỉ chỉnh số người cho kíp trực trong bản nháp và chưa bắt đầu.</p>;
+
+  return <div className="duty-location-scope duty-time-settings">
+    <div className="duty-time-fields duty-staffing-fields">
+      <Field label="Chọn ngày">
+        <select value={selectedDate} disabled={busy} onChange={event => {
+          setDate(event.currentTarget.value);
+          setShiftId(undefined);
+        }}>
+          {days.map(day => <option key={day} value={day}>{dateLabel(day, true)}</option>)}
+        </select>
+      </Field>
+      <Field label="Chọn kíp">
+        <select value={selected.id} disabled={busy} onChange={event => setShiftId(event.currentTarget.value)}>
+          {shifts.map(shift => <option key={shift.id} value={shift.id}>
+            {dutyShiftLabel(shift)}{shift.startTime && shift.endTime ? ` · ${shift.startTime}–${shift.endTime}` : ""}
+          </option>)}
+        </select>
+      </Field>
+    </div>
+    <StaffingForm key={JSON.stringify([selected.id, selected.staffing])} shift={selected} busy={busy} onSave={onSave} />
+  </div>;
+}
+
+export function DutyTimeOptions({ options, focusShiftId, busy, onSaveStaffing, children }: {
+  options: readonly Shift[]; focusShiftId?: string; busy: boolean; onSaveStaffing: SaveStaffing; children: ReactNode;
+}) {
+  const [staffing, setStaffing] = useState(false);
+  return <>
+    <div className="duty-time-modes" role="group" aria-label="Cài đặt kíp trực">
+      <Button variant={staffing ? "secondary" : "primary"} disabled={busy} aria-pressed={!staffing} onClick={() => setStaffing(false)}>Giờ trực</Button>
+      <Button variant={staffing ? "primary" : "secondary"} disabled={busy} aria-pressed={staffing} onClick={() => setStaffing(true)}>Số người theo kíp</Button>
+    </div>
+    {staffing ? <DutyStaffingSettings options={options} focusShiftId={focusShiftId} busy={busy} onSave={onSaveStaffing} /> : children}
+  </>;
 }
 
 function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes): Partial<DutyTimes> {

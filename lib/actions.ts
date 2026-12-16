@@ -79,7 +79,8 @@ import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
-import { dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
+import { dutyStaffingOptions, prepareDutySignupWeek } from "./duty-scheduling";
+import { dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
 import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
@@ -731,7 +732,7 @@ function applyClubAction(
       const count = planDutyWeek(club, week, capacity);
       check(count > 0, "Tuần này không còn kíp nháp trống để xếp.");
       club.peoplePerShift = capacity;
-      note(`Xếp ${count} kíp nháp tuần ${week}: ${capacity} người/kíp trực`);
+      note(`Xếp ${count} kíp nháp tuần ${week}${week < dutyRegistrationStart ? ` · ${capacity} người/kíp trực` : ""}`);
       return;
     }
     check(/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month), "Tháng không hợp lệ.");
@@ -823,6 +824,35 @@ function applyClubAction(
     check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
     note(`Công bố ${count} kíp trực tuần ${week}`);
+  } else if (action === "setDutyStaffing") {
+    const { date, slot, capacity, mode, expectedStaffing } = data;
+    check(typeof date === "string" && validDate(date) && dutySlots.some(item => item.slot === slot), "Chọn ngày và kíp trực hợp lệ.");
+    check(typeof capacity === "number" && Number.isInteger(capacity) && capacity >= 1 && capacity <= 50,
+      "Số người trực phải là số nguyên từ 1 đến 50.");
+    check(mode === "signup" || mode === "auto", "Chọn cách phân công kíp trực.");
+    const week = weekId(date);
+    const now = new Date();
+    const selected = dutyStaffingOptions(club, week, now).find(shift => shift.date === date && shift.slot === slot);
+    check(selected, "Chỉ chỉnh được kíp trong bản nháp và chưa bắt đầu.");
+    const previous = selected.staffing;
+    const unchanged = previous?.capacity === capacity && previous.mode === mode;
+    check(unchanged || (previous ? expectedStaffing?.capacity === previous.capacity && expectedStaffing?.mode === previous.mode
+      : expectedStaffing === null), "Thiết lập của kíp vừa thay đổi. Tải lại lịch trực để xem bản mới.");
+    check(capacity >= selected.assignments.length, `Kíp đã có ${selected.assignments.length} người. Hãy nhập số người từ mức này trở lên.`);
+
+    const month = date.slice(0, 7);
+    if (!club.schedules.find(schedule => schedule.month === month)?.shifts.includes(selected)) prepareDutySignupWeek(club, week, now);
+    const schedule = club.schedules.find(item => item.month === month);
+    const shift = schedule?.shifts.find(item => item.date === date && item.slot === slot);
+    check(schedule && shift, "Kíp chưa có trong lịch nháp. Tải lại lịch trực để thử lại.");
+    const assigned = shift.assignments.length;
+    shift.staffing = { capacity, mode };
+    if (mode === "auto" && canFillDutyDraft(schedule, shift, now)) allocateDutyDraftShifts(club, schedule, [shift], capacity);
+    if (!unchanged || assigned !== shift.assignments.length) {
+      const label = `${dutyShiftLabel(shift).toLowerCase()} ngày ${date}`;
+      note(mode === "signup" ? `Mở đăng ký ${label} · ${capacity} người`
+        : `Xếp nháp ${label} · ${shift.assignments.length}/${capacity} người`);
+    }
   } else if (action === "setDutySlotTimes") {
     const schedule = club.schedules.find(item => item.month === data.month);
     const shift = schedule?.shifts.find(item => item.id === data.shiftId);
@@ -934,7 +964,10 @@ function applyClubAction(
       (!shift.slot || canAssignDutyMember(item, shift.date)));
     check(member, "Chọn thành viên đang hoạt động.");
     check(!shift.assignments.some(a => a.memberId === member.id), "Thành viên đã có trong kíp này.");
-    if (shift.slot && !published) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
+    if (shift.slot && !published) {
+      const capacity = shiftCapacity(shift);
+      check(shift.assignments.length < capacity, `Kíp này đã đủ ${capacity === 1 ? "một" : capacity} người.`);
+    }
     if (shift.date >= dutyRegistrationStart) {
       const error = dutyPlacementError(club, member.id, shift);
       check(!error, error ?? "");
@@ -1020,7 +1053,10 @@ function applyClubAction(
         replacement,
         "Thành viên chưa hoạt động vào ngày trực.",
       );
-      if (!a && shift.slot) check(shift.assignments.length < shiftCapacity(shift), "Kíp này đã đủ một người.");
+      if (!a && shift.slot) {
+        const capacity = shiftCapacity(shift);
+        check(shift.assignments.length < capacity, `Kíp này đã đủ ${capacity === 1 ? "một" : capacity} người.`);
+      }
       if (shift.date >= dutyRegistrationStart && a?.memberId !== replacement.id) {
         const error = dutyPlacementError(club, replacement.id, shift);
         check(!error, error ?? "");

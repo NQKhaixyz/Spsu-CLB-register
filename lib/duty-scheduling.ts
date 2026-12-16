@@ -38,6 +38,25 @@ export function dutySignupClosed(club: Club, week: string) {
       : isDutyReportShift(schedule, shift) || !!shift.withdrawnOn)));
 }
 
+export function dutyStaffingOptions(club: Club, week: string, now: Date) {
+  if (week < dutyRegistrationStart || club.deletedWeeks?.includes(week) || dutySignupClosed(club, week)) return [];
+  const end = addDays(week, 6);
+  const existing = club.schedules.flatMap(schedule => schedule.shifts
+    .filter(shift => shift.date >= week && shift.date <= end).map(shift => ({ schedule, shift })));
+  const options = existing.filter(({ schedule, shift }) =>
+    isDutySignupDraft(club, schedule, shift) && !shift.cancelled && !club.deletedDutyDates?.includes(shift.date) &&
+    isUpcomingShift(shift, now)).map(({ shift }) => shift);
+  // Preview the regular draft slots even before the registration week has been prepared.
+  if (!club.dutySignupWeeks?.[week]) {
+    for (const month of new Set([week.slice(0, 7), end.slice(0, 7)])) {
+      options.push(...createDutyShiftSlots(club, month, 1).filter(shift => shift.slot &&
+        shift.date >= week && shift.date <= end && isUpcomingShift(shift, now) && !existing.some(entry => entry.shift.date === shift.date &&
+          (entry.shift.slot === shift.slot || !entry.shift.slot && entry.shift.period === shift.period))));
+    }
+  }
+  return options.sort((a, b) => a.date.localeCompare(b.date) || (a.slot ?? 0) - (b.slot ?? 0));
+}
+
 export function prepareDutySignupWeek(club: Club, week: string, now = new Date()) {
   if (week < dutyRegistrationStart || club.deletedWeeks?.includes(week) || club.dutySignupWeeks?.[week]) return false;
   if (dutySignupClosed(club, week)) {
@@ -75,8 +94,14 @@ export function dutyRegistrationWeek(at: number) {
 }
 
 export function openDutySignupWeeks(club: Club, at: number) {
-  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at)])].filter(week =>
-    week >= dutyRegistrationStart && !club.deletedWeeks?.includes(week) && dutySignupWindowOpen(week, at) && !dutySignupClosed(club, week),
+  const now = new Date(at);
+  const custom = new Set(club.schedules.flatMap(schedule => schedule.shifts.filter(shift =>
+    shift.staffing?.mode === "signup" && !shift.cancelled && !club.deletedDutyDates?.includes(shift.date) &&
+    isUpcomingShift(shift, now) && isDutySignupDraft(club, schedule, shift))
+    .map(shift => weekId(shift.date))));
+  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom])].filter(week =>
+    week >= dutyRegistrationStart && !club.deletedWeeks?.includes(week) &&
+    (custom.has(week) || dutySignupWindowOpen(week, at)) && !dutySignupClosed(club, week),
   ).sort();
 }
 
@@ -129,7 +154,7 @@ function preparePublicationSignupWeek(club: Club, week: string, now: Date) {
   let released = 0;
   if (receipt.autoFilledAt !== undefined && !dutySignupClosed(club, week)) {
     for (const { schedule, shift } of entries) {
-      if (!isDutySignupDraft(club, schedule, shift) || shift.cancelled || !isUpcomingShift(shift, now)) continue;
+      if (!isDutySignupDraft(club, schedule, shift) || shift.staffing?.mode === "auto" || shift.cancelled || !isUpcomingShift(shift, now)) continue;
       const kept = shift.assignments.filter(assignment => assignment.manual || assignment.selfRegistered || assignment.originalId ||
         assignment.result !== "unverified" || assignment.late || assignment.lateSetByAdmin || assignment.note ||
         assignment.firstEvidenceSubmittedAt !== undefined || assignment.recap || assignment.missedDutySubmissions);
