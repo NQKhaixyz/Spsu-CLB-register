@@ -25,6 +25,7 @@ import {
   canEditDutyDraft,
   canWithdrawDutyShift,
   isDutyDateBlocked,
+  isDutyWeekBlocked,
   isDutyReportShift,
   isShiftPublished,
   isRosterMember,
@@ -74,7 +75,7 @@ import { archiveBulletin, bulletinArchiveAt, bulletinArchivedAt, bulletinAuthorI
 import { bulletinRichText, normalizeBulletinRichDocument } from "./bulletin-rich";
 import { vietnameseUppercase } from "./text-case";
 import { bulletinMediaLimit, isBulletinMediaId, type BulletinMedia } from "./bulletin-media";
-import { committeeKinds, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
+import { committeeKinds, committeeLabels, isCommitteeKind, memberCommittees, recordExecutiveCommitteeChange } from "./committees";
 import { isFontId } from "./interface-fonts";
 import { parseInterfaceTheme } from "./interface-themes";
 import { isMemberPosition } from "./member-positions";
@@ -84,7 +85,7 @@ import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
-import { dutyStaffingOptions, ensureDutySignupSlots, prepareDutySignupWeek } from "./duty-scheduling";
+import { dutyStaffingOptions, ensureDutySignupSlots, hasPublishedDutyWeek, prepareDutySignupWeek } from "./duty-scheduling";
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
@@ -762,11 +763,13 @@ function applyClubAction(
     if (data.month === undefined) {
       const week = str(data.week, 10);
       check(validDate(week) && weekId(week) === week, "Chọn tuần trực hợp lệ.");
+      const committee: unknown = data.committee === "all" ? undefined : data.committee;
+      check(committee === undefined || isCommitteeKind(committee), "Chọn ban xếp lịch hợp lệ.");
       const capacity = week >= dutyRegistrationStart ? 1 : getCapacity();
-      const count = planDutyWeek(club, week, capacity);
+      const count = planDutyWeek(club, week, capacity, new Date(), committee);
       check(count > 0, "Tuần này không còn kíp nháp trống để xếp.");
       club.peoplePerShift = capacity;
-      note(`Xếp ${count} kíp nháp tuần ${week}${week < dutyRegistrationStart ? ` · ${capacity} người/kíp trực` : ""}`);
+      note(`Xếp ${count} kíp nháp tuần ${week}${committee ? ` · Ban ${committeeLabels[committee]}` : ""}${week < dutyRegistrationStart ? ` · ${capacity} người/kíp trực` : ""}`);
       return;
     }
     check(/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month), "Tháng không hợp lệ.");
@@ -858,7 +861,26 @@ function applyClubAction(
     }
     check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
+    if (club.dutySignupOverrides) delete club.dutySignupOverrides[week];
     note(`Công bố ${count} kíp trực tuần ${week}`);
+  } else if (action === "setDutySignupOverride") {
+    const week = str(data.week, 10);
+    const mode: unknown = data.mode;
+    check(validDate(week) && weekId(week) === week && week >= dutyRegistrationStart, "Chọn tuần đăng ký hợp lệ.");
+    check(mode === "open" || mode === "closed" || mode === "auto", "Chọn cách mở đăng ký hợp lệ.");
+    const current = club.dutySignupOverrides?.[week] ?? "auto";
+    if (mode === current) return;
+    if (mode === "open") {
+      check(!hasPublishedDutyWeek(club, week), "Hủy công bố tuần trước khi mở lại đăng ký.");
+      check(!isDutyWeekBlocked(club, week) && today() <= addDays(week, 6), "Tuần trực đã qua hoặc đã hủy.");
+      const now = new Date();
+      ensureDutySignupSlots(club, week, shift => isUpcomingShift(shift, now));
+    }
+    const overrides = club.dutySignupOverrides ??= {};
+    if (mode === "auto") delete overrides[week];
+    else overrides[week] = mode;
+    const label = mode === "open" ? "Mở" : mode === "closed" ? "Đóng" : "Dùng thời hạn mặc định cho";
+    note(`${label} đăng ký lịch trực tuần ${week}`);
   } else if (action === "setDutyStaffing") {
     const { capacity, mode } = data;
     check(typeof capacity === "number" && Number.isInteger(capacity) && capacity >= 1 && capacity <= 50,
@@ -1584,7 +1606,8 @@ function applyClubAction(
       const D = r.D ?? previousRule.D ?? 0;
       const E = r.E ?? previousRule.E;
       const F = r.month >= meetingSlipPolicyStartMonth ? r.F ?? previousRule.F : undefined;
-      for (const value of [r.A, B, r.C, D, E, F ?? 0])
+      const monthlyMeetingBonus = r.monthlyMeetingBonus ?? previousRule.monthlyMeetingBonus;
+      for (const value of [r.A, B, r.C, D, E, F ?? 0, monthlyMeetingBonus])
         check(
           Number.isFinite(value) && value >= 0 && value <= 100000,
           "Hệ số điểm phải là số không âm.",
@@ -1605,7 +1628,7 @@ function applyClubAction(
         activities[kind] = value;
       }
       const rules = [...club.rules.filter(rule => rule.month !== r.month),
-        { month: r.month, A: r.A, B, C: r.C, D, E, F, activities, committees: previousRule.committees, executivePenaltyMultiplier,
+        { month: r.month, A: r.A, B, C: r.C, D, E, F, monthlyMeetingBonus, activities, committees: previousRule.committees, executivePenaltyMultiplier,
           ...(fixedAttendance ? { lateAttendancePenalty: D } : {}) }];
       check(!changesLockedWeeklyScores(club, rules, r.month, new Date()),
         "Hệ số này sẽ đổi điểm của tuần đã hết hạn 14 ngày. Chọn tháng áp dụng tiếp theo.");

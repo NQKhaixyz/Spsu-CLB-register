@@ -36,17 +36,18 @@ export const isManualActivityKind = (kind: unknown): kind is ManualActivityKind 
 export const attendanceScoreLabel = "Điểm chuyên cần";
 export const attendanceScoreMonthlyLimit = 2;
 const attendanceNetPolicyFromMonth = "2026-12";
-export const attendanceScoreFormula = "Điểm đổi từ hạt dẻ + điểm bài tập + điểm bảng tin − điểm đã đổi lấy hạt dẻ";
+export const attendanceScoreFormula = "Điểm đổi từ hạt dẻ + điểm bài tập + điểm bảng tin + thưởng họp đủ tháng − điểm đã đổi lấy hạt dẻ";
+export const fullMeetingAttendanceLabel = "Họp đầy đủ trong tháng";
 export const attendanceScoreRange = `Từ −${attendanceScoreMonthlyLimit} đến +${attendanceScoreMonthlyLimit} điểm mỗi tháng`;
 export const attendanceCreditPolicy = "Đổi 5.555 hạt dẻ được 0,25 điểm mỗi lượt, tối đa 4 lượt (1 điểm) mỗi tháng.";
 export const attendanceCreditSpendPolicy = "Đổi theo bội số của 0,25 điểm khi còn đủ điểm chuyên cần. Mỗi 0,25 điểm đổi được 4.500 hạt dẻ sau phí.";
 export const attendanceAssignmentPolicy = "Tính theo quy định riêng của từng bài. Mặc định bài không lỗi được cộng 0,5 điểm. Khi người chấm bật Trừ điểm, mỗi lỗi bị trừ 0,25 điểm, tối đa 2,5 điểm theo số lỗi.";
 type AttendanceScoreParts = {
-  creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number; attendancePointsSpent?: number;
+  creditPoints: number; bulletinPoints?: number; assignmentActivityPoints?: number; monthlyMeetingBonus?: number; attendancePointsSpent?: number;
 };
 function attendanceScoreSubtotal(score?: AttendanceScoreParts) {
   return Number(((score?.creditPoints ?? 0) + (score?.bulletinPoints ?? 0) +
-    (score?.assignmentActivityPoints ?? 0)).toFixed(10));
+    (score?.assignmentActivityPoints ?? 0) + (score?.monthlyMeetingBonus ?? 0)).toFixed(10));
 }
 export function attendanceScorePoints(score?: AttendanceScoreParts, month = attendanceNetPolicyFromMonth) {
   const subtotal = attendanceScoreSubtotal(score);
@@ -60,7 +61,7 @@ export function attendanceScoreCapAdjustment(score: AttendanceScoreParts, month:
 const reservedScoreCriterionNames = new Set([
   ...activityKinds.filter(kind => !isRatedActivityKind(kind)).map(kind => activityLabels[kind]),
   ...committeeKinds.map(committeeScoreLabel),
-  retiredScoreCriteriaLabel, attendanceScoreLabel, "Điểm tích cực", "Điểm bài tập", "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
+  retiredScoreCriteriaLabel, attendanceScoreLabel, fullMeetingAttendanceLabel, "Điểm tích cực", "Điểm bài tập", "Trực đủ", "Vắng trực", "Vắng họp", "Đi muộn", "Có mặt", "Phiếu điểm danh",
   "Vắng trực không phép", "Vắng họp không phép", "Có mặt tại họp", "Đạt phiếu điểm danh", "Trừ đi muộn", "Thành viên", "Hạng", "MSSV",
   ...Object.values(attendanceColumnLabels), "Điểm tham gia trực", "Điểm tham gia họp",
   "Tổng điểm", "Tổng điểm tuần", "Tổng điểm tháng", "Điều chỉnh tháng", "Điều chỉnh Cupid", "Điều chỉnh Bang hội",

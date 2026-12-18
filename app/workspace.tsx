@@ -1,6 +1,6 @@
 "use client";
 import Activities from "./activities";
-import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceCreditSpendPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity } from "../lib/activity";
+import { activityLabels, attendanceAssignmentPolicy, attendanceCreditPolicy, attendanceCreditSpendPolicy, attendanceScoreFormula, attendanceScoreRange, canChangeEventScores, eventForActivity, fullMeetingAttendanceLabel } from "../lib/activity";
 import { eventEvidenceView } from "../lib/event-evidence";
 import { canDeleteMember } from "../lib/member-deletion";
 import { committeeKinds, committeeLabels, executivePenaltyStartDate, memberCommittees, memberCommitteeNames, matchesCommittee, type CommitteeFilter } from "../lib/committees";
@@ -242,6 +242,7 @@ const scoreRateFields = [
 const meetingRateFields = [
   ["E", "Tham gia họp · Điểm cộng"],
   ["F", "Tham gia họp sau khi xin vắng có phép · Điểm cộng"],
+  ["monthlyMeetingBonus", fullMeetingAttendanceLabel + " · Điểm chuyên cần"],
   ["C", "Vắng không phép · Điểm trừ"],
 ] as const;
 const digits = (number: number) => String(number).padStart(2, "0");
@@ -296,7 +297,7 @@ export default function Workspace() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
   const [dutySignup, setDutySignup] = useState<{ initialChoice?: DutySignupFocus }>();
-  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel">();
+  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel" | "signup">();
   const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -999,29 +1000,22 @@ export default function Workspace() {
     });
   }
   function scheduleDialog(weekTitle: string, replan: boolean, capacity?: number) {
-    if (dutyWeek >= dutyRegistrationStart) {
-      setModal({ title: "Xếp lịch nháp", description: weekTitle, content: <>
-        <p className="dialog-copy">Điền các chỗ trống của kíp có thể xếp, ưu tiên người có ít kíp trong tháng. Kíp mở đăng ký riêng dành cho thành viên tự chọn.</p>
-        <div className="form-footer">
-          <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
-          <Button disabled={busy} onClick={() => act("schedule", { week: dutyWeek, peoplePerShift: 1 }, "Đã xếp lịch nháp trong tuần")}>
-            Xếp lịch nháp
-          </Button>
-        </div>
-      </> });
-      return;
-    }
+    const numbered = dutyWeek >= dutyRegistrationStart;
     setModal({
-      title: replan ? "Xếp lại kíp nháp trong tuần" : "Xếp lịch trực tuần",
+      title: numbered ? "Xếp lịch nháp" : replan ? "Xếp lại kíp nháp trong tuần" : "Xếp lịch trực tuần",
       description: weekTitle,
       content: (
         <form onSubmit={(e) => act("schedule", { ...getForm(e), week: dutyWeek }, "Đã xếp lịch nháp trong tuần")}>
-          <Field label="Số người mỗi kíp trực">
+          {!numbered && <Field label="Số người mỗi kíp trực">
             <input name="peoplePerShift" type="number" min={1} max={50} step={1} required defaultValue={capacity ?? club.peoplePerShift ?? 2} />
+          </Field>}
+          <Field label="Xếp theo ban">
+            <select name="committee" defaultValue="all">
+              <option value="all">Tất cả ban</option>
+              {committeeKinds.map(kind => <option key={kind} value={kind}>{committeeLabels[kind]}</option>)}
+            </select>
           </Field>
-          <p className="hint">
-            Phân công theo lịch rảnh của thành viên.
-          </p>
+          <p className="hint">Điền kíp trống theo lịch rảnh của thành viên thuộc ban đã chọn.</p>
           <div className="form-footer">
             <Button variant="secondary" onClick={closeModal}>Quay lại</Button>
             <Button type="submit" disabled={busy}>Xếp lịch nháp</Button>
@@ -1888,6 +1882,7 @@ export default function Workspace() {
     const closesAt = dutyAutofillAt(dutyWeek);
     const untilPublished = dutySignupUntilPublished(dutyWeek, at);
     const signupWindow = dutySignupWindowOpen(dutyWeek, at);
+    const signupOverride = club.dutySignupOverrides?.[dutyWeek] ?? "auto";
     const signupTime = (timestamp: number) => `${dutyAutofillTime} thứ Năm ${dateLabel(today(new Date(timestamp)))}`;
     const weekLabel = (start: string) => `${dateLabel(start)} – ${dateLabel(addDays(start, 6), true)}`;
     const savedWeekNumbers = new Map(club.schedules.flatMap(schedule => schedule.shifts.flatMap(shift =>
@@ -1910,6 +1905,7 @@ export default function Workspace() {
       dutyWeek,
       ...Array.from({ length: 25 }, (_, i) => addDays(thisDutyWeek, (i - 12) * 7)),
       ...Object.keys(club.dutyLocations ?? {}),
+      ...Object.keys(club.dutySignupOverrides ?? {}),
       ...(club.dutyCancellations?.weeks ?? []),
       ...(club.dutyCancellations?.dates ?? []).map(weekId),
       ...club.schedules.flatMap(s => [
@@ -1927,8 +1923,10 @@ export default function Workspace() {
     const cancelledWeek = !!club.dutyCancellations?.weeks.includes(dutyWeek);
     const customSignup = entries.some(({ schedule, shift }) => shift.staffing?.mode === "signup" && canRegisterForDuty(club, schedule, shift, now));
     const registrationMessage = cancelledWeek ? "Lịch trực tuần này đã hủy." : published ? (publishedCount > 0
-      ? "Thành viên có thể đổi kíp đã công bố khi cả hai kíp chưa bắt đầu."
+      ? "Thành viên có thể đổi kíp trước giờ bắt đầu."
       : "Đã đóng đăng ký kíp trực. Thành viên có thể xem bản nháp.")
+      : signupOverride === "closed" ? "BĐH đã đóng đăng ký kíp trực của tuần này."
+      : signupOverride === "open" ? "BĐH đã mở đăng ký cho các kíp còn trống và chưa bắt đầu."
       : customSignup ? "Kíp mở riêng nhận đăng ký đến khi bắt đầu hoặc BĐH công bố lịch."
       : untilPublished ? (signupWindow ? "Tự chọn kíp còn trống đến khi BĐH công bố lịch." : "Đã qua tuần trực. Xem các kíp trong bản nháp.")
       : at < opensAt ? `Mở đăng ký lúc ${signupTime(opensAt)}.`
@@ -1964,6 +1962,7 @@ export default function Workspace() {
       { id: "time", label: "Giờ trực", available: true },
       { id: "slotTimes", label: "Giờ từng kíp", available: registrationWeek || visibleShifts.length > 0 },
       { id: "staffing", label: "Số người theo kíp", available: registrationWeek },
+      { id: "signup", label: "Đăng ký tuần", available: registrationWeek },
       { id: "location", label: "Địa điểm", available: true },
       { id: "checkIn", label: "Minh chứng", available: true },
       { id: "cancel", label: "Hủy lịch", available: true },
@@ -2117,6 +2116,19 @@ export default function Workspace() {
             minutes={club.dutyCheckInGraceMinutes ?? dutyCheckInGraceMinutes} busy={busy}
             onSave={(minutes, expectedMinutes, onError) => act("setDutyCheckInGrace",
               { minutes, expectedMinutes }, "Đã lưu mốc đi muộn", false, onError)} />}
+          {dutySettings === "signup" && <form className="duty-location-scope" onSubmit={event => act(
+            "setDutySignupOverride", { ...getForm(event), week: dutyWeek }, "Đã lưu đăng ký tuần", false,
+          )}>
+            <Field label="Trạng thái đăng ký"
+              hint={publishedCount ? "Hủy công bố tuần nếu cần mở lại đăng ký." : undefined}>
+              <select name="mode" key={signupOverride} defaultValue={signupOverride} disabled={busy}>
+                <option value="auto">Theo thời hạn mặc định</option>
+                <option value="open" disabled={!!publishedCount || cancelledWeek || today() > dutyWeekEnd}>Mở đăng ký</option>
+                <option value="closed">Đóng đăng ký</option>
+              </select>
+            </Field>
+            <Button disabled={busy} type="submit">Lưu đăng ký tuần</Button>
+          </form>}
           {dutySettings === "cancel" && <DutyCancellationSettings key={dutyWeek} week={dutyWeek} cancellations={club.dutyCancellations}
             busy={busy} onSave={(scope, date, cancelled, onError) => act("setDutyPeriodCancellation",
               { scope, date, cancelled }, cancelled ? "Đã hủy lịch trực" : "Đã khôi phục lịch trực", false, onError)} />}
@@ -2136,7 +2148,8 @@ export default function Workspace() {
           <DutySwapRequests club={club} memberId={me!.id} week={dutyWeek} busy={busy}
             onDecide={(id, decision) => act("resolveDutySwap", { id, decision },
               decision === "accepted" ? "Đã cập nhật phân công kíp trực" : decision === "declined" ? "Đã từ chối yêu cầu" : "Đã rút yêu cầu", false)} />
-          {publishedCount > 0 && <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
+          {(publishedCount > 0 || visibleShifts.some(shift => shift.assignments.some(row => row.memberId === me!.id))) &&
+            <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
             focusShift={dutyFocus} saveRecap={saveDutyRecap} onSwap={requestDutySwap} />}
         </>}
         {visibleShifts.length ? (
@@ -2954,7 +2967,7 @@ export default function Workspace() {
     const rule = rulesFor(club, month);
     const meetingPolicy = month >= meetingSlipPolicyStartMonth;
     const criteria = visibleScoreCriteriaForRange(club, month + "-01", monthDays(month).at(-1)!);
-    const rates = [...scoreRateFields, ...meetingRateFields.filter(([key]) => key !== "F" || meetingPolicy)].map(([key, label]) => ({
+    const rates = [...scoreRateFields, ...meetingRateFields.filter(([key]) => meetingPolicy || (key !== "F" && key !== "monthlyMeetingBonus"))].map(([key, label]) => ({
       id: key,
       label,
       value: `${formatScore(rule[key] ?? (key === "F" ? rule.E : 0))} điểm`,
@@ -3008,7 +3021,7 @@ export default function Workspace() {
     const ruleMonth = month;
     const historicalRule = ruleMonth < currentMonth;
     const meetingPolicy = ruleMonth >= meetingSlipPolicyStartMonth;
-    const meetingFields = meetingRateFields.filter(([key]) => key !== "F" || meetingPolicy);
+    const meetingFields = meetingRateFields.filter(([key]) => meetingPolicy || (key !== "F" && key !== "monthlyMeetingBonus"));
     const rule = rulesFor(club, ruleMonth);
     const criteria = activeScoreCriteria(club);
     const rated = activeRatedActivities(club);
@@ -3127,7 +3140,7 @@ export default function Workspace() {
                 <h3>Họp</h3>
                 <div className="rule-fields">
                   {meetingFields.map(([key, label]) => (
-                    <Field key={key} label={label}>
+                    <Field key={key} label={label} hint={key === "monthlyMeetingBonus" ? "Tính một lần khi hết tháng và đã xác nhận đủ các buổi họp." : undefined}>
                       <ScoreInput name={key} defaultValue={rule[key] ?? (key === "F" ? rule.E : 0)} required />
                     </Field>
                   ))}

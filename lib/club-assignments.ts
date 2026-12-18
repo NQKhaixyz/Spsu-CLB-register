@@ -43,6 +43,7 @@ export type ClubAssignment = {
   draft?: true;
   allowLate?: boolean;
   allowResubmit?: boolean;
+  resubmissionLimit?: number | "unlimited";
   materials?: WorkFile[];
   solution?: AssignmentSolution;
   dueOn?: string;
@@ -72,6 +73,7 @@ export type ClubAssignmentView = Omit<ClubAssignment, "recipients" | "submission
   pastDue: boolean;
   closed: boolean;
   canSubmit?: boolean;
+  ownResubmissionLimit?: number | "unlimited";
   canGrade?: boolean;
   canGradeActivity?: boolean;
   activityScores?: AssignmentActivitySummary[];
@@ -115,14 +117,8 @@ function pointsValue(input: unknown, min: number, max: number, error: string) {
   return cents / 100;
 }
 
-export function assignmentDeadline(work: Pick<ClubAssignment, "dueOn" | "dueAt">) {
-  return work.dueAt ?? (work.dueOn ? Date.parse(addDays(work.dueOn, 1) + "T00:00:00+07:00") : undefined);
-}
-export function assignmentClosingTime(work: Pick<ClubAssignment, "dueOn" | "dueAt" | "closesAt" | "allowLate">) {
-  const { allowLate } = work;
-  const due = assignmentDeadline(work);
-  if (allowLate === false && due !== undefined) return Math.min(due, work.closesAt ?? due);
-  return work.closesAt ?? (allowLate ? undefined : due);
+export function assignmentDeadline(work: Pick<ClubAssignment, "dueOn" | "dueAt" | "closesAt">) {
+  return work.dueAt ?? (work.dueOn ? Date.parse(addDays(work.dueOn, 1) + "T00:00:00+07:00") : work.closesAt);
 }
 export const assignmentIsVisible = (work: ClubAssignment, at = Date.now()) => !work.draft && (work.opensAt === undefined || work.opensAt <= at);
 export function canGradeAssignment(work: ClubAssignment, actor: Member, memberId?: string, at = Date.now()) {
@@ -133,7 +129,7 @@ export function canGradeAssignment(work: ClubAssignment, actor: Member, memberId
 }
 
 export function assignmentMissingFrom(work: ClubAssignment | ClubAssignmentView) {
-  return assignmentClosingTime(work) ?? assignmentDeadline(work);
+  return work.closesAt ?? assignmentDeadline(work);
 }
 
 export function linkedAssignment(club: Club, formId: string) {
@@ -158,12 +154,15 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const closesAt = parseVietnamDateTime(data.closesAt);
   const opensAt = parseVietnamDateTime(data.opensAt);
   const draft = data.draft === true ? true as const : undefined;
-  const allowLate = typeof data.allowLate === "boolean" ? data.allowLate : undefined;
   const allowResubmit = data.allowResubmit === true || undefined;
   const maxPoints = pointsValue(data.maxPoints ?? defaultAssignmentPoints, 0.01, assignmentLimits.maxPoints,
     "Điểm tối đa phải lớn hơn 0 và không vượt quá " + assignmentLimits.maxPoints + ".");
   const formId = data.formId === "" || data.formId === undefined || data.formId === null ? undefined : data.formId;
   const existing = club.clubAssignments?.find(item => item.id === id);
+  const resubmissionLimit = data.resubmissionLimit === undefined ? existing?.resubmissionLimit : data.resubmissionLimit;
+  requireAssignment(resubmissionLimit === undefined || resubmissionLimit === "unlimited" ||
+    (typeof resubmissionLimit === "number" && Number.isSafeInteger(resubmissionLimit) && resubmissionLimit >= 0),
+  "Nhập số lần nộp lại là số nguyên từ 0 trở lên.");
   const title = draft || (existing && !existing.draft && existing.title === enteredTitle) ? enteredTitle : vietnameseUppercase(enteredTitle);
   requireAssignment(formId === undefined || isNoticeId(formId), "Chọn Form hợp lệ.");
   requireAssignment(title, "Nhập tiêu đề bài tập.");
@@ -201,14 +200,14 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(!gradedOn || gradedOn === activityRule?.month, "Bài đã ghi điểm. Giữ hình thức chấm và tháng áp dụng.");
   const changedActivityRule = !!existing && !!activityRule && JSON.stringify(existing.activityRule) !== JSON.stringify(activityRule);
   requireAssignment(!gradedOn || !changedActivityRule || canChangeMonthlyScore(gradedOn, today(new Date(at))), "Điểm tháng đã khóa.", 409);
-  requireAssignment(!activityRule?.missingPenalty || assignmentDeadline({ dueOn, dueAt }) !== undefined,
+  requireAssignment(!activityRule?.missingPenalty || assignmentDeadline({ dueOn, dueAt, closesAt }) !== undefined,
     "Đặt hạn nộp để tính điểm không nộp bài.");
   if (existing && !editing) {
     requireAssignment(existing.assignedBy === actor.id && existing.title === title && existing.instructions === instructions &&
       JSON.stringify(existing.instructionsEmphasis) === JSON.stringify(instructionsEmphasis) &&
       (existing.audience ?? "members") === audience && existing.committees?.join() === committees?.join() && existing.recipientWeek === recipientWeek &&
       existing.dueOn === dueOn && existing.dueAt === dueAt && existing.closesAt === closesAt && existing.formId === formId &&
-      existing.opensAt === opensAt && existing.allowLate === allowLate && existing.allowResubmit === allowResubmit && existing.draft === draft &&
+      existing.opensAt === opensAt && existing.allowResubmit === allowResubmit && existing.resubmissionLimit === resubmissionLimit && existing.draft === draft &&
       (existing.maxPoints ?? defaultAssignmentPoints) === maxPoints && recipients.length === existing.recipients.length &&
       JSON.stringify(existing.graders ?? []) === JSON.stringify(graders) &&
       JSON.stringify(existing.activityRule) === JSON.stringify(activityRule) &&
@@ -216,14 +215,11 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
     "Mã bài tập đã được dùng.", 409);
     return;
   }
-  const deadline = assignmentDeadline({ dueOn, dueAt });
-  const closing = assignmentClosingTime({ dueOn, dueAt, closesAt, allowLate });
-  requireAssignment(draft || (deadline === undefined || deadline > at || deadline === (existing && assignmentDeadline(existing))) &&
-    (closing === undefined || closing > at || closing === (existing && assignmentClosingTime(existing))),
-    "Chọn hạn nộp và giờ đóng từ hôm nay trở đi.");
+  const deadline = assignmentDeadline({ dueOn, dueAt, closesAt });
+  requireAssignment(draft || deadline === undefined || deadline > at || deadline === (existing && assignmentDeadline(existing)),
+    "Chọn hạn nộp từ hôm nay trở đi.");
   requireAssignment(deadline === undefined || closesAt === undefined || closesAt >= deadline, "Giờ đóng bài phải từ hạn nộp trở đi.");
-  requireAssignment(opensAt === undefined || ((deadline === undefined || opensAt < deadline) && (closing === undefined || opensAt < closing)),
-    "Giờ giao bài phải trước hạn nộp và giờ đóng bài.");
+  requireAssignment(opensAt === undefined || deadline === undefined || opensAt < deadline, "Giờ giao bài phải trước hạn nộp.");
   if (existing) {
     requireAssignment(data.version === (existing.version ?? 0), "Bài tập vừa được sửa. Tải lại để tiếp tục.", 409);
     requireAssignment(!draft || existing.draft, "Bài đã đăng cần tiếp tục hiển thị cho người được giao.");
@@ -245,8 +241,6 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
     const completed = new Set(form.responses.map(response => response.memberId));
     if (!draft && (!existing || existing.draft || existing.formId !== formId) && recipients.some(recipient => !completed.has(recipient))) {
       requireAssignment(!form.draft && !formClosure(form, at), "Mở Form để người chưa nộp có thể làm bài.");
-      requireAssignment(closing === undefined || form.opensAt === undefined || form.opensAt < closing,
-        "Giờ mở Form phải trước giờ đóng bài tập.");
     }
   }
   const keeps = Array.isArray(data.keepMaterials) ? new Set(data.keepMaterials) : undefined;
@@ -254,7 +248,7 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   requireAssignment(materials.length <= workFileLimit, `Đính kèm tối đa ${workFileLimit} tài liệu.`);
   const previousRecipients = new Set(existing?.draft ? [] : existing?.recipients ?? []);
   const visibleFrom = Math.max(opensAt ?? at, at);
-  const fields = { title, instructions, instructionsEmphasis, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowLate, allowResubmit,
+  const fields = { title, instructions, instructionsEmphasis, dueOn, dueAt, closesAt, opensAt, maxPoints, formId, allowResubmit, resubmissionLimit,
     materials, audience, committees, recipientWeek, recipients, graders: graders.length ? graders : undefined, activityRule, draft } satisfies Partial<ClubAssignment>;
   if (existing) {
     if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
@@ -306,9 +300,15 @@ function revisionFor(work: ClubAssignment, memberId: string, submissionId: strin
   return work.revisionRequests?.find(row => row.memberId === memberId && row.submissionId === submissionId);
 }
 
-export function assignmentAllowsAnother(work: ClubAssignment, memberId: string, latest: string) {
-  if (work.activityRule) return work.activityRule.resubmit.includes(memberId);
-  return work.allowResubmit === true || !!revisionFor(work, memberId, latest);
+export function assignmentResubmissionLimit(work: Pick<ClubAssignment, "activityRule" | "resubmissionLimit" | "allowResubmit">, memberId: string) {
+  if (work.activityRule && !work.activityRule.resubmit.includes(memberId)) return 0;
+  return work.resubmissionLimit ?? (work.activityRule || work.allowResubmit ? "unlimited" : 0);
+}
+
+export function assignmentAllowsAnother(work: ClubAssignment, memberId: string, latest: string, submittedCount: number) {
+  const limit = assignmentResubmissionLimit(work, memberId);
+  return limit === "unlimited" || submittedCount <= limit ||
+    (limit === 0 && !work.activityRule && !!revisionFor(work, memberId, latest));
 }
 
 export function returnAssignmentGrade(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now(), draft = false) {
@@ -440,10 +440,14 @@ export function requestAssignmentRevision(club: Club, actor: Member, data: Recor
     "BĐH cần bật quyền nộp lại cho người này trong cấu hình bài tập.", 409);
   const member = club.members.find(item => item.id === data.memberId && canReceiveAssignment(item));
   requireAssignment(member && work.recipients.includes(member.id), "Không tìm thấy người được giao bài.", 404);
-  const latest = submissionReceipts(club, work).filter(row => row.memberId === member.id).at(-1);
+  const submissions = submissionReceipts(club, work).filter(row => row.memberId === member.id);
+  const latest = submissions.at(-1);
   requireAssignment(latest && latest.id === data.submissionId, "Chọn bài nộp mới nhất để yêu cầu sửa.", 409);
-  const limit = assignmentClosingTime(work);
-  requireAssignment(limit === undefined || at < limit, "Chỉnh giờ đóng bài trước khi yêu cầu nộp lại.", 409);
+  const limit = assignmentResubmissionLimit(work, member.id);
+  requireAssignment(limit === "unlimited" || (limit === 0 && !work.activityRule) || submissions.length <= limit,
+    "Thành viên đã dùng hết số lần nộp lại.", 409);
+  const form = work.formId && club.forms?.find(item => item.id === work.formId);
+  requireAssignment(!form || !formClosure(form, at), "Mở Form trước khi yêu cầu nộp lại.", 409);
   const note = boundedText(data.note, assignmentLimits.feedback, "Yêu cầu sửa");
   if (revisionFor(work, member.id, latest.id)?.note === note) return;
   work.revisionRequests = [...(work.revisionRequests ?? []).filter(row => row.memberId !== member.id),
@@ -476,11 +480,10 @@ export function assignmentForSubmission(club: Club, actor: Member | undefined, i
     : submissions.find(record => record.operationId === operationId);
   if (previous) return { work, previous, savedDraft };
   const latest = submissions.at(-1);
-  requireAssignment(!latest || assignmentAllowsAnother(work, actor.id, latest.id), "Bạn đã nộp bài tập này.", 409);
+  requireAssignment(!latest || assignmentAllowsAnother(work, actor.id, latest.id, submissions.length),
+    "Bạn đã nộp bài tập này và hết lượt được phép nộp.", 409);
   requireAssignment(!latest || options.previousSubmission === latest.id, "Bài nộp vừa thay đổi. Tải lại để tiếp tục.", 409);
   requireAssignment(savedDraft?.id === options.previousDraft, "Bản nháp vừa thay đổi. Tải lại để tiếp tục.", 409);
-  const cutoff = assignmentClosingTime(work);
-  requireAssignment(cutoff === undefined || at < cutoff, "Bài tập đã hết hạn nộp.", 409);
   return { work, previous, savedDraft };
 }
 
@@ -540,9 +543,8 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
         return [summary];
       });
     const due = assignmentDeadline(work);
-    const cutoff = assignmentClosingTime(work);
     const form = item.formId ? club.forms?.find(record => record.id === item.formId) : undefined;
-    const closed = (cutoff !== undefined && at >= cutoff) || !!(form && (form.draft || formClosure(form, at)));
+    const closed = !!(form && (form.draft || formClosure(form, at)));
     const byMember = new Map<string, AssignmentReceipt[]>();
     const draft = isRecipient ? drafts?.find(row => row.memberId === viewer.id) : undefined;
     for (const { id, memberId, submittedAt } of submissionReceipts(club, item)) {
@@ -580,7 +582,8 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
       ...(canGrade ? { canGrade: true, recipients: reviewRecipients, submissions: scoringReceipts, history: reviewHistory,
         canGradeActivity: !!rule && assignmentIsVisible(item, at) && canChangeMonthlyScore(rule.month, today(new Date(at))) } : {}),
       ...(isRecipient ? {
-        canSubmit: !closed && (!own || assignmentAllowsAnother(item, viewer.id, own.id)),
+        ownResubmissionLimit: assignmentResubmissionLimit(item, viewer.id),
+        canSubmit: !closed && (!own || assignmentAllowsAnother(item, viewer.id, own.id, ownerHistory?.length ?? 0)),
         ...(own ? { submitted: own, history: canGrade ? reviewHistory : ownerHistory } : {}),
         ...(draft ? { savedDraft: { id: draft.id, submittedAt: draft.submittedAt } } : {}),
       } : {}),

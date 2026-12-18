@@ -5,11 +5,11 @@ import { applyAction, type Identity } from "../lib/actions";
 import { attendanceScorePoints } from "../lib/activity";
 import { bulletinView, type BulletinConfirmationMode, type BulletinPost } from "../lib/bulletin";
 import { settleBulletinMonthScores } from "../lib/bulletin-score";
-import { createClub, scoreFor, weeklyScoreFor, type Member } from "../lib/club";
+import { createClub, newEntry, rulesFor, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { makeReport } from "../lib/excel";
 import { scoreDetails } from "../lib/score-details";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
-import { workspaceView } from "../lib/workspace-view";
+import { monthlyScoreboard, workspaceView } from "../lib/workspace-view";
 
 function member(id: string, changes?: Partial<Member>): Member {
   return {
@@ -21,6 +21,40 @@ function member(id: string, changes?: Partial<Member>): Member {
 function identity(person: Member): Identity {
   return { userId: person.userId!, displayName: person.name, email: "" };
 }
+
+test("Full monthly meeting attendance earns the configured attendance bonus after month-end", t => {
+  const month = "2026-12";
+  const followingMonth = Date.parse("2027-01-01T00:00:00+07:00");
+  t.mock.timers.enable({ apis: ["Date"], now: followingMonth - 1 });
+  const admin = member("admin", { role: "admin" });
+  const full = member("full");
+  const partial = member("partial");
+  const newMember = member("new", { joined: "2026-12-10" });
+  const club = createClub(admin.userId!);
+  club.members = [admin, full, partial, newMember];
+  const meeting = (id: string, meetingDate: string, entries: Week["entries"], cancelled = false): Week => ({
+    id, meetingDate, time: "18:00", location: "Phòng họp", cancelled, closed: true, entries,
+  });
+  club.weeks = [
+    meeting("2026-11-30", "2026-12-02", [{ ...newEntry(full.id), passed: true }, { ...newEntry(partial.id), passed: true }]),
+    meeting("2026-12-14", "2026-12-16", [{ ...newEntry(full.id), formPassed: true },
+      { ...newEntry(partial.id), status: "absent", absent: true }, { ...newEntry(newMember.id), passed: true }]),
+    meeting("2026-12-21", "2026-12-23", [], true),
+  ];
+  assert.equal(rulesFor(club, month).monthlyMeetingBonus, 0.5);
+  assert.equal(scoreFor(club, full.id, month).monthlyMeetingBonus, undefined);
+  applyAction(club, identity(admin), "settings", { rule: { ...rulesFor(club, month), month, monthlyMeetingBonus: 0.75 } });
+  t.mock.timers.setTime(followingMonth);
+  assert.equal(attendanceScorePoints(scoreFor(club, full.id, month), month), 0.75);
+  assert.equal(scoreFor(club, partial.id, month).monthlyMeetingBonus, undefined);
+  assert.equal(scoreFor(club, newMember.id, month).monthlyMeetingBonus, 0.75);
+  assert.equal(scoreFor(club, full.id, "2027-01").monthlyMeetingBonus, undefined);
+  assert.equal(scoreFor(club, full.id, month, club.weeks[0].id).monthlyMeetingBonus, undefined);
+  assert.equal(monthlyScoreboard(club, month).find(row => row.memberId === full.id)?.monthlyMeetingBonus, 0.75);
+  assert.ok(scoreDetails(club, full, { month }).lines.some(line => line.label.endsWith("Họp đầy đủ trong tháng") && line.points === 0.75));
+  club.weeks[1].closed = false;
+  assert.equal(scoreFor(club, full.id, month).monthlyMeetingBonus, undefined);
+});
 
 test("BĐH can choose each confirmation mode, and members receive only their confirmation state", () => {
   const admin = member("admin", { role: "admin" });

@@ -4,6 +4,7 @@ import {
   type Club, type Schedule, type Shift,
 } from "./club";
 import { activeAvailabilityDatasetFor } from "./availability";
+import type { CommitteeKind } from "./committees";
 import { prepareDutySignupWeek, synchronizeNumberedDutyDrafts } from "./duty-scheduling";
 import { dutyRegistrationStart } from "./duty-slots";
 
@@ -17,14 +18,14 @@ export function canFillDutyDraft(schedule: Schedule, shift: Shift, now = new Dat
     shift.assignments.length < (shift.slot ? shiftCapacity(shift) : 1) && isUpcomingShift(shift, now);
 }
 
-export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: Shift[], capacity: number) {
-  const legacyAssignments = new Map(shifts.filter(shift => shift.date < dutyRegistrationStart).map(shift => [shift.id, shift.assignments]));
+export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: Shift[], capacity: number, committee?: CommitteeKind) {
+  const legacyAssignments = new Map(shifts.filter(shift => !committee && shift.date < dutyRegistrationStart).map(shift => [shift.id, shift.assignments]));
   for (const shift of shifts) {
     if (!shift.slot) shift.capacity = capacity;
     if (legacyAssignments.has(shift.id)) shift.assignments = shift.assignments.filter(a => a.manual);
   }
   const changing = new Set(shifts);
-  fillDutyShifts(club, schedule.month, shifts, schedule.shifts.filter(shift => !changing.has(shift)));
+  fillDutyShifts(club, schedule.month, shifts, schedule.shifts.filter(shift => !changing.has(shift)), committee);
   for (const shift of shifts) {
     const previous = legacyAssignments.get(shift.id);
     if (!previous) continue;
@@ -40,7 +41,7 @@ export function allocateDutyDraftShifts(club: Club, schedule: Schedule, shifts: 
   }
 }
 
-export function planDutyWeek(club: Club, week: string, capacity: number, now = new Date()) {
+export function planDutyWeek(club: Club, week: string, capacity: number, now = new Date(), committee?: CommitteeKind) {
   if (!prepareDutySignupWeek(club, week, now)) synchronizeNumberedDutyDrafts(club, now, week);
   const months = new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)]);
   const registrationWeek = week >= dutyRegistrationStart;
@@ -65,7 +66,7 @@ export function planDutyWeek(club: Club, week: string, capacity: number, now = n
     }
     const editable = shifts.filter(shift => registrationWeek ? canFillDutyDraft(schedule, shift, now) : canReplanDutyShift(schedule, shift, adminIds));
     if (!editable.length) continue;
-    allocateDutyDraftShifts(club, schedule, editable, capacity);
+    allocateDutyDraftShifts(club, schedule, editable, capacity, committee);
     if (schedule.pendingDutyWeek === week) delete schedule.pendingDutyWeek;
     planned += editable.length;
   }

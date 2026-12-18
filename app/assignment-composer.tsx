@@ -47,6 +47,12 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
   const [formId, setFormId] = useState(existing?.formId ?? "");
   const [graders, setGraders] = useState(existing?.graders ?? []);
   const [activityMode, setActivityMode] = useState(!!existing?.activityRule);
+  const initialResubmissionLimit = existing?.resubmissionLimit ??
+    (existing?.activityRule?.resubmit.length || existing?.allowResubmit ? "unlimited" : 0);
+  const [resubmitMode, setResubmitMode] = useState<"none" | "limited" | "unlimited">(() =>
+    initialResubmissionLimit === "unlimited" ? "unlimited" : initialResubmissionLimit > 0 ? "limited" : "none");
+  const [resubmitScope, setResubmitScope] = useState<"all" | "selected">(() =>
+    existing?.activityRule?.resubmit.length && existing.activityRule.resubmit.length !== existing.recipients?.length ? "selected" : "all");
   const [scoreDefaults] = useState(() => existing?.activityRule ?? { ...cbhtActivityRule, month: today().slice(0, 7) });
   const [exceptions, setExceptions] = useState<Pick<AssignmentActivityRule, "lateExempt" | "missingExempt" | "resubmit">>({
     lateExempt: existing?.activityRule?.lateExempt ?? [],
@@ -84,12 +90,19 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
     if (!Number.isFinite(maxPoints) || maxPoints <= 0 || maxPoints > assignmentLimits.maxPoints) {
       return setError("Kiểm tra lại mức điểm tối đa");
     }
+    const resubmissionLimit = resubmitMode === "limited" ? Number(fields.get("resubmissionLimit"))
+      : resubmitMode === "unlimited" ? "unlimited" : 0;
+    if (resubmitMode === "limited" && (!Number.isSafeInteger(resubmissionLimit) || Number(resubmissionLimit) < 1))
+      return setError("Nhập số lần nộp lại là số nguyên từ 1 trở lên.");
+    const selectedResubmissions = exceptions.resubmit.filter(memberId => recipients.includes(memberId));
+    if (!draft && activityMode && resubmitMode !== "none" && resubmitScope === "selected" && !selectedResubmissions.length)
+      return setError("Chọn thành viên được phép nộp lại.");
     const activityRule = activityMode ? {
       month: fields.get("activityMonth"),
       ...Object.fromEntries(activityPointFields.map(field => [field.name, parseScoreInput(fields.get(field.name))])),
       lateExempt: exceptions.lateExempt.filter(memberId => recipients.includes(memberId)),
       missingExempt: exceptions.missingExempt.filter(memberId => recipients.includes(memberId)),
-      resubmit: exceptions.resubmit.filter(memberId => recipients.includes(memberId)),
+      resubmit: resubmitMode !== "none" && resubmitScope === "all" ? recipients : selectedResubmissions,
     } : null;
     const keepMaterials = fields.getAll("keepMaterials");
     const dueAt = fields.get("dueAt");
@@ -98,8 +111,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
       const files = selectedWorkFiles(fields, "file", keepMaterials.length);
       if (await onAction(existing ? "editClubAssignment" : "assignClubWork", {
         id, version: existing?.version ?? 0, title: fields.get("title"), instructions: instructions.text, instructionsEmphasis: instructions.emphasis,
-        dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), closesAt: fields.get("closesAt"),
-        allowLate: fields.has("allowLate"), allowResubmit: fields.has("allowResubmit"),
+        dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), resubmissionLimit,
         maxPoints, formId, audience, committees, recipients, graders, activityRule,
         week: byMeeting ? recipientWeek : undefined, draft, keepMaterials,
       }, draft ? "Đã lưu nháp" : existing && !existing.draft ? "Đã lưu bài tập" : "Đã đăng bài tập", false, setError,
@@ -154,10 +166,24 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
             <p className="hint">Nộp muộn chưa được duyệt lý do sẽ áp dụng mức trừ nộp muộn. Mỗi người tính lần nộp đầu, trừ người được phép nộp lại.</p>
           </section> : <Field label="Điểm tối đa"><ScoreInput name="maxPoints" defaultValue={existing?.maxPoints ?? defaultAssignmentPoints} required /></Field>}
           <DateTimeInput label="Thời gian giao bài" name="opensAt" hint="Để trống để giao ngay · Giờ Việt Nam" defaultValue={vietnamInputTime(existing?.opensAt)} />
-          <DateTimeInput label="Hạn nộp" name="dueAt" hint="Giờ Việt Nam" defaultValue={initialDue} />
-          <DateTimeInput label="Đóng bài" name="closesAt" hint="Giờ cuối cùng được nộp bài" defaultValue={vietnamInputTime(existing?.closesAt)} />
-          <label><input type="checkbox" name="allowLate" defaultChecked={existing?.allowLate ?? (existing?.closesAt !== undefined)} /> Cho phép nộp muộn</label>
-          {!activityMode && <label><input type="checkbox" name="allowResubmit" defaultChecked={existing?.allowResubmit} /> Cho phép nộp lại</label>}
+          <DateTimeInput label="Hạn nộp" name="dueAt" hint="Sau hạn, bài gửi được đánh dấu nộp muộn · Giờ Việt Nam" defaultValue={initialDue} />
+          <Field label="Nộp lại">
+            <select value={resubmitMode} onChange={event => setResubmitMode(event.currentTarget.value as typeof resubmitMode)}>
+              <option value="none">Nộp một lần</option>
+              <option value="limited">Giới hạn số lần nộp lại</option>
+              <option value="unlimited">Nộp lại không giới hạn</option>
+            </select>
+          </Field>
+          {resubmitMode === "limited" && <Field label="Số lần được nộp lại" hint="Tính sau lần nộp đầu tiên.">
+            <input type="number" name="resubmissionLimit" min={1} step={1} required
+              defaultValue={typeof initialResubmissionLimit === "number" && initialResubmissionLimit > 0 ? initialResubmissionLimit : 1} />
+          </Field>}
+          {activityMode && resubmitMode !== "none" && <Field label="Ai được nộp lại">
+            <select value={resubmitScope} onChange={event => setResubmitScope(event.currentTarget.value as typeof resubmitScope)}>
+              <option value="all">Tất cả người nhận</option>
+              <option value="selected">Thành viên được chọn</option>
+            </select>
+          </Field>}
           <WorkRecipientFields label="Giao cho" audience={audience} onAudience={setAudience}
             members={members} picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees}
             eligibleIds={form ? formRecipients : undefined} groupCount={recipients.length} />
@@ -170,7 +196,6 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
           {activityMode && ([
             { name: "lateExempt", label: "Miễn phạt nộp muộn" },
             { name: "missingExempt", label: "Miễn phạt không nộp" },
-            { name: "resubmit", label: "Cho phép nộp lại" },
           ] as const).map(({ name, label }) => {
             const picked = exceptions[name].filter(memberId => recipients.includes(memberId));
             return <details className="advanced-form-settings" key={name}>
@@ -179,6 +204,13 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
                 onPicked={ids => setExceptions(previous => ({ ...previous, [name]: ids }))} />
             </details>;
           })}
+          {activityMode && resubmitMode !== "none" && resubmitScope === "selected" &&
+            <details className="advanced-form-settings">
+              <summary>Thành viên được nộp lại · {exceptions.resubmit.filter(id => recipients.includes(id)).length}</summary>
+              <WorkPeoplePicker label="Thành viên được nộp lại" members={exceptionCandidates}
+                picked={exceptions.resubmit.filter(id => recipients.includes(id))}
+                onPicked={ids => setExceptions(previous => ({ ...previous, resubmit: ids }))} />
+            </details>}
         </div>
       </div>
       {error && <p className="notice amber" role="alert">{error}</p>}

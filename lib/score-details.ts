@@ -1,4 +1,4 @@
-import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange,
+import { activityLabels, activityName, activityPointsFor, attendanceScoreCapAdjustment, attendanceScoreLabel, attendanceScoreRange, fullMeetingAttendanceLabel,
   creditedActivitiesForMonth, eventLatePenalty, eventLateRounds, indexActivityScores, isMonthlyPointEntry,
   isRatedPointScope, monthlyPointScope, pointRecordedAt, type ActivityScoreIndex } from "./activity";
 import { assignmentActivityInWeek, assignmentActivityReason } from "./assignment-activity";
@@ -125,6 +125,9 @@ function singleScoreDetails(club: Club, member: Member, period: SingleScorePerio
   const undatedCredit = roundSharingScore(score.creditPoints - datedCredit);
   if (undatedCredit) group("credits-earned", creditAwardLabel, undatedCredit, 0);
   if (!week) {
+    if ("monthlyMeetingBonus" in score && score.monthlyMeetingBonus) {
+      add(`${attendanceScoreLabel} · ${fullMeetingAttendanceLabel}`, score.monthlyMeetingBonus);
+    }
     const undatedSpent = roundSharingScore(monthlyPointsSpentOnCredits(club, member.id, months[0]) - datedSpent);
     if (undatedSpent) group("credits-spent", creditUseLabel, -undatedSpent, 0);
     const capAdjustment = attendanceScoreCapAdjustment(score, months[0]);

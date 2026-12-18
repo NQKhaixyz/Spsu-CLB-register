@@ -36,9 +36,12 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
   const current = result?.week === week ? result : undefined;
   const loaded = current && "rows" in current ? current : undefined;
   const proofRows = loaded && !expired ? loaded.rows : [];
+  const hasPublishedAssignments = entries.some(({ schedule, shift }) =>
+    isShiftPublished(schedule, shift) && shift.assignments.some(row => row.memberId === me.id));
   const refresh = () => setAttempt(value => value + 1);
 
   useEffect(() => {
+    if (!hasPublishedAssignments) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -56,7 +59,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
     }
     void load();
     return () => controller.abort();
-  }, [week, club, me.id, attempt]);
+  }, [week, club, me.id, attempt, hasPublishedAssignments]);
 
   useEffect(() => {
     function onFocus() {
@@ -72,7 +75,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
   }, []);
 
   const priority = (date: string) => date === day ? 0 : date > day ? 1 : 2;
-  const ordered = entries.filter(({ schedule, shift }) => isShiftPublished(schedule, shift))
+  const ordered = [...entries]
     .sort((a, b) => priority(a.shift.date) - priority(b.shift.date) ||
       a.shift.date.localeCompare(b.shift.date) || (a.shift.startTime ?? a.shift.period).localeCompare(b.shift.startTime ?? b.shift.period));
   const myShifts = ordered.filter(({ shift }) => shift.assignments.some(row => row.memberId === me.id));
@@ -89,19 +92,20 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
     <div className="activity-panel-title">
       <h2>Kíp trực của tôi</h2>
     </div>
-    {!expired && !current && <p className="activity-panel-message" role="status">Đang tải trạng thái minh chứng…</p>}
-    {current && "error" in current && !expired && <div className="activity-panel-message" role="alert">
+    {hasPublishedAssignments && !expired && !current && <p className="activity-panel-message" role="status">Đang tải trạng thái minh chứng…</p>}
+    {hasPublishedAssignments && current && "error" in current && !expired && <div className="activity-panel-message" role="alert">
       <span>{current.error}</span><Button variant="secondary" onClick={refresh}>Thử lại</Button>
     </div>}
-    {myShifts.length === 0 && <p className="activity-panel-message">Bạn chưa có kíp trực đã công bố trong tuần này</p>}
+    {myShifts.length === 0 && <p className="activity-panel-message">Bạn chưa có kíp trực trong tuần này</p>}
     {myShifts.map(({ schedule, shift }) => {
         const assignment = shift.assignments.find(row => row.memberId === me.id);
         const location = dutyLocationLabel(shift, club);
         const cancelled = shift.cancelled || assignment?.result === "cancelled";
-        const evidence = proofRows.find(row => row.shiftId === shift.id && row.month === schedule.month && row.memberId === me.id);
+        const published = isShiftPublished(schedule, shift);
+        const evidence = published ? proofRows.find(row => row.shiftId === shift.id && row.month === schedule.month && row.memberId === me.id) : undefined;
         const submittedAt = assignment?.firstEvidenceSubmittedAt ?? evidence?.submittedAt;
         const status = evidence?.status;
-        const canSend = !!loaded && !!assignment && !cancelled && status !== "approved" && evidenceSubmissionOpen(shift, now);
+        const canSend = published && !!loaded && !!assignment && !cancelled && status !== "approved" && evidenceSubmissionOpen(shift, now);
         const showEvidence = !cancelled && (!!status || canSend);
         const label = status === "rejected" && canSend ? "Gửi lại minh chứng"
           : status ? "Xem minh chứng" : "Gửi minh chứng";
@@ -119,6 +123,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
           </div>
           <div className="duty-action-controls">
             {cancelled && <Badge status="neutral">Kíp đã hủy</Badge>}
+            {!cancelled && !published && <Badge status="pending">Bản nháp</Badge>}
             {!cancelled && status === "pending" && <Badge status="pending">Ảnh chờ duyệt</Badge>}
             {!cancelled && status === "approved" && <Badge status="attending">Ảnh đã duyệt</Badge>}
             {!cancelled && status === "rejected" && <Badge status="absent">Ảnh bị từ chối</Badge>}
@@ -127,10 +132,10 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {showEvidence && <DutyEvidenceAction target={{ month: schedule.month, shiftId: shift.id, memberId: me.id }}
               canSend={canSend} isAdmin={false} label={label} variant={label === "Xem minh chứng" ? "secondary" : "primary"}
               onSaved={refresh} />}
-            {!cancelled && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
+            {!cancelled && published && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
-            {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&
+            {assignment && canSwapDutyAssignment(shift, assignment, now) &&
               <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi kíp</Button>}
           </div>
         </div>;

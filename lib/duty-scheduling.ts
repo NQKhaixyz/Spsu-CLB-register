@@ -26,16 +26,25 @@ export function dutySignupWindowOpen(week: string, at: number) {
 
 export function isDutySignupDraft(club: Club, schedule: Schedule, shift: Shift) {
   if (!shift.slot || isShiftPublished(schedule, shift) || isDutyDateBlocked(club, shift.date)) return false;
-  const receipt = club.dutySignupWeeks?.[weekId(shift.date)];
+  const week = weekId(shift.date);
+  if (club.dutySignupOverrides?.[week] === "open") return true;
+  const receipt = club.dutySignupWeeks?.[week];
   return !receipt?.published && (receipt?.reopenedAt !== undefined || !isDutyReportShift(schedule, shift) && !shift.withdrawnOn);
 }
 
 export function dutySignupClosed(club: Club, week: string) {
   const end = addDays(week, 6);
   const receipt = club.dutySignupWeeks?.[week];
+  if (club.dutySignupOverrides?.[week] === "open") return hasPublishedDutyWeek(club, week);
   return !!receipt?.published || club.schedules.some(schedule => schedule.shifts.some(shift =>
     shift.date >= week && shift.date <= end && (receipt?.reopenedAt !== undefined ? isShiftPublished(schedule, shift)
       : isDutyReportShift(schedule, shift) || !!shift.withdrawnOn)));
+}
+
+export function hasPublishedDutyWeek(club: Club, week: string) {
+  const end = addDays(week, 6);
+  return club.schedules.some(schedule => schedule.shifts.some(shift =>
+    shift.date >= week && shift.date <= end && isShiftPublished(schedule, shift)));
 }
 
 export function dutyStaffingOptions(club: Club, week: string, now: Date) {
@@ -104,10 +113,12 @@ export function openDutySignupWeeks(club: Club, at: number) {
     shift.staffing?.mode === "signup" && !shift.cancelled &&
     isUpcomingShift(shift, now) && isDutySignupDraft(club, schedule, shift))
     .map(shift => weekId(shift.date))));
-  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom])].filter(week =>
-    week >= dutyRegistrationStart && !isDutyWeekBlocked(club, week) &&
-    (custom.has(week) || dutySignupWindowOpen(week, at)) && !dutySignupClosed(club, week),
-  ).sort();
+  const overrides = club.dutySignupOverrides ?? {};
+  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom, ...Object.keys(overrides)])].filter(week => {
+    const override = overrides[week];
+    if (week < dutyRegistrationStart || isDutyWeekBlocked(club, week) || override === "closed" || dutySignupClosed(club, week)) return false;
+    return override === "open" ? today(now) <= addDays(week, 6) : custom.has(week) || dutySignupWindowOpen(week, at);
+  }).sort();
 }
 
 function canSplitDutyDraft(schedule: Schedule, shift: Shift, now: Date) {

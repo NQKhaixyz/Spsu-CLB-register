@@ -12,7 +12,7 @@ import type { SharedLink } from "./shared-links";
 import type { BulletinPost, BulletinView } from "./bulletin";
 import type { BulletinMonthScores } from "./bulletin-score";
 import type { BulletinUpload } from "./bulletin-media";
-import { executivePenaltyStartDate, wasOnExecutiveCommittee, type CommitteeMembership } from "./committees";
+import { executivePenaltyStartDate, matchesCommittee, wasOnExecutiveCommittee, type CommitteeKind, type CommitteeMembership } from "./committees";
 import type { FontId } from "./interface-fonts";
 import type { InterfaceTheme } from "./interface-themes";
 import type { StoredSidebarTab } from "./workspace-navigation";
@@ -155,6 +155,7 @@ export type Rule = {
   lateAttendancePenalty?: number;
   E?: number;
   F?: number;
+  monthlyMeetingBonus?: number;
   executivePenaltyMultiplier?: number;
 };
 const defaultExecutivePenaltyMultiplier = 2;
@@ -241,6 +242,7 @@ export type Club = {
   peoplePerShift?: number;
   availabilityVersion: string;
   dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number; reopenedAt?: number; draftClearance?: { at: number; count: number } }>;
+  dutySignupOverrides?: Record<string, "open" | "closed">;
   dutySwapRequests?: DutySwapRequest[];
   deletedWeeks?: string[];
   deletedDutyDates?: string[];
@@ -382,12 +384,14 @@ export function rulesFor(club: Club, month: string) {
   // Rule snapshots created before the attendance bonus may omit it.
   const E = rule.E ?? applicable.find(r => typeof r.E === "number")?.E ?? 0;
   const F = applicable.find(r => r.month >= meetingSlipPolicyStartMonth && typeof r.F === "number")?.F;
+  const monthlyMeetingBonus = month < meetingSlipPolicyStartMonth ? 0 :
+    applicable.find(r => r.month >= meetingSlipPolicyStartMonth && typeof r.monthlyMeetingBonus === "number")?.monthlyMeetingBonus ?? 0.5;
   const executivePenaltyMultiplier = applicable.find(r => typeof r.executivePenaltyMultiplier === "number")?.executivePenaltyMultiplier
     ?? defaultExecutivePenaltyMultiplier;
   const fixedAttendance = usesFixedAttendancePenalties(month);
   const configuredLatePenalty = applicable.find(r =>
     usesFixedAttendancePenalties(r.month) && typeof r.lateAttendancePenalty === "number")?.lateAttendancePenalty;
-  return { ...rule, E, F, executivePenaltyMultiplier,
+  return { ...rule, E, F, monthlyMeetingBonus, executivePenaltyMultiplier,
     B: fixedAttendance ? fixedAbsencePenalty : rule.B,
     D: fixedAttendance ? configuredLatePenalty ?? defaultLateAttendancePenalty : rule.D };
 }
@@ -747,16 +751,19 @@ export function scoreDutyEntries(club: Club, member: Member | undefined, month: 
     );
 }
 
-export function scoreMeetingEntries(club: Club, member: Member | undefined, month: string, onlyWeek?: string) {
-  if (!member || member.role === "admin") return [];
-  const weeks = club.weeks.filter(
+function meetingWeeksFor(club: Club, member: Member, month: string, onlyWeek?: string) {
+  return club.weeks.filter(
     (w) =>
       !w.cancelled &&
       w.meetingDate.slice(0, 7) === month &&
       (!onlyWeek || weekId(w.meetingDate) === onlyWeek) &&
       isMemberOnDate(member, w.meetingDate),
   );
-  return weeks.flatMap(week => {
+}
+
+export function scoreMeetingEntries(club: Club, member: Member | undefined, month: string, onlyWeek?: string) {
+  if (!member || member.role === "admin") return [];
+  return meetingWeeksFor(club, member, month, onlyWeek).flatMap(week => {
     const entry = week.entries.find(item => item.memberId === member.id);
     return entry ? [{ week, entry, outcome: meetingResultEntry(week, entry) }] : [];
   });
@@ -791,11 +798,14 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     club.monthlyScoreAdjustments?.find(row => row.month === month && row.memberId === memberId)?.delta;
   const assignmentActivityPoints = onlyWeek || member?.role !== "member" ? undefined :
     assignmentActivityTotal(club.assignmentActivityRecords, memberId, { month });
+  const monthlyMeetingBonus = !onlyWeek && member?.role === "member" && rule.monthlyMeetingBonus > 0 &&
+    month < today().slice(0, 7) && entries.length > 0 && entries.length === meetingWeeksFor(club, member, month).length &&
+    entries.every(({ week, entry }) => week.closed && isMeetingPresent(week, entry)) ? rule.monthlyMeetingBonus : undefined;
   const attendanceAdjustment = onlyWeek ? 0 : attendanceScoreCapAdjustment({
-    ...activities, assignmentActivityPoints,
+    ...activities, assignmentActivityPoints, monthlyMeetingBonus,
   }, month);
   const pointsBeforeSharing = Object.values(attendancePoints).reduce((sum, value) => sum + value, 0) +
-    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + attendanceAdjustment;
+    activities.activityTotal + (monthlyAdjustment ?? 0) + (assignmentActivityPoints ?? 0) + (monthlyMeetingBonus ?? 0) + attendanceAdjustment;
   const sharingAdjustment = sharingAdjustmentFor(sharingIndex ?? sharingScoreBook(club).index, memberId, month, onlyWeek);
   return {
     ...activities,
@@ -810,6 +820,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
     pointsBeforeSharing,
     ...(monthlyAdjustment === undefined ? {} : { monthlyAdjustment }),
     ...(assignmentActivityPoints === undefined ? {} : { assignmentActivityPoints }),
+    ...(monthlyMeetingBonus === undefined ? {} : { monthlyMeetingBonus }),
     sharingAdjustment,
     points: roundSharingScore(pointsBeforeSharing + sharingAdjustment.cupid + sharingAdjustment.guild),
   };
@@ -892,7 +903,7 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
   };
 }
 
-export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixedShifts: Shift[] = []) {
+export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixedShifts: Shift[] = [], committee?: CommitteeKind) {
   const availableFor = createDutyAvailability(club);
   const adminIds = adminMemberIds(club);
   const inactive = inactiveDutyMemberIds(club);
@@ -902,7 +913,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
       .filter(assignment => !inactive.has(assignment.memberId) || !isUnverifiedDutyAssignment(assignment));
   }
   const members = club.members.filter(
-    (m) => isRosterMember(m) && m.active && m.joined <= monthDays(month).at(-1)!,
+    (m) => isRosterMember(m) && m.active && m.joined <= monthDays(month).at(-1)! && matchesCommittee(m, committee ?? "all"),
   );
   const counts = new Map(members.map((m) => [m.id, 0]));
   const allShifts = [...shifts, ...fixedShifts];
@@ -1110,6 +1121,7 @@ export type ScoreboardRow = Omit<WeeklyScore, "week" | "activityTotal"> & {
   name: string;
   committeeNames?: string;
   monthlyAdjustment?: number;
+  monthlyMeetingBonus?: number;
 };
 
 export function weeklyScoreFor(club: Club, memberId: string, week: string, sharingIndex = sharingScoreBook(club).index,

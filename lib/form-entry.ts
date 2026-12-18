@@ -1,8 +1,8 @@
 import type { Club, Member } from "./club";
-import { assignmentIsVisible, linkedAssignment } from "./club-assignments";
-import { formAllowsAnother, formResponsesView, linkedFormClosingTime, officialFormResult, type ClubForm, type FormResult } from "./club-forms";
+import { assignmentDeadline, assignmentIsVisible, linkedAssignment } from "./club-assignments";
+import { formAllowsAnother, formResponsesView, officialFormResult, type ClubForm, type FormResult } from "./club-forms";
 import { formEntryDeadline } from "./form-attempts";
-import { effectiveFormEnd, formClosure, type FormClosure } from "./form-schedule";
+import { formClosure, formDueAt, type FormClosure } from "./form-schedule";
 import { autoQuestionCount, questionPoints, visibleFormQuestion, type FormAnswer, type FormQuestion } from "./form-questions";
 import type { AdvancedFormSettings } from "./form-settings";
 import type { WorkEmphasis } from "./work-emphasis";
@@ -21,6 +21,7 @@ export type FormEntryView = {
   scheduled: boolean;
   opensAt?: number;
   endsAt?: number;
+  assignmentDueAt?: number;
   now: number;
   canStart: boolean;
   maxPoints: number;
@@ -33,25 +34,34 @@ export type FormEntryView = {
 export function formEntryView(club: Club, form: ClubForm, viewer: Member, now: number, answers?: FormAnswer[]): FormEntryView {
   const active = form.sessions?.find(row => row.memberId === viewer.id);
   const own = form.responses.filter(row => row.memberId === viewer.id);
-  const assignmentEnd = linkedFormClosingTime(club, form.id, viewer.id, now);
-  const endsAt = effectiveFormEnd(form, assignmentEnd);
-  const closure = formClosure(form, now, assignmentEnd);
+  const endsAt = formDueAt(form);
+  const closure = formClosure(form, now);
   const closed = !!closure;
   const scheduled = !closed && form.opensAt !== undefined && now < form.opensAt;
-  const limit = formEntryDeadline(club, form, viewer.id, active, now);
+  const limit = formEntryDeadline(form, active);
   const settings = { ...form.settings };
   delete settings.email;
   const assignment = linkedAssignment(club, form.id);
-  if (assignment && assignmentIsVisible(assignment, now) && assignment.recipients.includes(viewer.id)) settings.editResponses = false;
+  let assignmentDueAt: number | undefined;
+  if (assignment && assignmentIsVisible(assignment, now) && assignment.recipients.includes(viewer.id)) {
+    settings.editResponses = false;
+    assignmentDueAt = assignmentDeadline(assignment);
+  }
+  const results = formResponsesView(form, own, false);
+  if (assignmentDueAt !== undefined) {
+    for (const result of results) {
+      if (result.submittedAt >= assignmentDueAt) result.late = true;
+    }
+  }
   return {
     id: form.id, title: form.title, description: form.description, descriptionEmphasis: form.descriptionEmphasis,
     mode: form.mode ?? "quiz", version: form.version ?? 0,
     questions: form.questions.map(question => visibleFormQuestion(question, settings.practice === true)),
-    settings, closed, closure, scheduled, canStart: !closed && !scheduled && formAllowsAnother(club, form, viewer.id),
-    opensAt: form.opensAt, endsAt, now,
+    settings, closed, closure, scheduled, canStart: !closed && !scheduled && formAllowsAnother(club, form, viewer.id, now),
+    opensAt: form.opensAt, endsAt, assignmentDueAt, now,
     maxPoints: form.questions.reduce((total, question) => total + questionPoints(question), 0), autoCount: autoQuestionCount(form.questions),
     ...(active && !closed && !scheduled ? { session: { id: active.id, progressId: active.progressId,
       deadline: active.deadline !== undefined && Number.isFinite(limit) ? limit : undefined, answers } } : {}),
-    results: formResponsesView(form, own, false), official: officialFormResult(form, own, false),
+    results, official: officialFormResult(form, own, false),
   };
 }

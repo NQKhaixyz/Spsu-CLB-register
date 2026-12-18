@@ -2,7 +2,7 @@
 
 import { ArrowLeft, CalendarDays, ClipboardList, Clock, ListChecks, Plus } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
-import { assignmentClosingTime, assignmentDeadline, assignmentMissingFrom, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
+import { assignmentDeadline, assignmentMissingFrom, canReceiveAssignment, type AssignmentReceipt, type AssignmentStatus, type ClubAssignmentView } from "../lib/club-assignments";
 import { assignmentActivityReason, assignmentActivityScoreLabel } from "../lib/assignment-activity";
 import { dateLabel, monthLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
@@ -20,8 +20,11 @@ import { WorkFileLinks } from "./work-file-fields";
 import { WorkTypeDialog, type NewWork } from "./work-type-dialog";
 import { WorkText } from "./work-text";
 
-const dueLabel = (work: ClubAssignmentView) => work.dueAt !== undefined ? notificationClock.format(work.dueAt)
-  : work.dueOn ? dateLabel(work.dueOn, true) : undefined;
+function dueLabel(work: ClubAssignmentView) {
+  const deadline = assignmentDeadline(work);
+  if (work.dueOn && work.dueAt === undefined) return dateLabel(work.dueOn, true);
+  return deadline === undefined ? undefined : notificationClock.format(deadline);
+}
 const statusLabels: Record<AssignmentStatus, string> = {
   missing: "Quá hạn · Chưa nộp", notSubmitted: "Chưa nộp", submitted: "Đã nộp", late: "Nộp muộn",
   graded: "Đã chấm nháp", returned: "Đã trả bài", revision: "Cần nộp lại", resubmitted: "Đã nộp lại",
@@ -137,11 +140,12 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   const activitySubmission = work.submissions?.find(row => row.memberId === activityMember);
   const submittedAt = work.submitted?.submittedAt;
   const due = assignmentDeadline(work);
-  const close = assignmentClosingTime(work);
   const dueText = dueLabel(work);
   const closed = work.closed || form?.closed === true;
   const late = work.submitted?.late ?? (submittedAt !== undefined && due !== undefined && submittedAt >= due);
-  const nextChange = work.closed ? undefined : work.pastDue ? close : due ?? close;
+  const nextChange = work.closed || work.pastDue ? undefined : due;
+  const retryLimit = work.ownResubmissionLimit ?? work.resubmissionLimit ??
+    (work.allowResubmit || work.activityRule?.resubmit.length ? "unlimited" : 0);
   useEffect(() => {
     if (nextChange === undefined) return;
     const delay = nextChange - Date.now();
@@ -162,7 +166,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           {assignedToMe ? statusLabels[work.submitted?.status ?? missingStatus(work)] : canGrade ? "Được phân công chấm" : ""}
         </Badge>
         {submittedAt !== undefined && <time dateTime={new Date(submittedAt).toISOString()}>
-          {late && grade ? "Nộp muộn " : "Nộp "}{notificationClock.format(submittedAt)}
+          {late && work.submitted?.status !== "late" ? "Nộp muộn " : "Nộp "}{notificationClock.format(submittedAt)}
         </time>}
       </div>}
     </div>
@@ -172,9 +176,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         <div className="assignment-dates">
           {work.opensAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Giao bài {notificationClock.format(work.opensAt)}</span>}
           {dueText && <span><CalendarDays size={15} aria-hidden="true" /> Hạn nộp {dueText}</span>}
-          {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
-          <span>{work.activityRule ? canGrade ? "Nộp lại theo danh sách" : work.activityRule.resubmit.length ? "Được nộp lại" : "1 lượt nộp"
-            : work.allowResubmit ? "Cho nộp lại" : "1 lượt nộp"}</span>
+          <span>{retryLimit === "unlimited" ? "Nộp lại không giới hạn" : retryLimit > 0 ? `Nộp lại tối đa ${retryLimit} lần` : "1 lượt nộp"}</span>
           {!!work.graders?.length && <span className="assignment-graders">Người chấm {work.graders.map((id, index) =>
             <Fragment key={id}>{index > 0 && ", "}<MemberName memberId={id} /></Fragment>)}</span>}
         </div>

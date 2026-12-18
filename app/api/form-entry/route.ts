@@ -112,7 +112,7 @@ export async function POST(request: Request) {
       if (action === "start") startFormAttempt(current, record, viewer, responseId, now);
       else if (action === "save") {
         if (!session) throw new AuthError("Lượt làm bài đã đóng.", 409);
-        write = saveFormProgress(current, record, viewer, session, answers, hash!, now, data.progressId);
+        write = saveFormProgress(record, viewer, session, answers, hash!, now, data.progressId);
       } else {
         write = submitClubForm(current, viewer, { ...data, id: record.id, version: record.version ?? 0, answers },
           now, hash, { edit: action === "edit" });

@@ -56,9 +56,11 @@ function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date
   if (shift.cancelled || isDutyDateBlocked(club, shift.date) || !isUpcomingShift(shift, now)) return "Kíp trực đã hủy hoặc đã bắt đầu.";
   const week = weekId(shift.date);
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
+  const override = club.dutySignupOverrides?.[week];
+  if (override === "closed") return "BĐH đã đóng đăng ký kíp trực của tuần này.";
   if (!isDutySignupDraft(club, schedule, shift)) return "Kíp này đã đóng đăng ký.";
   if (shift.staffing?.mode === "auto") return "Kíp này do hệ thống xếp lịch.";
-  if (shift.staffing?.mode === "signup") return;
+  if (override === "open" || shift.staffing?.mode === "signup") return;
   const at = now.getTime();
   if (!dutySignupWindowOpen(week, at)) return at < dutySignupOpensAt(week) ? "Tuần này chưa mở đăng ký kíp trực."
     : "Đã hết hạn đăng ký kíp trực của tuần này.";
@@ -68,8 +70,8 @@ export function canRegisterForDuty(club: Club, schedule: Schedule, shift: Shift,
   return isDutySignupDraft(club, schedule, shift) && !dutySignupError(club, schedule, shift, now);
 }
 
-export function canSwapDutyAssignment(schedule: Schedule, shift: Shift, assignment: Assignment, now = new Date()) {
-  return !shift.cancelled && isShiftPublished(schedule, shift) && isUpcomingShift(shift, now) &&
+export function canSwapDutyAssignment(shift: Shift, assignment: Assignment, now = new Date()) {
+  return !shift.cancelled && isUpcomingShift(shift, now) &&
     assignment.result === "unverified" && !assignment.late && !assignment.recap && assignment.firstEvidenceSubmittedAt === undefined;
 }
 
@@ -128,7 +130,7 @@ function currentSwapEntry(club: Club, shiftId: string, memberId: string, now: Da
   const entry = dutyEntry(club, shiftId);
   const assignment = entry?.shift.assignments.find(a => a.memberId === memberId);
   const member = club.members.find(m => m.id === memberId && m.active && isRosterMember(m));
-  if (!entry || !assignment || !member || !canSwapDutyAssignment(entry.schedule, entry.shift, assignment, now)) return;
+  if (!entry || !assignment || !member || isDutyDateBlocked(club, entry.shift.date) || !canSwapDutyAssignment(entry.shift, assignment, now)) return;
   return { ...entry, assignment, member };
 }
 
@@ -154,10 +156,10 @@ export function dutySwapCandidates(club: Club, memberId: string, fromShiftId: st
   }
   for (const schedule of club.schedules) {
     for (const shift of schedule.shifts) {
-      if (shift.id === fromShiftId) continue;
+      if (shift.id === fromShiftId || isDutyDateBlocked(club, shift.date)) continue;
       for (const assignment of shift.assignments) {
         const candidate = candidates.get(assignment.memberId);
-        if (!candidate || !canSwapDutyAssignment(schedule, shift, assignment, now) ||
+        if (!candidate || !canSwapDutyAssignment(shift, assignment, now) ||
             swapPlacementError(club, from, candidate.member, shift)) continue;
         const { id, date, period, slot, startTime, endTime } = shift;
         candidate.choice.shifts.push({ id, date, period, slot, startTime, endTime });
@@ -207,7 +209,7 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
     "Chọn người nhận và kíp trực hợp lệ.");
     const from = currentSwapEntry(club, fromShiftId, actor.id, now);
     const to = toShiftId ? currentSwapEntry(club, toShiftId, toMemberId, now) : undefined;
-    requireDuty(from && (!toShiftId || to), "Chỉ đổi hoặc nhờ trực thay với kíp đã công bố và chưa bắt đầu.");
+    requireDuty(from && (!toShiftId || to), "Chỉ đổi hoặc nhờ trực thay với kíp chưa bắt đầu và đúng người phụ trách.");
     const requests = club.dutySwapRequests ?? [];
     const previous = requests.find(request => request.fromShiftId === fromShiftId && request.fromMemberId === actor.id && request.status === "pending");
     if (previous && previous.toShiftId === toShiftId && previous.toMemberId === toMemberId) return true;
@@ -239,8 +241,8 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
     const to = request.toShiftId ? currentSwapEntry(club, request.toShiftId, request.toMemberId, now) : undefined;
     requireDuty(from && (!request.toShiftId || to), "Chỉ đồng ý khi các kíp chưa bắt đầu và lịch vẫn đúng người phụ trách.");
     validateSwapPlacement(club, from, actor.id, to?.shift);
-    replaceDutyAssignment(from.shift, from.assignment, actor.id);
-    if (to) replaceDutyAssignment(to.shift, to.assignment, from.member.id);
+    replaceDutyAssignment(from, actor.id);
+    if (to) replaceDutyAssignment(to, from.member.id);
     note(to ? `Đổi kíp trực của ${from.member.name} và ${actor.name}`
       : `${actor.name} nhận trực thay kíp ${from.shift.id} của ${from.member.name}`);
   }
@@ -269,8 +271,9 @@ function validateSwapPlacement(club: Club, from: { shift: Shift; member: Member 
     "Thành viên không rảnh trong giờ của kíp này.");
 }
 
-function replaceDutyAssignment(shift: Shift, assignment: Assignment, memberId: string) {
+function replaceDutyAssignment({ shift, schedule, assignment }: { shift: Shift; schedule: Schedule; assignment: Assignment }, memberId: string) {
   shift.assignments = shift.assignments.map(a => a === assignment
-    ? { memberId, originalId: a.originalId ?? a.memberId, result: "unverified", manual: true }
+    ? { memberId, originalId: a.originalId ?? a.memberId, result: "unverified", manual: true,
+      ...(!isShiftPublished(schedule, shift) ? { selfRegistered: true } : {}) }
     : a);
 }

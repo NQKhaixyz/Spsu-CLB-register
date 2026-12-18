@@ -12,6 +12,7 @@ import {
   attendanceScorePoints,
   attendanceScoreCapAdjustment,
   attendanceScoreRange,
+  fullMeetingAttendanceLabel,
   eventForActivity,
   eventLatePenalty,
   eventLateRounds,
@@ -359,6 +360,7 @@ function addMonthlyReport({ book, club, asOf, sharingIndex, exchangePoints, acti
       const dated = datedExchanges.get(member.id);
       addReason(member.id, attendanceScoreLabel, roundSharingScore(score.creditPoints - (dated?.creditsEarned ?? 0)), "Đổi hạt dẻ lấy điểm");
       addReason(member.id, attendanceScoreLabel, roundSharingScore((dated?.pointsSpent ?? 0) - monthlyPointsSpentOnCredits(club, member.id, month)), "Đổi điểm lấy hạt dẻ");
+      addReason(member.id, attendanceScoreLabel, score.monthlyMeetingBonus ?? 0, fullMeetingAttendanceLabel);
       addReason(member.id, attendanceScoreLabel, attendanceScoreCapAdjustment(score, month), `Giới hạn chuyên cần · ${attendanceScoreRange}`);
       addReason(member.id, monthlyAdjustmentLabel, score.monthlyAdjustment ?? 0, "Đối chiếu điểm tháng từ bảng Excel");
       const entries = reasonsByMember.get(member.id) ?? [];

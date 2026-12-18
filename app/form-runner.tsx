@@ -255,6 +255,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
   return <div className="form-runner">
     {publicPage && <><PanelHead title={view.title} />{view.description && <p className="assignment-text">
       <WorkText text={view.description} emphasis={view.descriptionEmphasis} /></p>}</>}
+    {view.assignmentDueAt !== undefined && <p className="hint">Hạn nộp bài tập {resultTime.format(view.assignmentDueAt)}</p>}
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>
@@ -270,13 +271,13 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {!session && !editing && <>
       {response && <div className="notice form-result-card" role="status">
         <strong>{settings.thankYou || "Đã nộp Form"}</strong>
-        <span>Lần nộp {attempts}</span>
+        <span>Lần nộp {attempts}{response.late && " · Nộp muộn"}</span>
         {view.official && <EntryResult result={view.official} maximum={view.maxPoints} />}
       </div>}
       {response?.feedback && <p>{response.feedback}</p>}
       {oldAnswers && results.length > 0 && <ul className="club-form-results">
         {results.map((result, index) => <li key={result.id ?? index}>
-          <span>Lần nộp {result.attempt ?? index + 1} · {resultTime.format(result.editedAt ?? result.submittedAt)}</span>
+          <span>Lần nộp {result.attempt ?? index + 1} · {resultTime.format(result.editedAt ?? result.submittedAt)}{result.late && " · Nộp muộn"}</span>
           <span><EntryResult result={result} maximum={view.maxPoints} />
             {result.id && <Button variant="secondary" onClick={() => void selectAttempt(result.id!)}>Xem bài</Button>}
             {canEdit && result.id && <Button variant="secondary" onClick={() => void selectAttempt(result.id!, true)}>Sửa</Button>}

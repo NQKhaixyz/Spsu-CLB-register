@@ -97,8 +97,8 @@ export function activityScoreColumns(
 }
 
 export function activityScoreColumnValue(
-  row: Pick<WeeklyScore, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinPoints" |
-    "assignmentActivityPoints" | "attendancePointsSpent" | "committeePoints"> | undefined,
+  row: Pick<ScoreboardRow, "activityPoints" | "criterionPoints" | "creditPoints" | "bulletinPoints" |
+    "assignmentActivityPoints" | "monthlyMeetingBonus" | "attendancePointsSpent" | "committeePoints"> | undefined,
   column: ActivityScoreColumn,
   month: string,
 ) {
