@@ -12,7 +12,6 @@ import { sharingScoreBook, type SharingScoreIndex } from "./sharing-scores";
 import { creditExchangePointEntries } from "./credit-exchange";
 import { academicWeekForClub, dutyAcademicWeek, profileAvailability, profileAvailabilityRows } from "./availability";
 import { displayedGameTitle } from "./game-titles";
-import { dutySignupOpensAt, isDutySignupDraft } from "./duty-scheduling";
 
 // Show current organization and role wording in the interface and reports,
 // while keeping logins, IDs, and stored history as recorded.
@@ -141,13 +140,12 @@ export function workspaceView(
     club.weeks = club.weeks.map(({ closingSnapshot, ...w }) => ({ ...w, entries: w.entries.filter((e) => e.memberId === me?.id) }));
     club.schedules = club.schedules.map(({ pendingDutyWeek, ...s }) => ({
       ...s,
-      shifts: s.shifts.filter(t => isShiftPublished(s, t) ||
-        (!!me?.active && isDutySignupDraft(club, s, t) && (t.staffing || now >= dutySignupOpensAt(weekId(t.date))))).map((t) => {
+      shifts: s.shifts.filter(t => me?.active || isShiftPublished(s, t)).map((t) => {
         const { cancellationSnapshot, ...safeShift } = t;
         return { ...safeShift, location: dutyLocationFor(club, t),
           assignments: t.assignments.map(a => a.memberId === me?.id ? a : {
             memberId: a.memberId, result: "unverified" as const,
-            ...(isDutySignupDraft(club, s, t) && a.selfRegistered ? { selfRegistered: true as const } : {}),
+            ...(!isShiftPublished(s, t) && a.selfRegistered ? { selfRegistered: true as const } : {}),
           }) };
       }),
     })).filter(s => s.shifts.length);

@@ -1,4 +1,4 @@
-import { canAssignDutyMember, dateLabel, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
+import { canAssignDutyMember, dateLabel, isDutyReportShift, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
 import { dutySignupClosed, dutySignupOpensAt, dutySignupWindowOpen, isDutySignupDraft } from "./duty-scheduling";
 import { dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
@@ -26,6 +26,18 @@ function requireDuty(condition: unknown, message: string): asserts condition {
 export function monthlyDutyCount(club: Pick<Club, "schedules">, memberId: string, month: string) {
   return (club.schedules.find(schedule => schedule.month === month)?.shifts ?? []).filter(shift =>
     !shift.cancelled && shift.assignments.some(a => a.memberId === memberId && a.result !== "cancelled")).length;
+}
+
+export function completedDutyCounts(club: Pick<Club, "schedules">, month: string) {
+  const counts = new Map<string, number>();
+  const schedule = club.schedules.find(item => item.month === month);
+  if (!schedule) return counts;
+  for (const shift of schedule.shifts) {
+    if (shift.cancelled || !isDutyReportShift(schedule, shift)) continue;
+    const completed = new Set(shift.assignments.filter(assignment => assignment.result === "completed").map(assignment => assignment.memberId));
+    for (const memberId of completed) counts.set(memberId, (counts.get(memberId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 export function dutyPlacementError(club: Pick<Club, "schedules">, memberId: string, target: Shift, excluding?: string) {

@@ -56,7 +56,9 @@ test("Publishing or withdrawing a selected duty week includes both months and pr
   assert.deepEqual(nov.shifts.map(shift => isShiftPublished(nov, shift)), [false, false]);
   assert.deepEqual(dec.shifts.map(shift => isShiftPublished(dec, shift)), [false, true]);
   const view = workspaceView(club, viewer, 1);
-  assert.deepEqual(view.club.schedules.flatMap(schedule => schedule.shifts.map(shift => shift.date)), ["2026-12-07"]);
+  const draftDates = view.club.schedules.flatMap(schedule => schedule.shifts
+    .filter(shift => !isShiftPublished(schedule, shift)).map(shift => shift.date));
+  assert.deepEqual(draftDates, ["2026-11-27", "2026-11-30", "2026-12-01"]);
   assert.equal(view.weeklyScores.find(score => score.memberId === member.id && score.week === scope.week)?.points, points);
   assert.equal(view.personalMonthlyScores?.[dec.month].points, points);
   assert.ok(reportMembers(club, nov.month).every(item => item.id !== member.id));

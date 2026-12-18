@@ -11,6 +11,13 @@ export const dutySlots = [
 export type DutySlot = (typeof dutySlots)[number]["slot"];
 type DutyTime = { date: string; period: "am" | "pm"; startTime?: string; endTime?: string };
 
+export function dutyEditTargets(data: Record<string, unknown>): Record<string, unknown>[] {
+  if (data.targets === undefined) return [data];
+  if (!Array.isArray(data.targets) || data.targets.length > 28 ||
+      data.targets.some(target => !target || typeof target !== "object" || Array.isArray(target))) return [];
+  return data.targets;
+}
+
 export function dutyShiftLabel(shift: Pick<DutyTime, "period"> & { slot?: DutySlot }) {
   return shift.slot ? `Kíp ${shift.slot}` : shift.period === "am" ? "Kíp sáng" : "Kíp chiều";
 }

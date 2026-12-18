@@ -343,7 +343,7 @@ test("Week and day location updates require BĐH, valid dates, and the current v
   assert.deepEqual(club.dutyLocations, { [week]: { days: { [date]: "Phòng 204" } } });
 });
 
-test("Members see resolved places on published shifts, with draft locations kept private", () => {
+test("Members see resolved places on both published and draft shifts", () => {
   const { club, admin, owner, identity } = fixture();
   const week = "2026-11-30";
   club.dutyLocations = { [week]: { default: "Phòng CLB 101", days: { "2026-12-02": "Địa điểm nháp" } } };
@@ -355,7 +355,7 @@ test("Members see resolved places on published shifts, with draft locations kept
   const member = workspaceView(club, identity(owner), 0).club;
   assert.equal(member.dutyLocations, undefined);
   assert.deepEqual(member.schedules[0].shifts.map(shift => shift.location), ["Phòng CLB 101", "Nhà CLB"]);
-  assert.equal(member.schedules.length, 1);
+  assert.equal(member.schedules[1].shifts[0].location, "Địa điểm nháp");
   const adminView = workspaceView(club, identity(admin), 0).club;
   assert.equal(adminView.schedules[0].shifts[1].location, "Nhà CLB");
   applyAction(club, identity(admin), "setDutyLocation", {

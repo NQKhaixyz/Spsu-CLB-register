@@ -4,7 +4,7 @@ import { applyAction, type Identity } from "../lib/actions";
 import { addDays, createClub, createDutyShiftSlots, shiftCapacity, weeklyScoreFor, type Club, type Shift } from "../lib/club";
 import { clearRequestedDutyDraft, dutyDraftResetPreview, resetDutyDraft } from "../lib/duty-draft-clearance";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
-import { monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
+import { completedDutyCounts, monthlyDutyCount, settleDutySwapRequests } from "../lib/duty-registration";
 import { dutyAutofillAt, dutyRegistrationWeek, dutySignupOpensAt, dutyStaffingOptions, openDutySignupWeeks, prepareDutySignupWeek, settleDutySchedule } from "../lib/duty-scheduling";
 import { settleMissedDutySubmissions } from "../lib/duty-submissions";
 import { workspaceNotificationsFor } from "../lib/workspace-notifications";
@@ -63,7 +63,53 @@ test("A member reserves one numbered seat before publication and the whole week 
   assert.deepEqual(monday[1].assignments, []);
   applyAction(club, owner, "withdrawDutyWeek", { week });
   assert.throws(() => claim(alfa, monday[1]), /đã công bố/);
-  assert.equal(workspaceView(club, alfa, 2).club.schedules[0].shifts.some(shift => shift.id === monday[1].id), false);
+  assert.ok(shiftAt(workspaceView(club, alfa, 2).club, monday[1].id).draft);
+});
+
+test("Assigned members are visible in the draft before registration opens, with private evidence still hidden", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma] } = fixture();
+  const future = "2027-01-04";
+  prepareDutySignupWeek(club, future);
+  const target = shiftAt(club, future + "-ca1");
+  target.assignments = [
+    { memberId: alfa.memberId, result: "unverified", manual: true, note: "Ghi chú của BĐH" },
+    { memberId: beta.memberId, result: "unverified", selfRegistered: true,
+      recap: { text: "Recap riêng", updatedAt: future } },
+  ];
+  for (const viewer of [alfa, gamma]) {
+    const view = workspaceView(club, viewer, 1).club;
+    const shift = shiftAt(view, target.id);
+    assert.ok(shift.draft);
+    assert.deepEqual(shift.assignments.map(assignment => assignment.memberId), [alfa.memberId, beta.memberId]);
+    assert.equal(shift.assignments[1].selfRegistered, true);
+    assert.equal(shift.assignments[1].recap, undefined);
+    assert.equal(openDutySignupWeeks(view, Date.now()).includes(future), false);
+  }
+  assert.equal(shiftAt(workspaceView(club, gamma, 1).club, target.id).assignments[0].note, undefined);
+  const guest = workspaceView(club, { userId: "unregistered", displayName: "Guest", email: "" }, 1);
+  assert.equal(guest.club.schedules.length, 0);
+});
+
+test("Completed counts include only verified duties from the selected month", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta] } = fixture();
+  prepareDutySignupWeek(club, week);
+  const first = shiftAt(club, week + "-ca1");
+  const second = shiftAt(club, week + "-ca2");
+  const third = shiftAt(club, week + "-ca3");
+  applyAction(club, owner, "publish", { week });
+  first.assignments = [{ memberId: alfa.memberId, result: "completed" }, { memberId: beta.memberId, result: "unverified" }];
+  second.assignments = [{ memberId: alfa.memberId, result: "completed" }, { memberId: beta.memberId, result: "unexcused" }];
+  third.assignments = [{ memberId: beta.memberId, result: "completed" }];
+  third.cancelled = true;
+  prepareDutySignupWeek(club, "2026-12-21");
+  shiftAt(club, "2026-12-21-ca1").assignments = [{ memberId: beta.memberId, result: "completed" }];
+  prepareDutySignupWeek(club, "2027-01-04");
+  shiftAt(club, "2027-01-04-ca1").assignments = [{ memberId: beta.memberId, result: "completed" }];
+  applyAction(club, owner, "publish", { week: "2027-01-04" });
+  assert.deepEqual([...completedDutyCounts(club, "2026-12")], [[alfa.memberId, 2]]);
+  assert.deepEqual([...completedDutyCounts(club, "2027-01")], [[beta.memberId, 1]]);
 });
 
 test("BĐH can open a future kíp for multiple signups ahead of its week without opening neighboring kíp", t => {
@@ -479,6 +525,66 @@ test("BĐH can edit one slot's hours while keeping the assignments and their evi
   assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T08:30:00+07:00")), true);
   assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T09:44:59.999+07:00")), true);
   assert.equal(dutyRecapOpen(shift, new Date("2026-12-15T09:45:00+07:00")), false);
+});
+
+test("Shared day hours and resets only affect the chosen dates, including when one date has a stale edit", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club } = fixture();
+  prepareDutySignupWeek(club, week);
+  const other = addDays(week, 2);
+  const dates = [week, addDays(week, 1)];
+  const targets = dates.map(date => ({ date, expectedTimes: null }));
+  const times = { amStart: "08:30", amEnd: "11:30", pmStart: "14:00", pmEnd: "17:30" };
+  const startHours = () => [...dates, other].map(date => shiftAt(club, date + "-ca1").startTime);
+  applyAction(club, owner, "setDutyDayTimes", { ...targets[1], times });
+  assert.throws(() => applyAction(club, owner, "setDutyDayTimes", {
+    targets, times: { ...times, amStart: "09:00" },
+  }), /vừa thay đổi/);
+  assert.deepEqual(startHours(), ["08:00", "08:30", "08:00"]);
+  const revised = [targets[0], { ...targets[1], expectedTimes: times }];
+  applyAction(club, owner, "setDutyDayTimes", { targets: revised, times });
+  assert.deepEqual(startHours(), ["08:30", "08:30", "08:00"]);
+  applyAction(club, owner, "setDutyDayTimes", {
+    targets: dates.map(date => ({ date, expectedTimes: times })), times: null,
+  });
+  assert.deepEqual(startHours(), ["08:00", "08:00", "08:00"]);
+});
+
+test("Batch slot hours move a shared boundary and reject a conflict without applying either edit", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club } = fixture();
+  prepareDutySignupWeek(club, week);
+  const first = shiftAt(club, week + "-ca1");
+  const second = shiftAt(club, week + "-ca2");
+  const target = (shift: Shift, startTime: string, endTime: string) => ({
+    month: "2026-12", shiftId: shift.id, expectedStartTime: shift.startTime, expectedEndTime: shift.endTime, times: { startTime, endTime },
+  });
+  const save = (...targets: ReturnType<typeof target>[]) => applyAction(club, owner, "setDutySlotTimes", { targets });
+  assert.throws(() => save(target(first, "08:00", "10:00"), target(second, "09:55", "11:30")), /trùng/);
+  assert.deepEqual([first.endTime, second.startTime], ["09:45", "09:45"]);
+  save(target(first, "08:00", "10:00"), target(second, "10:00", "11:30"));
+  assert.deepEqual([first.endTime, second.startTime], ["10:00", "10:00"]);
+});
+
+test("A batch staffing edit keeps reservations and rejects the whole batch if one kíp is already fuller", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta], claim } = fixture();
+  const date = addDays(week, 1);
+  const settings = { date, slot: 2, capacity: 2, mode: "signup", expectedStaffing: null };
+  applyAction(club, owner, "setDutyStaffing", settings);
+  const first = shiftAt(club, week + "-ca1");
+  const second = shiftAt(club, date + "-ca2");
+  claim(alfa, second);
+  claim(beta, second);
+  const targets = [
+    { date: week, slot: 1, expectedStaffing: null },
+    { date, slot: 2, expectedStaffing: second.staffing },
+  ];
+  assert.throws(() => applyAction(club, owner, "setDutyStaffing", { targets, capacity: 1, mode: "signup" }), /đã có 2 người/);
+  assert.equal(first.staffing, undefined);
+  applyAction(club, owner, "setDutyStaffing", { targets, capacity: 3, mode: "signup" });
+  assert.deepEqual([shiftCapacity(first), shiftCapacity(second), shiftCapacity(shiftAt(club, date + "-ca3"))], [3, 3, 1]);
+  assert.deepEqual(second.assignments.map(assignment => assignment.memberId), [alfa.memberId, beta.memberId]);
 });
 
 test("The week 16 cleanup archives preassignments once and keeps self-bookings, evidence and other weeks", t => {

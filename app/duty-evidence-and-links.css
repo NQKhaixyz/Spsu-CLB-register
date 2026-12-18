@@ -209,6 +209,33 @@ html:has(.duty-photo-view[open]) { overflow: hidden; }
 .duty-time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; }
 .duty-time-fields .field input { width: 100%; min-width: 0; }
 .duty-time-controls { display: flex; flex-wrap: wrap; gap: 7px; }
+.duty-settings-stack { display: grid; gap: 12px; min-width: 0; }
+.duty-setting-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.duty-setting-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-warm);
+  font-size: .875rem;
+  cursor: pointer;
+}
+.duty-setting-choice[data-selected] {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+  background: color-mix(in srgb, var(--green) 8%, var(--surface-warm));
+}
+.duty-setting-choice input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.duty-setting-choice:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
+.duty-time-fieldset:disabled .duty-setting-choice { cursor: default; }
 .duty-time-settings p:is(.form-error, .duty-time-deadline) { margin-block-start: 7px; }
 .duty-time-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .duty-staffing-fields select { width: 100%; min-width: 0; }

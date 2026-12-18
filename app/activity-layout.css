@@ -271,13 +271,11 @@
 .duty-location-form .field { margin: 0; flex: 1 1 15rem; min-width: 0; }
 .duty-location-form .btn { min-height: 44px; }
 .duty-location-inheritance { flex-basis: 100%; color: var(--muted); font-size: .8125rem; }
-.duty-heading-title,
-.duty-settings-buttons {
+.duty-heading-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
-.duty-heading-title { gap: 10px; }
 .duty-setting-icon.btn {
   justify-content: center;
   width: 44px;

@@ -8,7 +8,7 @@ import type { ActivityNoticeDraft, ActivityNoticeTarget, ActivityUpdate, DutyHou
 import { captureScoreItems, scoreItemNotices } from "./score-notice-details";
 import { roundSharingScore } from "./sharing-scores";
 import { appendActivityNotices } from "./workspace-notifications";
-import { dutyShiftLabel } from "./duty-slots";
+import { dutyEditTargets, dutyShiftLabel } from "./duty-slots";
 
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
@@ -136,10 +136,18 @@ function dutyScope(action: string, data: Record<string, unknown>, now: number) {
       : weekId(shift.date) === week ||
         (action === "setDutyWeekLocation" && weekId(shift.date) > week && shift.date >= currentDay);
   }
-  if (action === "setDutyDayLocation" || action === "setDutyDayTimes") {
+  if (action === "setDutyDayTimes") {
+    const dates = new Set(dutyEditTargets(data).map(target => target.date));
+    const currentDay = today(new Date(now));
+    return (_schedule: Schedule, shift: Shift) => shift.date >= currentDay && dates.has(shift.date);
+  }
+  if (action === "setDutyDayLocation") {
     const date = typeof data.date === "string" ? data.date.trim() : "";
-    const pending = action !== "setDutyDayTimes" || date >= today(new Date(now));
-    return (_schedule: Schedule, shift: Shift) => pending && shift.date === date;
+    return (_schedule: Schedule, shift: Shift) => shift.date === date;
+  }
+  if (action === "setDutySlotTimes") {
+    const targets = dutyEditTargets(data);
+    return (schedule: Schedule, shift: Shift) => targets.some(target => schedule.month === target.month && shift.id === target.shiftId);
   }
   return (schedule: Schedule, shift: Shift) => schedule.month === data.month && shift.id === data.shiftId;
 }
