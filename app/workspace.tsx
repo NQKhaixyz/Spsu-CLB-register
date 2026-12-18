@@ -40,12 +40,13 @@ import DutySignup, { type DutySignupFocus } from "./duty-signup";
 import { dutyDraftResetPreview } from "../lib/duty-draft-clearance";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
-import DutySwapRequests, { dutySwapShiftLabel } from "./duty-swap-requests";
-import { canRegisterForDuty, canSwapDutyAssignment, completedDutyCounts, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
+import DutySwapRequests, { DutySwapForm, dutySwapShiftLabel } from "./duty-swap-requests";
+import { canRegisterForDuty, completedDutyCounts, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
+import { dutyCheckInGraceMinutes } from "../lib/duty-evidence";
 import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, dutySignupUntilPublished, dutySignupWindowOpen, dutyStaffingOptions, openDutySignupWeeks } from "../lib/duty-scheduling";
 import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel } from "../lib/duty-slots";
 import DutyLocationSettings from "./duty-location-settings";
-import DutyTimeSettings, { DutySlotTimeSettings, DutyStaffingSettings } from "./duty-time-settings";
+import DutyTimeSettings, { DutyCancellationSettings, DutyCheckInSettings, DutySlotTimeSettings, DutyStaffingSettings } from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
@@ -295,7 +296,7 @@ export default function Workspace() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
   const [dutySignup, setDutySignup] = useState<{ initialChoice?: DutySignupFocus }>();
-  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing">();
+  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel">();
   const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -1869,32 +1870,10 @@ export default function Workspace() {
     );
   }
   function requestDutySwap(from: Shift) {
-    const now = new Date();
-    const candidates = club.schedules.flatMap(schedule => schedule.shifts.flatMap(shift =>
-      shift.id === from.id ? [] : shift.assignments.filter(assignment => {
-        const member = findMember(assignment.memberId);
-        return member?.id !== me!.id && !!member?.active && canSwapDutyAssignment(schedule, shift, assignment, now) &&
-          canAssignDutyMember(member, from.date) && canAssignDutyMember(me!, shift.date) &&
-          !dutyPlacementError(club, me!.id, shift, from.id) && !dutyPlacementError(club, member.id, from, shift.id);
-      }).map(assignment => ({ shift, memberId: assignment.memberId })))).sort((a, b) =>
-      a.shift.date.localeCompare(b.shift.date) || a.shift.id.localeCompare(b.shift.id));
-    setModal({ title: "Yêu cầu đổi kíp", description: dutySwapShiftLabel(from), content: candidates.length ?
-      <form onSubmit={event => {
-        const form = getForm(event);
-        const [toShiftId, toMemberId] = String(form.target ?? "").split("|");
-        void act("requestDutySwap", { fromShiftId: from.id, toShiftId, toMemberId }, "Đã gửi yêu cầu đổi kíp");
-      }}>
-        <Field label="Kíp bạn muốn nhận">
-          <select name="target" required defaultValue="">
-            <option value="" disabled>Chọn kíp và người trực</option>
-            {candidates.map(({ shift, memberId }) => <option key={`${shift.id}|${memberId}`} value={`${shift.id}|${memberId}`}>
-              {dutySwapShiftLabel(shift)} · {findMember(memberId)?.name}
-            </option>)}
-          </select>
-        </Field>
-        <p className="hint">Lịch của hai bạn sẽ tự đổi khi người kia đồng ý.</p>
-        <FormFooter label="Gửi yêu cầu" onCancel={closeModal} busy={busy} />
-      </form> : <p className="dialog-copy">Chưa có kíp đã công bố phù hợp để đổi.</p> });
+    setModal({ title: "Yêu cầu đổi kíp", description: dutySwapShiftLabel(from),
+      content: <DutySwapForm key={from.id} shiftId={from.id} onCancel={closeModal}
+        onSend={(toMemberId, toShiftId, onError) => act("requestDutySwap", { fromShiftId: from.id, toShiftId, toMemberId },
+          toShiftId ? "Đã gửi yêu cầu đổi kíp" : "Đã gửi yêu cầu trực thay", true, onError)} /> });
   }
 
   function duties() {
@@ -1931,6 +1910,8 @@ export default function Workspace() {
       dutyWeek,
       ...Array.from({ length: 25 }, (_, i) => addDays(thisDutyWeek, (i - 12) * 7)),
       ...Object.keys(club.dutyLocations ?? {}),
+      ...(club.dutyCancellations?.weeks ?? []),
+      ...(club.dutyCancellations?.dates ?? []).map(weekId),
       ...club.schedules.flatMap(s => [
         ...s.shifts.map(shift => weekId(shift.date)),
         ...(s.pendingDutyWeek ? [s.pendingDutyWeek] : []),
@@ -1943,8 +1924,9 @@ export default function Workspace() {
     const visibleShifts = entries.map(({ shift }) => shift);
     const draftEntries = entries.filter(({ schedule, shift }) => !isShiftPublished(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
+    const cancelledWeek = !!club.dutyCancellations?.weeks.includes(dutyWeek);
     const customSignup = entries.some(({ schedule, shift }) => shift.staffing?.mode === "signup" && canRegisterForDuty(club, schedule, shift, now));
-    const registrationMessage = published ? (publishedCount > 0
+    const registrationMessage = cancelledWeek ? "Lịch trực tuần này đã hủy." : published ? (publishedCount > 0
       ? "Thành viên có thể đổi kíp đã công bố khi cả hai kíp chưa bắt đầu."
       : "Đã đóng đăng ký kíp trực. Thành viên có thể xem bản nháp.")
       : customSignup ? "Kíp mở riêng nhận đăng ký đến khi bắt đầu hoặc BĐH công bố lịch."
@@ -1959,7 +1941,7 @@ export default function Workspace() {
     const weekTimes = club.dutyTimes?.[dutyWeek];
     const effectiveWeekTimes = dutyWeekTimesFor(club, dutyWeek);
     const inheritedTimes = effectiveWeekTimes?.week !== dutyWeek ? effectiveWeekTimes : undefined;
-    const canPublish = canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift));
+    const canPublish = !cancelledWeek && (canEditDutyResults || !draftEntries.some(({ schedule, shift }) => dutyPublicationChangesScore(schedule, shift)));
     const dutyMonths = [...new Set([dutyWeek.slice(0, 7), dutyWeekEnd.slice(0, 7)])];
     const missingSlots = dutyMonths.some(month =>
       !weeklySchedules.some(schedule => schedule.month === month) &&
@@ -1980,9 +1962,11 @@ export default function Workspace() {
     const distribution = isAdmin && <DutyDistribution key={dutyWeek} club={club} members={dutyMembers} week={dutyWeek} />;
     const settingsTabs = [
       { id: "time", label: "Giờ trực", available: true },
-      { id: "slotTimes", label: "Giờ từng kíp", available: registrationWeek || visibleShifts.some(shift => shift.slot) },
+      { id: "slotTimes", label: "Giờ từng kíp", available: registrationWeek || visibleShifts.length > 0 },
       { id: "staffing", label: "Số người theo kíp", available: registrationWeek },
       { id: "location", label: "Địa điểm", available: true },
+      { id: "checkIn", label: "Minh chứng", available: true },
+      { id: "cancel", label: "Hủy lịch", available: true },
     ] as const;
     return (
       <>
@@ -2030,9 +2014,9 @@ export default function Workspace() {
                   ? `BĐH có thể chỉnh kết quả trực đến hết ${dateLabel(scoreChangeThrough(dutyWeekEnd), true)} theo giờ Việt Nam`
                   : "Đã hết hạn chỉnh kết quả trực của tuần này"}
               </p>}
-              {registrationWeek && <div className="activity-meta">
+              {(registrationWeek || cancelledWeek) && <div className="activity-meta">
                 <p className="activity-action-hint">{registrationMessage}</p>
-                {!isAdmin && !published && !canBookThisWeek && !signupWindow && at >= closesAt && entries.length > 0 &&
+                {!isAdmin && !cancelledWeek && !published && !canBookThisWeek && !signupWindow && at >= closesAt && entries.length > 0 &&
                   <LinkButton onClick={() => openDutySignup(dutyWeek)}>Xem kíp {numberedWeek(dutyWeek)}</LinkButton>}
               </div>}
               {registrationWeek && !isAdmin && <p className="activity-action-hint">
@@ -2128,9 +2112,14 @@ export default function Workspace() {
           {dutySettings === "time" && <DutyTimeSettings key={dutyWeek} week={dutyWeek} value={weekTimes} inherited={inheritedTimes}
             shifts={visibleShifts} fallback={activeDataset?.settings} busy={busy} editable={canEditDutyResults}
             onSaveWeek={(times, expectedTimes, onError) => act("setDutyWeekTimes",
-              { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)}
-            onSaveDays={(targets, times, onError) => act("setDutyDayTimes",
-              { targets, times }, `Đã lưu giờ trực cho ${targets.length} ngày`, false, onError)} />}
+              { week: dutyWeek, times, expectedTimes }, "Đã lưu giờ trực của tuần", false, onError)} />}
+          {dutySettings === "checkIn" && <DutyCheckInSettings key={club.dutyCheckInGraceMinutes ?? dutyCheckInGraceMinutes}
+            minutes={club.dutyCheckInGraceMinutes ?? dutyCheckInGraceMinutes} busy={busy}
+            onSave={(minutes, expectedMinutes, onError) => act("setDutyCheckInGrace",
+              { minutes, expectedMinutes }, "Đã lưu mốc đi muộn", false, onError)} />}
+          {dutySettings === "cancel" && <DutyCancellationSettings key={dutyWeek} week={dutyWeek} cancellations={club.dutyCancellations}
+            busy={busy} onSave={(scope, date, cancelled, onError) => act("setDutyPeriodCancellation",
+              { scope, date, cancelled }, cancelled ? "Đã hủy lịch trực" : "Đã khôi phục lịch trực", false, onError)} />}
           {dutySettings === "slotTimes" && <DutySlotTimeSettings key={`${dutyWeek}:${dutyTimeFocus ?? ""}`} shifts={visibleShifts}
             focusShiftId={dutyTimeFocus} busy={busy} editable={canEditDutyResults}
             onSave={(changes, onError) => act("setDutySlotTimes", { targets: changes.map(({ shift, times }) => ({
@@ -2146,7 +2135,7 @@ export default function Workspace() {
         {!isAdmin && <>
           <DutySwapRequests club={club} memberId={me!.id} week={dutyWeek} busy={busy}
             onDecide={(id, decision) => act("resolveDutySwap", { id, decision },
-              decision === "accepted" ? "Đã đổi lịch của hai bạn" : decision === "declined" ? "Đã từ chối yêu cầu" : "Đã rút yêu cầu", false)} />
+              decision === "accepted" ? "Đã cập nhật phân công kíp trực" : decision === "declined" ? "Đã từ chối yêu cầu" : "Đã rút yêu cầu", false)} />
           {publishedCount > 0 && <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
             focusShift={dutyFocus} saveRecap={saveDutyRecap} onSwap={requestDutySwap} />}
         </>}
@@ -2186,6 +2175,7 @@ export default function Workspace() {
                 <div className="calendar-grid">
                   {Array.from({ length: 7 }, (_, i) => addDays(dutyWeek, i)).map((date) => {
                     const shifts = entries.filter(({ shift }) => shift.date === date).sort((a, b) => (a.shift.slot ?? 0) - (b.shift.slot ?? 0));
+                    const cancelledDate = cancelledWeek || club.dutyCancellations?.dates.includes(date);
                     return (
                       <div
                         key={date}
@@ -2193,7 +2183,7 @@ export default function Workspace() {
                       >
                         <span className="calendar-number">
                           {dateLabel(date)}
-                          {date === today() ? <small>Hôm nay</small> : null}
+                          {cancelledDate ? <small>Đã hủy</small> : date === today() ? <small>Hôm nay</small> : null}
                         </span>
                         {shifts.map(({ schedule, shift }) => {
                           const location = dutyLocationFor(club, shift);
@@ -2221,7 +2211,7 @@ export default function Workspace() {
                                 className: showAddMember ? "duty-shift-dialog" : undefined,
                                 content: (<>
                                   <div className="shift-detail">
-                                    {isAdmin && shift.slot && !shift.cancelled && canEditDutyResults &&
+                                    {isAdmin && !shift.cancelled && canEditDutyResults &&
                                       <Button variant="secondary" onClick={() => {
                                         closeModal();
                                         setDutyTimeFocus(shift.id);
@@ -2480,7 +2470,7 @@ export default function Workspace() {
                                         Thêm người
                                       </Button>
                                     )}
-                                    {isAdmin ? (
+                                    {isAdmin && !cancelledDate ? (
                                       <Button
                                         variant={
                                           shift.cancelled
@@ -2579,8 +2569,8 @@ export default function Workspace() {
         ) : (
           <div className="duty-layout">
             <section className="panel">
-              <Empty title="Chưa có lịch trực tuần này" icon={CalendarDays}>
-                {isAdmin ? "Bấm Xếp lịch nháp để phân công kíp trống" : "BĐH sẽ công bố lịch trực sau khi kiểm tra bản nháp"}
+              <Empty title={cancelledWeek ? "Tuần này đã hủy lịch trực" : "Chưa có lịch trực tuần này"} icon={CalendarDays}>
+                {!cancelledWeek && (isAdmin ? "Bấm Xếp lịch nháp để phân công kíp trống" : "BĐH sẽ công bố lịch trực sau khi kiểm tra bản nháp")}
               </Empty>
             </section>
             {distribution}

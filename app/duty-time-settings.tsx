@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { addDays, dateLabel, shiftCapacity, today, type DutyStaffing, type Shift } from "../lib/club";
+import { addDays, dateLabel, shiftCapacity, today, type Club, type DutyStaffing, type Shift } from "../lib/club";
 import { dutyRegistrationStart, dutyShiftLabel, dutySlots } from "../lib/duty-slots";
 import { dutySplitTimes, parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
@@ -11,7 +11,6 @@ type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onEr
 type SaveStaffing = (shifts: readonly Shift[], staffing: DutyStaffing, onError: (message: string) => void) => Promise<boolean>;
 type SlotTimeChange = { shift: Shift; times: DutySlotTimes };
 type SaveSlotTimes = (changes: SlotTimeChange[], onError: (message: string) => void) => Promise<boolean>;
-type DayTimeTarget = { date: string; expectedTimes: DutyTimes | null };
 const fields = [
   { key: "amStart", label: "Bắt đầu kíp sáng" },
   { key: "amEnd", label: "Kết thúc kíp sáng" },
@@ -118,8 +117,8 @@ function SlotTimesForm({ shifts, disabled, onSave }: { shifts: readonly Shift[];
 export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onSave }: {
   shifts: readonly Shift[]; focusShiftId?: string; busy: boolean; editable: boolean; onSave: SaveSlotTimes;
 }) {
-  const options = shifts.filter(shift => shift.slot && !shift.cancelled)
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.slot ?? 0) - (b.slot ?? 0));
+  const options = shifts.filter(shift => !shift.cancelled)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.slot ?? 0) - (b.slot ?? 0) || a.period.localeCompare(b.period));
   if (!options.length) return <p role="status">Tuần này chưa có kíp trực để chỉnh giờ</p>;
   const disabled = busy || !editable;
   return <div className="duty-location-settings duty-time-settings">
@@ -250,17 +249,11 @@ function TimesForm({ initial, label, button, reset, disabled, numbered, onSave }
   </form>;
 }
 
-export default function DutyTimeSettings({ week, value, inherited, shifts, fallback, busy, editable, onSaveWeek, onSaveDays }: {
+export default function DutyTimeSettings({ week, value, inherited, shifts, fallback, busy, editable, onSaveWeek }: {
   week: string; value?: DutyWeekTimes; shifts: readonly Shift[]; fallback?: DutyTimes; busy: boolean; editable: boolean;
   inherited?: { week: string; times: DutyTimes };
   onSaveWeek: SaveTimes;
-  onSaveDays: (targets: DayTimeTarget[], times: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
 }) {
-  const dates = Array.from({ length: 7 }, (_, index) => addDays(week, index));
-  const [selected, setSelected] = useState(() => {
-    const current = today();
-    return [dates.includes(current) ? current : week];
-  });
   const weekly = value?.default;
   const inheritedHours = weekly ?? inherited?.times;
   const withoutDayOverride = shifts.find(shift => !value?.days?.[shift.date])?.date ?? "";
@@ -268,32 +261,107 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
   const initialFallback = fallback ?? (numbered ? defaultHours : undefined);
   const displayTimes = (times: Partial<DutyTimes>) => numbered ? { ...times, ...dutySplitTimes(times) } : times;
   const weekInitial = displayTimes(inheritedHours ?? priorTimes(shifts, withoutDayOverride, initialFallback));
-  const targets = dates.filter(date => selected.includes(date)).map(date => ({ date, expectedTimes: value?.days?.[date] ?? null }));
-  const profiles = targets.map(({ date, expectedTimes }) => displayTimes(expectedTimes ?? inheritedHours ?? priorTimes(shifts, date, initialFallback)));
-  const dayInitial: Partial<DutyTimes> = {};
-  for (const { key } of numbered ? numberedFields : fields) {
-    const time = profiles[0]?.[key];
-    if (time !== undefined && profiles.every(profile => profile[key] === time)) dayInitial[key] = time;
-  }
   const disabled = busy || !editable;
-  return <div className="duty-location-settings duty-time-settings">
+  return <div className="duty-location-settings duty-time-settings duty-settings-stack">
     <p>Giờ chung áp dụng từ tuần này đến lần chỉnh tiếp theo. Tất cả theo giờ Việt Nam.</p>
     {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
-    <div className="duty-location-settings-grid">
-      <div className="duty-location-scope">
-        <TimesForm key={JSON.stringify([weekly, weekInitial])} initial={weekInitial}
-          label="Giờ chung của tuần" button="Lưu giờ tuần" reset={weekly ? "Bỏ giờ chung" : undefined}
-          disabled={disabled} numbered={numbered} onSave={(times, onError) => onSaveWeek(times, weekly ?? null, onError)} />
-      </div>
-      <div className="duty-location-scope duty-settings-stack">
-        <DutyDateChoices dates={dates} selected={selected} disabled={busy} onChange={setSelected} />
-        {targets.length > 1 && <p className="hint">Áp dụng cùng giờ cho {targets.length} ngày đã chọn</p>}
-        {targets.length > 0 && <TimesForm key={JSON.stringify([targets, dayInitial])} initial={dayInitial}
-          label="Giờ riêng theo ngày" button={targets.length > 1 ? `Lưu giờ ${targets.length} ngày` : "Lưu giờ ngày"}
-          reset={targets.some(target => target.expectedTimes) ? "Dùng giờ chung" : undefined}
-          disabled={disabled} numbered={numbered} onSave={(times, onError) => onSaveDays(targets, times, onError)} />}
-      </div>
+    <div className="duty-location-scope">
+      <TimesForm key={JSON.stringify([weekly, weekInitial])} initial={weekInitial}
+        label="Giờ chung của tuần" button="Lưu giờ tuần" reset={weekly ? "Bỏ giờ chung" : undefined}
+        disabled={disabled} numbered={numbered} onSave={(times, onError) => onSaveWeek(times, weekly ?? null, onError)} />
     </div>
   </div>;
+}
+
+export function DutyCheckInSettings({ minutes, busy, onSave }: {
+  minutes: number; busy: boolean;
+  onSave: (minutes: number, expectedMinutes: number, onError: (message: string) => void) => Promise<boolean>;
+}) {
+  const [error, setError] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const value = Number(new FormData(event.currentTarget).get("minutes"));
+    if (!Number.isSafeInteger(value) || value < 0) {
+      setError("Nhập số phút nguyên từ 0 trở lên.");
+      return;
+    }
+    setError("");
+    void onSave(value, minutes, setError);
+  }
+  return <form className="duty-location-scope duty-time-settings" onSubmit={submit}>
+    <fieldset className="duty-time-fieldset duty-settings-stack" disabled={busy}>
+      <Field label="Tính đi muộn sau bao nhiêu phút"
+        hint="Tính từ giờ bắt đầu kíp và áp dụng cho các lần check-in mới.">
+        <input name="minutes" type="number" min={0} step={1} defaultValue={minutes} required />
+      </Field>
+      <p className="hint">Thành viên vẫn gửi ảnh được sau mốc này. Hết hạn mà thiếu ảnh, hệ thống ghi nhận vắng.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="duty-time-controls"><Button type="submit">Lưu mốc đi muộn</Button></div>
+    </fieldset>
+  </form>;
+}
+
+export function DutyCancellationSettings({ week, cancellations, busy, onSave }: {
+  week: string; cancellations: Club["dutyCancellations"]; busy: boolean;
+  onSave: (scope: "day" | "week", date: string, cancelled: boolean, onError: (message: string) => void) => Promise<boolean>;
+}) {
+  const dates = Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  const [scope, setScope] = useState<"day" | "week">("day");
+  const [day, setDay] = useState(() => dates.includes(today()) ? today() : dates[0]);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const date = scope === "week" ? week : day;
+  const cancelled = !!(scope === "week" ? cancellations?.weeks.includes(week) : cancellations?.dates.includes(day));
+  const unit = scope === "week" ? "tuần" : "ngày";
+  const label = scope === "week" ? `${dateLabel(week, true)} – ${dateLabel(dates[6], true)}` : dateLabel(day, true);
+  function resetConfirmation() {
+    setConfirming(false);
+    setError("");
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (!cancelled && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setError("");
+    if (await onSave(scope, date, !cancelled, setError)) setConfirming(false);
+  }
+  return <form className="duty-location-scope duty-time-settings" onSubmit={submit}>
+    <fieldset className="duty-time-fieldset duty-settings-stack" disabled={busy}>
+      <div className="duty-time-fields duty-staffing-fields">
+        <Field label="Phạm vi hủy">
+          <select value={scope} onChange={event => {
+            setScope(event.currentTarget.value as typeof scope);
+            resetConfirmation();
+          }}>
+            <option value="day">Một ngày</option>
+            <option value="week">Cả tuần</option>
+          </select>
+        </Field>
+        {scope === "day" && <Field label="Ngày trực">
+          <select value={day} onChange={event => {
+            setDay(event.currentTarget.value);
+            resetConfirmation();
+          }}>
+            {dates.map(date => <option value={date} key={date}>{dateLabel(date, true)}</option>)}
+          </select>
+        </Field>}
+      </div>
+      {cancelled && <p role="status">Đã hủy lịch trực {unit} {label}.</p>}
+      {confirming && !cancelled && <p role="status">
+        Hủy toàn bộ kíp trực {unit} {label} và đóng đăng ký? Điểm của các kíp này sẽ được bỏ khỏi bảng điểm đến khi khôi phục.
+      </p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="duty-time-controls">
+        {confirming && !cancelled && <Button variant="secondary" onClick={resetConfirmation}>Quay lại</Button>}
+        <Button type="submit" variant={cancelled ? "secondary" : "danger"}>
+          {cancelled ? `Khôi phục lịch ${unit}` : confirming ? `Xác nhận hủy ${unit}` : `Hủy toàn bộ ${unit}`}
+        </Button>
+      </div>
+    </fieldset>
+  </form>;
 }

@@ -1,4 +1,4 @@
-import { addDays, createDutyShiftSlots, isDutyReportShift, isShiftPublished, isUpcomingShift, today, weekId,
+import { addDays, createDutyShiftSlots, isDutyDateBlocked, isDutyReportShift, isDutyWeekBlocked, isShiftPublished, isUpcomingShift, today, weekId,
   type Club, type Schedule, type Shift } from "./club";
 import { dutyAutofillTime, dutyRegistrationStart, dutySlots } from "./duty-slots";
 
@@ -25,7 +25,7 @@ export function dutySignupWindowOpen(week: string, at: number) {
 }
 
 export function isDutySignupDraft(club: Club, schedule: Schedule, shift: Shift) {
-  if (!shift.slot || isShiftPublished(schedule, shift)) return false;
+  if (!shift.slot || isShiftPublished(schedule, shift) || isDutyDateBlocked(club, shift.date)) return false;
   const receipt = club.dutySignupWeeks?.[weekId(shift.date)];
   return !receipt?.published && (receipt?.reopenedAt !== undefined || !isDutyReportShift(schedule, shift) && !shift.withdrawnOn);
 }
@@ -39,12 +39,12 @@ export function dutySignupClosed(club: Club, week: string) {
 }
 
 export function dutyStaffingOptions(club: Club, week: string, now: Date) {
-  if (week < dutyRegistrationStart || club.deletedWeeks?.includes(week) || dutySignupClosed(club, week)) return [];
+  if (week < dutyRegistrationStart || isDutyWeekBlocked(club, week) || dutySignupClosed(club, week)) return [];
   const end = addDays(week, 6);
   const existing = club.schedules.flatMap(schedule => schedule.shifts
     .filter(shift => shift.date >= week && shift.date <= end).map(shift => ({ schedule, shift })));
   const options = existing.filter(({ schedule, shift }) =>
-    isDutySignupDraft(club, schedule, shift) && !shift.cancelled && !club.deletedDutyDates?.includes(shift.date) &&
+    isDutySignupDraft(club, schedule, shift) && !shift.cancelled &&
     isUpcomingShift(shift, now)).map(({ shift }) => shift);
   // Preview the regular draft slots even before the registration week has been prepared.
   if (!club.dutySignupWeeks?.[week]) {
@@ -58,14 +58,21 @@ export function dutyStaffingOptions(club: Club, week: string, now: Date) {
 }
 
 export function prepareDutySignupWeek(club: Club, week: string, now = new Date()) {
-  if (week < dutyRegistrationStart || club.deletedWeeks?.includes(week) || club.dutySignupWeeks?.[week]) return false;
+  if (week < dutyRegistrationStart || isDutyWeekBlocked(club, week) || club.dutySignupWeeks?.[week]) return false;
   if (dutySignupClosed(club, week)) {
     (club.dutySignupWeeks ??= {})[week] = { published: true };
     return true;
   }
   synchronizeNumberedDutyDrafts(club, now, week);
+  ensureDutySignupSlots(club, week);
+  (club.dutySignupWeeks ??= {})[week] = {};
+  return true;
+}
+
+export function ensureDutySignupSlots(club: Club, week: string, include?: (shift: Shift) => boolean) {
   for (const month of new Set([week.slice(0, 7), addDays(week, 6).slice(0, 7)])) {
-    const slots = createDutyShiftSlots(club, month, 1).filter(shift => shift.slot && weekId(shift.date) === week);
+    const slots = createDutyShiftSlots(club, month, 1).filter(shift =>
+      shift.slot && weekId(shift.date) === week && (!include || include(shift)));
     if (!slots.length) continue;
     let schedule = club.schedules.find(item => item.month === month);
     if (!schedule) {
@@ -79,8 +86,6 @@ export function prepareDutySignupWeek(club: Club, week: string, now = new Date()
       .sort((a, b) => a.id.localeCompare(b.id));
     if (schedule.pendingDutyWeek === week) delete schedule.pendingDutyWeek;
   }
-  (club.dutySignupWeeks ??= {})[week] = {};
-  return true;
 }
 
 export function dutyAllocationWeek(at: number) {
@@ -96,11 +101,11 @@ export function dutyRegistrationWeek(at: number) {
 export function openDutySignupWeeks(club: Club, at: number) {
   const now = new Date(at);
   const custom = new Set(club.schedules.flatMap(schedule => schedule.shifts.filter(shift =>
-    shift.staffing?.mode === "signup" && !shift.cancelled && !club.deletedDutyDates?.includes(shift.date) &&
+    shift.staffing?.mode === "signup" && !shift.cancelled &&
     isUpcomingShift(shift, now) && isDutySignupDraft(club, schedule, shift))
     .map(shift => weekId(shift.date))));
   return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom])].filter(week =>
-    week >= dutyRegistrationStart && !club.deletedWeeks?.includes(week) &&
+    week >= dutyRegistrationStart && !isDutyWeekBlocked(club, week) &&
     (custom.has(week) || dutySignupWindowOpen(week, at)) && !dutySignupClosed(club, week),
   ).sort();
 }
@@ -130,9 +135,9 @@ export function synchronizeNumberedDutyDrafts(club: Club, now: Date, week?: stri
   for (const schedule of club.schedules) {
     const drafts = schedule.shifts.filter(shift => {
       if (shift.slot || shift.date < dutyRegistrationStart || isDutyReportShift(schedule, shift) ||
-        shift.withdrawnOn || club.deletedDutyDates?.includes(shift.date)) return false;
+        shift.withdrawnOn || isDutyDateBlocked(club, shift.date)) return false;
       const draftWeek = weekId(shift.date);
-      return (!week || draftWeek === week) && !club.deletedWeeks?.includes(draftWeek) &&
+      return (!week || draftWeek === week) &&
         !club.dutySignupWeeks?.[draftWeek]?.published && canSplitDutyDraft(schedule, shift, now);
     });
     for (const shift of drafts) splitDutyDraft(club, schedule, shift);
@@ -178,7 +183,7 @@ export function settleDutySchedule(club: Club, at = Date.now()) {
   let changed = prepareDutySignupWeek(club, addDays(dueWeek, 7), now);
   changed = prepareDutySignupWeek(club, dueWeek, now) || changed;
   for (const week of publicationSignupWeeks) {
-    if (!dutySignupUntilPublished(week, at) || !dutySignupWindowOpen(week, at) || club.deletedWeeks?.includes(week)) continue;
+    if (!dutySignupUntilPublished(week, at) || !dutySignupWindowOpen(week, at) || isDutyWeekBlocked(club, week)) continue;
     changed = prepareDutySignupWeek(club, week, now) || changed;
     changed = preparePublicationSignupWeek(club, week, now) || changed;
   }

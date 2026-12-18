@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
 import { createClub, weeklyScoreFor, type Assignment, type Member, type Shift } from "../lib/club";
-import { dutyCheckInDeadline, dutyRecapDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission } from "../lib/duty-evidence";
+import { dutyCheckInDeadline, dutyEvidenceUploadDeadline, dutyRecapDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission } from "../lib/duty-evidence";
 import { dutyPhotoKey, purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { workspaceView } from "../lib/workspace-view";
 
@@ -92,6 +92,29 @@ test("Ảnh đầu tiên chỉ tự tích đi muộn sau đúng 30 phút theo gi
   club.members = [admin, member];
   club.schedules = [{ month: "2026-11", published: true, shifts: [{ ...shift, assignments: [late] }] }];
   assert.equal(weeklyScoreFor(club, member.id, shift.date).lateCount, 1);
+});
+
+test("Changing the grace period applies to new evidence and still permits late check-in until the submission cutoff", () => {
+  const club = createClub(adminIdentity.userId);
+  club.members = [admin, member];
+  const shift: Shift = { id: "2026-12-14-ca1", date: "2026-12-14", period: "am", slot: 1, assignments: [] };
+  const setting = { minutes: 15, expectedMinutes: 30 };
+  assert.throws(() => applyAction(club, memberIdentity, "setDutyCheckInGrace", setting), /BĐH/);
+  assert.throws(() => applyAction(club, adminIdentity, "setDutyCheckInGrace", { ...setting, minutes: -1 }), /số phút/);
+  applyAction(club, adminIdentity, "setDutyCheckInGrace", setting);
+  assert.throws(() => applyAction(club, adminIdentity, "setDutyCheckInGrace", { ...setting, minutes: 20 }), /vừa thay đổi/);
+  const deadline = dutyCheckInDeadline(shift, club.dutyCheckInGraceMinutes);
+  assert.equal(deadline, Date.parse("2026-12-14T08:15:00+07:00"));
+  const late = deadline + 1;
+  assert.equal(evidenceSubmissionOpen(shift, new Date(late)), true);
+  assert.equal(dutyEvidenceUploadDeadline(shift), Date.parse("2026-12-15T09:45:00+07:00"));
+  assert.equal(evidenceSubmissionOpen(shift, new Date(dutyEvidenceUploadDeadline(shift))), false);
+  const assignment: Assignment = { memberId: member.id, result: "unverified" };
+  recordDutyEvidenceSubmission(shift, assignment, late, undefined, club.dutyCheckInGraceMinutes);
+  assert.equal(assignment.late, true);
+  applyAction(club, adminIdentity, "setDutyCheckInGrace", { minutes: 30, expectedMinutes: 15 });
+  recordDutyEvidenceSubmission(shift, assignment, late + 1000, late, club.dutyCheckInGraceMinutes);
+  assert.deepEqual([assignment.firstEvidenceSubmittedAt, assignment.late], [late, true]);
 });
 
 test("Mốc ảnh lưu riêng khỏi ảnh và không ghi đè xác minh BĐH hay kíp đã chốt", t => {

@@ -41,7 +41,7 @@ export default function DutySignup({ club, member, week, title, description, now
       const open = !readOnly && canRegisterForDuty(club, schedule, shift, now);
       const canChoose = open && (booked || (!own && !full));
       const issue = canChoose && !booked && !canAssignDutyMember(member, shift.date) ? "Bạn chưa thể đăng ký trực vào ngày này" : undefined;
-      const pending = Object.hasOwn(selections, shift.id) && selections[shift.id] !== booked;
+      const pending = !shift.cancelled && Object.hasOwn(selections, shift.id) && selections[shift.id] !== booked;
       return { shift, booked, pending, available: canChoose && !issue, issue,
         status: shift.cancelled ? "Đã hủy" : booked ? "Bạn đã đăng ký" : own ? "Bạn được phân"
           : full ? "Đã đủ người" : !isUpcomingShift(shift, now) ? "Đã bắt đầu" : open ? `Còn ${remaining} chỗ`
@@ -74,9 +74,9 @@ export default function DutySignup({ club, member, week, title, description, now
         {days.filter(date => !visibleDay || date === visibleDay).map(date => <fieldset key={date} className="duty-signup-slots">
           <legend>{dayLabel(date)}</legend>
           {choices.filter(choice => choice.shift.date === date).map(({ shift, available, booked, pending, issue, status: slotStatus }) => <label key={shift.id}
-            className="duty-signup-slot" data-selected={(selections[shift.id] ?? booked) || undefined}>
+            className="duty-signup-slot" data-selected={(pending ? selections[shift.id] : booked) || undefined}>
             {!readOnly && <input type="checkbox" name="duty-slot" value={shift.id} disabled={busy || (!available && !pending)}
-              checked={selections[shift.id] ?? booked} onChange={event => {
+              checked={pending ? selections[shift.id] : booked} onChange={event => {
                 const checked = available ? event.currentTarget.checked : booked;
                 setSelections(current => ({ ...current, [shift.id]: checked }));
                 setStatus(undefined);

@@ -129,6 +129,7 @@ export type Shift = {
   academicWeek?: number;
   cancelled?: boolean;
   cancelReason?: string;
+  cancelledByDutyPeriod?: true;
   cancelledAt?: string;
   cancellationSnapshot?: Assignment[];
 };
@@ -198,6 +199,8 @@ export type Club = {
   schedules: Schedule[];
   dutyLocations?: Record<string, DutyWeekLocation>;
   dutyTimes?: Record<string, DutyWeekTimes>;
+  dutyCheckInGraceMinutes?: number;
+  dutyCancellations?: { dates: string[]; weeks: string[] };
   dutyTimeInheritanceSince?: string;
   historicalDutyMorningCorrection?: HistoricalDutyMorningCorrection;
   dutyPhotoTimestampsMigrated?: true;
@@ -626,6 +629,10 @@ export const isShiftPublished = (schedule: Schedule, shift: Shift) =>
   schedule.published && !shift.draft;
 export const isDutyReportShift = (schedule: Schedule, shift: Shift) =>
   isShiftPublished(schedule, shift) || shift.wasPublished === true;
+export const isDutyWeekBlocked = (club: Club, week: string) =>
+  !!(club.deletedWeeks?.includes(week) || club.dutyCancellations?.weeks.includes(week));
+export const isDutyDateBlocked = (club: Club, date: string) =>
+  !!(club.deletedDutyDates?.includes(date) || club.dutyCancellations?.dates.includes(date) || isDutyWeekBlocked(club, weekId(date)));
 export function isUpcomingShift(shift: Shift, now = new Date()) {
   const date = today(now);
   return shift.date > date || (
@@ -817,8 +824,7 @@ export function createDutyShiftSlots(club: Club, month: string, peoplePerShift: 
     .filter(
       (d) =>
         club.days.includes(weekday(d)) &&
-        !club.deletedWeeks?.includes(weekId(d)) &&
-        !club.deletedDutyDates?.includes(d) &&
+        !isDutyDateBlocked(club, d) &&
         (!detailSettings || d >= detailSettings.startDate),
     )
     .flatMap((date) => {
@@ -871,7 +877,7 @@ export function makeSchedule(club: Club, month: string, peoplePerShift = club.pe
   });
   const generated = new Set(shifts.map(keyFor));
   for (const [key, shift] of previous) {
-    if (shift.date >= dutyRegistrationStart && !generated.has(key)) shifts.push(structuredClone(shift));
+    if ((shift.date >= dutyRegistrationStart || shift.cancelledByDutyPeriod) && !generated.has(key)) shifts.push(structuredClone(shift));
   }
   const fixed = shifts.filter(shift => shift.date >= dutyRegistrationStart && shift.assignments.length);
   const assigned = new Set(fixed);

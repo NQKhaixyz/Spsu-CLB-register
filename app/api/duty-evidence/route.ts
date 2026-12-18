@@ -4,7 +4,7 @@ import { getDb } from "../../../db";
 import { dutyEvidence } from "../../../db/schema";
 import { addDutyEvidenceNotice } from "../../../lib/activity-notifications";
 import { isChargeableLate } from "../../../lib/club";
-import { dutyCheckInDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
+import { dutyCheckInDeadline, dutyEvidenceUploadDeadline, evidenceExpiry, evidenceSubmissionOpen, findEvidenceAssignment, recordDutyEvidenceSubmission, type DutyEvidence, type DutyEvidenceView } from "../../../lib/duty-evidence";
 import { dutyPhotoKey } from "../../../lib/duty-photo-storage";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
 import { AuthError } from "../../../lib/password";
@@ -46,7 +46,8 @@ async function context(request: Request) {
   const assignment = shift.assignments.find(item => item.memberId === memberId);
   const view: DutyEvidenceView = {
     evidence, expiresAt, expired, firstSubmittedAt: assignment?.firstEvidenceSubmittedAt ?? evidence?.submittedAt,
-    checkInDeadline: dutyCheckInDeadline(shift), late: !!assignment && isChargeableLate(assignment),
+    checkInDeadline: dutyCheckInDeadline(shift, club.dutyCheckInGraceMinutes), uploadExpiresAt: dutyEvidenceUploadDeadline(shift),
+    late: !!assignment && isChargeableLate(assignment),
     canUpload: member.id === memberId && evidence?.status !== "approved" && evidenceSubmissionOpen(shift, now),
     canReview: member.role === "admin" && !expired && evidence?.status === "pending",
   };
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
     const submittedAt = Date.now();
     const id = crypto.randomUUID();
     const key = dutyPhotoKey(shift.date, id);
-    if (submittedAt >= expiresAt) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
+    if (submittedAt >= view.uploadExpiresAt) throw new AuthError("Kíp này đã hết hạn gửi ảnh.", 410);
     const stored = await bucket.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
     if (!stored) throw new AuthError("Chưa lưu được ảnh. Vui lòng thử lại.", 503);
     const { club, revision } = await readState(userId, false);
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
     if (expired || !currentAssignment || !currentShift || currentShift.date !== shift.date ||
         !evidenceSubmissionOpen(currentShift, new Date(submittedAt))) {
       await removePhoto(bucket, key);
-      if (expired) throw new AuthError("Đã sang tuần mới. Kíp này đã hết hạn gửi ảnh.", 410);
+      if (expired) throw new AuthError("Kíp này đã hết hạn gửi ảnh.", 410);
       throw new AuthError("Lịch phân công đã thay đổi. Mở lại kíp trực để kiểm tra.", 409);
     }
     const evidence: DutyEvidence = {
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
     };
     const prior = view.evidence;
     const recordsFirstSubmission = currentAssignment.firstEvidenceSubmittedAt === undefined;
-    recordDutyEvidenceSubmission(currentShift, currentAssignment, submittedAt, prior?.submittedAt);
+    recordDutyEvidenceSubmission(currentShift, currentAssignment, submittedAt, prior?.submittedAt, club.dutyCheckInGraceMinutes);
     // Replacements of an already recorded photo must not rewrite the assignment.
     const payload = recordsFirstSubmission ? JSON.stringify(club) : undefined;
     const stateGate = `EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=?${payload === undefined ? "" : " AND payload=?"})`;
@@ -146,7 +147,8 @@ export async function POST(request: Request) {
     }
     if (prior) await removePhoto(bucket, dutyPhotoKey(shift.date, prior.id));
     return json({ ...view, evidence, firstSubmittedAt: currentAssignment.firstEvidenceSubmittedAt,
-      checkInDeadline: dutyCheckInDeadline(currentShift), late: isChargeableLate(currentAssignment), canReview: false } satisfies DutyEvidenceView);
+      checkInDeadline: dutyCheckInDeadline(currentShift, club.dutyCheckInGraceMinutes),
+      uploadExpiresAt: dutyEvidenceUploadDeadline(currentShift), late: isChargeableLate(currentAssignment), canReview: false } satisfies DutyEvidenceView);
   } catch (error) {
     return errorResponse(error);
   }

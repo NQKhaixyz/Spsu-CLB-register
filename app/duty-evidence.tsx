@@ -272,9 +272,11 @@ export function EvidencePanel({ id, endpoint, event = false, showRoundPoints = t
       {data?.canUpload && (
         <>
           {event && <p className="hint">Gửi một ảnh hoặc một link trước {evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)</p>}
-          {firstSubmittedAt === undefined && typeof checkInDeadline === "number" && Number.isFinite(checkInDeadline) &&
+          {firstSubmittedAt === undefined && typeof checkInDeadline === "number" && checkInDeadline < data.uploadExpiresAt &&
             <p className="hint">Check-in đúng giờ đến <time dateTime={new Date(checkInDeadline).toISOString()}>{evidenceTime.format(checkInDeadline)}</time>.
               {" "}Gửi sau mốc này tính đi muộn.</p>}
+          {!event && Number.isFinite(data.uploadExpiresAt) &&
+            <p className="hint">Hạn gửi ảnh {evidenceTime.format(data.uploadExpiresAt)} (giờ Việt Nam)</p>}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={choosePhoto} />
           <input ref={filePicker} type="file" accept="image/*" hidden onChange={choosePhoto} />
           <div className="duty-evidence-actions">

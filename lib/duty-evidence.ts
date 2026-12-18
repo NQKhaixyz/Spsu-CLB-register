@@ -3,7 +3,9 @@ import { dutySlots } from "./duty-slots";
 import type { PhotoEvidence, PhotoEvidenceView } from "./photo-evidence";
 import { canChangeScoreThrough } from "./score-deadlines";
 export { maxPhotoBytes as maxDutyPhotoBytes, type PhotoEvidence as DutyEvidence } from "./photo-evidence";
-export type DutyEvidenceView = PhotoEvidenceView & { firstSubmittedAt?: number; checkInDeadline: number; late: boolean };
+export type DutyEvidenceView = PhotoEvidenceView & {
+  firstSubmittedAt?: number; checkInDeadline: number; uploadExpiresAt: number; late: boolean;
+};
 
 export type EvidenceAssignment = { month: string; shiftId: string; memberId: string };
 export const dutyRecapLimit = 1200;
@@ -18,7 +20,7 @@ export function evidenceExpiry(date: string) {
 
 export function evidenceSubmissionOpen(shift: DutyRecapShift, now = new Date()) {
   const timestamp = now.getTime();
-  return !shift.cancelled && timestamp >= dutyShiftStart(shift) && timestamp < evidenceExpiry(shift.date);
+  return !shift.cancelled && timestamp >= dutyShiftStart(shift) && timestamp < dutyEvidenceUploadDeadline(shift);
 }
 
 export type DutyRecapShift = Pick<Shift, "id" | "date" | "period" | "slot" | "startTime" | "endTime" | "cancelled">;
@@ -29,14 +31,18 @@ export function dutyShiftStart(shift: Pick<DutyRecapShift, "date" | "period" | "
   return Date.parse(`${shift.date}T${startTime}:00+07:00`);
 }
 
-export function dutyCheckInDeadline(shift: DutyRecapShift) {
-  return dutyShiftStart(shift) + dutyCheckInGraceMinutes * 60_000;
+export function dutyCheckInDeadline(shift: DutyRecapShift, graceMinutes = dutyCheckInGraceMinutes) {
+  return Math.min(dutyShiftStart(shift) + graceMinutes * 60_000, dutyEvidenceUploadDeadline(shift));
 }
 
 export function dutyRecapDeadline(shift: DutyRecapShift) {
   const slot = shift.slot && dutySlots[shift.slot - 1];
   const endTime = shift.endTime || slot?.endTime || (shift.period === "am" ? "11:30" : "17:30");
   return Date.parse(`${shift.date}T${endTime}:00+07:00`) + 24 * 60 * 60 * 1_000;
+}
+
+export function dutyEvidenceUploadDeadline(shift: DutyRecapShift) {
+  return Math.min(evidenceExpiry(shift.date), dutyRecapDeadline(shift));
 }
 
 export function dutyRecapOpen(shift: DutyRecapShift, now = new Date()) {
@@ -57,11 +63,12 @@ export function findEvidenceAssignment(club: Club, viewer: Member, target: Evide
   return shift;
 }
 
-export function recordDutyEvidenceSubmission(shift: Shift, assignment: Assignment, submittedAt: number, previousSubmittedAt?: number) {
+export function recordDutyEvidenceSubmission(shift: Shift, assignment: Assignment, submittedAt: number,
+  previousSubmittedAt?: number, graceMinutes = dutyCheckInGraceMinutes) {
   if (assignment.firstEvidenceSubmittedAt !== undefined) return;
   assignment.firstEvidenceSubmittedAt = previousSubmittedAt ?? submittedAt;
   if (previousSubmittedAt !== undefined || assignment.lateSetByAdmin || shift.cancelled ||
       ["unexcused", "excused", "cancelled"].includes(assignment.result) ||
       !canChangeScoreThrough(addDays(weekId(shift.date), 6), new Date(submittedAt))) return;
-  if (submittedAt > dutyCheckInDeadline(shift)) assignment.late = true;
+  if (submittedAt > dutyCheckInDeadline(shift, graceMinutes)) assignment.late = true;
 }

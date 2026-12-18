@@ -18,6 +18,7 @@ import { isNoticeId } from "../../../lib/notification-types";
 import { resetDutyDraft } from "../../../lib/duty-draft-clearance";
 import { isDesignatedAdministrator } from "../../../lib/access";
 import { dutyRecapImageKeys } from "../../../lib/duty-recaps";
+import { dutySwapCandidates } from "../../../lib/duty-registration";
 import type { Club } from "../../../lib/club";
 
 const allWorkFileKeys = (club: Club) => new Set([...assignmentStoredKeys(club), ...formStoredKeys(club), ...dutyRecapImageKeys(club)]);
@@ -28,8 +29,13 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 export async function GET(request: Request) {
   try {
-    const user = await getNativeUserWithClub(request, { refreshWorkspace: true });
+    const swapShift = new URL(request.url).searchParams.get("dutySwapFor");
+    const user = await getNativeUserWithClub(request, { refreshWorkspace: swapShift === null });
     if (!user) return json({ error: "Vui lòng đăng nhập." }, 401);
+    if (swapShift !== null) {
+      const candidates = dutySwapCandidates(user.club, user.member.id, swapShift);
+      return candidates ? json({ candidates }) : json({ error: "Chỉ đổi hoặc nhờ trực thay với kíp của bạn đã công bố và chưa bắt đầu." }, 409);
+    }
     return json(view(user.club, user, user.revision));
   } catch (e) {
     if (e instanceof ClubNotReadyError) return json({ error: e.message }, 409);

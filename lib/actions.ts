@@ -24,6 +24,7 @@ import {
   fillDutyShifts,
   canEditDutyDraft,
   canWithdrawDutyShift,
+  isDutyDateBlocked,
   isDutyReportShift,
   isShiftPublished,
   isRosterMember,
@@ -83,11 +84,12 @@ import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
-import { dutyStaffingOptions, prepareDutySignupWeek } from "./duty-scheduling";
+import { dutyStaffingOptions, ensureDutySignupSlots, prepareDutySignupWeek } from "./duty-scheduling";
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
 import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
+import { dutyCheckInGraceMinutes } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
 import { confirmBulletinNotice, sendDirectNotice } from "./workspace-notifications";
 import { closeClubForm, deleteClubForm, gradeClubForm, publishClubForm, reopenClubForm, submitClubForm, updateClubForm } from "./club-forms";
@@ -137,6 +139,34 @@ function dutyLocationInput(value: unknown) {
 }
 function requireDutyResultChange(date: string) {
   check(canChangeScoreThrough(addDays(weekId(date), 6)), "Đã hết hạn chỉnh kết quả trực của tuần này.");
+}
+function cancelDutyShift(shift: Shift, reason: string, now = new Date()) {
+  shift.cancellationSnapshot = structuredClone(shift.assignments);
+  shift.cancelled = true;
+  shift.cancelReason = reason;
+  shift.cancelledAt = now.toISOString();
+  for (const assignment of shift.assignments) {
+    assignment.result = "cancelled";
+    assignment.late = false;
+  }
+}
+function dutyRestoreSnapshot(club: Club, shift: Shift) {
+  const snapshot = shift.cancellationSnapshot;
+  check(shift.cancelled && snapshot, "Kíp này chưa bị hủy hoặc không có dữ liệu để khôi phục.");
+  if (shift.date >= dutyRegistrationStart) for (const assignment of snapshot) {
+    if (assignment.result === "cancelled" || !club.members.some(m => m.id === assignment.memberId && m.active)) continue;
+    const error = dutyPlacementError(club, assignment.memberId, shift);
+    check(!error, error ?? "");
+  }
+  return snapshot;
+}
+function restoreDutyShift(shift: Shift, snapshot: Shift["assignments"]) {
+  shift.assignments = structuredClone(snapshot);
+  delete shift.cancelled;
+  delete shift.cancelReason;
+  delete shift.cancelledAt;
+  delete shift.cancellationSnapshot;
+  delete shift.cancelledByDutyPeriod;
 }
 export function applyAction(
   club: Club,
@@ -806,6 +836,7 @@ function applyClubAction(
   } else if (action === "publish") {
     const week = str(data.week, 10);
     check(validDate(week) && weekId(week) === week, "Chọn tuần cần công bố.");
+    check(!club.dutyCancellations?.weeks.includes(week), "Khôi phục lịch trực của tuần trước khi công bố.");
     if (club.schedules.some(schedule => schedule.shifts.some(shift =>
       weekId(shift.date) === week && dutyPublicationChangesScore(schedule, shift)))) {
       requireDutyResultChange(week);
@@ -880,6 +911,15 @@ function applyClubAction(
       note(mode === "signup" ? `Mở đăng ký ${label} · ${capacity} người`
         : `Xếp nháp ${label} · ${shift.assignments.length}/${capacity} người`);
     }
+  } else if (action === "setDutyCheckInGrace") {
+    const { minutes, expectedMinutes } = data;
+    check(typeof minutes === "number" && Number.isSafeInteger(minutes) && minutes >= 0, "Nhập số phút nguyên từ 0 trở lên.");
+    const current = club.dutyCheckInGraceMinutes ?? dutyCheckInGraceMinutes;
+    if (current === minutes) return;
+    check(expectedMinutes === current, "Mốc đi muộn vừa thay đổi. Mở lại cài đặt để xem bản mới.");
+    if (minutes === dutyCheckInGraceMinutes) delete club.dutyCheckInGraceMinutes;
+    else club.dutyCheckInGraceMinutes = minutes;
+    note(`Đặt mốc đi muộn kíp trực sau ${minutes} phút`);
   } else if (action === "setDutySlotTimes") {
     const targets = dutyEditTargets(data);
     check(targets.length, "Chọn các kíp cần chỉnh giờ.");
@@ -887,7 +927,7 @@ function applyClubAction(
     const changes = targets.flatMap(target => {
       const schedule = club.schedules.find(item => item.month === target.month);
       const shift = schedule?.shifts.find(item => item.id === target.shiftId);
-      check(schedule && shift?.slot && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
+      check(schedule && shift && !shift.cancelled, "Kíp trực đã hủy hoặc không còn tồn tại.");
       check(!selected.has(shift), "Mỗi kíp chỉ được chọn một lần.");
       selected.add(shift);
       const times = parseDutySlotTimes(target.times);
@@ -1030,6 +1070,38 @@ function applyClubAction(
       ...(result === "completed" ? { attendanceVerifiedByAdmin: true } : {}) });
     const description = result === "completed" ? "Thêm và ghi nhận đã trực kíp" : "Thêm người vào kíp";
     note(`${description} ${shift.id}: ${member.name}`);
+  } else if (action === "setDutyPeriodCancellation") {
+    const { scope, date, cancelled } = data;
+    check((scope === "day" || scope === "week") && typeof date === "string" && validDate(date) &&
+      (scope === "day" || weekId(date) === date) && typeof cancelled === "boolean", "Chọn ngày hoặc tuần trực hợp lệ.");
+    const week = weekId(date);
+    const field = scope === "week" ? "weeks" : "dates";
+    const current = club.dutyCancellations ?? { dates: [], weeks: [] };
+    if (current[field].includes(date) === cancelled) return;
+    const next = { ...current, [field]: cancelled ? [...current[field], date] : current[field].filter(item => item !== date) };
+    const updated = { ...club, dutyCancellations: next };
+    const inScope = (shift: Shift) => scope === "week" ? weekId(shift.date) === week : shift.date === date;
+    const changes = club.schedules.flatMap(schedule => schedule.shifts.filter(shift => inScope(shift) &&
+      (cancelled ? !shift.cancelled : shift.cancelledByDutyPeriod && !isDutyDateBlocked(updated, shift.date)))
+      .map(shift => ({ schedule, shift })));
+    if (changes.some(({ schedule, shift }) => isDutyReportShift(schedule, shift))) requireDutyResultChange(date);
+    const now = new Date();
+    const label = scope === "week" ? `tuần từ ${dateLabel(week, true)}` : `ngày ${dateLabel(date, true)}`;
+    if (cancelled) {
+      for (const { shift } of changes) {
+        cancelDutyShift(shift, `BĐH hủy lịch trực ${label}`, now);
+        shift.cancelledByDutyPeriod = true;
+      }
+    } else {
+      const restored = changes.map(({ shift }) => ({ shift, snapshot: dutyRestoreSnapshot(club, shift) }));
+      for (const { shift, snapshot } of restored) restoreDutyShift(shift, snapshot);
+      removeInactiveDutyAssignments(club, now);
+    }
+    if (next.dates.length || next.weeks.length) club.dutyCancellations = next;
+    else delete club.dutyCancellations;
+    if (!cancelled && club.dutySignupWeeks?.[week])
+      ensureDutySignupSlots(club, week, shift => inScope(shift) && isUpcomingShift(shift, now));
+    note(`${cancelled ? "Hủy" : "Khôi phục"} lịch trực ${label} · ${changes.length} kíp`);
   } else if (action === "cancelShift" || action === "restoreShift") {
     const schedule = club.schedules.find((s) => s.month === data.month),
       shift = schedule?.shifts.find((t) => t.id === data.shiftId);
@@ -1037,30 +1109,11 @@ function applyClubAction(
     if (isDutyReportShift(schedule, shift)) requireDutyResultChange(shift.date);
     if (action === "cancelShift") {
       check(!shift.cancelled, "Kíp này đã hủy.");
-      shift.cancellationSnapshot = structuredClone(shift.assignments);
-      shift.cancelled = true;
-      shift.cancelReason = str(data.reason, 500) || "BĐH hủy kíp trực";
-      shift.cancelledAt = new Date().toISOString();
-      for (const assignment of shift.assignments) {
-        assignment.result = "cancelled";
-        assignment.late = false;
-      }
+      cancelDutyShift(shift, str(data.reason, 500) || "BĐH hủy kíp trực");
       note(`Hủy cả kíp ${shift.id}: ${shift.cancelReason}`);
     } else {
-      check(
-        shift.cancelled && shift.cancellationSnapshot,
-        "Kíp này chưa bị hủy hoặc không có dữ liệu để khôi phục.",
-      );
-      if (shift.date >= dutyRegistrationStart) for (const assignment of shift.cancellationSnapshot) {
-        if (assignment.result === "cancelled" || !club.members.some(m => m.id === assignment.memberId && m.active)) continue;
-        const error = dutyPlacementError(club, assignment.memberId, shift);
-        check(!error, error ?? "");
-      }
-      shift.assignments = structuredClone(shift.cancellationSnapshot);
-      delete shift.cancelled;
-      delete shift.cancelReason;
-      delete shift.cancelledAt;
-      delete shift.cancellationSnapshot;
+      check(!isDutyDateBlocked(club, shift.date), "Khôi phục lịch trực theo ngày hoặc tuần trước khi khôi phục kíp.");
+      restoreDutyShift(shift, dutyRestoreSnapshot(club, shift));
       removeInactiveDutyAssignments(club);
       note(`Khôi phục cả kíp ${shift.id}`);
     }

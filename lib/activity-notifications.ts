@@ -13,7 +13,7 @@ import { dutyEditTargets, dutyShiftLabel } from "./duty-slots";
 const meetingActions = new Set(["entry", "review", "meeting", "close", "reopen"]);
 const eventActions = new Set(["saveEventRounds", "addEventParticipant", "editEvent", "cancelEvent", "restoreEvent"]);
 const individualEventActions = new Set(["reviewActivity", "saveEventContribution", "saveEventRounds", "addEventParticipant", "declineEventParticipant"]);
-const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift",
+const dutyActions = new Set(["publish", "withdrawDutyWeek", "addDutyMember", "removeDutyMember", "cancelShift", "restoreShift", "shift", "setDutyPeriodCancellation",
   "setDutyLocation", "setDutyWeekLocation", "setDutyDayLocation", "setDutyWeekTimes", "setDutyDayTimes", "setDutySlotTimes"]);
 
 function dutyHours(club: Club, shift: Shift): DutyHours {
@@ -128,6 +128,9 @@ function meetingSnapshot(club: Club, weekId: unknown, onlyMember: unknown, eligi
 }
 
 function dutyScope(action: string, data: Record<string, unknown>, now: number) {
+  if (action === "setDutyPeriodCancellation") {
+    return (_schedule: Schedule, shift: Shift) => data.scope === "week" ? weekId(shift.date) === data.date : shift.date === data.date;
+  }
   if (action === "publish" || action === "withdrawDutyWeek" || action === "setDutyWeekLocation" || action === "setDutyWeekTimes") {
     const currentDay = today(new Date(now));
     const week = typeof data.week === "string" ? data.week.trim() : weekId(currentDay);
@@ -245,7 +248,8 @@ export function captureWorkspaceNotifications(
               notice.hours = before.hours;
           }
           notices.push({ kind: "duty", memberId, month, shiftId, hours,
-            dutyChange: action === "cancelShift" ? "cancelled" : action === "withdrawDutyWeek" ? "withdrawn" : "removed" });
+            dutyChange: action === "cancelShift" || (action === "setDutyPeriodCancellation" && data.cancelled === true)
+              ? "cancelled" : action === "withdrawDutyWeek" ? "withdrawn" : "removed" });
         } else if (isAssigned && (!wasAssigned || !sameDutyHours(before.hours, hours))) {
           notices.push({ kind: "duty", memberId, month, shiftId, hours, dutyChange: wasAssigned ? "updated" : "assigned" });
         } else if (before && after && (before.result !== after.result || before.late !== after.late)) {
