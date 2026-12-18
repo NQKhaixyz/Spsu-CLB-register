@@ -12,6 +12,7 @@ import { cacheFormProgress, clearFormProgress, recoverFormProgress, textFormProg
 import { Badge, Button, Empty, PanelHead } from "./ui";
 import { WorkFileLinks } from "./work-file-fields";
 import { WorkText } from "./work-text";
+import AssignmentGradingRules from "./assignment-grading-rules";
 
 type EntryDetail = { answers: FormAnswer[]; questions: FormQuestion[]; result: FormResult; editedAt: number };
 const resultLabels = { pass: "Đạt", fail: "Chưa đạt", pending: "Chờ chấm" };
@@ -256,6 +257,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {publicPage && <><PanelHead title={view.title} />{view.description && <p className="assignment-text">
       <WorkText text={view.description} emphasis={view.descriptionEmphasis} /></p>}</>}
     {view.assignmentDueAt !== undefined && <p className="hint">Hạn nộp bài tập {resultTime.format(view.assignmentDueAt)}</p>}
+    {view.assignmentGradingPolicy && <AssignmentGradingRules policy={view.assignmentGradingPolicy} />}
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>

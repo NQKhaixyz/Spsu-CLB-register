@@ -10,7 +10,7 @@ export type AssignmentActivityRule = {
   latePenalty: number;
   lateExempt: string[];
   missingExempt: string[];
-  resubmit: string[];
+  resubmit?: string[];
 };
 
 export const cbhtActivityRule = {
@@ -85,7 +85,8 @@ export function readAssignmentActivityRule(value: unknown, recipients: readonly 
   return {
     month: raw.month, perError: point("perError"), maxDeduction: point("maxDeduction"), bonus: point("bonus"),
     missingPenalty: point("missingPenalty"), latePenalty: point("latePenalty"),
-    lateExempt: people("lateExempt"), missingExempt: people("missingExempt"), resubmit: people("resubmit"),
+    lateExempt: people("lateExempt"), missingExempt: people("missingExempt"),
+    ...(raw.resubmit === undefined ? {} : { resubmit: people("resubmit") }),
   };
 }
 

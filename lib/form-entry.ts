@@ -1,5 +1,5 @@
 import type { Club, Member } from "./club";
-import { assignedFormWork, assignmentDeadline } from "./club-assignments";
+import { assignedFormWork, assignmentDeadline, assignmentGradingPolicy, type AssignmentGradingPolicy } from "./club-assignments";
 import { formAllowsAnother, formResponsesView, officialFormResult, type ClubForm, type FormResult } from "./club-forms";
 import { formEntryDeadline } from "./form-attempts";
 import { effectiveFormEnd, formClosure, type FormClosure } from "./form-schedule";
@@ -22,6 +22,7 @@ export type FormEntryView = {
   opensAt?: number;
   endsAt?: number;
   assignmentDueAt?: number;
+  assignmentGradingPolicy?: AssignmentGradingPolicy;
   now: number;
   canStart: boolean;
   maxPoints: number;
@@ -43,7 +44,10 @@ export function formEntryView(club: Club, form: ClubForm, viewer: Member, now: n
   const limit = formEntryDeadline(form, active, assignmentClose);
   const settings = { ...form.settings };
   delete settings.email;
-  if (assignment) settings.editResponses = false;
+  if (assignment) {
+    settings.editResponses = false;
+    settings.hideAnother = false;
+  }
   const assignmentDueAt = assignment && assignmentDeadline(assignment);
   const results = formResponsesView(form, own, false);
   if (assignmentDueAt !== undefined) {
@@ -57,6 +61,7 @@ export function formEntryView(club: Club, form: ClubForm, viewer: Member, now: n
     questions: form.questions.map(question => visibleFormQuestion(question, settings.practice === true)),
     settings, closed, closure, scheduled, canStart: !closed && !scheduled && formAllowsAnother(club, form, viewer.id, now),
     opensAt: form.opensAt, endsAt, assignmentDueAt, now,
+    ...(assignment ? { assignmentGradingPolicy: assignmentGradingPolicy(assignment, viewer.id) } : {}),
     maxPoints: form.questions.reduce((total, question) => total + questionPoints(question), 0), autoCount: autoQuestionCount(form.questions),
     ...(active && !closed && !scheduled ? { session: { id: active.id, progressId: active.progressId,
       deadline: active.deadline !== undefined && Number.isFinite(limit) ? limit : undefined, answers } } : {}),

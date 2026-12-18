@@ -374,7 +374,7 @@
   .monthly-point-batch > form > .form-grid { grid-template-columns: minmax(0, 1fr); }
   .monthly-point-batch-list > li { grid-template-columns: minmax(0, 1fr); }
 }
-.duty-action-row:has(.duty-evidence > [aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
+.duty-action-row:has(.duty-recap-inline, .duty-evidence > [aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
 .duty-action-row:has(.duty-evidence > [aria-expanded="true"]) .duty-evidence { flex-basis: 100%; }
 
 .event-sections { gap: 14px; }

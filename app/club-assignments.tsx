@@ -10,6 +10,7 @@ import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { assignedWorkList, type WorkFocus, type WorkListEntry } from "../lib/work-list";
 import { AssignmentComposer } from "./assignment-composer";
+import AssignmentGradingRules from "./assignment-grading-rules";
 import { AssignmentActivityDialog, AssignmentGradeDialog, AssignmentSolutionDialog, AssignmentSubmissionContent, AssignmentSubmissionForm } from "./assignment-submission";
 import { notificationClock } from "./feedback-notifications";
 import FormDetail from "./club-forms";
@@ -144,8 +145,6 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   const closed = work.closed || form?.closed === true;
   const late = work.submitted?.late ?? (submittedAt !== undefined && due !== undefined && submittedAt >= due);
   const nextChange = closed ? undefined : (work.pastDue ? work.closesAt : due ?? work.closesAt);
-  const retryLimit = work.ownResubmissionLimit ?? work.resubmissionLimit ??
-    (work.allowResubmit || work.activityRule?.resubmit.length ? "unlimited" : 0);
   useEffect(() => {
     if (nextChange === undefined) return;
     const delay = nextChange - Date.now();
@@ -177,14 +176,14 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           {work.opensAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Giao bài {notificationClock.format(work.opensAt)}</span>}
           {dueText && <span><CalendarDays size={15} aria-hidden="true" /> Hạn nộp {dueText}</span>}
           {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
-          <span>{retryLimit === "unlimited" ? "Nộp lại không giới hạn" : retryLimit > 0 ? `Nộp lại tối đa ${retryLimit} lần` : "1 lượt nộp"}</span>
+          <span>{work.resubmissionAllowed ? "Cho phép nộp lại" : "Không cho phép nộp lại"}</span>
           {!!work.graders?.length && <span className="assignment-graders">Người chấm {work.graders.map((id, index) =>
             <Fragment key={id}>{index > 0 && ", "}<MemberName memberId={id} /></Fragment>)}</span>}
         </div>
       </header>
       {work.activityRule ? <aside className="assignment-points" aria-label={assignmentActivityScoreLabel}>
-        <h3>{assignmentActivityScoreLabel}</h3>
-        <p className="hint">{monthLabel(work.activityRule.month)}</p>
+        {(!work.gradingPolicy || grade || myActivity) && <h3>{assignmentActivityScoreLabel}</h3>}
+        {!work.gradingPolicy && <p className="hint">{monthLabel(work.activityRule.month)}</p>}
         {grade && <div>
           <p className="hint">Điểm đã trả trước khi chuyển cách chấm {formatScore(grade.points)}/{formatScore(work.maxPoints)}</p>
           {grade.feedback && <p className="assignment-text">{grade.feedback}</p>}
@@ -195,12 +194,15 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           <p>{assignmentActivityReason[myActivity.reason]}{myActivity.errors === undefined ? "" : ` · ${myActivity.errors} lỗi`}</p>
           {myActivity.feedback && <p className="assignment-text">{myActivity.feedback}</p>}
         </div>}
-      </aside> : <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm tối đa"}>
-        <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
-        <p className="assignment-points-value">
-          <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
-          {grade && <span> / {formatScore(work.maxPoints)}</span>} <span>điểm</span>
-        </p>
+        {work.gradingPolicy && <AssignmentGradingRules policy={work.gradingPolicy} />}
+      </aside> : <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm bài tập"}>
+        {!grade && work.gradingPolicy ? <AssignmentGradingRules policy={work.gradingPolicy} /> : <>
+          <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
+          <p className="assignment-points-value">
+            <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
+            {grade && <span> / {formatScore(work.maxPoints)}</span>} <span>điểm</span>
+          </p>
+        </>}
         {grade?.feedback && <p className="assignment-text">{grade.feedback}</p>}
         <WorkFileLinks files={grade?.files} href={id => workFileUrl(id, { assignment: work.id })} />
         {grade
@@ -264,7 +266,8 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
       </div>
     </div>
     {canGrade && <AssignmentResults work={work} onReview={setReviewId} onActivityReview={setActivityMember} />}
-    {canGrade && review && <AssignmentGradeDialog key={review.id} work={work} allowRevision={isAdmin}
+    {canGrade && review && <AssignmentGradeDialog key={review.id} work={work}
+      allowRevision={isAdmin && !closed && work.allowResubmit !== false}
       submission={review} busy={busy} onAction={onAction} onClose={() => setReviewId(undefined)} />}
     {canGrade && work.activityRule && activityMember && <AssignmentActivityDialog key={activityMember}
       work={work} memberId={activityMember} submission={activitySubmission}

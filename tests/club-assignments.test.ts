@@ -343,6 +343,8 @@ test("Each eligible member can submit once, with submissions at the deadline in 
   assert.equal(recordAssignmentSubmission(club, first, draft.id, receipt), receipt);
   assert.equal(recordAssignmentSubmission(club, first, draft.id, { ...receipt, id: crypto.randomUUID(), submittedAt: deadline }), receipt);
   assert.throws(() => recordAssignmentSubmission(club, first, draft.id, { ...receipt, operationId: crypto.randomUUID() }), /đã nộp/);
+  assert.throws(() => requestAssignmentRevision(club, admin, { id: draft.id, memberId: first.id, submissionId: receipt.id }, deadline),
+    /Bật Cho phép nộp lại/);
   recordAssignmentSubmission(club, second, draft.id, { id: crypto.randomUUID(), operationId: crypto.randomUUID(),
     memberId: second.id, submittedAt: deadline });
   assert.equal(getAssignmentSubmission(club, first, draft.id, first.id), receipt);
@@ -421,7 +423,7 @@ test("Late submissions are accepted between the due time and closing time", () =
   assert.equal(clubAssignmentsFor(club, second, close)[0].submitted?.late, true);
 });
 
-test("Assignment limits count extra attempts, allow retries, and can become unlimited", () => {
+test("A previous attempt limit is honored until BĐH saves the assignment-wide setting", () => {
   const { club, admin, first, draft } = fixture();
   const work = { ...draft, resubmissionLimit: 1 };
   assignClubWork(club, admin, work, createdAt);
@@ -435,11 +437,54 @@ test("Assignment limits count extra attempts, allow retries, and can become unli
   assert.equal(send(secondReceipt, firstReceipt.id), secondReceipt);
   assert.equal(clubAssignmentsFor(club, first, deadline + 1)[0].canSubmit, false);
   assert.throws(() => send(thirdReceipt, secondReceipt.id), /hết lượt/);
-  assignClubWork(club, admin, { ...work, resubmissionLimit: "unlimited", version: 0 }, createdAt + 1, true);
+  assignClubWork(club, admin, { ...draft, allowResubmit: true, version: 0 }, createdAt + 1, true);
   send(thirdReceipt, secondReceipt.id);
   const view = clubAssignmentsFor(club, first, deadline + 1)[0];
   assert.deepEqual(view.history?.map(item => item.attempt), [1, 2, 3]);
   assert.equal(view.canSubmit, true);
+  assert.equal(club.clubAssignments?.[0].resubmissionLimit, undefined);
+});
+
+test("Activity assignments display custom rules and apply one retake setting across recipients", () => {
+  const { club, admin, first, second, other, draft } = fixture();
+  const activityRule = { ...cbhtActivityRule, bonus: 0.75, perError: 0.3, maxDeduction: 1.2,
+    missingPenalty: 1.5, latePenalty: 1, lateExempt: [first.id], missingExempt: [second.id], resubmit: [first.id] };
+  const work = { ...draft, activityRule };
+  const get = (member = first) => clubAssignmentsFor(club, member, createdAt + 10)[0];
+  assignClubWork(club, admin, work, createdAt);
+  assert.equal(get(first).resubmissionAllowed, true);
+  assert.equal(get(second).resubmissionAllowed, false);
+  assert.equal(get(other), undefined);
+  assert.deepEqual(get(first).gradingPolicy, {
+    mode: "activity", month: "2026-12", bonus: 0.75, perError: 0.3, maxDeduction: 1.2,
+    missingPenalty: 1.5, latePenalty: 1, lateExempt: true, missingExempt: false, firstSubmissionCounts: false,
+  });
+  const secondPolicy = get(second).gradingPolicy;
+  assert.ok(secondPolicy?.mode === "activity");
+  assert.equal(secondPolicy.lateExempt, false);
+  assert.equal(secondPolicy.missingExempt, true);
+  assert.equal(secondPolicy.firstSubmissionCounts, true);
+  assert.deepEqual(get(second).activityRule?.lateExempt, []);
+
+  assignClubWork(club, admin, { ...work, version: 0, allowResubmit: true }, createdAt + 1, true);
+  assert.equal(club.clubAssignments?.[0].activityRule?.resubmit, undefined);
+  const send = (member: Member, offset: number, previousSubmission?: string) =>
+    recordAssignmentSubmission(club, member, draft.id, { id: crypto.randomUUID(), operationId: crypto.randomUUID(),
+      memberId: member.id, submittedAt: createdAt + offset }, { previousSubmission });
+  const latest: string[] = [];
+  for (const member of [first, second]) {
+    const initial = send(member, 2);
+    const secondReceipt = send(member, 3, initial.id);
+    const thirdReceipt = send(member, 4, secondReceipt.id);
+    assert.equal(get(member).canSubmit, true);
+    latest.push(thirdReceipt.id);
+  }
+  assignClubWork(club, admin, { ...work, version: 1, allowResubmit: false }, createdAt + 5, true);
+  assert.equal(get(first).canSubmit, false);
+  assert.throws(() => send(first, 6, latest[0]), /hết lượt/);
+  assert.throws(() => send(second, 6, latest[1]), /hết lượt/);
+  assert.deepEqual(get(admin).submissions?.map(row => row.id), latest);
+  assert.ok([first, second].every(member => get(member).history?.length === 3));
 });
 
 test("A linked Form automatically records the assignment submission for the selected members", () => {
@@ -476,6 +521,14 @@ test("A linked Form automatically records the assignment submission for the sele
   assert.equal(view.closure, "assignment");
   assert.equal(view.canStart, false);
   assert.ok(view.results.every(result => result.late));
+  assert.deepEqual(view.assignmentGradingPolicy, { mode: "numeric", maxPoints: 100 });
+  assert.equal(formEntryView(club, club.forms![0], other, close).assignmentGradingPolicy, undefined);
+  assignClubWork(club, admin, { ...work, allowResubmit: true, version: 0 }, due + 2, true);
+  assert.equal(formEntryView(club, club.forms![0], first, due + 2).canStart, true);
+  submitClubForm(club, first, { ...answer, responseId: crypto.randomUUID() }, due + 2);
+  assignClubWork(club, admin, { ...work, allowResubmit: false, version: 1 }, due + 3, true);
+  assert.equal(formEntryView(club, club.forms![0], first, due + 3).canStart, false);
+  assert.throws(() => submitClubForm(club, first, { ...answer, responseId: crypto.randomUUID() }, due + 3), /hết lượt/);
   assert.equal(club.clubAssignments?.[0].submissions.length, 0);
   applyAction(club, identity(admin), "returnAssignmentGrade", { id: draft.id, memberId: first.id, version: 0, points: 90 });
   assert.equal(clubAssignmentsFor(club, first, close)[0].submitted?.grade?.points, 90);
@@ -484,7 +537,7 @@ test("A linked Form automatically records the assignment submission for the sele
 
 test("Assignments separate unpublished work, a saved draft, a grade draft and the next submitted version", () => {
   const { club, admin, first, second, draft } = fixture();
-  assignClubWork(club, admin, { ...draft, draft: true }, createdAt);
+  assignClubWork(club, admin, { ...draft, draft: true, allowResubmit: true }, createdAt);
   assert.deepEqual(clubAssignmentsFor(club, first, createdAt), []);
   assignClubWork(club, admin, { ...draft, version: 0 }, createdAt, true);
   const saved = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), memberId: first.id, submittedAt: createdAt + 10 };

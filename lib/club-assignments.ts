@@ -32,6 +32,11 @@ export type AssignmentReceipt = Pick<AssignmentSubmission, "id" | "memberId" | "
 };
 export type AssignmentAnswer = { text: string; link: string; file?: { name: string; type: string; bytes: number }; files?: WorkFile[] };
 type AssignmentSolution = Pick<AssignmentAnswer, "text" | "files"> & { updatedAt: number; version: number };
+export type AssignmentGradingPolicy =
+  | { mode: "numeric"; maxPoints: number }
+  | (Pick<AssignmentActivityRule, "month" | "bonus" | "perError" | "maxDeduction" | "missingPenalty" | "latePenalty"> & {
+    mode: "activity"; lateExempt: boolean; missingExempt: boolean; firstSubmissionCounts: boolean;
+  });
 
 export type ClubAssignment = {
   id: string;
@@ -68,12 +73,13 @@ export type ClubAssignment = {
   version?: number;
 };
 
-export type ClubAssignmentView = Omit<ClubAssignment, "recipients" | "submissions" | "grades" | "drafts" | "gradeDrafts" | "revisionRequests" | "maxPoints"> & {
+export type ClubAssignmentView = Omit<ClubAssignment, "recipients" | "submissions" | "grades" | "drafts" | "gradeDrafts" | "revisionRequests" | "maxPoints" | "resubmissionLimit"> & {
   maxPoints: number;
   pastDue: boolean;
   closed: boolean;
   canSubmit?: boolean;
-  ownResubmissionLimit?: number | "unlimited";
+  resubmissionAllowed: boolean;
+  gradingPolicy?: AssignmentGradingPolicy;
   canGrade?: boolean;
   canGradeActivity?: boolean;
   activityScores?: AssignmentActivitySummary[];
@@ -92,11 +98,12 @@ export function applyCurrentCbhtRule(club: Club) {
   const work = club.clubAssignments?.find(item => item.id === "299671bd-3e7e-4722-81d8-7e254571626e");
   if (!work || work.draft || work.cbhtRuleApplied || work.activityRule) return false;
   const k71 = new Set(club.members.filter(member => /^2026\d{5}$/.test(member.studentId)).map(member => member.id));
-  work.activityRule = { ...cbhtActivityRule, lateExempt: [], missingExempt: [], resubmit: work.recipients.filter(id => k71.has(id)).sort() };
+  const resubmit = work.recipients.filter(id => k71.has(id)).sort();
+  work.activityRule = { ...cbhtActivityRule, lateExempt: [], missingExempt: [], resubmit };
   work.cbhtRuleApplied = true;
   work.version = (work.version ?? 0) + 1;
   console.info("cbht:activity-rule-applied", { recipients: work.recipients.length, submissions: work.submissions.length,
-    resubmit: work.activityRule.resubmit.length });
+    resubmit: resubmit.length });
   return true;
 }
 
@@ -160,11 +167,13 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
   const closesAt = data.closesAt === undefined ? existing?.closesAt : parseVietnamDateTime(data.closesAt);
   const opensAt = parseVietnamDateTime(data.opensAt);
   const draft = data.draft === true ? true as const : undefined;
-  const allowResubmit = data.allowResubmit === true || undefined;
+  const resubmitSetting = data.allowResubmit;
+  requireAssignment(resubmitSetting === undefined || typeof resubmitSetting === "boolean", "Chọn có cho phép nộp lại bài hay không.");
   const maxPoints = pointsValue(data.maxPoints ?? defaultAssignmentPoints, 0.01, assignmentLimits.maxPoints,
     "Điểm tối đa phải lớn hơn 0 và không vượt quá " + assignmentLimits.maxPoints + ".");
   const formId = data.formId === "" || data.formId === undefined || data.formId === null ? undefined : data.formId;
-  const resubmissionLimit = data.resubmissionLimit === undefined ? existing?.resubmissionLimit : data.resubmissionLimit;
+  let resubmissionLimit = resubmitSetting === undefined ? data.resubmissionLimit : undefined;
+  if (resubmitSetting === undefined && resubmissionLimit === undefined) resubmissionLimit = existing?.resubmissionLimit;
   requireAssignment(resubmissionLimit === undefined || resubmissionLimit === "unlimited" ||
     (typeof resubmissionLimit === "number" && Number.isSafeInteger(resubmissionLimit) && resubmissionLimit >= 0),
   "Nhập số lần nộp lại là số nguyên từ 0 trở lên.");
@@ -201,9 +210,14 @@ export function assignClubWork(club: Club, actor: Member, data: Record<string, u
     "Chọn người chấm có tài khoản thành viên đang hoạt động.");
   const graders = [...new Set<string>(requestedGraders)].sort();
   const activityRule = readAssignmentActivityRule(data.activityRule === undefined ? existing?.activityRule : data.activityRule, recipients);
+  if (resubmitSetting !== undefined && activityRule) delete activityRule.resubmit;
+  const allowResubmit = resubmitSetting ?? (existing ? existing.allowResubmit :
+    resubmissionLimit === undefined && !activityRule?.resubmit ? false : undefined);
   const gradedOn = club.assignmentActivityRecords?.find(row => row.assignmentId === id)?.month;
   requireAssignment(!gradedOn || gradedOn === activityRule?.month, "Bài đã ghi điểm. Giữ hình thức chấm và tháng áp dụng.");
-  const changedActivityRule = !!existing && !!activityRule && JSON.stringify(existing.activityRule) !== JSON.stringify(activityRule);
+  const { resubmit: _previousResubmit, ...previousGrading } = existing?.activityRule ?? {};
+  const { resubmit: _nextResubmit, ...nextGrading } = activityRule ?? {};
+  const changedActivityRule = !!existing && !!activityRule && JSON.stringify(previousGrading) !== JSON.stringify(nextGrading);
   requireAssignment(!gradedOn || !changedActivityRule || canChangeMonthlyScore(gradedOn, today(new Date(at))), "Điểm tháng đã khóa.", 409);
   const deadline = assignmentDeadline({ dueOn, dueAt });
   requireAssignment(!activityRule?.missingPenalty || deadline !== undefined || closesAt !== undefined,
@@ -308,15 +322,29 @@ function revisionFor(work: ClubAssignment, memberId: string, submissionId: strin
   return work.revisionRequests?.find(row => row.memberId === memberId && row.submissionId === submissionId);
 }
 
-export function assignmentResubmissionLimit(work: Pick<ClubAssignment, "activityRule" | "resubmissionLimit" | "allowResubmit">, memberId: string) {
-  if (work.activityRule && !work.activityRule.resubmit.includes(memberId)) return 0;
-  return work.resubmissionLimit ?? (work.activityRule || work.allowResubmit ? "unlimited" : 0);
+function firstSubmissionCounts(work: ClubAssignment, memberId: string) {
+  const eligible = work.activityRule?.resubmit;
+  return eligible !== undefined && !eligible.includes(memberId);
+}
+
+export function assignmentGradingPolicy(work: ClubAssignment, memberId: string): AssignmentGradingPolicy {
+  const rule = work.activityRule;
+  if (!rule) return { mode: "numeric", maxPoints: work.maxPoints ?? defaultAssignmentPoints };
+  const { month, bonus, perError, maxDeduction, missingPenalty, latePenalty } = rule;
+  return { mode: "activity", month, bonus, perError, maxDeduction, missingPenalty, latePenalty,
+    lateExempt: rule.lateExempt.includes(memberId), missingExempt: rule.missingExempt.includes(memberId),
+    firstSubmissionCounts: firstSubmissionCounts(work, memberId) };
+}
+
+function assignmentResubmissionLimit(work: ClubAssignment, memberId: string) {
+  if (work.allowResubmit === false || firstSubmissionCounts(work, memberId)) return 0;
+  return work.resubmissionLimit ?? (work.activityRule?.resubmit || work.allowResubmit ? "unlimited" : 0);
 }
 
 export function assignmentAllowsAnother(work: ClubAssignment, memberId: string, latest: string, submittedCount: number) {
   const limit = assignmentResubmissionLimit(work, memberId);
   return limit === "unlimited" || submittedCount <= limit ||
-    (limit === 0 && !work.activityRule && !!revisionFor(work, memberId, latest));
+    (limit === 0 && work.allowResubmit !== false && !work.activityRule && !!revisionFor(work, memberId, latest));
 }
 
 export function returnAssignmentGrade(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now(), draft = false) {
@@ -362,7 +390,7 @@ export function returnAssignmentGrade(club: Club, actor: Member, data: Record<st
 
 function assignmentScoringSubmission(work: ClubAssignment, submissions: Pick<AssignmentSubmission, "id" | "memberId" | "submittedAt">[], memberId: string) {
   const memberSubmissions = submissions.filter(row => row.memberId === memberId);
-  return work.activityRule && !work.activityRule.resubmit.includes(memberId) ? memberSubmissions[0] : memberSubmissions.at(-1);
+  return firstSubmissionCounts(work, memberId) ? memberSubmissions[0] : memberSubmissions.at(-1);
 }
 
 export function returnAssignmentActivityGrade(club: Club, actor: Member, data: Record<string, unknown>, at = Date.now()) {
@@ -444,14 +472,14 @@ export function requestAssignmentRevision(club: Club, actor: Member, data: Recor
   requireAssignment(work && assignmentIsVisible(work, at), "Không tìm thấy bài tập.", 404);
   requireAssignment(typeof data.memberId === "string" && actor.active && actor.role === "admin",
     "Chỉ BĐH được yêu cầu nộp lại.", 403);
-  requireAssignment(!work.activityRule || work.activityRule.resubmit.includes(data.memberId),
-    "BĐH cần bật quyền nộp lại cho người này trong cấu hình bài tập.", 409);
   const member = club.members.find(item => item.id === data.memberId && canReceiveAssignment(item));
   requireAssignment(member && work.recipients.includes(member.id), "Không tìm thấy người được giao bài.", 404);
   const submissions = submissionReceipts(club, work).filter(row => row.memberId === member.id);
   const latest = submissions.at(-1);
   requireAssignment(latest && latest.id === data.submissionId, "Chọn bài nộp mới nhất để yêu cầu sửa.", 409);
   const limit = assignmentResubmissionLimit(work, member.id);
+  requireAssignment(work.allowResubmit !== false && (!work.activityRule || limit !== 0),
+    "Bật Cho phép nộp lại trong cài đặt bài tập trước khi yêu cầu sửa.", 409);
   requireAssignment(limit === "unlimited" || (limit === 0 && !work.activityRule) || submissions.length <= limit,
     "Thành viên đã dùng hết số lần nộp lại.", 409);
   const form = work.formId && club.forms?.find(item => item.id === work.formId);
@@ -535,14 +563,15 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
   const admin = viewer.role === "admin";
   return (club.clubAssignments ?? []).filter(work => canGradeAssignment(work, viewer, undefined, at) ||
     (assignmentIsVisible(work, at) && work.recipients.includes(viewer.id))).map(item => {
-    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, activityRule: rule, solution, ...work } = item;
+    const { recipients, submissions: _uploads, drafts, grades, gradeDrafts, revisionRequests: _requests, activityRule: rule,
+      resubmissionLimit: _legacyLimit, solution, ...work } = item;
     const canGrade = canGradeAssignment(item, viewer, undefined, at);
     const canReviewMember = (id: string) => canGrade && (admin || id !== viewer.id);
     const isRecipient = !admin && recipients.includes(viewer.id);
     const activityRule = rule && (admin ? rule : { ...rule,
       lateExempt: rule.lateExempt.filter(id => id === viewer.id || canReviewMember(id)),
       missingExempt: rule.missingExempt.filter(id => id === viewer.id || canReviewMember(id)),
-      resubmit: rule.resubmit.filter(id => id === viewer.id || canReviewMember(id)),
+      resubmit: rule.resubmit?.filter(id => id === viewer.id || canReviewMember(id)),
     });
     const activityScores = rule && (club.assignmentActivityRecords ?? []).filter(record =>
       record.assignmentId === item.id && (record.memberId === viewer.id || canReviewMember(record.memberId))).flatMap(record => {
@@ -567,7 +596,7 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
       });
       const grade = publicGrade(grades?.find(sameAttempt));
       const gradeDraft = canReviewMember(memberId) ? publicGrade(gradeDrafts?.find(sameAttempt)) : undefined;
-      const request = revisionFor(item, memberId, id);
+      const request = item.allowResubmit !== false && revisionFor(item, memberId, id);
       const revisionRequest = request && { note: request.note, requestedAt: request.requestedAt };
       const late = due !== undefined && submittedAt >= due;
       const activityReturned = activityScores?.some(score => score.memberId === memberId && score.submissionId === id);
@@ -582,18 +611,22 @@ export function clubAssignmentsFor(club: Club, viewer: Member, at = Date.now()):
     const reviewRecipients = recipients.filter(canReviewMember);
     const scoringReceipts = reviewRecipients.flatMap(id => {
       const history = byMember.get(id);
-      const selected = rule && !rule.resubmit.includes(id) ? history?.[0] : history?.at(-1);
+      const selected = firstSubmissionCounts(item, id) ? history?.[0] : history?.at(-1);
       return selected ? [selected] : [];
     });
+    const canResubmitOwn = own ? assignmentAllowsAnother(item, viewer.id, own.id, ownerHistory?.length ?? 0)
+      : assignmentResubmissionLimit(item, viewer.id) !== 0;
+    const resubmissionAllowed = isRecipient ? canResubmitOwn : recipients.length ?
+      recipients.some(id => assignmentResubmissionLimit(item, id) !== 0) : item.allowResubmit === true;
     return {
-      ...work, solution: work.formId ? undefined : solution, maxPoints: work.maxPoints ?? defaultAssignmentPoints, activityRule, activityScores,
+      ...work, solution: work.formId ? undefined : solution, maxPoints: work.maxPoints ?? defaultAssignmentPoints, activityRule, activityScores, resubmissionAllowed,
       ownActivityScore: activityScores?.find(score => score.memberId === viewer.id),
       pastDue: due !== undefined && at >= due, closed,
       ...(canGrade ? { canGrade: true, recipients: reviewRecipients, submissions: scoringReceipts, history: reviewHistory,
         canGradeActivity: !!rule && assignmentIsVisible(item, at) && canChangeMonthlyScore(rule.month, today(new Date(at))) } : {}),
       ...(isRecipient ? {
-        ownResubmissionLimit: assignmentResubmissionLimit(item, viewer.id),
-        canSubmit: !closed && (!own || assignmentAllowsAnother(item, viewer.id, own.id, ownerHistory?.length ?? 0)),
+        gradingPolicy: assignmentGradingPolicy(item, viewer.id),
+        canSubmit: !closed && (!own || canResubmitOwn),
         ...(own ? { submitted: own, history: canGrade ? reviewHistory : ownerHistory } : {}),
         ...(draft ? { savedDraft: { id: draft.id, submittedAt: draft.submittedAt } } : {}),
       } : {}),

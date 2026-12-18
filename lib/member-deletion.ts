@@ -124,9 +124,11 @@ export function eraseMemberData(club: Club, admin: Member, member: Member) {
     if (assignment.assignedBy === member.id) delete assignment.assignedBy;
     assignment.recipients = assignment.recipients.filter(id => id !== member.id);
     assignment.graders = assignment.graders?.filter(id => id !== member.id);
-    if (assignment.activityRule) {
-      for (const key of ["lateExempt", "missingExempt", "resubmit"] as const)
-        assignment.activityRule[key] = assignment.activityRule[key].filter(id => id !== member.id);
+    const rule = assignment.activityRule;
+    if (rule) {
+      rule.lateExempt = rule.lateExempt.filter(id => id !== member.id);
+      rule.missingExempt = rule.missingExempt.filter(id => id !== member.id);
+      if (rule.resubmit) rule.resubmit = rule.resubmit.filter(id => id !== member.id);
     }
     assignment.submissions = assignment.submissions.filter(response => response.memberId !== member.id);
     assignment.drafts = assignment.drafts?.filter(response => response.memberId !== member.id);

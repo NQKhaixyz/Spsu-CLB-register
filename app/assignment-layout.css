@@ -36,6 +36,15 @@
 .assignment-points p { margin-block: 0 8px; }
 .assignment-points-value { font-variant-numeric: tabular-nums; }
 .assignment-points-value strong { font-size: 1.55rem; }
+.assignment-grading-rules { min-width: 0; }
+.assignment-grading-rules h3 { margin: 0 0 6px; font-size: 1rem; }
+.assignment-grading-rules p { margin: 0 0 8px; }
+.assignment-grading-rules p:last-child { margin-bottom: 0; }
+.assignment-grading-rules dl { display: grid; gap: 6px; margin: 0 0 10px; }
+.assignment-grading-rules dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+.assignment-grading-rules dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.assignment-points > .assignment-grading-rules:not(:first-child) { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.form-runner > .assignment-grading-rules { width: fit-content; max-width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .assignment-detail-body { grid-area: content; display: grid; gap: 20px; min-width: 0; }
 .assignment-detail-body .assignment-text, .assignment-answer .assignment-text { margin: 0; }
 .assignment-form-link, .assignment-work-link {
