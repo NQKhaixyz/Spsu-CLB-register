@@ -143,7 +143,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
   const dueText = dueLabel(work);
   const closed = work.closed || form?.closed === true;
   const late = work.submitted?.late ?? (submittedAt !== undefined && due !== undefined && submittedAt >= due);
-  const nextChange = work.closed || work.pastDue ? undefined : due;
+  const nextChange = closed ? undefined : (work.pastDue ? work.closesAt : due ?? work.closesAt);
   const retryLimit = work.ownResubmissionLimit ?? work.resubmissionLimit ??
     (work.allowResubmit || work.activityRule?.resubmit.length ? "unlimited" : 0);
   useEffect(() => {
@@ -176,6 +176,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         <div className="assignment-dates">
           {work.opensAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Giao bài {notificationClock.format(work.opensAt)}</span>}
           {dueText && <span><CalendarDays size={15} aria-hidden="true" /> Hạn nộp {dueText}</span>}
+          {work.closesAt !== undefined && <span><Clock size={15} aria-hidden="true" /> Đóng bài {notificationClock.format(work.closesAt)}</span>}
           <span>{retryLimit === "unlimited" ? "Nộp lại không giới hạn" : retryLimit > 0 ? `Nộp lại tối đa ${retryLimit} lần` : "1 lượt nộp"}</span>
           {!!work.graders?.length && <span className="assignment-graders">Người chấm {work.graders.map((id, index) =>
             <Fragment key={id}>{index > 0 && ", "}<MemberName memberId={id} /></Fragment>)}</span>}
@@ -243,7 +244,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           <h3>Bài làm của tôi</h3>
           {work.submitted && <p className="hint">Lần nộp {work.submitted.attempt}</p>}
           {submittedAt !== undefined && !editing && <AssignmentSubmissionContent key={work.submitted?.id} workId={work.id} submissionId={work.submitted?.id} />}
-          {closed && submittedAt === undefined && <p className="notice amber">Bài tập đã hết hạn nộp</p>}
+          {closed && submittedAt === undefined && <p className="notice amber">Bài tập đã đóng nhận bài</p>}
           {work.canSubmit && submittedAt !== undefined && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>
             {work.savedDraft ? "Mở bản nháp" : "Sửa và nộp lại"}
           </Button>}

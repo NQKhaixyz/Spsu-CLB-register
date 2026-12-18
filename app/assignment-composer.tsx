@@ -111,7 +111,7 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
       const files = selectedWorkFiles(fields, "file", keepMaterials.length);
       if (await onAction(existing ? "editClubAssignment" : "assignClubWork", {
         id, version: existing?.version ?? 0, title: fields.get("title"), instructions: instructions.text, instructionsEmphasis: instructions.emphasis,
-        dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), resubmissionLimit,
+        dueOn, dueAt: dueOn ? "" : dueAt, opensAt: fields.get("opensAt"), closesAt: fields.get("closesAt"), resubmissionLimit,
         maxPoints, formId, audience, committees, recipients, graders, activityRule,
         week: byMeeting ? recipientWeek : undefined, draft, keepMaterials,
       }, draft ? "Đã lưu nháp" : existing && !existing.draft ? "Đã lưu bài tập" : "Đã đăng bài tập", false, setError,
@@ -167,6 +167,8 @@ export function AssignmentComposer({ members, weeks, selectedWeek, availableForm
           </section> : <Field label="Điểm tối đa"><ScoreInput name="maxPoints" defaultValue={existing?.maxPoints ?? defaultAssignmentPoints} required /></Field>}
           <DateTimeInput label="Thời gian giao bài" name="opensAt" hint="Để trống để giao ngay · Giờ Việt Nam" defaultValue={vietnamInputTime(existing?.opensAt)} />
           <DateTimeInput label="Hạn nộp" name="dueAt" hint="Sau hạn, bài gửi được đánh dấu nộp muộn · Giờ Việt Nam" defaultValue={initialDue} />
+          <DateTimeInput label="Đóng bài" name="closesAt" hint="Ngừng nhận bài tại mốc này · Giờ Việt Nam"
+            defaultValue={vietnamInputTime(existing?.closesAt)} />
           <Field label="Nộp lại">
             <select value={resubmitMode} onChange={event => setResubmitMode(event.currentTarget.value as typeof resubmitMode)}>
               <option value="none">Nộp một lần</option>

@@ -1923,7 +1923,7 @@ export default function Workspace() {
     const cancelledWeek = !!club.dutyCancellations?.weeks.includes(dutyWeek);
     const customSignup = entries.some(({ schedule, shift }) => shift.staffing?.mode === "signup" && canRegisterForDuty(club, schedule, shift, now));
     const registrationMessage = cancelledWeek ? "Lịch trực tuần này đã hủy." : published ? (publishedCount > 0
-      ? "Thành viên có thể đổi kíp trước giờ bắt đầu."
+      ? "Lịch đã công bố. Thành viên chỉ đổi kíp và nhờ trực thay trong bản nháp."
       : "Đã đóng đăng ký kíp trực. Thành viên có thể xem bản nháp.")
       : signupOverride === "closed" ? "BĐH đã đóng đăng ký kíp trực của tuần này."
       : signupOverride === "open" ? "BĐH đã mở đăng ký cho các kíp còn trống và chưa bắt đầu."

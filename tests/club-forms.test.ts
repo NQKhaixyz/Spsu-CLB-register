@@ -219,7 +219,7 @@ test("Active attempt retains progress when BĐH edits Form wording, with stale s
   const session = startFormAttempt(club, form, present, crypto.randomUUID(), at);
   const progress = crypto.randomUUID();
   checkFormProgress(session, null);
-  const saved = saveFormProgress(form, present, session, [0, null], "hash", at + 2, progress);
+  const saved = saveFormProgress(club, form, present, session, [0, null], "hash", at + 2, progress);
   assert.deepEqual(saved.answers, [0, null]);
   assert.throws(() => checkFormProgress(session, null), /Tiến độ đã thay đổi/);
   assert.equal(clubFormsFor(club, admin, at + 3)[0].questionsLocked, true);

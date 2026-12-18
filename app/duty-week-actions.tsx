@@ -135,7 +135,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {!cancelled && published && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
-            {assignment && canSwapDutyAssignment(shift, assignment, now) &&
+            {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&
               <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi kíp</Button>}
           </div>
         </div>;

@@ -1,7 +1,8 @@
 import type { Club, Member } from "./club";
+import { assignedFormWork } from "./club-assignments";
 import { canRespondToForm, formAllowsAnother, formIsGuest, formResponseKey, submitClubForm,
   type ClubForm, type FormAnswerWrite, type FormSession } from "./club-forms";
-import { formClosure, formClosureLabel, formDueAt } from "./form-schedule";
+import { effectiveFormEnd, formClosure, formClosureLabel } from "./form-schedule";
 import { parseFormAnswers, type FormAnswer } from "./form-questions";
 import { AuthError } from "./password";
 import { isNoticeId } from "./notification-types";
@@ -17,18 +18,18 @@ export function formForEntry(club: Club, viewer: Member, id: string) {
   return form;
 }
 
-export function formEntryDeadline(form: ClubForm, session?: FormSession) {
-  return Math.min(session?.deadline ?? Infinity, form.closedAt ?? Infinity, formDueAt(form) ?? Infinity);
+export function formEntryDeadline(form: ClubForm, session?: FormSession, assignmentClose?: number) {
+  return Math.min(session?.deadline ?? Infinity, form.closedAt ?? Infinity, effectiveFormEnd(form, assignmentClose) ?? Infinity);
 }
 
-function requireOpenForm(form: ClubForm, at: number) {
-  const closure = formClosure(form, at);
+function requireOpenForm(form: ClubForm, at: number, assignmentClose?: number) {
+  const closure = formClosure(form, at, assignmentClose);
   if (closure) throw new AuthError(formClosureLabel(closure), 409);
   if (form.opensAt !== undefined && at < form.opensAt) throw new AuthError("Form chưa mở.", 409);
 }
 
 export function startFormAttempt(club: Club, form: ClubForm, viewer: Member, id: string, at: number) {
-  requireOpenForm(form, at);
+  requireOpenForm(form, at, assignedFormWork(club, form.id, viewer.id, at)?.closesAt);
   const active = form.sessions?.find(session => session.memberId === viewer.id);
   if (active) return active;
   if (!formAllowsAnother(club, form, viewer.id, at)) throw new AuthError("Bạn đã nộp Form này và hết lượt được phép nộp.", 409);
@@ -48,10 +49,11 @@ export function checkFormProgress(session: FormSession, expected: unknown) {
     throw new AuthError("Tiến độ đã thay đổi ở tab hoặc thiết bị khác. Mở lại Form để lấy bài đã lưu.", 409);
 }
 
-export function saveFormProgress(form: ClubForm, viewer: Member, session: FormSession, raw: unknown, answerHash: string,
+export function saveFormProgress(club: Club, form: ClubForm, viewer: Member, session: FormSession, raw: unknown, answerHash: string,
   at: number, progressId?: unknown): FormAnswerWrite {
-  requireOpenForm(form, at);
-  if (at >= formEntryDeadline(form, session)) throw new AuthError("Lượt làm bài đã hết giờ.", 409);
+  const assignmentClose = assignedFormWork(club, form.id, viewer.id, at)?.closesAt;
+  requireOpenForm(form, at, assignmentClose);
+  if (at >= formEntryDeadline(form, session, assignmentClose)) throw new AuthError("Lượt làm bài đã hết giờ.", 409);
   if (progressId !== undefined && !isNoticeId(progressId)) throw new AuthError("Mã lưu tiến độ không hợp lệ.");
   const answers = parseFormAnswers(form.questions, raw, true);
   session.answerHash = answerHash;
@@ -71,12 +73,13 @@ export async function settleExpiredFormAttempts(db: D1Database, club: Club, at: 
   for (const form of club.forms ?? []) {
     for (const session of form.sessions ?? []) {
       if (session.deadline === undefined) continue;
-      const deadline = formEntryDeadline(form, session);
+      const assignmentClose = assignedFormWork(club, form.id, session.memberId, at)?.closesAt;
+      const deadline = formEntryDeadline(form, session, assignmentClose);
       if (at < deadline) continue;
       const viewer = club.members.find(person => person.id === session.memberId) ??
         (formIsGuest(session.memberId) ? guestFormMember(session.memberId) : undefined);
       const captureAt = deadline - 1;
-      if (!viewer || !canRespondToForm(form, viewer) || captureAt < session.startedAt || formClosure(form, captureAt) ||
+      if (!viewer || !canRespondToForm(form, viewer) || captureAt < session.startedAt || formClosure(form, captureAt, assignmentClose) ||
         (form.opensAt !== undefined && captureAt < form.opensAt) || !formAllowsAnother(club, form, viewer.id, captureAt)) {
         form.sessions = form.sessions?.filter(item => item.id !== session.id);
         changed = true;

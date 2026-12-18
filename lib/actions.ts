@@ -84,7 +84,7 @@ import { parseTeamSidebarOrder, teamSidebarOrder } from "./workspace-navigation"
 import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
-import { applyDutyRegistrationAction, dutyPlacementError } from "./duty-registration";
+import { applyDutyRegistrationAction, dutyPlacementError, settleDutySwapRequests } from "./duty-registration";
 import { dutyStaffingOptions, ensureDutySignupSlots, hasPublishedDutyWeek, prepareDutySignupWeek } from "./duty-scheduling";
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
@@ -862,6 +862,7 @@ function applyClubAction(
     check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
     if (club.dutySignupOverrides) delete club.dutySignupOverrides[week];
+    settleDutySwapRequests(club);
     note(`Công bố ${count} kíp trực tuần ${week}`);
   } else if (action === "setDutySignupOverride") {
     const week = str(data.week, 10);

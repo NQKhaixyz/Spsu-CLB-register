@@ -31,6 +31,12 @@ export function DutySwapForm({ shiftId, onCancel, onSend }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const recipient = candidates?.find(member => member.memberId === recipientId);
+  const choices = recipient ? [
+    ...(recipient.canCover ? [{ id: "cover", label: "Nhờ trực thay" }] : []),
+    ...recipient.shifts.map(shift => ({ id: shift.id, label: dutySwapShiftLabel(shift) })),
+  ] : [];
+  const onlyChoice = choices.length === 1 ? choices[0] : undefined;
+  const selectedChoice = onlyChoice ?? choices.find(item => item.id === choice);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,11 +58,11 @@ export function DutySwapForm({ shiftId, onCancel, onSend }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !recipient || !choice) return;
+    if (busy || !recipient || !selectedChoice) return;
     setBusy(true);
     setError("");
     try {
-      await onSend(recipient.memberId, choice === "cover" ? undefined : choice, setError);
+      await onSend(recipient.memberId, selectedChoice.id === "cover" ? undefined : selectedChoice.id, setError);
     } finally {
       setBusy(false);
     }
@@ -67,25 +73,25 @@ export function DutySwapForm({ shiftId, onCancel, onSend }: {
     {candidates?.length === 0 && <p className="dialog-copy">Chưa có thành viên rảnh và phù hợp để nhận kíp này.</p>}
     {!!candidates?.length && <Field label="Người nhận kíp">
       <select value={recipientId} required disabled={busy} onChange={event => {
-        const member = candidates.find(item => item.memberId === event.currentTarget.value);
         setRecipientId(event.currentTarget.value);
-        setChoice(member?.canCover && !member.shifts.length ? "cover" : "");
+        setChoice("");
         setError("");
       }}>
         <option value="" disabled>Chọn thành viên</option>
         {candidates.map(member => <MemberOption key={member.memberId} memberId={member.memberId} />)}
       </select>
     </Field>}
-    {recipient && <Field label="Cách đổi kíp">
+    {choices.length > 1 && <Field label="Cách đổi kíp">
       <select value={choice} required disabled={busy} onChange={event => setChoice(event.currentTarget.value)}>
         <option value="" disabled>Chọn cách đổi kíp</option>
-        {recipient.canCover && <option value="cover">Nhờ trực thay</option>}
-        {recipient.shifts.map(shift => <option key={shift.id} value={shift.id}>Đổi lấy {dutySwapShiftLabel(shift)}</option>)}
+        {choices.map(item => <option key={item.id} value={item.id}>{item.id === "cover" ? item.label : `Đổi lấy ${item.label}`}</option>)}
       </select>
     </Field>}
+    {onlyChoice && onlyChoice.id !== "cover" && <p className="hint">Kíp bạn sẽ nhận · {onlyChoice.label}</p>}
     {recipient && <p className="hint">Lịch trực cập nhật khi người nhận đồng ý.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <FormFooter label="Gửi yêu cầu" onCancel={onCancel} busy={busy} disabled={!recipient || !choice} />
+    <FormFooter label={selectedChoice?.id === "cover" ? "Gửi yêu cầu trực thay" : "Gửi yêu cầu"}
+      onCancel={onCancel} busy={busy} disabled={!recipient || !selectedChoice} />
   </form>;
 }
 
