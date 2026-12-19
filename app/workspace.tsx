@@ -146,6 +146,7 @@ import {
   monthLabel,
   meetingAutoCloseAt,
   meetingNeedsSlip,
+  meetingParticipationConfirmed,
   meetingPass,
   meetingResultEntry,
   meetingSetupFor,
@@ -1764,7 +1765,7 @@ export default function Workspace() {
                     <input
                       type="checkbox"
                       aria-label={`Tham gia họp: ${m.name}`}
-                      checked={meetingPass(outcome, week.meetingDate)}
+                      checked={meetingParticipationConfirmed(week, outcome)}
                       disabled={busy || week.cancelled || !canEditMeetingResult || requiresSlip || !canConfirmMeetingParticipation(e, week.meetingDate)}
                       onChange={(ev) => updateEntry(e, { passed: ev.target.checked })}
                     />

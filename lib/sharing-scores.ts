@@ -1,5 +1,5 @@
 import { activityPointsFor, creditedActivities, eventForActivity, isMonthlyPointEntry } from "./activity";
-import { dutyPointsFor, isChargeableLate, isDutyReportShift, isMemberOnDate, meetingAbsence, meetingPass, meetingPassPoints, meetingResultEntry, rulesFor, scorePenaltyMultiplier, weekId, type Club } from "./club";
+import { dutyPointsFor, isChargeableLate, isDutyReportShift, isMemberOnDate, meetingAbsence, meetingParticipationConfirmed, meetingPassPoints, meetingResultEntry, rulesFor, scorePenaltyMultiplier, weekId, type Club } from "./club";
 import { activeSharingPeriod, sharingSourceKey, type LockedShare, type SharingAdjustment, type SharingAmounts, type SharingGroup, type SharingKind, type SharingPeriod } from "./sharing-types";
 
 type PointSource = {
@@ -74,7 +74,7 @@ function pointSources(club: Club, relevant: ReadonlySet<string>): PointSource[] 
       if (!member || !isMemberOnDate(member, meeting.meetingDate)) continue;
       const outcome = meetingResultEntry(meeting, entry);
       const absent = meetingAbsence(meeting.closed, outcome);
-      const passed = meetingPass(outcome, meeting.meetingDate);
+      const passed = meetingParticipationConfirmed(meeting, outcome);
       if (!absent && !passed) continue;
       sources.push({ key: sharingSourceKey("meeting", meeting.id, entry.memberId), type: "meeting",
         memberId: entry.memberId, date: meeting.meetingDate, time: meeting.time, month,

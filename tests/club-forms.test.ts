@@ -48,7 +48,7 @@ function fixture() {
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
 
-test("New attendance slips require a pass for registered attendees and excused absences", () => {
+test("New attendance slips require a pass for registered attendees and excused absences", async () => {
   const { club, admin, present, excused, absent, none, week, draft } = fixture();
   const at = Date.parse("2026-12-23T18:00:00+07:00");
   Object.assign(week, { id: "2026-12-21", meetingDate: "2026-12-23", closed: false });
@@ -71,6 +71,17 @@ test("New attendance slips require a pass for registered attendees and excused a
   }), [["attending", false], ["absent", true], ["absent", false], ["absent", false]]);
   assert.deepEqual([present, excused, absent, none].map(member => scoreFor(club, member.id, "2026-12").points),
     [0.5, 0, -0.5, -0.5]);
+  assert.equal(weeklyScoreFor(club, excused.id, week.id).passed, 0);
+  const { buffer } = await makeReport(club, "2026-12");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as any);
+  const meeting = workbook.getWorksheet("Chi tiết họp")!;
+  const labels = meeting.getRow(3).values as string[];
+  const excusedRow = meeting.getRows(4, meeting.rowCount - 3)!
+    .find(row => row.getCell(labels.indexOf("MSSV")).value === excused.studentId)!;
+  assert.equal(excusedRow.getCell(labels.indexOf("Kết quả")).value, "Vắng");
+  assert.equal(excusedRow.getCell(labels.indexOf("Có phép")).value, "Có");
+  assert.equal(excusedRow.getCell(labels.indexOf("Tham gia họp")).value, "Không");
   assert.equal(week.entries[3].excused, true);
   submitted(none, [0, 1], at + 3600_000);
   assert.equal(meetingResultEntry(week, week.entries[3]).excused, true);

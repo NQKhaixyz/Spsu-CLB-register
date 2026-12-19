@@ -729,6 +729,10 @@ export function isMeetingPresent(week: Pick<Week, "meetingDate" | "cancelled" | 
   return (week.closed || !!entry.attendanceVerified) && entry.status === "attending" && !entry.absent;
 }
 
+export function meetingParticipationConfirmed(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry) {
+  return requiresMeetingSlip(week.meetingDate) ? isMeetingPresent(week, entry) : meetingPass(entry, week.meetingDate);
+}
+
 export function meetingNeedsSlip(week: Pick<Week, "meetingDate" | "cancelled">, entry: Entry) {
   const registered = entry.status === "attending" && !entry.absent;
   const requestedAbsence = entry.excused && (entry.status === "absent" || entry.absent);
@@ -741,7 +745,7 @@ export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" 
   if (requiresMeetingSlip(week.meetingDate)) {
     if (week.closed && meetingNeedsSlip(week, entry))
       return { ...entry, status: "absent", absent: true, excused: false, reason: "Chưa đạt phiếu điểm danh" };
-    if (isMeetingPresent(week, entry)) return { ...entry, attendanceVerified: true };
+    if (entry.formPassed) return { ...entry, attendanceVerified: true };
     return entry;
   }
   // Preserve the original registration so a Form correction can undo its attendance result.
@@ -801,7 +805,7 @@ export function scoreFor(club: Club, memberId: string, month: string, onlyWeek?:
   const attended = entries.filter(
     ({ week, entry }) => (week.closed || meetingSlipPolicyApplies(week.meetingDate)) && isMeetingPresent(week, entry),
   ).length;
-  const passed = entries.filter(({ week, entry }) => meetingPass(entry, week.meetingDate)).length;
+  const passed = entries.filter(({ week, entry }) => meetingParticipationConfirmed(week, entry)).length;
   const attendancePoints: AttendancePoints = {
     completed: completed * rule.A,
     dutyMissed: missedDuties.reduce((sum, { assignment, date }) => sum + dutyPointsFor(assignment, rule, member, date), 0),
