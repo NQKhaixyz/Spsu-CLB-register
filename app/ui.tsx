@@ -20,10 +20,7 @@ export function Brand() {
     <div className="brand">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="brand-mark" src="/icons/nhip-doi-192.png?v=2" alt="SPSU" width={42} height={42} />
-      <span>
-        nhịp
-        <small>KHÔNG GIAN ĐỘI</small>
-      </span>
+      <span>nhịp</span>
     </div>
   );
 }
@@ -233,7 +230,7 @@ export function Loading() {
     <div className="loading-screen">
       <Brand />
       <LoaderCircle className="spin" size={24} />
-      <p>Đang kết nối không gian Đội…</p>
+      <p>Đang tải Nhịp Đội…</p>
       <a className="btn loading-retry" href="">Tải lại trang</a>
     </div>
   );

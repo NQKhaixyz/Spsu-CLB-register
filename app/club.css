@@ -199,9 +199,6 @@ input[type="checkbox"]:disabled {
 .sidebar-identity {
   min-width: 0;
 }
-.sidebar-identity .brand small {
-  display: none;
-}
 .sidebar-team-name {
   display: block;
   padding-inline-start: 52px;
@@ -233,14 +230,6 @@ input[type="checkbox"]:disabled {
 }
 .brand > span:last-child {
   display: block;
-}
-.brand small {
-  display: block;
-  font-size: 13px;
-  letter-spacing: 2px;
-  font-weight: 700;
-  margin-top: 6px;
-  color: #8b9687;
 }
 .sidebar nav {
   display: flex;

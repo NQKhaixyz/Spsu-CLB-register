@@ -792,7 +792,7 @@ export default function Workspace() {
             <span>Tên đăng nhập được cấp: {me?.loginName || me?.studentId || view.identity.email}</span>
           </div>
           <Button type="submit" disabled={busy}>
-            Vào không gian Đội <ArrowRight size={16} />
+            Vào Nhịp Đội <ArrowRight size={16} />
           </Button>
         </form>
         <Button variant="secondary" onClick={logoutAccount}>Đăng xuất</Button>

@@ -81,7 +81,7 @@ type ClubSnapshot = { club: Club; revision: number };
 export class ClubNotReadyError extends Error {
   constructor() {
     super(
-      "BĐH chưa thiết lập không gian Đội. Vui lòng quay lại sau khi chủ quản trị hoàn tất hồ sơ.",
+      "BĐH chưa thiết lập Nhịp Đội. Vui lòng quay lại sau khi chủ quản trị hoàn tất hồ sơ.",
     );
   }
 }

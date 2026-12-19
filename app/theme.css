@@ -13,7 +13,6 @@ body { font-size:16px; font-weight:500; }
 .entry-login::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 18% 60%,#deeadc70,transparent 56%); pointer-events:none; }
 .entry-masthead { display:flex; align-items:center; justify-content:space-between; gap:24px; }
 .entry-masthead .brand { color:#294b39; font-size:32px; }
-.entry-masthead .brand small { color:#7a897a; font-size:10px; letter-spacing:2px; }
 .entry-masthead>span { color:#657765; font-size:12px; font-weight:600; letter-spacing:1.5px; }
 .entry-login-layout { width:100%; max-width:1480px; margin:auto; padding:56px 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(360px,430px); align-items:start; gap:clamp(40px,6vw,100px); }
 .entry-intro { padding-top:22px;  }
@@ -83,7 +82,6 @@ h1,h2,h3,strong,.field>span,.field-label { font-weight:700; }
 .page-heading p,.field input:not([type=checkbox]),.field select,.field textarea { font-size:16px; }
 .panel-head h2 { font-size:20px; }
 .field-label { font-size:15px; }
-.brand small { font-size:11px; line-height:1.5; letter-spacing:1.1px; }
 .btn { font-size:15px; font-weight:700; min-height:44px; line-height:1.4; }
 .text-button,.forgot-password,.login-toggle,.login-toggle>button { font-size:14px; font-weight:600; }
 .hint,.muted,.panel-head p,.stat-bottom,.person-cell small,.table-footer,.breadcrumb,.breadcrumb strong { color:#626f5c; }
