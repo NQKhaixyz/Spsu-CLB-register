@@ -1,10 +1,10 @@
-import { addDays, isMemberOnDate, meetingSlipPolicyApplies, type Club, type Member } from "./club";
+import { addDays, isMemberOnDate, meetingSlipPolicyApplies, requiredMeetingSlipStartDate, today, type Club, type Member } from "./club";
 import { assignedFormWork, assignmentAllowsAnother, deleteClubAssignment, linkedAssignment } from "./club-assignments";
 import type { CommitteeKind } from "./committees";
 import { canReceiveWork, defaultsToMeetingAttendance, isMeetingAudience, isWorkAudience, meetingWorkRecipients, selectedWorkCommittees, workGroupMembers, type WorkAudience } from "./work-audience";
 import {
   autoQuestionCount, correctFormAnswer, formLimits, formText, parseFormAnswers, parseFormQuestions, questionPoints,
-  questionScore, requireForm, visibleFormQuestion, type FormAnswer, type FormMode, type FormQuestion,
+  questionScore, readFormKind, requireForm, visibleFormQuestion, type FormAnswer, type FormKind, type FormMode, type FormQuestion,
 } from "./form-questions";
 import { parseAdvancedFormSettings, passFormRules, type AdvancedFormSettings } from "./form-settings";
 import { availableQuestionImages, formTemplateKey } from "./form-templates";
@@ -66,6 +66,7 @@ export type ClubForm = {
   recipientWeek?: string;
   committees?: CommitteeKind[];
   mode?: FormMode;
+  kind?: FormKind;
   recipients: string[];
   questions: FormQuestion[];
   createdAt: number;
@@ -100,6 +101,18 @@ export type ClubFormView = Omit<ClubForm, "recipients" | "responses" | "mode" | 
 
 export const canReceiveForm = canReceiveWork;
 const formMode = (form: ClubForm): FormMode => form.mode ?? "quiz";
+
+export function classifyFirstAttendanceSlip(club: Club) {
+  let changed = false;
+  for (const form of club.forms ?? []) {
+    if (form.kind || form.draft || today(new Date(form.createdAt)) >= requiredMeetingSlipStartDate) continue;
+    const title = form.title.normalize("NFC").trim().replace(/\s+/g, " ");
+    if (!/^phiếu điểm danh(?: danh)? (?:số )?0*1$/iu.test(title)) continue;
+    form.kind = "attendance";
+    changed = true;
+  }
+  return changed;
+}
 export const formResponseKey = (response: FormResponse) => response.id ?? response.memberId;
 export const formIsGuest = (memberId: string) => memberId.startsWith("guest:");
 export function formAdminResponseId(form: ClubForm, response: FormResponse) {
@@ -154,9 +167,12 @@ function meetingFormAttendance(club: Club, weekId: unknown, at: number, config: 
 
 function formDefinition(club: Club, data: Record<string, unknown>, at: number, existing?: ClubForm, assignmentClose?: number):
   Omit<ClubForm, "id" | "createdAt" | "responses"> {
-  const { audience } = data;
+  const kind = data.kind === undefined ? existing?.kind : readFormKind(data.kind);
+  const newSlip = kind === "attendance" && (!existing || existing.draft || existing.kind !== "attendance");
+  const audience = newSlip ? "meeting" : data.audience;
   const mode = data.mode ?? "quiz";
   requireForm(mode === "quiz" || mode === "survey", "Chọn loại Form hợp lệ.");
+  requireForm(!newSlip || mode === "quiz", "Phiếu điểm danh cần câu hỏi có chấm điểm.");
   requireForm(isWorkAudience(audience), "Chọn đối tượng nhận Form.");
   const knownImages = availableQuestionImages(club, data, existing?.questions);
   const questions = parseFormQuestions(data.questions, mode, knownImages, data.draft === true);
@@ -173,7 +189,7 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, e
   }
   let attendance: ClubForm["attendance"];
   const defaultAttendance = data.useAttendance === undefined && mode === "quiz" && defaultsToMeetingAttendance(audience);
-  if (byMeeting && (data.useAttendance === true || defaultAttendance)) {
+  if (byMeeting && (newSlip || (kind === "attendance" && !!existing?.attendance) || data.useAttendance === true || defaultAttendance)) {
     attendance = meetingFormAttendance(club, recipientWeek, at, {
       mode, questions, threshold: data.threshold, settings: advanced, opensAt: settings.opensAt, previousWeek: existing?.attendance?.week,
     });
@@ -189,7 +205,7 @@ function formDefinition(club: Club, data: Record<string, unknown>, at: number, e
   const recipients = meetingRecipients ?? people.map(person => person.id);
   requireForm(byMeeting || recipients.length > 0 || advanced?.anyone || data.draft === true,
     "Không có thành viên phù hợp để nhận Form.");
-  return { ...settings, mode, audience, committees, recipientWeek, questions, attendance, settings: advanced,
+  return { ...settings, mode, kind, audience, committees, recipientWeek, questions, attendance, settings: advanced,
     draft: data.draft === true ? true : undefined, recipients };
 }
 
@@ -217,8 +233,8 @@ function acceptFormResponses(form: ClubForm, data: Record<string, unknown>, at: 
 
 function notifyFormRecipients(club: Club, actorId: string | undefined, form: ClubForm, members: string[], at: number) {
   appendActivityNotices(club, actorId, members.map(memberId => ({
-    kind: "activity", memberId, title: "Form mới · " + form.title,
-    body: form.attendance ? "Trả lời Form để ghi nhận tham gia họp" : "Bạn có Form mới cần trả lời",
+    kind: "activity", memberId, title: (form.kind === "attendance" ? "Phiếu điểm danh · " : "Form mới · ") + form.title,
+    body: form.attendance ? "Hoàn thành phiếu để ghi nhận kết quả họp" : "Bạn có Form mới cần trả lời",
     target: { area: "form", formId: form.id },
   })), at);
 }

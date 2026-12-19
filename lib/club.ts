@@ -371,6 +371,8 @@ export function monthlyPointsSpentOnCredits(club: Club, memberId: string, month:
 }
 export const meetingSlipPolicyStartMonth = "2026-12";
 export const meetingSlipPolicyApplies = (date: string) => date >= meetingSlipPolicyStartMonth + "-01";
+export const requiredMeetingSlipStartDate = "2026-12-20";
+export const requiresMeetingSlip = (date: string) => date >= requiredMeetingSlipStartDate;
 export const defaultLateAttendancePenalty = 0.5;
 export const fixedAbsencePenalty = 1;
 const fixedAttendancePenaltyMonth = "2026-12";
@@ -690,7 +692,7 @@ export const scorePenaltyMultiplier = (member: Member | undefined, date: string,
 const dutyPenaltyMultiplier = (rule: Rule, member: Member | undefined, date: string) =>
   usesFixedAttendancePenalties(date) ? 1 : scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier);
 export const latePenaltyFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
-  isChargeableLate(a) ? (rule.D ?? 0) * dutyPenaltyMultiplier(rule, member, date) : 0;
+  isChargeableLate(a) ? (rule.D ?? 0) * scorePenaltyMultiplier(member, date, rule.executivePenaltyMultiplier) : 0;
 export const dutyPointsFor = (a: Assignment, rule: Rule, member?: Member, date = "") =>
   (a.result === "completed" ? rule.A : a.result === "unexcused" ? -rule.B * dutyPenaltyMultiplier(rule, member, date) : 0) -
   latePenaltyFor(a, rule, member, date);
@@ -704,33 +706,46 @@ export function meetingConfirmation(week: Pick<Week, "meetingDate" | "cancelled"
   if (change.excused === true && change.passed === undefined && meetingResultEntry(week, entry).absent) return "excused";
 }
 export function canConfirmMeetingParticipation(entry: Entry, meetingDate: string) {
+  if (requiresMeetingSlip(meetingDate)) return !!entry.formPassed;
   return meetingSlipPolicyApplies(meetingDate) || (!entry.absent && entry.status === "attending");
 }
 export function meetingPass(entry: Entry | undefined, meetingDate: string) {
   if (!entry) return false;
+  if (requiresMeetingSlip(meetingDate)) return entry.formPassed === true;
   if (!meetingSlipPolicyApplies(meetingDate)) return entry.passed && !entry.absent;
   return entry.passed || !!entry.formPassed;
 }
 export function meetingPassPoints(entry: Entry, rule: Pick<Rule, "E" | "F">, meetingDate: string) {
   if (!meetingPass(entry, meetingDate)) return 0;
+  if (requiresMeetingSlip(meetingDate) && (entry.absent || entry.status !== "attending")) return 0;
   const excusedRate = entry.absent && entry.excused ? rule.F : undefined;
   return excusedRate ?? rule.E ?? 0;
 }
 
 export function isMeetingPresent(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry) {
   if (week.cancelled) return false;
+  if (requiresMeetingSlip(week.meetingDate)) return entry.status === "attending" && !entry.absent && !!entry.formPassed;
   if (meetingSlipPolicyApplies(week.meetingDate)) return meetingPass(entry, week.meetingDate);
   return (week.closed || !!entry.attendanceVerified) && entry.status === "attending" && !entry.absent;
 }
 
 export function meetingNeedsSlip(week: Pick<Week, "meetingDate" | "cancelled">, entry: Entry) {
+  const registered = entry.status === "attending" && !entry.absent;
+  const requestedAbsence = entry.excused && (entry.status === "absent" || entry.absent);
   return meetingSlipPolicyApplies(week.meetingDate) && !week.cancelled &&
-    entry.status === "attending" && !entry.absent && !meetingPass(entry, week.meetingDate);
+    (registered || (requiresMeetingSlip(week.meetingDate) && !!requestedAbsence)) && !meetingPass(entry, week.meetingDate);
 }
 
 export function meetingResultEntry(week: Pick<Week, "meetingDate" | "cancelled" | "closed">, entry: Entry): Entry {
+  if (week.cancelled) return entry;
+  if (requiresMeetingSlip(week.meetingDate)) {
+    if (week.closed && meetingNeedsSlip(week, entry))
+      return { ...entry, status: "absent", absent: true, excused: false, reason: "Chưa đạt phiếu điểm danh" };
+    if (isMeetingPresent(week, entry)) return { ...entry, attendanceVerified: true };
+    return entry;
+  }
   // Preserve the original registration so a Form correction can undo its attendance result.
-  if (!week.cancelled && meetingSlipPolicyApplies(week.meetingDate) && meetingPass(entry, week.meetingDate)) {
+  if (meetingSlipPolicyApplies(week.meetingDate) && meetingPass(entry, week.meetingDate)) {
     return { ...entry, status: "attending", absent: false, excused: false, reason: "", attendanceVerified: true };
   }
   if (week.closed && meetingNeedsSlip(week, entry)) {

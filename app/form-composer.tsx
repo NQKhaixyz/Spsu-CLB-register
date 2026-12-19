@@ -9,7 +9,7 @@ import type { CommitteeKind } from "../lib/committees";
 import { canReceiveWork, defaultsToMeetingAttendance, isMeetingAudience, meetingWorkRecipients } from "../lib/work-audience";
 import {
   autoQuestionCount, formLimits, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
-  type FormMode, type FormQuestion, type FormQuestionType,
+  formTypeLabel, type FormKind, type FormMode, type FormQuestion, type FormQuestionType,
 } from "../lib/form-questions";
 import { canChangeScoreThrough } from "../lib/score-deadlines";
 import { parseAdvancedFormSettings, type AdvancedFormSettings } from "../lib/form-settings";
@@ -50,8 +50,13 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   onAction: FormAct;
 }) {
   const [id] = useState(() => existing?.id ?? uid());
-  const [mode, setMode] = useState<FormMode>(existing?.mode ?? template?.mode ?? "quiz");
-  const [audience, setAudience] = useState<FormAudience>(existing?.audience ?? (template ? "members" : "all"));
+  const [formType, setFormType] = useState<FormMode | FormKind>(existing?.kind ?? existing?.mode ?? template?.kind ?? template?.mode ?? "quiz");
+  const mode: FormMode = formType === "attendance" && existing?.kind === "attendance" ? existing.mode
+    : formType === "survey" ? "survey" : "quiz";
+  const attendanceType = formType === "attendance";
+  const [selectedAudience, setAudience] = useState<FormAudience>(existing?.audience ?? (template ? "members" : "all"));
+  const attendanceRoster = attendanceType && (!existing || existing.draft || existing.kind !== "attendance" || existing.audience === "meeting");
+  const audience = attendanceRoster ? "meeting" : selectedAudience;
   const [title, setTitle] = useState(existing?.title ?? template?.title ?? "");
   const [description, setDescription] = useState<WorkTextValue>(() => ({ text: existing?.description ?? template?.description ?? "",
     emphasis: existing?.descriptionEmphasis ?? template?.descriptionEmphasis }));
@@ -82,7 +87,8 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   const mayLinkSubmittedForm = locked && !existing?.attendance && defaultsToMeetingAttendance(audience) &&
     existing?.settings?.recordName !== false && !existing?.settings?.practice && mayCreditMeeting;
   const chooseAttendance = mode === "quiz" && ((!locked && byMeeting) || mayLinkSubmittedForm);
-  const useAttendance = (locked && !!existing?.attendance) || (chooseAttendance && mayCreditMeeting && attendanceEnabled);
+  const useAttendance = (locked && !!existing?.attendance) || (chooseAttendance && mayCreditMeeting && (attendanceRoster || attendanceEnabled));
+  const storedKind = attendanceType ? "attendance" : "";
   const change = (id: string, values: Partial<Draft>) =>
     setQuestions(items => items.map(q => q.id === id ? { ...q, ...values } : q));
   function move(index: number, direction: number) {
@@ -118,7 +124,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         const previousThreshold = existing?.attendance?.threshold ?? template?.threshold;
         const accepted = await onAction("saveFormTemplate", {
           ...templateSave, sourceFormId: existing?.id, sourceTemplateId: template?.id,
-          title, description: description.text, descriptionEmphasis: description.emphasis, mode, questions: questionPayload(), settings, showResults,
+          title, description: description.text, descriptionEmphasis: description.emphasis, mode, kind: storedKind, questions: questionPayload(), settings, showResults,
           threshold: mode !== "quiz" ? undefined : threshold !== null && threshold !== "" ? Number(threshold)
             : previousThreshold !== undefined && previousThreshold <= count ? previousThreshold : undefined,
         }, editTemplate ? "Đã cập nhật mẫu Form" : "Đã lưu mẫu vào thư viện Form", false, setError, uploads);
@@ -133,7 +139,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         questionWording: questions.map(({ prompt, promptEmphasis, options }) => ({ prompt, promptEmphasis, options })),
         ...(mayLinkSubmittedForm && useAttendance ? { useAttendance: true, threshold: Number(fields.get("threshold")) } : {}),
       } : {
-        mode, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
+        mode, kind: storedKind, audience, questions: draft ? questionPayload() : validated().map(q => ({ ...q, imageId: q.image?.id })),
         ...(audience === "members" ? { recipients: picked } : {}),
         ...(audience === "committees" ? { committees } : {}),
         ...(byMeeting ? { week: recipientWeek, useAttendance } : {}),
@@ -179,14 +185,14 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
       <div className="work-editor-layout">
         <div className="work-editor-fields">
           {!locked && <Field label="Loại Form">
-            <select aria-label="Loại Form" value={mode} onChange={event => {
-              const value = event.target.value as FormMode;
-              setMode(value);
-            }}>
+            <select aria-label="Loại Form" value={formType}
+              onChange={event => setFormType(event.currentTarget.value as FormMode | FormKind)}>
               <option value="quiz">Bài kiểm tra</option>
               <option value="survey">Khảo sát</option>
+              <option value="attendance">Phiếu điểm danh</option>
             </select>
           </Field>}
+          {locked && existing && <p className="hint">{formTypeLabel(existing)}</p>}
           <Field label="Tiêu đề"><input value={title} onChange={event => setTitle(event.target.value)} maxLength={formLimits.title} required /></Field>
           <WorkTextField label="Mô tả" value={description} onChange={setDescription} limit={formLimits.description} busy={busy} />
           {locked && <p className="hint">Đã có người làm bài. Bạn có thể sửa câu chữ và hạn nộp. Đáp án đúng, mức điểm và số câu đã khóa.</p>}
@@ -206,19 +212,20 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
         </div>
         <div className="work-editor-fields work-editor-settings">
           {!locked && !editTemplate && <>
-            <WorkRecipientFields audience={audience} onAudience={value => {
+            {!attendanceRoster && <WorkRecipientFields audience={audience} onAudience={value => {
               setAudience(value);
               setAttendanceEnabled(defaultsToMeetingAttendance(value));
             }} members={members.filter(canReceiveWork)}
-              picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} />
-            {byMeeting && <MeetingRecipientFields weeks={weeks} weekId={recipientWeek} members={members}
+              picked={picked} onPicked={setPicked} committees={committees} onCommittees={setCommittees} />}
+            {attendanceRoster && <p className="hint">Gửi cho người đã đăng ký dự họp hoặc xin vắng có phép.</p>}
+            {byMeeting && <MeetingRecipientFields weeks={attendanceRoster ? eligibleWeeks : weeks} weekId={recipientWeek} members={members}
               recipientIds={meetingRecipients} onWeek={setRecipientWeek} />}
           </>}
-          {chooseAttendance && <label className="form-answer-option"><input type="checkbox"
+          {chooseAttendance && !attendanceRoster && <label className="form-answer-option"><input type="checkbox"
             checked={useAttendance} disabled={!mayCreditMeeting} onChange={event => setAttendanceEnabled(event.target.checked)} />
             Ghi nhận tham gia họp khi đạt</label>}
-          {chooseAttendance && useAttendance && count > 0 &&
-            <Field label="Số câu đúng để xác nhận tham gia họp" hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
+          {((chooseAttendance && useAttendance) || (editTemplate && attendanceType)) && count > 0 &&
+            <Field label={attendanceType ? "Số câu đúng để đạt phiếu" : "Số câu đúng để xác nhận tham gia họp"} hint={`${count} câu tự chấm · Có thể dùng điều kiện điểm bên dưới`}>
               <input name="threshold" type="number" min={0} max={count} defaultValue={existing?.attendance?.threshold ?? template?.threshold ?? 1} required />
             </Field>}
           {mayLinkSubmittedForm && useAttendance && <p className="hint">Khi lưu, hệ thống sẽ tính kết quả họp từ cả những bài đã nộp.</p>}
@@ -230,7 +237,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
           {mode === "quiz" && <label className="form-answer-option">
             <input type="checkbox" name="showResults" defaultChecked={existing?.showResults ?? template?.showResults ?? true} /> Tự động hiện điểm và đáp án sau khi nộp
           </label>}
-          <FormSettingsFields settings={existing?.settings ?? template?.settings} quiz={mode === "quiz"} meeting={useAttendance}
+          <FormSettingsFields settings={existing?.settings ?? template?.settings} quiz={mode === "quiz"} meeting={attendanceType || useAttendance}
             assignedOnly={byMeeting} count={questions.length} />
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { ClipboardList, FileText, Library, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormTemplateSummary, SavedFormTemplate } from "../lib/form-templates";
+import { formTypeLabel } from "../lib/form-questions";
 import { loadFormResults } from "./club-forms";
 import type { FormAct } from "./form-composer";
 import { Button, Dialog } from "./ui";
@@ -77,7 +78,7 @@ export function WorkTypeDialog({ startInLibrary, onChoose, onClose, onAction }: 
       {!!templates?.length && <ul className="club-form-list form-template-list">{templates.map(item => <li key={item.id}>
         <button className="club-form-link" type="button" disabled={!!opening} aria-label={"Dùng mẫu " + item.title} onClick={() => void openTemplate(item.id)}>
           <ClipboardList size={18} aria-hidden="true" /><span><strong>{item.title}</strong>
-            <small>{item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra"} · {item.questionCount} câu</small></span>
+            <small>{formTypeLabel(item)} · {item.questionCount} câu</small></span>
           <span className="form-list-status">{opening === item.id ? "Đang mở" : "Dùng mẫu"}</span>
         </button>
         <div className="form-template-actions">

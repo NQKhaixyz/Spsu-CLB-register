@@ -314,8 +314,19 @@ export function deleteClubAssignment(club: Club, actor: Member, data: Record<str
   const work = club.clubAssignments?.find(item => item.id === data.id);
   requireAssignment(work && data.confirm === work.id, "Xác nhận trước khi xóa bài tập.");
   club.clubAssignments = club.clubAssignments?.filter(item => item.id !== work.id);
+  if (club.assignmentActivityRecords)
+    club.assignmentActivityRecords = club.assignmentActivityRecords.filter(record => record.assignmentId !== work.id);
   if (club.activityNotices) club.activityNotices = club.activityNotices.filter(notice =>
     notice.kind !== "activity" || notice.target.area !== "assignment" || notice.target.assignmentId !== work.id);
+}
+
+export function removeDeletedAssignmentScores(club: Club) {
+  if (!club.clubAssignments || !club.assignmentActivityRecords?.length) return false;
+  const ids = new Set(club.clubAssignments.map(work => work.id));
+  const kept = club.assignmentActivityRecords.filter(record => ids.has(record.assignmentId));
+  if (kept.length === club.assignmentActivityRecords.length) return false;
+  club.assignmentActivityRecords = kept;
+  return true;
 }
 
 function revisionFor(work: ClubAssignment, memberId: string, submissionId: string) {

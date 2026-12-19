@@ -151,6 +151,7 @@ import {
   meetingSetupFor,
   meetingSlipPolicyApplies,
   meetingSlipPolicyStartMonth,
+  requiresMeetingSlip,
   reportMembers,
   rulesFor,
   usesFixedAttendancePenalties,
@@ -952,7 +953,8 @@ export default function Workspace() {
                 Gồm {pendingCount} yêu cầu chưa xử lý và{" "}
                 {unregisteredCount} người chưa đăng ký
               </p>
-              {noSlipCount > 0 && <p>{noSlipCount} người chưa xác nhận tham gia họp sẽ được ghi vắng không phép</p>}
+              {noSlipCount > 0 && <p>{noSlipCount} người {requiresMeetingSlip(week.meetingDate) ? "chưa đạt phiếu điểm danh" :
+                "chưa xác nhận tham gia họp"} sẽ được ghi vắng không phép</p>}
             </div>
           </div>
           <p className="dialog-copy">
@@ -1513,7 +1515,7 @@ export default function Workspace() {
   }
   const weekSelect = (value: string, onSelect: (id: string) => void) => (
     <select
-      className="week-select"
+      className="week-select meeting-week-select"
       aria-label="Chọn tuần"
       value={value}
       onChange={(e) => onSelect(e.target.value)}
@@ -1521,8 +1523,6 @@ export default function Workspace() {
       {[...club.weeks].reverse().map((w) => (
         <option key={w.id} value={w.id}>
           {dateLabel(w.id)} – {dateLabel(addDays(w.id, 6), true)}
-          {w.id === weekId() ? " · Tuần này" : ""}
-          {w.closed && activeTab === "meetings" ? " · Đã chốt" : ""}
         </option>
       ))}
     </select>
@@ -1731,6 +1731,9 @@ export default function Workspace() {
                   : recorded && status === "absent" ? (outcome.excused ? "Vắng có phép" : "Vắng không phép") : statusNames[status];
                 const reason = status === "pending" ? e.request || e.reason : status === "absent" ? outcome.reason : "";
                 const needsConfirmation = meetingSlipPolicyApplies(week.meetingDate) && !meetingPass(e, week.meetingDate);
+                const requiresSlip = requiresMeetingSlip(week.meetingDate);
+                const cannotMarkPresent = requiresSlip && !e.formPassed;
+                const requestedExcuse = requiresSlip ? e.excused : outcome.excused;
                 const cells: Record<MeetingColumn, ReactNode> = {
                   member: <td key="member">
                     <div className="person-cell">
@@ -1752,7 +1755,8 @@ export default function Workspace() {
                       aria-label={`Vắng: ${m.name}`}
                       checked={!!outcome.absent}
                       disabled={busy || week.cancelled || !canEditMeetingResult || (outcome.absent && week.closed && needsConfirmation)}
-                      title={outcome.absent && week.closed && needsConfirmation ? "Tích Tham gia họp để ghi nhận có mặt" : undefined}
+                      title={outcome.absent && week.closed && needsConfirmation
+                        ? requiresSlip ? "Cần đạt phiếu điểm danh" : "Tích Tham gia họp để ghi nhận có mặt" : undefined}
                       onChange={(ev) => updateEntry(e, { absent: ev.target.checked })}
                     />
                   </td>,
@@ -1761,7 +1765,7 @@ export default function Workspace() {
                       type="checkbox"
                       aria-label={`Tham gia họp: ${m.name}`}
                       checked={meetingPass(outcome, week.meetingDate)}
-                      disabled={busy || week.cancelled || !canEditMeetingResult || !canConfirmMeetingParticipation(e, week.meetingDate)}
+                      disabled={busy || week.cancelled || !canEditMeetingResult || requiresSlip || !canConfirmMeetingParticipation(e, week.meetingDate)}
                       onChange={(ev) => updateEntry(e, { passed: ev.target.checked })}
                     />
                   </td>,
@@ -1798,9 +1802,9 @@ export default function Workspace() {
                                   {canEditMeetingResult && !week.cancelled && (outcome.absent || outcome.status === "pending") && (
                                     <Button variant="secondary" disabled={busy} onClick={() => {
                                       closeModal();
-                                      updateEntry(e, { excused: !outcome.excused });
+                                      updateEntry(e, { excused: !requestedExcuse });
                                     }}>
-                                      {outcome.excused ? "Bỏ phép vắng" : "Xác nhận vắng có phép"}
+                                      {requestedExcuse ? "Bỏ phép vắng" : "Xác nhận vắng có phép"}
                                     </Button>
                                   )}
                                   <Button
@@ -1812,7 +1816,7 @@ export default function Workspace() {
                                         ...(needsConfirmation ? { passed: true } : {}),
                                       });
                                     }}
-                                    disabled={busy || week.cancelled || !canEditMeetingResult}
+                                    disabled={busy || week.cancelled || !canEditMeetingResult || cannotMarkPresent}
                                   >
                                     {needsConfirmation ? "Xác nhận tham gia họp" : "Ghi nhận có mặt"}
                                   </Button>
@@ -3145,9 +3149,9 @@ export default function Workspace() {
                     </Field>
                   ))}
                 </div>
-                {meetingPolicy && <p className="hint">Đạt Form ghi nhận có mặt và cộng điểm tham gia họp. Vắng có phép tính 0 điểm.</p>}
+                {meetingPolicy && <p className="hint">Với lịch họp áp dụng quy định mới, đạt phiếu mới ghi nhận có mặt hoặc vắng có phép. Vắng có phép tính 0 điểm.</p>}
                 <Field label="Hệ số trừ điểm ban Điều hành" hint={usesFixedAttendancePenalties(ruleMonth)
-                  ? "Áp dụng cho vắng họp không phép, đi muộn hoặc vắng sự kiện và các khoản trừ vi phạm."
+                  ? "Áp dụng khi đi trực hoặc hỗ trợ muộn, vắng họp không phép, vắng sự kiện và các khoản trừ vi phạm."
                   : "Áp dụng khi thành viên ban Điều hành vắng trực, vắng họp, đi muộn hoặc bị trừ điểm do vi phạm."}>
                   <ScoreInput name="executivePenaltyMultiplier" defaultValue={rule.executivePenaltyMultiplier} required />
                 </Field>
@@ -3262,6 +3266,8 @@ export default function Workspace() {
     const { closed, cancelled } = meeting;
     const recorded = closed || ownEntry?.attendanceVerified;
     const canRegister = isCurrent && !cancelled && !recorded && !!ownEntry;
+    const needsAttendanceSlip = !cancelled && !!registration && requiresMeetingSlip(meeting.meetingDate) && meetingNeedsSlip(meeting, registration);
+    const attendanceSlip = needsAttendanceSlip && view?.forms?.find(form => form.attendance?.week === meeting.id && !form.closed && !form.scheduled);
     return <section className="panel activity-panel meeting-action-panel" id="personal-registration">
       <div className="activity-panel-title">
         <Heading>{insidePersonal ? "Đăng ký họp" : "Lịch họp"}</Heading>
@@ -3282,6 +3288,13 @@ export default function Workspace() {
           {ownEntry.reason && <span>{ownEntry !== registration ? ownEntry.reason : `Lý do xin vắng đã gửi: ${ownEntry.reason}`}</span>}
         </div>
       )}
+      {needsAttendanceSlip && <div className="meeting-own-status">
+        <span>Cần đạt phiếu điểm danh để ghi nhận có mặt hoặc vắng có phép.</span>
+        {attendanceSlip && <Button variant="secondary" onClick={() => {
+          go("assignments");
+          setFocusedWork({ area: "form", id: attendanceSlip.id });
+        }}>Mở phiếu điểm danh</Button>}
+      </div>}
       {canRegister ? <div className="activity-primary-actions meeting-primary-actions">
         {ownEntry.status === "absent" ? <>
           <Button disabled={busy} onClick={() => registerDialog("pending")}>
@@ -3607,8 +3620,6 @@ export default function Workspace() {
             >
               <Menu size={22} />
             </button>
-            <span>Không gian Đội</span>
-            <ChevronRight size={14} aria-hidden="true" />
             <strong title={headerTitle}>{headerTitle}</strong>
           </div>
           <details className="topbar-calendar"

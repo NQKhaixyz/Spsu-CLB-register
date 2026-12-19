@@ -7,6 +7,15 @@ export function dutyPhotoKey(shiftDate: string, id: string) {
   return `${photoPrefix}${weekId(shiftDate)}/${id}.jpg`;
 }
 
+export type DutyPhotoApproval = { shiftId: string; memberId: string; reviewerId: string; at: number };
+
+export function approvePendingDutyPhoto(db: D1Database, target: DutyPhotoApproval, revision: number, payload: string) {
+  return db.prepare(`UPDATE duty_evidence SET status='approved', reviewed_at=?, reviewed_by=?, review_note=''
+    WHERE shift_id=? AND member_id=? AND status='pending' AND expires_at>?
+    AND EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
+    .bind(target.at, target.reviewerId, target.shiftId, target.memberId, target.at, revision, payload);
+}
+
 export function queueDutyPhotoDeletions(
   db: D1Database,
   target: { memberId: string; shiftId?: string },

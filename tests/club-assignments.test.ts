@@ -3,7 +3,7 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { cbhtActivityRule } from "../lib/assignment-activity";
-import { applyCurrentCbhtRule, applyDecemberAssignmentRates, assignClubWork, assignmentAnswer, assignmentStoredKeys, clubAssignmentsFor, getAssignmentSubmission, publishAssignmentSolution, recordAssignmentSubmission, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
+import { applyCurrentCbhtRule, applyDecemberAssignmentRates, assignClubWork, assignmentAnswer, assignmentStoredKeys, clubAssignmentsFor, getAssignmentSubmission, publishAssignmentSolution, recordAssignmentSubmission, removeDeletedAssignmentScores, requestAssignmentRevision, returnAssignmentActivityGrade, returnAssignmentGrade } from "../lib/club-assignments";
 import { clubFormsFor, publishClubForm, submitClubForm, updateClubForm } from "../lib/club-forms";
 import { closeWeek, createClub, newEntry, scoreFor, weeklyScoreFor, type Member, type Week } from "../lib/club";
 import { makeReport } from "../lib/excel";
@@ -30,6 +30,26 @@ function fixture() {
   const draft = { id: crypto.randomUUID(), title: "Bài tập", instructions: "Đọc tài liệu", dueOn: "2026-12-04", recipients: [second.id, first.id, first.id] };
   return { club, admin, first, second, other, draft };
 }
+
+test("Deleting an assignment removes its recorded points and older deleted assignments leave no points", () => {
+  const { club, admin, first, draft } = fixture();
+  const kept = { ...draft, id: crypto.randomUUID(), title: "Bài còn hoạt động" };
+  assignClubWork(club, admin, draft, createdAt);
+  assignClubWork(club, admin, kept, createdAt);
+  const month = "2026-12";
+  club.assignmentActivityRecords = [draft.id, kept.id, crypto.randomUUID()].map((assignmentId, index) => ({
+    assignmentId, memberId: first.id, month, title: "Bài chấm",
+    history: [{ at: createdAt, reviewerId: admin.id, points: [0.75, 0.25, 0.5][index],
+      delta: [0.75, 0.25, 0.5][index], feedback: "", errors: 0, reason: "reviewed" }],
+  }));
+  assert.equal(scoreFor(club, first.id, month).assignmentActivityPoints, 1.5);
+  applyAction(club, identity(admin), "deleteClubAssignment", { id: draft.id, confirm: draft.id });
+  assert.equal(scoreFor(club, first.id, month).assignmentActivityPoints, 0.75);
+  assert.equal(removeDeletedAssignmentScores(club), true);
+  assert.deepEqual(club.assignmentActivityRecords?.map(row => row.assignmentId), [kept.id]);
+  assert.equal(scoreFor(club, first.id, month).assignmentActivityPoints, 0.25);
+  assert.equal(removeDeletedAssignmentScores(club), false);
+});
 
 test("BĐH can publish and edit a regular assignment solution for its readers", () => {
   const { club, admin, first, other, draft } = fixture();

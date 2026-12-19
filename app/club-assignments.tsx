@@ -6,6 +6,7 @@ import { assignmentDeadline, assignmentMissingFrom, canReceiveAssignment, type A
 import { assignmentActivityReason, assignmentActivityScoreLabel } from "../lib/assignment-activity";
 import { dateLabel, monthLabel, type Member, type Week } from "../lib/club";
 import type { ClubFormView } from "../lib/club-forms";
+import { formTypeLabel } from "../lib/form-questions";
 import { formatScore } from "../lib/score-format";
 import { workFileUrl } from "../lib/work-files";
 import { assignedWorkList, type WorkFocus, type WorkListEntry } from "../lib/work-list";
@@ -91,7 +92,7 @@ function WorkRow({ entry, isAdmin, onNavigate }: { entry: WorkListEntry; isAdmin
   let status: string;
   if (entry.area === "form") {
     const item = entry.item;
-    const type = item.attendance ? "Tham gia họp" : item.mode === "survey" ? "Khảo sát" : "Bài kiểm tra";
+    const type = formTypeLabel(item);
     description = `Form · ${type} · ${item.questions.length} câu`;
     status = isAdmin ? item.draft ? "Bản nháp" : `${item.results?.length ?? 0} lượt nộp`
       : item.result ? "Đã nộp" : item.closed ? "Đã đóng" : item.scheduled ? "Chưa mở" : "Chưa nộp";
@@ -182,8 +183,8 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
         </div>
       </header>
       {work.activityRule ? <aside className="assignment-points" aria-label={assignmentActivityScoreLabel}>
-        {(!work.gradingPolicy || grade || myActivity) && <h3>{assignmentActivityScoreLabel}</h3>}
-        {!work.gradingPolicy && <p className="hint">{monthLabel(work.activityRule.month)}</p>}
+        <h3>{assignmentActivityScoreLabel}</h3>
+        <p className="hint">{monthLabel(work.activityRule.month)}</p>
         {grade && <div>
           <p className="hint">Điểm đã trả trước khi chuyển cách chấm {formatScore(grade.points)}/{formatScore(work.maxPoints)}</p>
           {grade.feedback && <p className="assignment-text">{grade.feedback}</p>}
@@ -194,15 +195,12 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           <p>{assignmentActivityReason[myActivity.reason]}{myActivity.errors === undefined ? "" : ` · ${myActivity.errors} lỗi`}</p>
           {myActivity.feedback && <p className="assignment-text">{myActivity.feedback}</p>}
         </div>}
-        {work.gradingPolicy && <AssignmentGradingRules policy={work.gradingPolicy} />}
       </aside> : <aside className="assignment-points" aria-label={grade ? "Điểm và nhận xét" : "Điểm bài tập"}>
-        {!grade && work.gradingPolicy ? <AssignmentGradingRules policy={work.gradingPolicy} /> : <>
-          <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
-          <p className="assignment-points-value">
-            <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
-            {grade && <span> / {formatScore(work.maxPoints)}</span>} <span>điểm</span>
-          </p>
-        </>}
+        <h3>{grade ? "Điểm của bạn" : "Điểm tối đa"}</h3>
+        <p className="assignment-points-value">
+          <strong>{formatScore(grade?.points ?? work.maxPoints)}</strong>
+          {grade && <span> / {formatScore(work.maxPoints)}</span>} <span>điểm</span>
+        </p>
         {grade?.feedback && <p className="assignment-text">{grade.feedback}</p>}
         <WorkFileLinks files={grade?.files} href={id => workFileUrl(id, { assignment: work.id })} />
         {grade
@@ -210,6 +208,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
           : !isAdmin && submittedAt !== undefined && <p className="hint">Chờ chấm</p>}
       </aside>}
       <div className="assignment-detail-body">
+        {work.gradingPolicy && <AssignmentGradingRules policy={work.gradingPolicy} />}
         {submittedMessage && <p role="status" className="hint">Đã nộp bài thành công</p>}
         {work.submitted?.revisionRequest && <section className="notice amber">
           <h3>Người chấm yêu cầu sửa bài</h3>
@@ -275,7 +274,7 @@ function AssignmentDetail({ work, form, isAdmin, busy, onBack, onEdit, onOpenFor
     {canPostSolution && solutionOpen && <AssignmentSolutionDialog work={work} busy={busy}
       onAction={onAction} onClose={() => setSolutionOpen(false)} />}
     {deleteOpen && <Dialog portal title="Xóa bài tập" description={work.title} onClose={() => setDeleteOpen(false)} busy={busy}>
-      <p>Bài tập, tài liệu và bài nộp sẽ bị xóa.</p>
+      <p>Bài tập, tài liệu, bài nộp và điểm đã ghi từ bài này sẽ bị xóa.</p>
       {deleteError && <p role="alert" className="notice amber">{deleteError}</p>}
       <div className="form-footer">
         <Button variant="secondary" onClick={() => setDeleteOpen(false)} disabled={busy}>Hủy</Button>

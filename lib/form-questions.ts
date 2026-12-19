@@ -8,6 +8,12 @@ export const formLimits = {
 export const formQuestionTypes = ["choice", "multiple", "text", "rating", "date", "ranking", "upload", "likert"] as const;
 export type FormQuestionType = typeof formQuestionTypes[number];
 export type FormMode = "survey" | "quiz";
+export type FormKind = "attendance";
+
+export function formTypeLabel(form: { mode?: FormMode; kind?: FormKind; attendance?: unknown }) {
+  if (form.kind === "attendance" || form.attendance) return "Phiếu điểm danh";
+  return form.mode === "survey" ? "Khảo sát" : "Bài kiểm tra";
+}
 export type FormAnswer = number | string | number[] | { files: WorkFile[] } | null;
 export type FormQuestion = {
   type?: FormQuestionType;
@@ -33,6 +39,11 @@ export type FormQuestion = {
 
 export function requireForm(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
+}
+
+export function readFormKind(value: unknown): FormKind | undefined {
+  requireForm(value === undefined || value === "" || value === "attendance", "Chọn loại Form hợp lệ.");
+  return value === "attendance" ? value : undefined;
 }
 export function formText(input: unknown, limit: number, message: string, required = true) {
   const value = typeof input === "string" ? input.trim() : "";

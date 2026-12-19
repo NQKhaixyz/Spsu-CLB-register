@@ -22,6 +22,26 @@ function identity(person: Member): Identity {
   return { userId: person.userId!, displayName: person.name, email: "" };
 }
 
+test("An archived bulletin confirmation stays credited even if the post was archived before the confirmation request", () => {
+  const admin = member("admin", { role: "admin" });
+  const completed = member("completed");
+  const partial = member("partial");
+  const club = createClub(admin.userId!);
+  club.members = [admin, completed, partial];
+  const createdAt = Date.parse("2026-12-01T12:00:00+07:00");
+  const archivedAt = createdAt + 86_400_000;
+  const startsAt = archivedAt + 86_400_000;
+  club.bulletinPosts = [{
+    id: "archived-confirmation", title: "Bài đã lưu trữ", content: "", createdAt, archivedAt, createdBy: admin.id, revision: 1,
+    confirmation: { mode: "both", startsAt }, likedBy: [completed.id, partial.id],
+    comments: [{ id: "confirm-archive", memberId: completed.id, createdAt: createdAt + 1, content: "Đã đọc" }],
+  }];
+  assert.equal(settleBulletinMonthScores(club, Date.parse("2027-01-01T00:00:00+07:00")), true);
+  assert.deepEqual(club.bulletinMonthScores?.["2026-12"], [
+    { memberId: completed.id, required: 1, confirmed: 1, points: 1 },
+  ]);
+});
+
 test("Full monthly meeting attendance earns the configured attendance bonus after month-end", t => {
   const month = "2026-12";
   const followingMonth = Date.parse("2027-01-01T00:00:00+07:00");

@@ -11,16 +11,17 @@ import { settlePublishedDutyNotices } from "./activity-notifications";
 import { removeWithdrawnEventRegistrations, restorePeerSupportCriterion, settleEndedEventRegistrations } from "./activity";
 import { applyHistoricalDutyMorningStartCorrection, initializeDutyTimeInheritance } from "./duty-times";
 import { retainLegacyDutyPhotoTimes, settleMissedDutySubmissions } from "./duty-submissions";
+import { approvePendingDutyPhoto, type DutyPhotoApproval } from "./duty-photo-storage";
 import { clearPendingCreditEntries, creditHistoryWrites } from "./credit-history";
 import { initializeCreditDebtHistory } from "./credit-debt-history";
 import { ensureCreditItemReceipts, writeCreditItemReceipt, type NewCreditItemReceipt } from "./credit-item-receipts";
 import { retireSharingRoles } from "./sharing";
 import { publishDailyQuestEvent } from "./daily-quest-event";
 import { gameplayEnabled } from "./games-availability";
-import { syncMeetingFormRecipients, type FormAnswerWrite } from "./club-forms";
+import { classifyFirstAttendanceSlip, syncMeetingFormRecipients, type FormAnswerWrite } from "./club-forms";
 import { settleExpiredFormAttempts } from "./form-attempts";
 import { pruneExpiredGameChat } from "./game-chat";
-import { applyCurrentCbhtRule, applyDecemberAssignmentRates } from "./club-assignments";
+import { applyCurrentCbhtRule, applyDecemberAssignmentRates, removeDeletedAssignmentScores } from "./club-assignments";
 import { initializeGameTitleHistory } from "./game-title-history";
 import { settlePartyRooms } from "./party-games";
 import { settleDutySchedule } from "./duty-scheduling";
@@ -31,6 +32,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
   const restoredPeerSupport = restorePeerSupportCriterion(club, new Date(now));
   const closedMeetings = settleScheduledMeetings(club, now);
+  const classifiedAttendanceSlip = classifyFirstAttendanceSlip(club);
   const updatedFormRecipients = syncMeetingFormRecipients(club, now);
   const closedBulletinMonth = settleBulletinMonthScores(club, now);
   const changedHistoricalHours = applyHistoricalDutyMorningStartCorrection(club).changed;
@@ -65,12 +67,13 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
   const settledForms = await settleExpiredFormAttempts(db, club, now);
   const clearedChat = pruneExpiredGameChat(club, now);
+  const removedAssignmentScores = removeDeletedAssignmentScores(club);
   const configuredCbht = applyCurrentCbhtRule(club);
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
-  return restoredPeerSupport || closedMeetings || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
+  return restoredPeerSupport || closedMeetings || classifiedAttendanceSlip || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || allocatedDuties || resolvedDutySwaps || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen ||
-    initializedDebt || settledForms || clearedChat || configuredCbht || updatedAssignmentRates || recoveredTitles;
+    initializedDebt || settledForms || clearedChat || removedAssignmentScores || configuredCbht || updatedAssignmentRates || recoveredTitles;
 }
 
 export type ClubStateRow = { payload: string; revision: number };
@@ -109,9 +112,9 @@ export async function readState(ownerId: string, canInitialize: boolean, { refre
   }
   throw new Error("Dữ liệu Đội vừa thay đổi, vui lòng thử lại.");
 }
-type FormAnswerChange = FormAnswerWrite | { deleteForm: string };
+type WorkspaceChange = FormAnswerWrite | { deleteForm: string } | { approveDutyEvidence: DutyPhotoApproval };
 export async function writeState(club: Club, revision: number, removedObjects: string[] = [],
-  itemReceipt?: NewCreditItemReceipt, formAnswer?: FormAnswerChange, draftClearance?: DutyDraftClearance) {
+  itemReceipt?: NewCreditItemReceipt, change?: WorkspaceChange, draftClearance?: DutyDraftClearance) {
   const db = env.DB!;
   if (itemReceipt) await ensureCreditItemReceipts(db);
   const payload = JSON.stringify(club);
@@ -124,14 +127,16 @@ export async function writeState(club: Club, revision: number, removedObjects: s
   const statements = [update];
   statements.push(...await creditHistoryWrites(db, club.games, revision + 1, payload));
   if (itemReceipt) statements.push(writeCreditItemReceipt(db, itemReceipt, revision + 1, payload));
-  if (formAnswer && "deleteForm" in formAnswer) {
+  if (change && "approveDutyEvidence" in change) {
+    statements.push(approvePendingDutyPhoto(db, change.approveDutyEvidence, revision + 1, payload));
+  } else if (change && "deleteForm" in change) {
     statements.push(db.prepare(`DELETE FROM club_form_answers WHERE form_id=?
       AND EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)`)
-      .bind(formAnswer.deleteForm, revision + 1, payload));
-  } else if (formAnswer) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
+      .bind(change.deleteForm, revision + 1, payload));
+  } else if (change) statements.push(db.prepare(`INSERT INTO club_form_answers (form_id, member_id, answers)
     SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM club_state WHERE id='main' AND revision=? AND payload=?)` +
-    (formAnswer.replace ? " ON CONFLICT(form_id, member_id) DO UPDATE SET answers=excluded.answers" : ""))
-    .bind(formAnswer.formId, formAnswer.responseKey ?? formAnswer.memberId, JSON.stringify(formAnswer.answers), revision + 1, payload));
+    (change.replace ? " ON CONFLICT(form_id, member_id) DO UPDATE SET answers=excluded.answers" : ""))
+    .bind(change.formId, change.responseKey ?? change.memberId, JSON.stringify(change.answers), revision + 1, payload));
   if (removedObjects.length) statements.push(queuePhotoDeletions(db, removedObjects, revision + 1, payload));
   if (draftClearance?.count) statements.push(db.prepare(`INSERT OR IGNORE INTO club_week_trash
     (id,week_start,week_end,created_at,source_revision,removed_weeks,removed_entries,removed_shifts,removed_assignments,payload)
@@ -147,7 +152,7 @@ export async function mutate<T>(
   operation: (club: Club) => T,
   canInitialize = false,
   extraPhotoKeys?: (club: Club) => ReadonlySet<string>,
-  formAnswerFor?: (result: T) => FormAnswerChange | undefined,
+  changeFor?: (result: T) => WorkspaceChange | undefined,
   dutyArchiveFor?: (result: T) => DutyDraftClearance,
 ) {
   const ownerId = typeof owner === "string" ? owner : owner.userId;
@@ -164,7 +169,7 @@ export async function mutate<T>(
       const photosAfter = extraPhotoKeys(club);
       for (const key of photosBefore) if (!photosAfter.has(key)) removedObjects.push(key);
     }
-    if (await writeState(club, revision, removedObjects, undefined, formAnswerFor?.(result), dutyArchiveFor?.(result)))
+    if (await writeState(club, revision, removedObjects, undefined, changeFor?.(result), dutyArchiveFor?.(result)))
       return { club, revision: revision + 1, result, removedObjects };
   }
   throw new Error("Có người đang cập nhật cùng lúc. Vui lòng thử lại.");

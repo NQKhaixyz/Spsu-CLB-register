@@ -2138,7 +2138,7 @@ test("Monthly Excel exports final effective deductions with reasons and net tota
  assert.doesNotMatch(reasons, /Khoản đã hủy|Điều chỉnh nhập nhầm/);
 });
 
-test("Monthly Excel shows fixed duty penalties and the separate Điều hành multiplier for meetings and infractions", async () => {
+test("Monthly Excel applies the Điều hành multiplier to late duty, missed meetings, and infractions", async () => {
   const club = fixture();
   const month = "2026-12", date = "2026-12-01", week = "2026-11-30";
   const member = club.members[1];
@@ -2159,10 +2159,10 @@ test("Monthly Excel shows fixed duty penalties and the separate Điều hành mu
     return labels.map(label => report.getCell(row, headers.indexOf(label)).value);
   };
   assert.deepEqual(values("Điểm", 4, "Điểm tham gia trực", "Điểm trừ vắng trực", "Điểm trừ đi muộn",
-    "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 1, 0.5, 10, 2.5, -4]);
-  assert.equal(scoreFor(club, member.id, month).points, -4);
+    "Điểm trừ vắng họp", "Điểm trừ", "Tổng điểm"), [10, 1, 1, 10, 2.5, -4.5]);
+  assert.equal(scoreFor(club, member.id, month).points, -4.5);
   assert.deepEqual(values("Chi tiết trực", 4, "Điểm trừ vắng trực", "Điểm"), [1, -1]);
-  assert.deepEqual(values("Chi tiết trực", 5, "Điểm tham gia trực", "Điểm trừ đi muộn", "Điểm"), [10, 0.5, 9.5]);
+  assert.deepEqual(values("Chi tiết trực", 5, "Điểm tham gia trực", "Điểm trừ đi muộn", "Điểm"), [10, 1, 9]);
   assert.deepEqual(values("Chi tiết họp", 4, "Điểm trừ vắng họp"), [10]);
   assert.deepEqual(values("Chi tiết hoạt động", 4, "Số lượt", "Điểm cuối cùng"), ["", -2.5]);
 });

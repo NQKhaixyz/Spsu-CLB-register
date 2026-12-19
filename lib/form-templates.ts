@@ -1,5 +1,5 @@
 import type { Club, Member } from "./club";
-import { autoQuestionCount, formLimits, formText, parseFormQuestions, requireForm, type FormMode, type FormQuestion } from "./form-questions";
+import { autoQuestionCount, formLimits, formText, parseFormQuestions, readFormKind, requireForm, type FormKind, type FormMode, type FormQuestion } from "./form-questions";
 import { parseAdvancedFormSettings, type AdvancedFormSettings } from "./form-settings";
 import { isNoticeId } from "./notification-types";
 import { AuthError } from "./password";
@@ -11,13 +11,14 @@ export type FormTemplateContent = {
   description: string;
   descriptionEmphasis?: WorkEmphasis;
   mode: FormMode;
+  kind?: FormKind;
   questions: FormQuestion[];
   showResults: boolean;
   settings?: AdvancedFormSettings;
   threshold?: number;
 };
 export type SavedFormTemplate = FormTemplateContent & { id: string; version: number };
-export type FormTemplateSummary = { id: string; title: string; mode: FormMode; questionCount: number; savedAt: number; version: number };
+export type FormTemplateSummary = { id: string; title: string; mode: FormMode; kind?: FormKind; questionCount: number; savedAt: number; version: number };
 export type FormTemplateRecord = FormTemplateSummary & {
   definitionId: string; images: WorkFile[]; authorId: string; operationId: string;
 };
@@ -29,8 +30,8 @@ export function requireTemplateAdmin(member?: Member): asserts member is Member 
 }
 
 export function templateSummaries(club: Club): FormTemplateSummary[] {
-  return (club.formTemplates ?? []).map(({ id, title, mode, questionCount, savedAt, version }) =>
-    ({ id, title, mode, questionCount, savedAt, version: version ?? 0 }))
+  return (club.formTemplates ?? []).map(({ id, title, mode, kind, questionCount, savedAt, version }) =>
+    ({ id, title, mode, ...(kind ? { kind } : {}), questionCount, savedAt, version: version ?? 0 }))
     .sort((a, b) => b.savedAt - a.savedAt || a.title.localeCompare(b.title, "vi"));
 }
 
@@ -56,6 +57,8 @@ export function formTemplateContent(club: Club, member: Member | undefined, data
   requireTemplateAdmin(member);
   const mode = data.mode;
   requireForm(mode === "quiz" || mode === "survey", "Chọn loại Form hợp lệ");
+  const kind = readFormKind(data.kind);
+  requireForm(kind === undefined || mode === "quiz", "Phiếu điểm danh cần câu hỏi có chấm điểm.");
   const title = formText(data.title, formLimits.title, "Nhập tiêu đề để lưu mẫu Form");
   const description = formText(data.description, formLimits.description, "Mô tả Form quá dài", false);
   const source = data.sourceFormId === undefined ? undefined : club.forms?.find(form => form.id === data.sourceFormId);
@@ -67,7 +70,7 @@ export function formTemplateContent(club: Club, member: Member | undefined, data
   requireForm(threshold === undefined || (mode === "quiz" && typeof threshold === "number" && Number.isInteger(threshold) &&
     threshold >= 0 && threshold <= autoQuestionCount(questions)), "Kiểm tra lại số câu đúng để ghi nhận tham gia họp");
   const descriptionEmphasis = parseWorkEmphasis(data.description, data.descriptionEmphasis);
-  return { title, description, descriptionEmphasis, mode, questions, settings, showResults: mode === "quiz" && data.showResults !== false, threshold };
+  return { title, description, descriptionEmphasis, mode, kind, questions, settings, showResults: mode === "quiz" && data.showResults !== false, threshold };
 }
 
 // The body is written to a fresh immutable object before the metadata changes in the club transaction.
@@ -80,7 +83,7 @@ export function recordFormTemplate(club: Club, member: Member | undefined, data:
   if (version !== (current?.version ?? 0)) throw new AuthError("Mẫu vừa được cập nhật, hãy mở lại thư viện", 409);
   const content = formTemplateContent(club, member, data);
   const record: FormTemplateRecord = { id, operationId, version: (current?.version ?? 0) + 1, authorId: current?.authorId ?? member.id,
-    title: content.title, mode: content.mode, questionCount: content.questions.length, savedAt: at, definitionId,
+    title: content.title, mode: content.mode, kind: content.kind, questionCount: content.questions.length, savedAt: at, definitionId,
     images: [...questionImages(content.questions).values()] };
   if (current) Object.assign(current, record);
   else (club.formTemplates ??= []).push(record);

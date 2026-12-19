@@ -34,6 +34,7 @@ import {
   meetingPass,
   meetingSlipPolicyApplies,
   meetingSlipPolicyStartMonth,
+  requiresMeetingSlip,
   newEntry,
   monthDays,
   removeInactiveDutyAssignments,
@@ -179,8 +180,9 @@ export function applyAction(
   if (member?.role === "admin" && !isDesignatedAdministrator(club, member))
     throw new AuthError("Tài khoản không có quyền Quản trị viên.", 403);
   const updateNotices = captureWorkspaceNotifications(club, member, action, data);
-  applyClubAction(club, identity, action, data, member);
+  const result = applyClubAction(club, identity, action, data, member);
   updateNotices?.();
+  if (result && "approveDutyEvidence" in result) return result;
 }
 
 function applyClubAction(
@@ -712,6 +714,7 @@ function applyClubAction(
     check(!w.cancelled, "Tuần không tổ chức họp.");
     const e = w.entries.find((e) => e.memberId === data.memberId);
     check(e, "Không tìm thấy đăng ký.");
+    const requiresSlip = requiresMeetingSlip(w.meetingDate);
     const confirmation = meetingConfirmation(w, e, data);
     if (w.closed && !confirmation)
       check(str(data.note).length >= 3, "Cần ghi lý do sửa kết quả đã chốt.");
@@ -737,17 +740,18 @@ function applyClubAction(
     if (typeof data.passed === "boolean") {
       check(
         !data.passed || canConfirmMeetingParticipation(e, w.meetingDate),
-        "Chỉ xác nhận tham gia họp cho người có mặt trong buổi họp này.",
+        requiresSlip ? "Thành viên cần đạt phiếu điểm danh trước khi ghi có mặt." :
+          "Chỉ xác nhận tham gia họp cho người có mặt trong buổi họp này.",
       );
       e.passed = data.passed;
-      delete e.formPassed;
+      if (!requiresSlip) delete e.formPassed;
     }
     if (data.passed !== true && (data.status === "absent" || data.absent === true || data.excused === true)) {
       e.passed = false;
-      delete e.formPassed;
+      if (!requiresSlip) delete e.formPassed;
     }
     check(!(w.closed && (data.status === "attending" || data.absent === false) && meetingNeedsSlip(w, e)),
-      "Cần xác nhận tham gia họp trước khi ghi có mặt.");
+      requiresSlip ? "Thành viên cần đạt phiếu điểm danh trước khi ghi có mặt." : "Cần xác nhận tham gia họp trước khi ghi có mặt.");
     if (
       data.status !== undefined ||
       typeof data.absent === "boolean" ||
@@ -1266,6 +1270,9 @@ function applyClubAction(
       a.note = str(data.note, 1000);
       note(`Cập nhật ghi chú kíp ${shift.id}`);
     }
+    if (data.result === "completed" && a) return {
+      approveDutyEvidence: { shiftId: shift.id, memberId: a.memberId, reviewerId: me.id, at: Date.now() },
+    };
   } else if (action === "member") {
     let m = data.memberId ? getMember() : null;
     const administrator = isDesignatedAdministrator(club, m);

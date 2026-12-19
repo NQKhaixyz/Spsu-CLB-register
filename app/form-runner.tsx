@@ -243,6 +243,8 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
   const remaining = session?.deadline === undefined ? undefined : Math.max(0, Math.ceil((session.deadline - clock) / 1000));
   const oldAnswers = settings.saveResponses !== false || settings.receipt || settings.editResponses;
   const canEdit = !view.closed && !view.scheduled && settings.editResponses && !settings.duration;
+  const gradingPolicy = view.assignmentGradingPolicy ??
+    (view.mode === "quiz" && view.maxPoints > 0 ? { mode: "numeric" as const, maxPoints: view.maxPoints } : undefined);
   const receipt = (value: EntryDetail) => {
     const content = [view.title, `Lần nộp ${value.result.attempt ?? 1} · ${resultTime.format(value.result.editedAt ?? value.result.submittedAt)}`,
       ...value.questions.map((question, index) => `${index + 1}. ${question.prompt}\n${formatFormAnswer(question, value.answers[index] ?? null)}`)].join("\n\n");
@@ -257,7 +259,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
     {publicPage && <><PanelHead title={view.title} />{view.description && <p className="assignment-text">
       <WorkText text={view.description} emphasis={view.descriptionEmphasis} /></p>}</>}
     {view.assignmentDueAt !== undefined && <p className="hint">Hạn nộp bài tập {resultTime.format(view.assignmentDueAt)}</p>}
-    {view.assignmentGradingPolicy && <AssignmentGradingRules policy={view.assignmentGradingPolicy} />}
+    {gradingPolicy && <AssignmentGradingRules policy={gradingPolicy} />}
     {error && <p className="notice amber" role="alert">{error}</p>}
     {status && <p className="hint" role="status">{status}</p>}
     {session && !editing && <>

@@ -20,7 +20,7 @@ export const bulletinScorePolicy = "Xác nhận đủ bài theo yêu cầu trong
 const confirmationPublishMonthFrom = "2026-12";
 
 function confirmationMonths(club: Club, now: number, include: (month: string) => boolean) {
-  const months = new Map<string, { post: BulletinPost; date: string; mode: BulletinConfirmationMode }[]>();
+  const months = new Map<string, { post: BulletinPost; date: string; mode: BulletinConfirmationMode; required: boolean }[]>();
   for (const post of club.bulletinPosts ?? []) {
     const confirmation = post.confirmation;
     if (!confirmation || confirmation.startsAt > now) continue;
@@ -38,7 +38,7 @@ function confirmationMonths(club: Club, now: number, include: (month: string) =>
     const posts = months.get(month) ?? [];
     months.set(month, posts);
     const archivedAt = bulletinArchivedAt(post, now);
-    if (archivedAt === undefined || archivedAt > Math.max(publishedAt, startsAt)) posts.push({ post, date, mode });
+    posts.push({ post, date, mode, required: archivedAt === undefined || archivedAt > Math.max(publishedAt, startsAt) });
   }
   return months;
 }
@@ -50,9 +50,10 @@ function gradeConfirmationMonths(club: Club, months: ReturnType<typeof confirmat
   for (const [month, posts] of months) {
     const lastDay = monthDays(month).at(-1)!;
     const cutoff = provisional ? now + 1 : Date.parse(addDays(lastDay, 1) + "T00:00:00+07:00");
-    const confirmations = posts.map(({ post, date, mode }) => ({
+    const confirmations = posts.map(({ post, date, mode, required }) => ({
       date,
       mode,
+      required,
       authorId: bulletinAuthorId(club, post),
       likers: new Set(post.likedBy),
       commenters: new Set(post.comments?.filter(comment => comment.createdAt < cutoff &&
@@ -64,8 +65,9 @@ function gradeConfirmationMonths(club: Club, months: ReturnType<typeof confirmat
       let confirmed = 0;
       for (const item of confirmations) {
         if (item.authorId === member.id || !isMemberOnDate(member, item.date)) continue;
-        required++;
-        if (bulletinConfirmationMatches(item.mode, item.likers.has(member.id), item.commenters.has(member.id))) confirmed++;
+        const complete = bulletinConfirmationMatches(item.mode, item.likers.has(member.id), item.commenters.has(member.id));
+        if (item.required || complete) required++;
+        if (complete) confirmed++;
       }
       if (!required) continue;
       const missing = required - confirmed;

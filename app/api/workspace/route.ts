@@ -125,7 +125,10 @@ export async function POST(request: Request) {
       action === "withdrawActivity" ? eventPhotoKeys : action.includes("Assignment") ? assignmentStoredKeys
         : dutyRecapActions.has(action) ? dutyRecapImageKeys : action === "deleteForm" ? allWorkFileKeys
           : action === "updateForm" || action === "saveFormTemplate" || action === "deleteFormTemplates" ? formStoredKeys : undefined,
-      action === "deleteForm" && isNoticeId(data.id) ? () => ({ deleteForm: data.id as string }) : undefined,
+      result => {
+        if (action === "deleteForm" && isNoticeId(data.id)) return { deleteForm: data.id };
+        if (result && "approveDutyEvidence" in result) return result;
+      },
     );
     committed = true;
     if (pendingUploads.size && env.BUCKET) {

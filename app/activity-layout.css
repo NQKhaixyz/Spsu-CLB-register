@@ -47,6 +47,13 @@
   text-overflow: ellipsis;
 }
 
+.meeting-action-panel .meeting-week-select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .duty-schedule-context {
   display: flex;
   flex-wrap: wrap;
@@ -618,6 +625,7 @@
   pointer-events: none;
 }
 @media (max-width: 480px) {
+  .meeting-action-panel .meeting-week-select { flex-basis: 100%; width: 100%; }
   .event-approval-row:has(.event-result-select) { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
   .event-approval-row:has(.event-result-select) .event-approval-actions { justify-content: flex-start; }
 }

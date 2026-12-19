@@ -4,7 +4,7 @@ import ExcelJS from "exceljs";
 import { applyAction } from "../lib/actions";
 import { closeWeek, createClub, meetingAutoCloseAt, meetingResultEntry, newEntry, reopenWeek, rulesFor, scoreFor,
   settleScheduledMeetings, syncWeeks, weeklyScoreFor, type Member, type Week } from "../lib/club";
-import { clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm,
+import { classifyFirstAttendanceSlip, clubFormsFor, closeClubForm, deleteClubForm, formStoredKeys, gradeClubForm, publishClubForm, reopenClubForm,
   submitClubForm, syncMeetingFormRecipients, updateClubForm } from "../lib/club-forms";
 import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
@@ -47,6 +47,49 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("New attendance slips require a pass for registered attendees and excused absences", () => {
+  const { club, admin, present, excused, absent, none, week, draft } = fixture();
+  const at = Date.parse("2026-12-23T18:00:00+07:00");
+  Object.assign(week, { id: "2026-12-21", meetingDate: "2026-12-23", closed: false });
+  week.entries[2] = { ...newEntry(absent.id), status: "attending", passed: true };
+  club.rules = [{ month: "2026-12", A: 0.25, B: 1, C: 0.5, D: 0.5, E: 0.5, F: 0.25 }];
+  publishClubForm(club, admin, { ...draft, kind: "attendance", audience: "all", week: week.id }, at);
+  const form = club.forms![0];
+  assert.equal(form.kind, "attendance");
+  assert.equal(form.audience, "meeting");
+  assert.deepEqual(form.recipients, [present.id, excused.id, absent.id, none.id]);
+  assert.deepEqual(form.attendance, { week: week.id, threshold: 2 });
+  const submitted = (member: Member, answers: number[], time = at + 1) => submitClubForm(club, member, { id: form.id, answers }, time);
+  submitted(present, [0, 1]);
+  submitted(excused, [0, 1]);
+  submitted(absent, [1, 0]);
+  closeWeek(week);
+  assert.deepEqual(week.entries.map(entry => {
+    const outcome = meetingResultEntry(week, entry);
+    return [outcome.status, outcome.excused];
+  }), [["attending", false], ["absent", true], ["absent", false], ["absent", false]]);
+  assert.deepEqual([present, excused, absent, none].map(member => scoreFor(club, member.id, "2026-12").points),
+    [0.5, 0, -0.5, -0.5]);
+  assert.equal(week.entries[3].excused, true);
+  submitted(none, [0, 1], at + 3600_000);
+  assert.equal(meetingResultEntry(week, week.entries[3]).excused, true);
+  assert.equal(scoreFor(club, none.id, "2026-12").points, 0);
+});
+
+test("Classifying Phiếu điểm danh số 1 preserves its responses and earlier meeting points", () => {
+  const { club, admin, excused, at, draft } = fixture();
+  club.rules = [{ month: "2026-12", A: 0.25, B: 1, C: 0.5, D: 0.5, E: 0.5, F: 0.25 }];
+  publishClubForm(club, admin, { ...draft, title: "Phiếu điểm danh số 1" }, at);
+  const form = club.forms![0];
+  submitClubForm(club, excused, { id: form.id, answers: [0, 1] }, at + 1);
+  const previous = structuredClone(form);
+  assert.equal(scoreFor(club, excused.id, "2026-12").points, 0.25);
+  assert.equal(classifyFirstAttendanceSlip(club), true);
+  assert.equal(classifyFirstAttendanceSlip(club), false);
+  assert.deepEqual(form, { ...previous, kind: "attendance" });
+  assert.equal(scoreFor(club, excused.id, "2026-12").points, 0.25);
+});
 
 test("The attendance Form follows registration and still credits an on-time submission after the automatic meeting close", () => {
   const { club, admin, present, excused, absent, none, week, draft } = fixture();

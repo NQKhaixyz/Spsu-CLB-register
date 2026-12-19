@@ -75,8 +75,9 @@ export default function FormDetail({ form, linkedWork, members, weeks, selectedW
     <PanelHead title={form.title || "Form chưa có tên"} />
     {form.description && <p className="assignment-text"><WorkText text={form.description} emphasis={form.descriptionEmphasis} /></p>}
     <div className="form-status-details">
-      {form.attendance && <span>Tham gia họp {meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
-        ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>}
+      {form.attendance ? <span>Phiếu điểm danh{meeting?.meetingDate && " · " + dateLabel(meeting.meetingDate, true)} · {form.settings?.passRules?.length
+        ? "Tính theo điều kiện đạt" : `Đạt từ ${form.attendance.threshold}/${form.autoCount} câu tự chấm`}</span>
+        : form.kind === "attendance" && <span>Phiếu điểm danh</span>}
       {form.scheduled && form.opensAt !== undefined && <span>Mở lúc {notificationClock.format(form.opensAt)}</span>}
       {form.endsAt !== undefined && <span>Hạn nộp {notificationClock.format(form.endsAt)}</span>}
       {form.closure === "manual" && form.closedAt !== undefined && <span>Đóng nhận bài lúc {notificationClock.format(form.closedAt)}</span>}

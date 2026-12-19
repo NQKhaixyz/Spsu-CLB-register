@@ -52,19 +52,19 @@ test("Fixed duty penalties and executive adjustments agree across a split week",
   assert.equal(scoreFor(club, "regular", "2026-11").points, -1.9);
 
   const weekly = weeklyScoreFor(club, "executive", "2026-11-30");
-  assert.deepEqual(weekly.attendancePoints, { completed: 0.75, dutyMissed: -2, meetingMissed: -1.5, lateCount: -0.5, passed: 0 });
+  assert.deepEqual(weekly.attendancePoints, { completed: 0.75, dutyMissed: -2, meetingMissed: -1.5, lateCount: -1, passed: 0 });
   assert.equal(weekly.dutyMissed, 2);
   assert.equal(weekly.lateCount, 1);
   assert.equal(weekly.activityPoints.deduction, -1.2);
   assert.equal(weekly.activityCounts.deduction, 1.2);
-  assert.equal(weekly.points, -4.45);
+  assert.equal(weekly.points, -4.95);
   assert.equal(weeklyScoreFor(club, "regular", "2026-11-30").points, -3.3);
 
   const monthly = scoreFor(club, "executive", "2026-12");
   assert.equal(monthly.attendancePoints.passed, 0.25);
   assert.equal(monthly.activityPoints.deduction, -0.8);
   assert.equal(monthly.attendancePointsSpent, 0.05);
-  assert.equal(monthly.points, -2.85);
+  assert.equal(monthly.points, -3.35);
   assert.equal(scoreFor(club, "admin", "2026-12").points, 0);
   assert.equal(rulesFor(club, "2026-12").B, 1);
 });
@@ -185,11 +185,11 @@ test("A saved Điều hành penalty multiplier applies by month across score rep
   });
   assert.equal(scoreItemNotices(before, captureScoreItems(club, executive.id))[0].change, -0.375);
   const december = scoreFor(club, executive.id, "2026-12");
-  assert.deepEqual(december.attendancePoints, { completed: 0.5, dutyMissed: -1, meetingMissed: -0.75, lateCount: -0.25, passed: 0 });
-  assert.equal(december.points, -1.875);
+  assert.deepEqual(december.attendancePoints, { completed: 0.5, dutyMissed: -1, meetingMissed: -0.75, lateCount: -0.375, passed: 0 });
+  assert.equal(december.points, -2);
   assert.equal(scoreFor(club, regular.id, "2026-12").points, -1.25);
-  assert.equal(weeklyScoreFor(club, executive.id, week).points, -2.875);
-  assert.equal(semesterScores(club, "2026-11", "2026-12").rows.find(row => row.memberId === executive.id)?.points, -2.875);
+  assert.equal(weeklyScoreFor(club, executive.id, week).points, -3);
+  assert.equal(semesterScores(club, "2026-11", "2026-12").rows.find(row => row.memberId === executive.id)?.points, -3);
 
   const report = new ExcelJS.Workbook();
   await report.xlsx.load((await makeReport(club, "2026-12")).buffer);
@@ -206,5 +206,5 @@ test("A saved Điều hành penalty multiplier applies by month across score rep
   }), /tuần đã hết hạn 14 ngày/);
   applyAction(club, admin, "settings", { rule: { ...rule, month: "2027-01", executivePenaltyMultiplier: 1 } });
   assert.equal(rulesFor(club, "2027-01").executivePenaltyMultiplier, 1);
-  assert.equal(scoreFor(club, executive.id, "2026-12").points, -1.875);
+  assert.equal(scoreFor(club, executive.id, "2026-12").points, -2);
 });
