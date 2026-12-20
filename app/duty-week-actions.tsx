@@ -25,7 +25,7 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
   week: string; entries: DutyEntry[]; club: Club; me: Member;
   focusShift?: { id: string };
   saveRecap: SaveDutyRecap;
-  onSwap: (shift: Shift) => void;
+  onSwap: (shift: Shift, published: boolean) => void;
 }) {
   const [result, setResult] = useState<DutyEvidenceResult>();
   const [attempt, setAttempt] = useState(0);
@@ -135,8 +135,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {!cancelled && published && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
-            {assignment && canSwapDutyAssignment(schedule, shift, assignment, now) &&
-              <Button variant="secondary" onClick={() => onSwap(shift)}>Yêu cầu đổi kíp</Button>}
+            {!evidence && assignment && canSwapDutyAssignment(shift, assignment, now) &&
+              <Button variant="secondary" onClick={() => onSwap(shift, published)}>Yêu cầu đổi kíp</Button>}
           </div>
         </div>;
       })}

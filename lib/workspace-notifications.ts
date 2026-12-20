@@ -48,9 +48,10 @@ export function workspaceNotificationsFor(club: Club, viewerId: string, now = Da
       body: [eventScheduleLabel(event), event.location, event.dailyQuestEvent ? event.description : undefined].filter(Boolean).join("\n"),
       target: { area: "event", eventId } });
   }
-  if (!isRosterMember(viewer)) return notifications;
+  const roster = isRosterMember(viewer);
   for (const { memberId, ...notice } of club.activityNotices ?? []) {
     if (memberId !== viewerId || notice.createdAt > now) continue;
+    if (!roster && !(notice.kind === "activity" && notice.target.area === "duty" && notice.target.swapRequestId)) continue;
     if (notice.kind === "score" && notice.eventId && !events.has(notice.eventId)) continue;
     if (notice.kind !== "duty") {
       if (notice.kind === "activity" && notice.target.area === "event") {

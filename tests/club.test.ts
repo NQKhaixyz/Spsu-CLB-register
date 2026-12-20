@@ -308,7 +308,8 @@ test("Cross-month meetings are counted by meeting date", () => {
   assert.equal(scoreFor(c, member.id, "2026-10").points, 0);
   assert.equal(scoreFor(c, member.id, "2026-11").points, -5);
 });
-test("Passed regulations never deduct points, including unchecked", () => {
+test("Passed regulations never deduct points, including unchecked", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
   const c = fixture();
   applyAction(c, memberIdentity, "register", { status: "attending" });
   const w = c.weeks.at(-1)!;
@@ -322,7 +323,8 @@ test("Passed regulations never deduct points, including unchecked", () => {
   assert.equal(scoreFor(c, c.members[1].id, today().slice(0, 7)).points, 0);
   assert.equal(scoreFor(c, c.members[1].id, today().slice(0, 7)).passed, 1);
 });
-test("Ticking attendance awards the configured bonus once and clearing it removes the bonus", () => {
+test("Ticking attendance awards the configured bonus once and clearing it removes the bonus", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
   const c = fixture();
   const w = c.weeks.at(-1)!;
   w.meetingDate = today();

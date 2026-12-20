@@ -2045,7 +2045,8 @@ test("Settings update initiative and peer educator rates and retain stored legac
  assert.deepEqual(c.rules.at(-1)?.activities,{lecture:3,c2:4,ddv:2,project:6,initiative:2,special:8});assert.equal(c.events![0].points,6);
  for(const kind of ratedActivityKinds) assert.throws(()=>applyAction(c,admin,"settings",{rule:{month,A:10,B:10,C:5,D:5,activities:{[kind]:-1}}}),/không âm/);
 });
-test("Excel and weekly scores agree across all active point kinds and keep private points just before deductions",async()=>{
+test("Excel and weekly scores agree across all active point kinds and keep private points just before deductions", async t => {
+ t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
  const c=fixture();createEvent(c);createEvent(c,eventData("event-pending-2",100));const r=register(c);applyAction(c,admin,"reviewActivity",{id:r.id,confirmed:true});register(c,"event-pending-2");
  const data={week:weekId(),date:today(),memberId:"a1"};
  c.rules[0].E=2.75;

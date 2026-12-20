@@ -214,7 +214,8 @@ test("Multiple committees round-trip with old profiles and never multiply weekly
   assert.deepEqual(memberCommittees(club.members.find(m => m.studentId === "SV_MULTI")!), committeeKinds);
 });
 
-test("Rút yêu cầu trở về vắng có phép với ô Vắng và điểm thống nhất", () => {
+test("Rút yêu cầu trở về vắng có phép với ô Vắng và điểm thống nhất", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
   const { club, week, memberId, entry } = fixture();
   askToReturn(club);
   assert.equal(entry.status, "pending");
@@ -250,7 +251,8 @@ test("BĐH xác minh vắng người chưa đăng ký: thành viên không tự 
   assert.equal(scoreFor(club, memberId, week.meetingDate.slice(0, 7)).points, -5);
 });
 
-test("Người đã đăng ký không thể tự xin phép sau khi BĐH xác minh vắng", () => {
+test("Người đã đăng ký không thể tự xin phép sau khi BĐH xác minh vắng", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
   const { club, week, memberId, entry } = fixture();
   applyAction(club, student, "register", { status: "attending" });
   applyAction(club, admin, "entry", {
@@ -280,7 +282,8 @@ test("Người đã đăng ký không thể tự xin phép sau khi BĐH xác min
   assert.equal(entry.passed, true);
 });
 
-test("BĐH chấm quy chế khóa kết quả có mặt khỏi thay đổi đăng ký của thành viên", () => {
+test("BĐH chấm quy chế khóa kết quả có mặt khỏi thay đổi đăng ký của thành viên", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-19T12:00:00+07:00") });
   const { club, week, memberId, entry } = fixture();
   applyAction(club, student, "register", { status: "attending" });
   applyAction(club, admin, "entry", { week: week.id, memberId, passed: true });

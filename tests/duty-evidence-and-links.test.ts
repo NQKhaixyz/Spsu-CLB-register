@@ -177,7 +177,7 @@ test("Kíp chưa lưu giờ riêng dùng giờ mặc định tương ứng cho c
   assert.equal(assignment.late, true);
 });
 
-test("BĐH quản lý link, thành viên đọc được nguyên văn và yêu cầu cũ không ghi đè được", () => {
+test("BĐH quản lý link và tự động viết hoa tiêu đề link", () => {
   const club = createClub(adminIdentity.userId);
   club.members = [admin, member];
   const data = { title: "Tài liệu", description: "Mô tả gốc", url: "https://example.org/tailieu" };
@@ -186,6 +186,7 @@ test("BĐH quản lý link, thành viên đọc được nguyên văn và yêu c
   applyAction(club, adminIdentity, "saveSharedLink", data);
   const link = { ...club.links![0] };
   const published = workspaceView(club, memberIdentity, 1).club.links![0];
+  assert.equal(published.title, "TÀI LIỆU");
   assert.equal(published.description, data.description);
   assert.equal(published.url, data.url);
   assert.throws(() => applyAction(club, memberIdentity, "deleteSharedLink", link), /Chỉ BĐH/);

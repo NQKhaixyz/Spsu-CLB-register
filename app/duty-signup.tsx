@@ -1,14 +1,56 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { addDays, canAssignDutyMember, dateLabel, isUpcomingShift, shiftCapacity, type Club, type Member } from "../lib/club";
+import { addDays, canAssignDutyMember, dateLabel, isDutyDateBlocked, isDutyWeekBlocked, isUpcomingShift, shiftCapacity, today, type Club, type Member } from "../lib/club";
 import { canRegisterForDuty, type DutySignupChoice } from "../lib/duty-registration";
+import { dutySignupOverrideFor } from "../lib/duty-scheduling";
 import { dutyShiftLabel } from "../lib/duty-slots";
 import { Badge, Button, Dialog, Field } from "./ui";
 
 const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
 const dayLabel = (date: string) => `${weekday.format(new Date(`${date}T12:00:00Z`))} · ${dateLabel(date)}`;
 export type DutySignupFocus = DutySignupChoice & { date: string };
+
+export function DutySignupSettings({ club, week, now, published, busy, onSave }: {
+  club: Club; week: string; now: Date; published: boolean; busy: boolean;
+  onSave: (date: string | undefined, mode: string, onError: (message: string) => void) => Promise<boolean>;
+}) {
+  const [date, setDate] = useState("");
+  const [error, setError] = useState("");
+  const dates = Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  const mode = (date ? club.dutySignupDayOverrides?.[date] : club.dutySignupOverrides?.[week]) ?? "auto";
+  const canOpen = !published && (date ? today(now) <= date && !isDutyDateBlocked(club, date)
+    : today(now) <= addDays(week, 6) && !isDutyWeekBlocked(club, week));
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get("mode");
+    if (busy || typeof value !== "string") return;
+    setError("");
+    void onSave(date || undefined, value, setError);
+  }
+
+  return <form className="duty-location-scope" onSubmit={submit}>
+    <Field label="Phạm vi đăng ký" hint={date ? undefined : "Lưu cho cả tuần sẽ áp dụng lại cho tất cả các ngày."}>
+      <select value={date} disabled={busy} onChange={event => {
+        setDate(event.currentTarget.value);
+        setError("");
+      }}>
+        <option value="">Cả tuần</option>
+        {dates.map(day => <option key={day} value={day}>{dayLabel(day)}</option>)}
+      </select>
+    </Field>
+    <Field label="Trạng thái đăng ký" hint={published ? "Hủy công bố tuần nếu cần mở lại đăng ký." : undefined}>
+      <select key={`${date}:${mode}`} name="mode" defaultValue={mode} disabled={busy}>
+        <option value="auto">{date ? "Theo trạng thái của tuần" : "Theo thời hạn mặc định"}</option>
+        <option value="open" disabled={!canOpen}>Mở đăng ký</option>
+        <option value="closed">Đóng đăng ký</option>
+      </select>
+    </Field>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <Button disabled={busy} type="submit">Lưu đăng ký {date ? "ngày" : "tuần"}</Button>
+  </form>;
+}
 
 export default function DutySignup({ club, member, week, title, description, now, busy, readOnly, initialChoice, onClose, onBook }: {
   club: Club;
@@ -72,7 +114,7 @@ export default function DutySignup({ club, member, week, title, description, now
       </Field>}
       <div className="duty-signup-choices" role="region" aria-label="Các kíp trực trong tuần" tabIndex={0}>
         {days.filter(date => !visibleDay || date === visibleDay).map(date => <fieldset key={date} className="duty-signup-slots">
-          <legend>{dayLabel(date)}</legend>
+          <legend>{dayLabel(date)}{dutySignupOverrideFor(club, date) === "closed" && " · Đóng đăng ký"}</legend>
           {choices.filter(choice => choice.shift.date === date).map(({ shift, available, booked, pending, issue, status: slotStatus }) => <label key={shift.id}
             className="duty-signup-slot" data-selected={(pending ? selections[shift.id] : booked) || undefined}>
             {!readOnly && <input type="checkbox" name="duty-slot" value={shift.id} disabled={busy || (!available && !pending)}

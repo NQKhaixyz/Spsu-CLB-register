@@ -330,7 +330,7 @@ test("Only the requested member can approve a draft swap before both shifts star
   assert.equal(next.status, "expired");
 });
 
-test("Publishing either shift expires pending requests and locks both swap directions", t => {
+test("Publishing expires draft swap requests and keeps published swaps separate from draft swaps", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta, gamma], claim } = fixture();
   const nextWeek = addDays(week, 7);
@@ -349,12 +349,66 @@ test("Publishing either shift expires pending requests and locks both swap direc
   applyAction(club, owner, "publish", { week });
   assert.deepEqual(club.dutySwapRequests?.map(row => row.status), ["expired", "expired"]);
   const request = club.dutySwapRequests!.find(row => row.fromShiftId === next.id)!;
-  assert.equal(dutySwapCandidates(club, alfa.memberId, first.id), undefined);
+  assert.deepEqual(dutySwapCandidates(club, alfa.memberId, first.id),
+    [{ memberId: beta.memberId, canCover: false, shifts: [{ id: second.id, date: second.date, period: second.period,
+      slot: second.slot, startTime: second.startTime, endTime: second.endTime }] }]);
   assert.equal(dutySwapCandidates(club, gamma.memberId, next.id)?.find(row => row.memberId === beta.memberId)?.shifts.length, 0);
-  assert.throws(() => applyAction(club, gamma, "requestDutySwap", swap), /kíp nháp/);
-  assert.throws(() => applyAction(club, alfa, "requestDutySwap", { fromShiftId: first.id, toMemberId: gamma.memberId }), /kíp nháp/);
+  assert.throws(() => applyAction(club, gamma, "requestDutySwap", swap), /cùng ở bản nháp hoặc cùng đã công bố/);
+  assert.throws(() => applyAction(club, alfa, "requestDutySwap", { fromShiftId: first.id, toMemberId: gamma.memberId }), /Chọn kíp trực đã công bố/);
   assert.throws(() => applyAction(club, beta, "resolveDutySwap", { id: request.id, decision: "accepted" }), /hết hiệu lực/);
   assert.deepEqual([first, second, next].map(shift => shift.assignments[0].memberId), [alfa.memberId, beta.memberId, gamma.memberId]);
+});
+
+test("Published duty swaps update both assignments only after the recipient and BĐH agree", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const from = shiftAt(club, week + "-ca1");
+  const to = shiftAt(club, addDays(week, 1) + "-ca2");
+  claim(alfa, from);
+  claim(beta, to);
+  applyAction(club, owner, "publish", { week });
+  club.members.find(member => member.id === beta.memberId)!.availability = [];
+  assert.ok(dutySwapCandidates(club, alfa.memberId, from.id)?.some(row => row.memberId === beta.memberId && row.shifts[0]?.id === to.id));
+  const propose = (sender: typeof alfa, recipient: typeof beta) => {
+    applyAction(club, sender, "requestDutySwap", { fromShiftId: from.id, toShiftId: to.id, toMemberId: recipient.memberId });
+    return club.dutySwapRequests![0];
+  };
+  const current = () => [from.assignments[0].memberId, to.assignments[0].memberId];
+  const request = propose(alfa, beta);
+  assert.equal(request.published, true);
+  const approve = { id: request.id, decision: "approved" };
+  assert.throws(() => applyAction(club, owner, "resolveDutySwap", approve), /Người nhận cần đồng ý/);
+  assert.throws(() => applyAction(club, alfa, "resolveDutySwap", approve), /Chỉ BĐH/);
+  assert.throws(() => applyAction(club, gamma, "resolveDutySwap", { id: request.id, decision: "accepted" }), /không có quyền/);
+  applyAction(club, beta, "resolveDutySwap", { id: request.id, decision: "accepted" });
+  applyAction(club, beta, "resolveDutySwap", { id: request.id, decision: "accepted" });
+  assert.equal(request.status, "awaitingAdmin");
+  assert.deepEqual(current(), [alfa.memberId, beta.memberId]);
+  assert.ok(workspaceNotificationsFor(club, club.members[0].id).some(notice =>
+    notice.kind === "activity" && notice.title === "Yêu cầu đổi kíp chờ duyệt"));
+  assert.equal(workspaceView(club, gamma, 1).club.dutySwapRequests?.length, 0);
+  applyAction(club, owner, "resolveDutySwap", approve);
+  applyAction(club, owner, "resolveDutySwap", approve);
+  assert.equal(request.status, "accepted");
+  assert.deepEqual(current(), [beta.memberId, alfa.memberId]);
+  for (const member of [alfa, beta])
+    assert.ok(workspaceNotificationsFor(club, member.memberId).some(notice => notice.kind === "activity" && notice.title === "Đã đổi kíp trực"));
+
+  const rejected = propose(beta, alfa);
+  applyAction(club, alfa, "resolveDutySwap", { id: rejected.id, decision: "accepted" });
+  applyAction(club, owner, "resolveDutySwap", { id: rejected.id, decision: "rejected" });
+  assert.equal(rejected.status, "rejected");
+  assert.deepEqual(current(), [beta.memberId, alfa.memberId]);
+
+  const stale = propose(beta, alfa);
+  applyAction(club, alfa, "resolveDutySwap", { id: stale.id, decision: "accepted" });
+  const start = Date.parse(week + "T08:00:00+07:00");
+  t.mock.timers.setTime(start);
+  assert.equal(settleDutySwapRequests(club, start), true);
+  assert.equal(stale.status, "expired");
+  assert.throws(() => applyAction(club, owner, "resolveDutySwap", { id: stale.id, decision: "approved" }), /hết hiệu lực/);
+  assert.deepEqual(current(), [beta.memberId, alfa.memberId]);
 });
 
 test("BĐH can open and close signup outside the automatic window without losing draft reservations", t => {
@@ -384,6 +438,40 @@ test("BĐH can open and close signup outside the automatic window without losing
   set(owner, "open");
   claim(alfa, second);
   assert.deepEqual(second.assignments.map(item => item.memberId), [beta.memberId, alfa.memberId]);
+});
+
+test("Day signup overrides can reopen a closed week for a single day and never remove bookings", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta], claim } = fixture();
+  const future = "2027-01-04", tuesday = addDays(future, 1);
+  const set = (actor: Identity, mode: "open" | "closed" | "auto", date?: string) =>
+    applyAction(club, actor, "setDutySignupOverride", { week: future, mode, date });
+  assert.throws(() => set(alfa, "open", tuesday), /Chỉ BĐH/);
+  assert.throws(() => set(owner, "open", addDays(future, 7)), /trong tuần/);
+  set(owner, "open");
+  const mondayShift = shiftAt(club, future + "-ca1");
+  const tuesdayShift = shiftAt(club, tuesday + "-ca1");
+  claim(alfa, mondayShift);
+  set(owner, "closed", tuesday);
+  assert.throws(() => claim(beta, tuesdayShift), /đóng đăng ký kíp trực của ngày/);
+  assert.ok(openDutySignupWeeks(club, beforeDeadline).includes(future));
+  set(owner, "closed");
+  assert.equal(openDutySignupWeeks(club, beforeDeadline).includes(future), false);
+  set(owner, "open", tuesday);
+  assert.ok(openDutySignupWeeks(club, beforeDeadline).includes(future));
+  assert.throws(() => claim(beta, shiftAt(club, future + "-ca2")), /đóng đăng ký kíp trực của tuần/);
+  claim(beta, tuesdayShift);
+  set(owner, "closed");
+  assert.equal(club.dutySignupDayOverrides?.[tuesday], undefined);
+  assert.equal(openDutySignupWeeks(club, beforeDeadline).includes(future), false);
+  set(owner, "open", tuesday);
+  set(owner, "auto", tuesday);
+  assert.equal(openDutySignupWeeks(club, beforeDeadline).includes(future), false);
+  assert.deepEqual([mondayShift, tuesdayShift].map(shift => shift.assignments[0].memberId), [alfa.memberId, beta.memberId]);
+  set(owner, "open", tuesday);
+  applyAction(club, owner, "publish", { week: future });
+  assert.equal(club.dutySignupDayOverrides?.[tuesday], undefined);
+  assert.throws(() => set(owner, "open", tuesday), /Hủy công bố tuần/);
 });
 
 test("Filling a draft for one committee preserves reservations and uses available members of that committee", t => {

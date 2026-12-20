@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ArrowUpRight, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
-import type { SharedLink } from "../lib/shared-links";
+import { sharedLinkTitle, type SharedLink } from "../lib/shared-links";
 import { Button, Dialog, Empty, Field, FormFooter } from "./ui";
 
 type LinkAction = "saveSharedLink" | "deleteSharedLink" | "moveSharedLink";
@@ -44,7 +44,7 @@ export default function SharedLinks({ links, isAdmin, busy, onAction }: {
               <div className="shared-link-content">
                 <Link2 className="shared-link-icon" size={18} aria-hidden="true" />
                 <div>
-                  <h2><a href={link.url} target="_blank" rel="noopener noreferrer">{link.title}<ArrowUpRight size={16} aria-hidden="true" /></a></h2>
+                  <h2><a href={link.url} target="_blank" rel="noopener noreferrer">{sharedLinkTitle(link.title)}<ArrowUpRight size={16} aria-hidden="true" /></a></h2>
                   <span className="shared-link-address">{link.url}</span>
                   {link.description && <p>{link.description}</p>}
                 </div>
@@ -89,8 +89,9 @@ export default function SharedLinks({ links, isAdmin, busy, onAction }: {
             </>
           ) : (
             <form onSubmit={save}>
-              <Field label="Tên link">
-                <input name="title" required maxLength={120} defaultValue={current?.title} />
+              <Field label="Tiêu đề link">
+                <input name="title" required maxLength={120} style={{ textTransform: "uppercase" }}
+                  defaultValue={current ? sharedLinkTitle(current.title) : undefined} />
               </Field>
               <Field label="Đường dẫn">
                 <input name="url" type="url" placeholder="https://" required maxLength={2048} defaultValue={current?.url} />

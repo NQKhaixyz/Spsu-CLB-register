@@ -369,7 +369,7 @@ test("The order changed by BĐH is used for members, and a stale neighbor cannot
   const move = { id: top.id, offset: 1, neighborId: next.id };
   assert.throws(() => applyAction(club, viewer, "moveSharedLink", move), /BĐH/);
   applyAction(club, owner, "moveSharedLink", move);
-  assert.deepEqual(workspaceView(club, viewer, 1).club.links?.map(link => link.title), ["Hai", "Ba", "Một"]);
+  assert.deepEqual(workspaceView(club, viewer, 1).club.links?.map(link => link.title), ["HAI", "BA", "MỘT"]);
   assert.throws(() => applyAction(club, owner, "moveSharedLink", move), /vừa thay đổi/);
 });
 

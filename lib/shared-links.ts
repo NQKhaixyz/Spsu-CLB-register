@@ -6,6 +6,8 @@ export type SharedLink = {
   updatedAt: string;
 };
 
+export const sharedLinkTitle = (value: string) => value.toLocaleUpperCase("vi");
+
 export function sharedLinkUrl(value: string) {
   if (!/^https?:\/\//i.test(value)) return null;
   try {

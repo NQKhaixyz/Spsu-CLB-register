@@ -243,6 +243,7 @@ export type Club = {
   availabilityVersion: string;
   dutySignupWeeks?: Record<string, { published?: true; autoFilledAt?: number; reopenedAt?: number; draftClearance?: { at: number; count: number } }>;
   dutySignupOverrides?: Record<string, "open" | "closed">;
+  dutySignupDayOverrides?: Record<string, "open" | "closed">;
   dutySwapRequests?: DutySwapRequest[];
   deletedWeeks?: string[];
   deletedDutyDates?: string[];

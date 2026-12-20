@@ -17,7 +17,7 @@ export type ActivityNoticeTarget =
   | { area: "meeting"; week: string }
   | { area: "form"; formId: string }
   | { area: "assignment"; assignmentId: string }
-  | { area: "duty"; week: string; shiftId: string };
+  | { area: "duty"; week: string; shiftId: string; swapRequestId?: string };
 export type EventNoticeScore = { eventName: string; points: number; rounds?: number; change?: number; current?: true };
 export type ActivityUpdate = {
   kind: "activity"; title: string; body: string; target: ActivityNoticeTarget; roundEventResult?: true; eventScore?: EventNoticeScore;

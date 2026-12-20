@@ -24,10 +24,33 @@ export function dutySignupWindowOpen(week: string, at: number) {
     : at >= dutySignupOpensAt(week) && at < dutyAutofillAt(week);
 }
 
+export function dutySignupOverrideFor(club: Club, date: string) {
+  return club.dutySignupDayOverrides?.[date] ?? club.dutySignupOverrides?.[weekId(date)];
+}
+
+export function clearDutySignupDayOverrides(club: Club, week: string) {
+  const overrides = club.dutySignupDayOverrides;
+  if (!overrides) return;
+  const end = addDays(week, 6);
+  for (const date of Object.keys(overrides))
+    if (date >= week && date <= end) delete overrides[date];
+}
+
+export function dutyShiftSignupWindowError(club: Club, shift: Shift, at: number) {
+  const week = weekId(shift.date);
+  const dayOverride = club.dutySignupDayOverrides?.[shift.date];
+  const override = dayOverride ?? club.dutySignupOverrides?.[week];
+  if (override === "closed") return `BĐH đã đóng đăng ký kíp trực của ${dayOverride ? "ngày" : "tuần"} này.`;
+  if (shift.staffing?.mode === "auto") return "Kíp này do hệ thống xếp lịch.";
+  if (override === "open" || shift.staffing?.mode === "signup" || dutySignupWindowOpen(week, at)) return;
+  return at < dutySignupOpensAt(week) ? "Tuần này chưa mở đăng ký kíp trực."
+    : "Đã hết hạn đăng ký kíp trực của tuần này.";
+}
+
 export function isDutySignupDraft(club: Club, schedule: Schedule, shift: Shift) {
   if (!shift.slot || isShiftPublished(schedule, shift) || isDutyDateBlocked(club, shift.date)) return false;
   const week = weekId(shift.date);
-  if (club.dutySignupOverrides?.[week] === "open") return true;
+  if (dutySignupOverrideFor(club, shift.date) === "open") return true;
   const receipt = club.dutySignupWeeks?.[week];
   return !receipt?.published && (receipt?.reopenedAt !== undefined || !isDutyReportShift(schedule, shift) && !shift.withdrawnOn);
 }
@@ -35,7 +58,9 @@ export function isDutySignupDraft(club: Club, schedule: Schedule, shift: Shift) 
 export function dutySignupClosed(club: Club, week: string) {
   const end = addDays(week, 6);
   const receipt = club.dutySignupWeeks?.[week];
-  if (club.dutySignupOverrides?.[week] === "open") return hasPublishedDutyWeek(club, week);
+  if (club.dutySignupOverrides?.[week] === "open" ||
+      Object.entries(club.dutySignupDayOverrides ?? {}).some(([date, mode]) => date >= week && date <= end && mode === "open"))
+    return hasPublishedDutyWeek(club, week);
   return !!receipt?.published || club.schedules.some(schedule => schedule.shifts.some(shift =>
     shift.date >= week && shift.date <= end && (receipt?.reopenedAt !== undefined ? isShiftPublished(schedule, shift)
       : isDutyReportShift(schedule, shift) || !!shift.withdrawnOn)));
@@ -109,16 +134,15 @@ export function dutyRegistrationWeek(at: number) {
 
 export function openDutySignupWeeks(club: Club, at: number) {
   const now = new Date(at);
-  const custom = new Set(club.schedules.flatMap(schedule => schedule.shifts.filter(shift =>
+  const day = today(now);
+  const custom = club.schedules.flatMap(schedule => schedule.shifts.filter(shift =>
     shift.staffing?.mode === "signup" && !shift.cancelled &&
     isUpcomingShift(shift, now) && isDutySignupDraft(club, schedule, shift))
-    .map(shift => weekId(shift.date))));
-  const overrides = club.dutySignupOverrides ?? {};
-  return [...new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom, ...Object.keys(overrides)])].filter(week => {
-    const override = overrides[week];
-    if (week < dutyRegistrationStart || isDutyWeekBlocked(club, week) || override === "closed" || dutySignupClosed(club, week)) return false;
-    return override === "open" ? today(now) <= addDays(week, 6) : custom.has(week) || dutySignupWindowOpen(week, at);
-  }).sort();
+    .map(shift => weekId(shift.date)));
+  const weeks = new Set([...publicationSignupWeeks, dutyRegistrationWeek(at), ...custom,
+    ...Object.keys(club.dutySignupOverrides ?? {}), ...Object.keys(club.dutySignupDayOverrides ?? {}).map(weekId)]);
+  return [...weeks].filter(week => day <= addDays(week, 6) &&
+    dutyStaffingOptions(club, week, now).some(shift => !dutyShiftSignupWindowError(club, shift, at))).sort();
 }
 
 function canSplitDutyDraft(schedule: Schedule, shift: Shift, now: Date) {
