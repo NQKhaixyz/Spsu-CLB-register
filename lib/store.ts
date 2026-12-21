@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { withClubAccountAccess } from "./access";
-import { createClub, removeInactiveDutyAssignments, settleScheduledMeetings, syncWeeks, weekId, today, type Club } from "./club";
+import { applyStandardMeetingSetup, createClub, removeInactiveDutyAssignments, settleScheduledMeetings, syncWeeks, weekId, today, type Club } from "./club";
 import { pruneBulletinState } from "./bulletin";
 import { settleBulletinMonthScores } from "./bulletin-score";
 import { bulletinMediaIds, removedBulletinKeys } from "./bulletin-media";
@@ -30,6 +30,7 @@ import { clearRequestedDutyDraft, dutyDraftClearanceId, type DutyDraftClearance 
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
+  const updatedMeetingSetup = applyStandardMeetingSetup(club, now);
   const restoredPeerSupport = restorePeerSupportCriterion(club, new Date(now));
   const closedMeetings = settleScheduledMeetings(club, now);
   const classifiedAttendanceSlip = classifyFirstAttendanceSlip(club);
@@ -70,7 +71,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const removedAssignmentScores = removeDeletedAssignmentScores(club);
   const configuredCbht = applyCurrentCbhtRule(club);
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
-  return restoredPeerSupport || closedMeetings || classifiedAttendanceSlip || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
+  return updatedMeetingSetup || restoredPeerSupport || closedMeetings || classifiedAttendanceSlip || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || allocatedDuties || resolvedDutySwaps || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
     closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen ||
     initializedDebt || settledForms || clearedChat || removedAssignmentScores || configuredCbht || updatedAssignmentRates || recoveredTitles;

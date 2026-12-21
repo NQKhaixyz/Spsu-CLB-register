@@ -6,7 +6,7 @@ import { dateLabel, dutyLocationLabel, dutyNames, isShiftPublished, today, type 
 import { displayMessage } from "../lib/display-message";
 import { evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from "../lib/duty-evidence";
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
-import { canSwapDutyAssignment } from "../lib/duty-registration";
+import { canSwapDutyAssignment, dutySwapPending } from "../lib/duty-registration";
 import { dutyShiftLabel } from "../lib/duty-slots";
 import DutyEvidenceAction, { EvidenceSubmittedTime } from "./duty-evidence";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
@@ -79,6 +79,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
     .sort((a, b) => priority(a.shift.date) - priority(b.shift.date) ||
       a.shift.date.localeCompare(b.shift.date) || (a.shift.startTime ?? a.shift.period).localeCompare(b.shift.startTime ?? b.shift.period));
   const myShifts = ordered.filter(({ shift }) => shift.assignments.some(row => row.memberId === me.id));
+  const pendingTransfers = new Set(club.dutySwapRequests?.filter(request => request.fromMemberId === me.id &&
+    !request.toShiftId && dutySwapPending(request)).map(request => request.fromShiftId));
   const canFocusShift = !!focusShift && myShifts.some(({ shift }) => shift.id === focusShift.id);
   useEffect(() => {
     if (!focusShift || !canFocusShift || focused.current === focusShift) return;
@@ -135,8 +137,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {!cancelled && published && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
-            {!evidence && assignment && canSwapDutyAssignment(shift, assignment, now) &&
-              <Button variant="secondary" onClick={() => onSwap(shift, published)}>Yêu cầu đổi kíp</Button>}
+            {!evidence && assignment && !pendingTransfers.has(shift.id) && canSwapDutyAssignment(shift, assignment, now) &&
+              <Button variant="secondary" onClick={() => onSwap(shift, published)}>Đổi người trực</Button>}
           </div>
         </div>;
       })}

@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     if (!user) return json({ error: "Vui lòng đăng nhập." }, 401);
     if (swapShift !== null) {
       const candidates = dutySwapCandidates(user.club, user.member.id, swapShift);
-      return candidates ? json({ candidates }) : json({ error: "Chỉ gửi yêu cầu cho kíp trực của bạn chưa bắt đầu." }, 409);
+      return candidates ? json({ candidates }) : json({ error: "Chỉ đổi người trực cho kíp của bạn khi kíp chưa bắt đầu." }, 409);
     }
     return json(view(user.club, user, user.revision));
   } catch (e) {

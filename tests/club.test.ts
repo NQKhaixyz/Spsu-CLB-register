@@ -43,10 +43,12 @@ import "./executive-penalties.test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  applyStandardMeetingSetup,
   closeWeek,
   createClub,
   demoClub,
   makeSchedule,
+  meetingAutoCloseAt,
   meetingSetupFor,
   newEntry,
   rulesFor,
@@ -265,6 +267,29 @@ test("An unscheduled meeting uses the previous meeting setup until BĐH saves it
   syncWeeks(club, next);
   assert.deepEqual(meetingSetupFor(club.weeks, club.weeks.find(week => week.id === next)!), { time: "19:00", location: "D6-303" });
   assert.deepEqual(meetingSetupFor(club.weeks, previous), { time: "17:50", location: "C1-101" });
+});
+test("Week 17 uses 18:00 in the club room, refreshes the old scheduled values once, and keeps BĐH edits", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-21T11:00:00+07:00") });
+  const club = fixture();
+  const current = club.weeks.find(week => week.id === "2026-12-21")!;
+  const previous = { id: "2026-12-14", meetingDate: "2026-12-16", time: "17:50", location: "D8 105",
+    closed: true, cancelled: false, entries: [] };
+  club.weeks.unshift(previous);
+  const expected = { time: "18:00", location: "Phòng sinh hoạt Đội" };
+  assert.equal(current.time, expected.time);
+  assert.deepEqual(meetingSetupFor(club.weeks, current), expected);
+  Object.assign(current, { meetingDate: "2026-12-23", time: "17:50", location: "D6-105", meetingSetupSaved: true });
+  assert.equal(applyStandardMeetingSetup(club, Date.now()), true);
+  assert.deepEqual(meetingSetupFor(club.weeks, current), expected);
+  assert.equal(meetingAutoCloseAt(current), Date.parse("2026-12-23T18:30:00+07:00"));
+  assert.deepEqual(meetingSetupFor(club.weeks, previous), { time: "17:50", location: "D8 105" });
+
+  applyAction(club, adminIdentity, "meeting", { week: current.id, meetingDate: current.meetingDate,
+    time: "17:50", location: "D8 105" });
+  assert.equal(applyStandardMeetingSetup(club, Date.now()), false);
+  const next = addDays(current.id, 7);
+  syncWeeks(club, next);
+  assert.deepEqual(meetingSetupFor(club.weeks, club.weeks.find(week => week.id === next)!), { time: "17:50", location: "D8 105" });
 });
 test("Meeting date must stay within the selected week", () => {
   const c = fixture();

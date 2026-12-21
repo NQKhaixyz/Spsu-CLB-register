@@ -131,8 +131,115 @@
   border-top: 1px solid var(--line);
 }
 .duty-action-row h3 { margin: 0 0 4px; color: var(--ink); font-size: 1rem; }
-.duty-swap-requests .panel-head { padding: 12px var(--activity-padding); }
-.duty-swap-requests .hint { margin-block: 4px; overflow-wrap: anywhere; }
+.duty-transfer-panel {
+  display: grid;
+  gap: 14px;
+  padding: var(--activity-padding);
+  margin-block-end: 16px;
+}
+.duty-transfer-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.duty-transfer-card, .duty-transfer-context {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.duty-transfer-card-head, .duty-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.duty-transfer-actions { justify-content: flex-end; }
+.duty-transfer-actions .btn { min-height: 44px; }
+.duty-transfer-participants {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  flex: 1 1 13rem;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.duty-transfer-participants > span, .duty-transfer-shift > div, .duty-transfer-option > span:not(.avatar) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.duty-transfer-participants svg { color: var(--muted); }
+.duty-transfer-shifts { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.duty-transfer-shift { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.duty-transfer-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--green) 11%, var(--surface-warm));
+  color: var(--green-dark);
+}
+.duty-transfer-panel small, .duty-transfer-form small { color: var(--muted); font-size: .825rem; }
+.duty-transfer-panel p, .duty-transfer-form p { margin: 0; }
+.duty-transfer-context p, .duty-transfer-selected { color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.duty-transfer-form { display: grid; gap: 14px; min-width: 0; }
+.dialog.duty-transfer-dialog { width: min(30rem, 100%); }
+.duty-transfer-dialog .dialog-heading { margin-block-end: 12px; }
+.duty-transfer-form .form-footer { margin-block-start: 0; }
+.duty-transfer-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.duty-transfer-picker legend { margin-block-end: 8px; padding: 0; color: var(--ink); font-weight: 700; }
+.duty-transfer-picker .field { margin-block-end: 8px; }
+.duty-transfer-search { position: relative; display: block; }
+.duty-transfer-search svg {
+  position: absolute;
+  inset-inline-start: 11px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.duty-transfer-search input { width: 100%; padding-inline-start: 36px; }
+.duty-transfer-people {
+  display: grid;
+  gap: 5px;
+  max-height: min(35dvh, 17rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px 5px 3px 3px;
+}
+.duty-transfer-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.duty-transfer-option .avatar { width: 32px; height: 32px; }
+.duty-transfer-option input { width: 17px; height: 17px; margin: 0; accent-color: var(--green); }
+.duty-transfer-option:not([data-unavailable]):hover,
+.duty-transfer-option:focus-within,
+.duty-transfer-option[data-selected] {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 7%, var(--surface-warm));
+}
+.duty-transfer-option[data-unavailable] { color: var(--muted); cursor: default; }
+.duty-transfer-selected { display: flex; flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
 .duty-signup-action { margin-top: 14px; }
 .duty-signup-action > .btn { min-height: 44px; }
 .duty-signup-choices {

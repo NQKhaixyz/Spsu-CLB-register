@@ -1,6 +1,5 @@
 import { canAssignDutyMember, dateLabel, isDutyDateBlocked, isDutyReportShift, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
-import { createDutyAvailability } from "./availability";
 import { isDesignatedAdministrator } from "./access";
 import { dutyShiftSignupWindowError, dutySignupClosed, isDutySignupDraft } from "./duty-scheduling";
 import { dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
@@ -9,6 +8,7 @@ import { appendActivityNotices } from "./workspace-notifications";
 export type DutySwapRequest = {
   id: string;
   fromShiftId: string;
+  // Retained for the history of requests made before one-way transfers.
   toShiftId?: string;
   fromMemberId: string;
   toMemberId: string;
@@ -20,8 +20,7 @@ export type DutySwapRequest = {
 
 export type DutySignupChoice = { shiftId: string; book: boolean };
 export type DutySwapDecision = "accepted" | "declined" | "withdrawn" | "approved" | "rejected";
-export type DutySwapShift = Pick<Shift, "id" | "date" | "period" | "slot" | "startTime" | "endTime">;
-export type DutySwapCandidate = { memberId: string; canCover: boolean; shifts: DutySwapShift[] };
+export type DutySwapCandidate = { memberId: string; unavailableReason?: string };
 
 const actions = new Set(["claimDutyShift", "releaseDutyShift", "saveDutySignup", "requestDutySwap", "resolveDutySwap"]);
 
@@ -129,57 +128,29 @@ function currentSwapEntry(club: Club, shiftId: string, memberId: string, now: Da
   const member = club.members.find(m => m.id === memberId && m.active && isRosterMember(m));
   if (!entry || !assignment || !member || isDutyDateBlocked(club, entry.shift.date) ||
       !canSwapDutyAssignment(entry.shift, assignment, now)) return;
-  return { ...entry, assignment, member, published: isShiftPublished(entry.schedule, entry.shift) };
+  return { shift: entry.shift, assignment, member, published: isShiftPublished(entry.schedule, entry.shift) };
 }
 
 export const dutySwapPending = (request: DutySwapRequest) => request.status === "pending" || request.status === "awaitingAdmin";
 
-function matchingSwapEntries(club: Club, request: DutySwapRequest, now: Date) {
+function matchingSwapEntry(club: Club, request: DutySwapRequest, now: Date) {
+  if (request.toShiftId) return;
   const from = currentSwapEntry(club, request.fromShiftId, request.fromMemberId, now);
-  const to = request.toShiftId ? currentSwapEntry(club, request.toShiftId, request.toMemberId, now) : undefined;
-  if (!from || from.published !== !!request.published ||
-      ((request.toShiftId || from.published) && (!to || to.published !== from.published))) return;
-  return { from, to };
+  if (from && from.published === !!request.published) return from;
 }
 
-function swapPlacementError(club: Club, from: { shift: Shift; member: Member }, recipient: Member, otherShift?: Shift) {
-  if (!canAssignDutyMember(recipient, from.shift.date) || (otherShift && !canAssignDutyMember(from.member, otherShift.date))) {
-    return "Một trong hai thành viên chưa thể trực vào ngày đổi.";
-  }
-  return dutyPlacementError(club, recipient.id, from.shift, otherShift?.id) ??
-    (otherShift && dutyPlacementError(club, from.member.id, otherShift, from.shift.id));
+function swapRecipientError(club: Club, shift: Shift, recipient: Member | undefined) {
+  if (!recipient?.userId) return "Chưa có tài khoản để phản hồi.";
+  if (!canAssignDutyMember(recipient, shift.date)) return "Thành viên chưa thể trực vào ngày này.";
+  return dutyPlacementError(club, recipient.id, shift);
 }
 
 export function dutySwapCandidates(club: Club, memberId: string, fromShiftId: string, now = new Date()): DutySwapCandidate[] | undefined {
   const from = currentSwapEntry(club, fromShiftId, memberId, now);
   if (!from) return;
-  const available = from.published ? undefined : createDutyAvailability(club);
-  const candidates = new Map<string, { member: Member; choice: DutySwapCandidate }>();
-  for (const member of club.members) {
-    if (!member.userId || member.id === memberId || !canAssignDutyMember(member, from.shift.date) ||
-        (available && !available(member, from.shift.date, from.shift.period, from.shift).available)) continue;
-    candidates.set(member.id, { member, choice: {
-      memberId: member.id, canCover: !from.published && !swapPlacementError(club, from, member), shifts: [],
-    } });
-  }
-  for (const schedule of club.schedules) {
-    for (const shift of schedule.shifts) {
-      if (shift.id === fromShiftId || isDutyDateBlocked(club, shift.date) ||
-          isShiftPublished(schedule, shift) !== from.published) continue;
-      for (const assignment of shift.assignments) {
-        const candidate = candidates.get(assignment.memberId);
-        if (!candidate || !canSwapDutyAssignment(shift, assignment, now) ||
-            swapPlacementError(club, from, candidate.member, shift)) continue;
-        const { id, date, period, slot, startTime, endTime } = shift;
-        candidate.choice.shifts.push({ id, date, period, slot, startTime, endTime });
-      }
-    }
-  }
-  return [...candidates.values()].filter(({ choice }) => choice.canCover || choice.shifts.length)
-    .sort((a, b) => a.member.name.localeCompare(b.member.name, "vi")).map(({ choice }) => {
-      choice.shifts.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-      return choice;
-    });
+  return club.members.filter(member => member.active && member.id !== memberId && isRosterMember(member))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"))
+    .map(member => ({ memberId: member.id, unavailableReason: swapRecipientError(club, from.shift, member) }));
 }
 
 export function settleDutySwapRequests(club: Club, at = Date.now()) {
@@ -188,10 +159,9 @@ export function settleDutySwapRequests(club: Club, at = Date.now()) {
   let changed = false;
   for (const request of club.dutySwapRequests) {
     if (!dutySwapPending(request)) continue;
-    const entries = matchingSwapEntries(club, request, now);
-    const to = entries?.to;
-    const recipient = to?.member ?? club.members.find(member => member.id === request.toMemberId);
-    if (!entries || !recipient?.userId || swapPlacementError(club, entries.from, recipient, to?.shift)) {
+    const from = matchingSwapEntry(club, request, now);
+    const recipient = club.members.find(member => member.id === request.toMemberId);
+    if (!from || swapRecipientError(club, from.shift, recipient)) {
       request.status = "expired";
       request.resolvedAt = at;
       changed = true;
@@ -206,7 +176,7 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
   const decision = data.decision;
   const reviewing = action === "resolveDutySwap" && (decision === "approved" || decision === "rejected");
   requireDuty(actor?.active && (reviewing ? isDesignatedAdministrator(club, actor) : isRosterMember(actor)),
-    reviewing ? "Chỉ BĐH được duyệt yêu cầu đổi kíp." : "Đăng ký và đổi kíp dành cho tài khoản thành viên đang hoạt động.");
+    reviewing ? "Chỉ BĐH được duyệt yêu cầu đổi người trực." : "Thao tác dành cho tài khoản thành viên đang hoạt động.");
   const now = new Date(at);
 
   if (action === "claimDutyShift" || action === "releaseDutyShift" || action === "saveDutySignup") {
@@ -215,100 +185,80 @@ export function applyDutyRegistrationAction(club: Club, actor: Member | undefine
   }
 
   if (action === "requestDutySwap") {
-    const { fromShiftId, toShiftId, toMemberId } = data;
-    requireDuty(typeof fromShiftId === "string" && typeof toMemberId === "string" && toMemberId !== actor.id &&
-      (toShiftId === undefined || (typeof toShiftId === "string" && toShiftId.length > 0 && toShiftId !== fromShiftId)),
-    "Chọn người nhận và kíp trực hợp lệ.");
+    requireDuty(data.toShiftId === undefined, "Tải lại trang để gửi yêu cầu đổi người trực cho kíp của bạn.");
+    const { fromShiftId, toMemberId } = data;
+    requireDuty(typeof fromShiftId === "string" && typeof toMemberId === "string" && toMemberId !== actor.id,
+      "Chọn người nhận và kíp trực hợp lệ.");
     const from = currentSwapEntry(club, fromShiftId, actor.id, now);
-    const to = toShiftId ? currentSwapEntry(club, toShiftId, toMemberId, now) : undefined;
-    requireDuty(from && (!toShiftId || to), "Chỉ đổi kíp chưa bắt đầu và đúng người phụ trách.");
-    requireDuty(!from.published || to, "Chọn kíp trực đã công bố của người nhận để đổi.");
-    requireDuty(!to || to.published === from.published, "Chỉ đổi hai kíp cùng ở bản nháp hoặc cùng đã công bố.");
-    const requests = club.dutySwapRequests ?? [];
-    const previous = requests.find(request => request.fromShiftId === fromShiftId && request.fromMemberId === actor.id && dutySwapPending(request));
-    if (previous && previous.toShiftId === toShiftId && previous.toMemberId === toMemberId) return true;
+    requireDuty(from, "Chỉ đổi người trực cho kíp của bạn khi kíp chưa bắt đầu.");
+    settleDutySwapRequests(club, at);
+    const previous = club.dutySwapRequests?.find(request =>
+      request.fromShiftId === fromShiftId && request.fromMemberId === actor.id && dutySwapPending(request));
+    if (previous?.toMemberId === toMemberId) return true;
     requireDuty(!previous, "Kíp của bạn đã có yêu cầu chờ phản hồi.");
-    validateSwapPlacement(club, from, toMemberId, to?.shift);
+    const error = swapRecipientError(club, from.shift, club.members.find(member => member.id === toMemberId));
+    requireDuty(!error, error ?? "");
 
-    (club.dutySwapRequests ??= []).unshift({ id: uid(), fromShiftId, toShiftId, fromMemberId: actor.id,
+    (club.dutySwapRequests ??= []).unshift({ id: uid(), fromShiftId, fromMemberId: actor.id,
       toMemberId, status: "pending", ...(from.published ? { published: true } : {}), createdAt: at });
     const sourceLabel = `${dutyShiftLabel(from.shift).toLowerCase()} ngày ${dateLabel(from.shift.date, true)}`;
-    const target = to?.shift ?? from.shift;
     appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: toMemberId,
-      title: to ? "Yêu cầu đổi kíp trực" : "Yêu cầu trực thay",
-      body: to ? `${actor.name} muốn đổi ${sourceLabel} với kíp của bạn.` : `${actor.name} nhờ bạn trực thay ${sourceLabel}.`,
-      target: { area: "duty", week: weekId(target.date), shiftId: target.id } }], at);
+      title: "Yêu cầu trực thay",
+      body: `${actor.name} nhờ bạn trực thay ${sourceLabel}.`,
+      target: { area: "duty", week: weekId(from.shift.date), shiftId: from.shift.id } }], at);
     return true;
   }
 
   const request = club.dutySwapRequests?.find(item => item.id === data.id);
   requireDuty(request && (reviewing ? request.published : decision === "withdrawn" ? request.fromMemberId === actor.id
     : (decision === "accepted" || decision === "declined") && request.toMemberId === actor.id),
-  "Bạn không có quyền xử lý yêu cầu đổi kíp này.");
+  "Bạn không có quyền xử lý yêu cầu này.");
+  requireDuty(!request.toShiftId, "Yêu cầu đổi hai kíp đã hết hiệu lực. Gửi yêu cầu đổi người trực mới.");
   const status = (decision === "approved" ? "accepted" : decision) as "accepted" | "declined" | "rejected" | "withdrawn";
   if (request.status === status || (request.status === "awaitingAdmin" && decision === "accepted")) return true;
   requireDuty(dutySwapPending(request), request.status === "expired"
     ? "Yêu cầu đã hết hiệu lực vì lịch đã thay đổi hoặc kíp đã bắt đầu."
-    : "Yêu cầu đổi kíp đã kết thúc. Tải lại lịch để xem thay đổi.");
+    : "Yêu cầu đã kết thúc. Tải lại lịch để xem thay đổi.");
   if (reviewing) requireDuty(request.status === "awaitingAdmin", "Người nhận cần đồng ý trước khi BĐH duyệt.");
 
   if (status === "accepted") {
-    const entries = matchingSwapEntries(club, request, now);
-    requireDuty(entries, "Chỉ đồng ý khi các kíp chưa bắt đầu, cùng trạng thái công bố và đúng người phụ trách.");
-    const { from, to } = entries;
-    validateSwapPlacement(club, from, request.toMemberId, to?.shift);
+    const from = matchingSwapEntry(club, request, now);
+    requireDuty(from, "Chỉ đổi người khi kíp chưa bắt đầu và phân công gốc vẫn còn hiệu lực.");
+    const recipient = club.members.find(member => member.id === request.toMemberId);
+    const error = swapRecipientError(club, from.shift, recipient);
+    requireDuty(recipient && !error, error ?? "");
     if (request.published && !reviewing) {
       request.status = "awaitingAdmin";
       const target = { area: "duty" as const, week: weekId(from.shift.date), shiftId: from.shift.id, swapRequestId: request.id };
       const reviewers = club.members.filter(member => member.active && isDesignatedAdministrator(club, member));
       appendActivityNotices(club, actor.id, [
-        { kind: "activity", memberId: from.member.id, title: "Người nhận đã đồng ý đổi kíp",
+        { kind: "activity", memberId: from.member.id, title: "Người nhận đã đồng ý trực thay",
           body: `${actor.name} đã đồng ý. Yêu cầu đang chờ BĐH duyệt.`, target },
-        ...reviewers.map(member => ({ kind: "activity" as const, memberId: member.id, title: "Yêu cầu đổi kíp chờ duyệt",
-          body: `${from.member.name} và ${actor.name} đã đồng ý đổi kíp trực.`, target })),
+        ...reviewers.map(member => ({ kind: "activity" as const, memberId: member.id, title: "Yêu cầu đổi người trực chờ duyệt",
+          body: `${recipient.name} đã đồng ý trực thay cho ${from.member.name}.`, target })),
       ], at);
       return true;
     }
     replaceDutyAssignment(from, request.toMemberId);
-    if (to) replaceDutyAssignment(to, from.member.id);
-    note(to ? `${reviewing ? "Duyệt đổi" : "Đổi"} kíp trực của ${from.member.name} và ${to.member.name}`
-      : `${actor.name} nhận trực thay kíp ${from.shift.id} của ${from.member.name}`);
+    note(`${reviewing ? "Duyệt chuyển" : "Chuyển"} kíp ${from.shift.id} từ ${from.member.name} cho ${recipient.name}`);
   }
   request.status = status;
   request.resolvedAt = at;
-  if (reviewing) {
-    const approved = decision === "approved";
-    if (!approved) note("Từ chối yêu cầu đổi kíp trực");
-    const targets = [
-      { memberId: request.fromMemberId, shift: dutyEntry(club, approved ? request.toShiftId : request.fromShiftId)?.shift },
-      { memberId: request.toMemberId, shift: dutyEntry(club, approved ? request.fromShiftId : request.toShiftId)?.shift },
-    ];
-    appendActivityNotices(club, actor.id, targets.flatMap(({ memberId, shift }) => shift ? [{
-      kind: "activity" as const, memberId, title: approved ? "Đã đổi kíp trực" : "Yêu cầu đổi kíp bị từ chối",
-      body: approved ? "BĐH đã duyệt yêu cầu và lịch trực đã được cập nhật." : "BĐH đã từ chối yêu cầu đổi kíp.",
-      target: { area: "duty" as const, week: weekId(shift.date), shiftId: shift.id },
-    }] : []), at);
-  } else if (status !== "withdrawn") {
+  if (status === "rejected") note("Từ chối yêu cầu đổi người trực");
+  const shift = dutyEntry(club, request.fromShiftId)?.shift;
+  if (status !== "withdrawn" && shift) {
     const accepted = status === "accepted";
-    const exchange = !!request.toShiftId;
-    const shift = dutyEntry(club, accepted && exchange ? request.toShiftId : request.fromShiftId)?.shift;
-    const type = exchange ? "đổi kíp" : "trực thay";
-    if (shift) appendActivityNotices(club, actor.id, [{ kind: "activity", memberId: request.fromMemberId,
-      title: accepted ? (exchange ? "Đã đổi kíp trực" : "Đã nhận trực thay") : `Yêu cầu ${type} bị từ chối`,
-      body: `${actor.name} đã ${accepted ? "đồng ý" : "từ chối"} yêu cầu ${type} của bạn.`,
-      target: { area: "duty", week: weekId(shift.date), shiftId: shift.id } }], at);
+    const target = { area: "duty" as const, week: weekId(shift.date), shiftId: shift.id };
+    const recipients = reviewing ? [request.fromMemberId, request.toMemberId] : [request.fromMemberId];
+    appendActivityNotices(club, actor.id, recipients.map(memberId => ({
+      kind: "activity" as const, memberId, title: accepted ? "Đã đổi người trực" : "Yêu cầu trực thay bị từ chối",
+      body: reviewing ? (accepted ? "BĐH đã duyệt và cập nhật người trực." : "BĐH đã từ chối yêu cầu trực thay.")
+        : `${actor.name} đã ${accepted ? "đồng ý" : "từ chối"} yêu cầu trực thay của bạn.`,
+      target,
+    })), at);
   }
   settleDutySwapRequests(club, at);
   return true;
-}
-
-function validateSwapPlacement(club: Club, from: { shift: Shift; member: Member; published: boolean }, toMemberId: string, otherShift?: Shift) {
-  const recipient = club.members.find(member => member.id === toMemberId);
-  requireDuty(recipient?.userId, "Thành viên nhận kíp cần có tài khoản để phản hồi.");
-  const error = swapPlacementError(club, from, recipient, otherShift);
-  requireDuty(!error, error ?? "");
-  requireDuty(from.published || createDutyAvailability(club)(recipient, from.shift.date, from.shift.period, from.shift).available,
-    "Thành viên không rảnh trong giờ của kíp này.");
 }
 
 function replaceDutyAssignment({ shift, assignment, published }: { shift: Shift; assignment: Assignment; published: boolean }, memberId: string) {

@@ -40,7 +40,7 @@ import DutySignup, { DutySignupSettings, type DutySignupFocus } from "./duty-sig
 import { dutyDraftResetPreview } from "../lib/duty-draft-clearance";
 import DutyEvidenceAction from "./duty-evidence";
 import DutyWeekActions from "./duty-week-actions";
-import DutySwapRequests, { DutySwapForm, dutySwapShiftLabel } from "./duty-swap-requests";
+import DutySwapRequests, { DutySwapForm } from "./duty-swap-requests";
 import { canRegisterForDuty, completedDutyCounts, dutyPlacementError, monthlyDutyCount } from "../lib/duty-registration";
 import { dutyCheckInGraceMinutes } from "../lib/duty-evidence";
 import { dutyAutofillAt, dutySignupClosed, dutySignupOpensAt, dutySignupUntilPublished, dutySignupWindowOpen, dutyStaffingOptions, openDutySignupWeeks } from "../lib/duty-scheduling";
@@ -212,6 +212,7 @@ type Modal = {
   title: ReactNode;
   description?: ReactNode;
   wide?: boolean;
+  focusDialog?: boolean;
   className?: string;
   content: ReactNode;
 };
@@ -1552,11 +1553,11 @@ export default function Workspace() {
     </label>
   );
   function meetingActivityFacts(w: Week) {
-    const { location } = meetingSetupFor(club.weeks, w);
+    const { time, location } = meetingSetupFor(club.weeks, w);
     return <div className="activity-meta">
       <span><CalendarDays size={17} aria-hidden="true" />
         {w.meetingDate ? dateLabel(w.meetingDate, true) : "Chưa đặt ngày họp"}
-        {w.meetingDate && w.time ? ` · ${w.time}` : ""}
+        {time ? ` · ${time}` : ""}
       </span>
       <span><MapPin size={17} aria-hidden="true" /> {location || "Chưa cập nhật địa điểm"}</span>
     </div>;
@@ -1869,10 +1870,10 @@ export default function Workspace() {
     );
   }
   function requestDutySwap(from: Shift, published: boolean) {
-    setModal({ title: "Yêu cầu đổi kíp", description: dutySwapShiftLabel(from),
-      content: <DutySwapForm key={from.id} shiftId={from.id} published={published} onCancel={closeModal}
-        onSend={(toMemberId, toShiftId, onError) => act("requestDutySwap", { fromShiftId: from.id, toShiftId, toMemberId },
-          toShiftId ? "Đã gửi yêu cầu đổi kíp" : "Đã gửi yêu cầu trực thay", true, onError)} /> });
+    setModal({ title: "Đổi người trực", className: "duty-transfer-dialog", focusDialog: true,
+      content: <DutySwapForm key={from.id} shift={from} published={published} onCancel={closeModal}
+        onSend={(toMemberId, onError) => act("requestDutySwap", { fromShiftId: from.id, toMemberId },
+          "Đã gửi yêu cầu trực thay", true, onError)} /> });
   }
 
   function duties() {
@@ -1930,7 +1931,7 @@ export default function Workspace() {
     const customSignup = entries.some(({ schedule, shift }) => shift.staffing?.mode === "signup" && canRegisterForDuty(club, schedule, shift, now));
     const daySignup = entries.some(({ schedule, shift }) => club.dutySignupDayOverrides?.[shift.date] === "open" && canRegisterForDuty(club, schedule, shift, now));
     const registrationMessage = cancelledWeek ? "Lịch trực tuần này đã hủy." : published ? (publishedCount > 0
-      ? "Lịch đã công bố. Đổi kíp cần người nhận đồng ý và BĐH duyệt."
+      ? "Lịch đã công bố. Đổi người trực cần người nhận đồng ý và BĐH duyệt."
       : "Đã đóng đăng ký kíp trực. Thành viên có thể xem bản nháp.")
       : daySignup && signupOverride !== "open" ? "BĐH đã mở đăng ký riêng theo ngày. Xem các kíp đang mở."
       : signupOverride === "closed" ? "BĐH đã đóng đăng ký kíp trực của tuần này."
@@ -2147,10 +2148,10 @@ export default function Workspace() {
         <DutySwapRequests club={club} memberId={me!.id} isAdmin={isAdmin} week={dutyWeek} busy={busy}
           onDecide={(request, decision) => {
             const messages = {
-              approved: "Đã duyệt và đổi kíp trực",
-              accepted: request.published ? "Đã đồng ý đổi kíp, đang chờ BĐH duyệt" : "Đã cập nhật phân công kíp trực",
-              declined: request.status === "awaitingAdmin" ? "Đã rút đồng ý đổi kíp" : "Đã từ chối yêu cầu",
-              rejected: "Đã từ chối yêu cầu đổi kíp",
+              approved: "Đã duyệt và cập nhật người trực",
+              accepted: request.published ? "Đã đồng ý trực thay, đang chờ BĐH duyệt" : "Đã cập nhật người trực",
+              declined: request.status === "awaitingAdmin" ? "Đã rút đồng ý trực thay" : "Đã từ chối yêu cầu",
+              rejected: "Đã từ chối yêu cầu trực thay",
               withdrawn: "Đã rút yêu cầu",
             };
             return act("resolveDutySwap", { id: request.id, decision }, messages[decision], false);
@@ -3862,6 +3863,7 @@ export default function Workspace() {
           description={modal.description}
           wide={modal.wide}
           className={modal.className}
+          focusDialog={modal.focusDialog}
           onClose={closeModal}
           busy={busy}
         >

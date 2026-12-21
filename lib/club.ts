@@ -197,6 +197,7 @@ export type Club = {
   demo: boolean;
   members: Member[];
   weeks: Week[];
+  standardMeetingSetupApplied?: true;
   schedules: Schedule[];
   dutyLocations?: Record<string, DutyWeekLocation>;
   dutyTimes?: Record<string, DutyWeekTimes>;
@@ -418,24 +419,52 @@ export const adminMemberIds = (club: Pick<Club, "members">) =>
 export const rosterAssignments = (rows: Assignment[], adminIds: ReadonlySet<string>) =>
   rows.filter(row => !adminIds.has(row.memberId));
 
-const defaultMeetingSetup = { time: "18:30", location: "Phòng sinh hoạt Đội" };
+const standardMeetingWeek = "2026-12-21";
+const standardMeetingSetup = { time: "18:00", location: "Phòng sinh hoạt Đội" };
+const legacyDefaultMeetingTime = "18:30";
+
+function defaultMeetingSetup(week: string) {
+  return week >= standardMeetingWeek ? standardMeetingSetup : { ...standardMeetingSetup, time: legacyDefaultMeetingTime };
+}
+
+function replaceLegacyMeetingSetup(setup: Pick<Week, "time" | "location">) {
+  return {
+    time: setup.time === "17:50" ? standardMeetingSetup.time : setup.time,
+    location: /^(?:phòng\s+)?d[68][\s.\-–]*105$/iu.test(setup.location?.trim() ?? "") ? standardMeetingSetup.location : setup.location,
+  };
+}
 
 function hasMeetingSetup(week: Week) {
-  return week.meetingDate || week.meetingSetupSaved || (week.time && week.time !== defaultMeetingSetup.time) ||
-    (week.location && week.location !== defaultMeetingSetup.location);
+  const defaults = defaultMeetingSetup(week.id);
+  return week.meetingDate || week.meetingSetupSaved ||
+    (week.time && week.time !== defaults.time && week.time !== legacyDefaultMeetingTime) ||
+    (week.location && week.location !== defaults.location);
 }
 
 export function meetingSetupFor(weeks: readonly Week[], week: Week) {
-  let source = week;
-  if (!week.closed && !week.cancelled && !hasMeetingSetup(week)) {
-    let previous: Week | undefined;
-    for (const candidate of weeks) {
-      if (candidate.id < week.id && (!previous || candidate.id > previous.id) &&
-          !candidate.cancelled && candidate.time && hasMeetingSetup(candidate)) previous = candidate;
-    }
-    if (previous) source = previous;
+  if (week.closed || hasMeetingSetup(week)) return { time: week.time, location: week.location };
+  const defaults = defaultMeetingSetup(week.id);
+  if (week.cancelled) return defaults;
+  let previous: Week | undefined;
+  for (const candidate of weeks) {
+    if (candidate.id < week.id && (!previous || candidate.id > previous.id) &&
+        !candidate.cancelled && candidate.time && hasMeetingSetup(candidate)) previous = candidate;
   }
-  return { time: source.time, location: source.location };
+  if (!previous) return defaults;
+  if (week.id >= standardMeetingWeek && previous.id < standardMeetingWeek) return replaceLegacyMeetingSetup(previous);
+  return { time: previous.time, location: previous.location };
+}
+
+export function applyStandardMeetingSetup(club: Club, at: number) {
+  if (club.standardMeetingSetupApplied || today(new Date(at)) < standardMeetingWeek) return false;
+  for (const week of club.weeks) {
+    if (week.id < standardMeetingWeek || week.closed) continue;
+    const startsAt = week.meetingDate && parseVietnamDateTime(`${week.meetingDate}T${week.time}`);
+    if (typeof startsAt === "number" && startsAt <= at) continue;
+    Object.assign(week, replaceLegacyMeetingSetup(week));
+  }
+  club.standardMeetingSetupApplied = true;
+  return true;
 }
 
 export function syncWeeks(club: Club, date = today()) {
@@ -452,7 +481,7 @@ export function syncWeeks(club: Club, date = today()) {
       club.weeks.push({
         id,
         meetingDate: "",
-        ...defaultMeetingSetup,
+        ...defaultMeetingSetup(id),
         closed: false,
         cancelled: false,
         entries: members
@@ -480,7 +509,7 @@ export function syncWeeks(club: Club, date = today()) {
     club.weeks.push({
       id: current,
       meetingDate: "",
-      ...defaultMeetingSetup,
+      ...defaultMeetingSetup(current),
       closed: false,
       cancelled: false,
       entries: members

@@ -340,6 +340,7 @@ test("Từ chối yêu cầu giữ vắng có phép; thành viên có thể gử
 
 test("Tuần tự chốt thiếu ngày được bổ sung có lý do, tính đúng tháng, không mở lại", () => {
   const { club, week, memberId, entry } = fixture();
+  const originalTime = week.time;
   // This member belonged to the club before the retroactively dated meeting.
   club.members.find((m) => m.id === memberId)!.joined = week.id;
   week.meetingDate = "";
@@ -371,7 +372,7 @@ test("Tuần tự chốt thiếu ngày được bổ sung có lý do, tính đú
   });
   assert.equal(week.closed, true);
   assert.equal(week.cancelled, false);
-  assert.equal(week.time, "18:30");
+  assert.equal(week.time, originalTime);
   assert.equal(week.location, "Phòng sinh hoạt Đội");
   assert.equal(scoreFor(club, memberId, month).meetingMissed, 1);
   assert.equal(scoreFor(club, memberId, month).points, -5);
