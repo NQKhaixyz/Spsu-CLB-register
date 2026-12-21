@@ -210,7 +210,7 @@
   color: var(--muted);
   pointer-events: none;
 }
-.duty-transfer-search input { width: 100%; padding-inline-start: 36px; }
+.duty-transfer-form .duty-transfer-search input[type="search"] { width: 100%; padding-inline-start: 36px; }
 .duty-transfer-people {
   display: grid;
   gap: 5px;
@@ -240,6 +240,10 @@
 }
 .duty-transfer-option[data-unavailable] { color: var(--muted); cursor: default; }
 .duty-transfer-selected { display: flex; flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .duty-transfer-actions { gap: 8px; }
+  .duty-transfer-actions .btn { flex: 1 1 auto; justify-content: center; padding-inline: 9px; }
+}
 .duty-signup-action { margin-top: 14px; }
 .duty-signup-action > .btn { min-height: 44px; }
 .duty-signup-choices {
