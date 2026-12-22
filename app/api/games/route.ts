@@ -1,4 +1,4 @@
-import { applyGameCommand, creditsRanking, equipGameTitle, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
+import { applyGameCommand, creditsRanking, drawWheelFactor, equipGameTitle, GAME_RULES_VERSION, GameRuleError, gamesView, parseGameCommand, xoSize } from "../../../lib/games";
 import { isBlackjackRoomCommand } from "../../../lib/blackjack-room";
 import { retiredGameResponse } from "../../../lib/games-availability";
 import { getNativeUserWithClub } from "../../../lib/native-auth";
@@ -50,21 +50,26 @@ export async function POST(request: Request) {
       return json(creditsRanking(club, revision, user.member.id));
     }
     const command = parseGameCommand(body);
-    if (command.kind === "spin" || command.kind === "autoSpin" || command.kind === "flip" ||
+    if (command.kind === "flip" ||
         command.kind === "blackjackStart" || command.kind === "blackjackMove" || isBlackjackRoomCommand(command))
       return retiredGameResponse();
-    const largeBoard = supportsLargeBoard(new URL(request.url).searchParams.get("rules"));
+    const rules = new URL(request.url).searchParams.get("rules");
+    const largeBoard = supportsLargeBoard(rules);
+    const spinsWheel = command.kind === "spin" || command.kind === "autoSpin";
+    if (spinsWheel && rules !== GAME_RULES_VERSION)
+      throw new GameRuleError("Tải lại trang để áp dụng cách hoàn cược mới", 409);
     if (command.kind === "create" && !largeBoard)
       throw new GameRuleError("Tải bản mới của Nhịp Đội để tạo phòng XO 20 × 20", 409);
+    const factor = spinsWheel ? drawWheelFactor() : undefined;
     const at = Date.now();
-    const { club, revision } = await mutate(user, current => {
+    const { club, revision, result: spin } = await mutate(user, current => {
       if (!current.members.some(member => member.id === user.member.id && member.userId === user.userId && member.active))
         throw new AuthError("Vui lòng đăng nhập để chơi", 401);
       if (!largeBoard && current.games?.rooms.some(room => room.id === command.id && xoSize(room) !== 3))
         throw new GameRuleError("Tải bản mới của Nhịp Đội để chơi trên bàn 20 × 20", 409);
-      applyGameCommand(current, user.member.id, command, at);
+      return applyGameCommand(current, user.member.id, command, at, factor);
     });
-    return json(gamesView(club, user.member.id, revision, !largeBoard));
+    return json({ ...gamesView(club, user.member.id, revision, !largeBoard), spin });
   } catch (error) {
     if (error instanceof GameRuleError || error instanceof AuthError) return json({ error: error.message }, error.status);
     console.error("games:post", error);

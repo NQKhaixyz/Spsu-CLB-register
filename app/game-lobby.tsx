@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
 import { forestPairsInfo } from "../lib/forest-pairs";
 import { formatCredits } from "../lib/games";
-import { isRetiredGame } from "../lib/games-availability";
+import { isRetiredGame, MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { isPartyGame, partyGameIds, partyGameInfo, supportsPartyBot } from "../lib/party-game-info";
 import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import DailyQuestsPanel from "./daily-quests";
@@ -32,13 +32,13 @@ const titles = {
   "nhip-pho": "Phố Mèo tỷ phú",
   "co-ca-ngua": "Cờ cá ngựa cute",
   "tien-len": "Tiến lên Bắc và Nam",
-  "mystery-box": "Hộp bí ẩn 3D",
+  "mystery-box": MYSTERY_BOX_GAME_TITLE,
   xo: "Cờ caro",
   "co-vua": "Cờ vua",
 } as const;
 
 type Game = GameLobbyRoom["game"];
-type CatalogGame = Game | "noi-cap";
+type CatalogGame = Game | "noi-cap" | "wheel";
 export type GameLobbyDestination = CatalogGame | "exchange" | "creditLoans" | "creditItems" | "creditsRank";
 
 type GameCatalogEntry = {
@@ -90,11 +90,20 @@ const catalog: readonly GameCatalogEntry[] = [
     accent: "peach",
   },
   {
+    id: "wheel",
+    title: WHEEL_GAME_TITLE,
+    subtitle: "Quay vòng 11 ô hệ số bằng hạt dẻ",
+    tag: "May mắn",
+    players: "1 người",
+    payout: "Hệ số đến ×6",
+    accent: "peach",
+  },
+  {
     id: "mystery-box",
     title: titles["mystery-box"],
     subtitle: "Mở hộp cùng bạn bè và thú máy. Người trụ lại cuối cùng nhận quỹ hạt dẻ.",
     tag: "Tiệc 3D",
-    players: "2–6 người",
+    players: "2–6 người · Có bot",
     payout: "Gom trọn quỹ",
     accent: "lavender",
   },
@@ -162,7 +171,7 @@ const spotlights: readonly {
     eyebrow: "Tiệc thú cưng",
     title: titles["mystery-box"],
     description: "Mở những chiếc hộp bất ngờ. Hộp an toàn giúp bạn tiếp tục, còn ô nghỉ kết thúc lượt chơi trong ván.",
-    cta: "Vào phòng Hộp bí ẩn",
+    cta: `Chơi ${MYSTERY_BOX_GAME_TITLE}`,
     chips: ["2–6 người", "12 hộp", "Gom trọn quỹ"],
   },
 ];
@@ -205,6 +214,8 @@ function GameTiles({ items, rooms, onOpen }: {
               <img src={item.cover} alt="" loading="lazy" />
             ) : isPartyGame(item.id) ? (
               <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: partyGameInfo[item.id].cover }} />
+            ) : item.id === "wheel" ? (
+              <div className="wheel-tile-cover" aria-hidden="true"><span /></div>
             ) : (
               <div className="mystery-tile-cover" aria-hidden="true"><i /><i /><i /></div>
             )}
@@ -453,7 +464,7 @@ export default function GameLobby({ isAdmin, onOpen }: {
           Tất cả
         </button>
         {catalog.map(({ id: game }) => {
-          if (game === "noi-cap") return null;
+          if (game === "noi-cap" || game === "wheel") return null;
           const count = allRooms.filter(room => room.status === roomStatus && room.game === game).length;
           return (
             <button key={game} type="button" aria-pressed={gameFilter === game} onClick={() => setGameFilter(game)}>

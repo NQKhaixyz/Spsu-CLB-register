@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { formatCredits, type MysteryBoxView, type MysterySettlementView } from "../lib/games";
+import { MYSTERY_BOX_GAME_TITLE } from "../lib/games-availability";
 import {
   isMysteryBot, MYSTERY_BOT_PAYOUT_PERCENT, MYSTERY_MAX_TRAPS, MYSTERY_ROOM_CAPACITY, MYSTERY_TILE_COUNT,
   MYSTERY_TURN_MS, mysteryRoomPotCents,
@@ -211,7 +212,7 @@ function SeatDisplayName({ memberId, seats, as }: {
 
 function Rules() {
   return <details className="roulette-rules">
-    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi Hộp bí ẩn 3D</summary>
+    <summary><CircleHelp size={17} aria-hidden="true" /> Luật chơi {MYSTERY_BOX_GAME_TITLE}</summary>
     <ol>
       <li>Phòng có 2–6 chỗ. Trưởng phòng chọn mức cược và số ô nghỉ được giấu trong 12 hộp. Thú máy góp {MYSTERY_BOT_PAYOUT_PERCENT}% mức cược mỗi chỗ.</li>
       <li>Mỗi lượt cần mở một hộp. Nếu gặp ô an toàn, bạn có thể mở tiếp hoặc chuyển lượt. Nếu gặp ô nghỉ hoặc hết giờ mà chưa mở hộp, bạn rời ván.</li>
@@ -676,7 +677,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
     <header className="roulette-heading">
       <div>
         <span className="roulette-eyebrow">Tiệc thú cưng · 12 hộp</span>
-        <h1><Gift size={27} aria-hidden="true" /> Hộp bí ẩn 3D</h1>
+        <h1><Gift size={27} aria-hidden="true" /> {MYSTERY_BOX_GAME_TITLE}</h1>
       </div>
       {balance !== undefined && <div className="games-wallet" data-roulette-balance={balance}>
         <Coins size={19} aria-hidden="true" />
@@ -820,7 +821,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
       </div>
     </div>}
     <Rules />
-    {create && <Dialog title="Tạo phòng Hộp bí ẩn 3D" onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
+    {create && <Dialog title={`Tạo phòng ${MYSTERY_BOX_GAME_TITLE}`} onClose={() => setCreate(false)} busy={busy} className="roulette-dialog">
       <form className="roulette-create-form" onSubmit={createRoom}>
         <Field label="Số ô nghỉ trong bộ hộp">
           <select name="traps" value={createTraps} onChange={event => setCreateTraps(Number(event.target.value))}>
@@ -908,7 +909,7 @@ export default function MysteryBox({ memberId, focusRoomId }: { memberId: string
         <FormFooter label="Tạo phòng" busy={blocked} disabled={parsedCreateStake === undefined} onCancel={() => setCreate(false)} />
       </form>
     </Dialog>}
-    {requested && <Dialog title="Vào phòng Hộp bí ẩn 3D" onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
+    {requested && <Dialog title={`Vào phòng ${MYSTERY_BOX_GAME_TITLE}`} onClose={() => setRequested(undefined)} busy={busy} className="roulette-dialog">
       <div className="roulette-join-summary">
         <span className="roulette-stake-badge">
           <Coins size={13} aria-hidden="true" /> {creditLabel(requested.stake)} / người

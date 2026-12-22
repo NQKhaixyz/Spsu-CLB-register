@@ -1,6 +1,7 @@
 import { canAssignDutyMember, dateLabel, isDutyDateBlocked, isDutyReportShift, isRosterMember, isShiftPublished, isUpcomingShift, shiftCapacity, uid, weekId,
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
 import { isDesignatedAdministrator } from "./access";
+import { createDutyAvailability } from "./availability";
 import { dutyShiftSignupWindowError, dutySignupClosed, isDutySignupDraft } from "./duty-scheduling";
 import { dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { appendActivityNotices } from "./workspace-notifications";
@@ -139,29 +140,40 @@ function matchingSwapEntry(club: Club, request: DutySwapRequest, now: Date) {
   if (from && from.published === !!request.published) return from;
 }
 
-function swapRecipientError(club: Club, shift: Shift, recipient: Member | undefined) {
-  if (!recipient?.userId) return "Chưa có tài khoản để phản hồi.";
+const recipientNeedsAccount = "Chưa có tài khoản để phản hồi.";
+
+function swapAvailabilityError(club: Club, shift: Shift, recipient: Member,
+  availableFor: ReturnType<typeof createDutyAvailability>) {
   if (!canAssignDutyMember(recipient, shift.date)) return "Thành viên chưa thể trực vào ngày này.";
+  const availability = availableFor(recipient, shift.date, shift.period, shift);
+  if (!availability.available || availability.lateMinutes > 0) return "Thành viên không rảnh suốt kíp này.";
   return dutyPlacementError(club, recipient.id, shift);
+}
+
+function swapRecipientError(club: Club, shift: Shift, recipient: Member | undefined,
+  availableFor = createDutyAvailability(club)) {
+  return recipient?.userId ? swapAvailabilityError(club, shift, recipient, availableFor) : recipientNeedsAccount;
 }
 
 export function dutySwapCandidates(club: Club, memberId: string, fromShiftId: string, now = new Date()): DutySwapCandidate[] | undefined {
   const from = currentSwapEntry(club, fromShiftId, memberId, now);
   if (!from) return;
-  return club.members.filter(member => member.active && member.id !== memberId && isRosterMember(member))
+  const availableFor = createDutyAvailability(club);
+  return club.members.filter(member => member.id !== memberId && !swapAvailabilityError(club, from.shift, member, availableFor))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"))
-    .map(member => ({ memberId: member.id, unavailableReason: swapRecipientError(club, from.shift, member) }));
+    .map(member => ({ memberId: member.id, unavailableReason: member.userId ? undefined : recipientNeedsAccount }));
 }
 
 export function settleDutySwapRequests(club: Club, at = Date.now()) {
-  if (!club.dutySwapRequests?.length) return false;
+  const pending = club.dutySwapRequests?.filter(dutySwapPending);
+  if (!pending?.length) return false;
   const now = new Date(at);
+  const availableFor = createDutyAvailability(club);
   let changed = false;
-  for (const request of club.dutySwapRequests) {
-    if (!dutySwapPending(request)) continue;
+  for (const request of pending) {
     const from = matchingSwapEntry(club, request, now);
     const recipient = club.members.find(member => member.id === request.toMemberId);
-    if (!from || swapRecipientError(club, from.shift, recipient)) {
+    if (!from || swapRecipientError(club, from.shift, recipient, availableFor)) {
       request.status = "expired";
       request.resolvedAt = at;
       changed = true;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
+import { personKey } from "../lib/availability";
 import { addDays, createClub, createDutyShiftSlots, shiftCapacity, weeklyScoreFor, type Club, type Shift } from "../lib/club";
 import { clearRequestedDutyDraft, dutyDraftResetPreview, resetDutyDraft } from "../lib/duty-draft-clearance";
 import { dutyRecapOpen, evidenceSubmissionOpen } from "../lib/duty-evidence";
@@ -366,7 +367,6 @@ test("A published shift can be transferred to members with or without other shif
   claim(alfa, from);
   claim(beta, other);
   applyAction(club, owner, "publish", { week: nextWeek });
-  for (const member of club.members) member.availability = [];
   assert.deepEqual(dutySwapCandidates(club, alfa.memberId, from.id)?.filter(row => !row.unavailableReason).map(row => row.memberId),
     [beta.memberId, gamma.memberId]);
   const propose = (sender: typeof alfa, recipient: typeof beta) => {
@@ -497,7 +497,7 @@ test("Filling a draft for one committee preserves reservations and uses availabl
   assert.deepEqual(reserved.assignments.map(item => [item.memberId, item.selfRegistered]), [[alfa.memberId, true]]);
 });
 
-test("Transfers list members without availability and recheck actual overlaps on acceptance", t => {
+test("Transfers list free members and recheck actual overlaps on acceptance", t => {
   t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
   const { club, members: [alfa, beta, gamma], claim } = fixture();
   prepareDutySignupWeek(club, week);
@@ -506,16 +506,20 @@ test("Transfers list members without availability and recheck actual overlaps on
   claim(alfa, from);
   claim(beta, other);
   other.startTime = "09:15";
-  club.members.find(member => member.id === gamma.memberId)!.availability = [];
+  const unassigned = club.members.find(member => member.id === gamma.memberId)!;
+  unassigned.availability = [];
   applyAction(club, owner, "member", { name: "QA Chưa có tài khoản", studentId: "QA_NO_ACCOUNT" });
   const withoutAccount = club.members.find(member => member.studentId === "QA_NO_ACCOUNT")!;
+  Object.assign(withoutAccount, { availability: ["1-am"], joined: "2026-11-01" });
   const find = () => dutySwapCandidates(club, alfa.memberId, from.id)!;
   assert.equal(dutySwapCandidates(club, gamma.memberId, from.id), undefined);
-  assert.match(find().find(row => row.memberId === beta.memberId)!.unavailableReason!, /trùng giờ/);
-  assert.match(find().find(row => row.memberId === withoutAccount.id)!.unavailableReason!, /Chưa có tài khoản/);
-  assert.equal(find().find(row => row.memberId === gamma.memberId)!.unavailableReason, undefined);
+  assert.deepEqual(find().map(row => row.memberId), [withoutAccount.id]);
+  assert.match(find()[0].unavailableReason!, /Chưa có tài khoản/);
   const proposal = { fromShiftId: from.id, toMemberId: gamma.memberId };
   assert.throws(() => applyAction(club, alfa, "requestDutySwap", { ...proposal, toMemberId: beta.memberId }), /trùng giờ/);
+  assert.throws(() => applyAction(club, alfa, "requestDutySwap", proposal), /không rảnh/);
+  unassigned.availability = ["1-am"];
+  assert.ok(find().some(row => row.memberId === gamma.memberId && !row.unavailableReason));
   applyAction(club, alfa, "requestDutySwap", proposal);
   const [request] = club.dutySwapRequests!;
   const response = { id: request.id, decision: "accepted" };
@@ -527,6 +531,34 @@ test("Transfers list members without availability and recheck actual overlaps on
   assert.deepEqual(from.assignments.map(row => [row.memberId, row.originalId]), [[gamma.memberId, alfa.memberId]]);
   assert.equal(other.assignments[0].memberId, beta.memberId);
   assert.equal(request.status, "accepted");
+});
+
+test("Published transfers use the whole shift window and recheck it at BĐH confirmation", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: beforeDeadline });
+  const { club, members: [alfa, beta, gamma], claim } = fixture();
+  prepareDutySignupWeek(club, week);
+  const from = shiftAt(club, week + "-ca1");
+  claim(alfa, from);
+  applyAction(club, owner, "publish", { week });
+  const people = [beta, gamma].map(actor => club.members.find(member => member.id === actor.memberId)!);
+  const rows = people.map((member, i) => ({ sourceRow: i + 2, name: member.name, day: "Thứ 2",
+    period: i === 0 ? "08:00–09:45" : "08:15–11:30", weeks: "16", note: "" }));
+  club.availabilityDataset = {
+    filename: "Lịch rảnh.xlsx", importedAt: new Date().toISOString(), importedBy: owner.displayName,
+    memberLinks: Object.fromEntries(people.map(member => [personKey(member.name), member.id])), rows,
+    settings: { startDate: week, anchorDate: week, anchorWeek: 16, amStart: "08:00", amEnd: "11:30",
+      pmStart: "14:00", pmEnd: "17:30", allowedLateMinutes: 30, ignoreSourceNotes: true },
+  };
+  const candidates = () => dutySwapCandidates(club, alfa.memberId, from.id)?.map(row => row.memberId);
+  assert.deepEqual(candidates(), [beta.memberId]);
+  applyAction(club, alfa, "requestDutySwap", { fromShiftId: from.id, toMemberId: beta.memberId });
+  const [request] = club.dutySwapRequests!;
+  applyAction(club, beta, "resolveDutySwap", { id: request.id, decision: "accepted" });
+  from.startTime = "08:15";
+  from.endTime = "10:00";
+  assert.deepEqual(candidates(), [gamma.memberId]);
+  assert.throws(() => applyAction(club, owner, "resolveDutySwap", { id: request.id, decision: "approved" }), /không rảnh/);
+  assert.equal(from.assignments[0].memberId, alfa.memberId);
 });
 
 test("A cancelled date blocks signup before scheduling and restoring it prepares missing upcoming kíp", t => {

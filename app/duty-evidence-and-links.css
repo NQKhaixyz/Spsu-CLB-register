@@ -237,7 +237,23 @@ html:has(.duty-photo-view[open]) { overflow: hidden; }
 .duty-setting-choice:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
 .duty-time-fieldset:disabled .duty-setting-choice { cursor: default; }
 .duty-time-settings p:is(.form-error, .duty-time-deadline) { margin-block-start: 7px; }
-.duty-time-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.duty-time-modes {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  padding: 3px 3px 5px;
+  margin-block-end: 12px;
+}
+.duty-time-modes .btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.duty-shift-note-form > .btn { margin-block-start: 10px; }
 .duty-staffing-fields select { width: 100%; min-width: 0; }
 .duty-staffing-fields ~ .duty-time-controls { margin-top: 10px; }
 

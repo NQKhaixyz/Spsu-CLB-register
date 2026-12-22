@@ -11,6 +11,7 @@ import {
   type WheelFactor, type WheelSpin, type XoRoom,
 } from "../lib/games";
 import { xoPracticeBotMove } from "../lib/xo-practice";
+import { WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { MemberName, useMemberIdentity } from "./member-identity";
 import BlackjackGame from "./blackjack";
 import BlackjackRooms, { blackjackRoomFrames } from "./blackjack-rooms";
@@ -25,7 +26,7 @@ const spinTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyl
 const wheelDuration = 2_600;
 const wheelAutoPause = 800;
 const coinDuration = 2_800;
-const gameLabels = { coinflip: "Tung xu cầu vồng", blackjack: "Xì dách Sóc Nâu", xo: "Cờ XO gỗ xinh", wheel: "Vòng quay muôn màu" } as const;
+const gameLabels = { coinflip: "Tung xu cầu vồng", blackjack: "Xì dách Sóc Nâu", xo: "Cờ XO gỗ xinh", wheel: WHEEL_GAME_TITLE } as const;
 const gameEyebrows = {
   coinflip: "Tung xu 3D · Cánh cụt & Sóc nâu",
   blackjack: "Sóc Nâu chia bài · Trả lãi 3:2",

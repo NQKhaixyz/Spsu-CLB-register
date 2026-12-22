@@ -12,6 +12,7 @@ import {
   type GameChatMessage,
 } from "../lib/game-chat";
 import type { Member } from "../lib/club";
+import { MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { useGameSound } from "./game-sound";
 import { MemberName } from "./member-identity";
 import { Avatar } from "./ui";
@@ -43,11 +44,11 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   "tien-len": { label: "Tiến Lên", tone: "mint" },
   baccarat: { label: "Baccarat", tone: "sky" },
   blackjack: { label: "Xì Dách", tone: "amber" },
-  "mystery-box": { label: "Roulette", tone: "lavender" },
+  "mystery-box": { label: MYSTERY_BOX_GAME_TITLE, tone: "lavender" },
   xo: { label: "Cờ XO", tone: "wood" },
   "co-vua": { label: "Cờ vua", tone: "wood" },
   coinflip: { label: "Tung Xu", tone: "gold" },
-  wheel: { label: "Vòng Quay", tone: "rainbow" },
+  wheel: { label: WHEEL_GAME_TITLE, tone: "rainbow" },
   plinko: { label: "Plinko", tone: "gold" },
   off: { label: "Trò chơi off", tone: "mint" },
 };

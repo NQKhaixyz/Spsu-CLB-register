@@ -23,7 +23,7 @@ import {
 } from "../lib/daily-quests";
 import { dateLabel } from "../lib/club";
 import { formatCredits } from "../lib/games";
-import { isRetiredGame } from "../lib/games-availability";
+import { isRetiredGame, MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { PenguinMascot, SquirrelMascot } from "./animal-hosts";
 import { useGameSound } from "./game-sound";
 import { Button } from "./ui";
@@ -37,10 +37,10 @@ const gameLabels: Record<DailyQuestGame, string> = {
   "nhip-pho": "Phố Mèo",
   baccarat: "Baccarat",
   blackjack: "Xì dách",
-  "mystery-box": "Hộp bí ẩn 3D",
+  "mystery-box": MYSTERY_BOX_GAME_TITLE,
   xo: "Cờ caro",
   coinflip: "Tung xu",
-  wheel: "Vòng quay",
+  wheel: WHEEL_GAME_TITLE,
   "noi-tu": "Nối từ",
   "meo-san-ca": "Mèo săn cá",
 };

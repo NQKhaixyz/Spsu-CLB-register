@@ -62,7 +62,7 @@ import { isPartyGame, partyGameIds } from "../lib/party-game-info";
 import GameChat from "./game-chat";
 import { useGameTheme } from "./game-theme";
 import CreditExchange from "./credit-exchange";
-import { gameplayEnabled, isRetiredGame } from "../lib/games-availability";
+import { gameplayEnabled, isRetiredGame, MYSTERY_BOX_GAME_TITLE } from "../lib/games-availability";
 import CreditLoans from "./credit-loans";
 import CreditItems from "./credit-items";
 import { sidebarNoticeCounts, useWorkspaceNotifications } from "./use-workspace-notifications";
@@ -224,7 +224,7 @@ const sidebarGroups: Record<SidebarTab, { icon: LucideIcon; sections: readonly [
   personal: { icon: UserRound, sections: gameplayEnabled ? ["personal", "feedback"] : ["personal", "feedback", "creditLoans"] },
   members: { icon: Users, sections: ["members"] },
 };
-const gameTabs: readonly Tab[] = ["games", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "xo", "co-vua", "noi-cap", ...partyGameIds,
+const gameTabs: readonly Tab[] = ["games", "tien-len", "nhip-pho", "co-ca-ngua", "mystery-box", "wheel", "xo", "co-vua", "noi-cap", ...partyGameIds,
   "exchange", "creditLoans", "creditItems", "creditsRank"];
 const CoCaNgua = lazy(() => import("./co-ca-ngua"));
 const NhipPho = lazy(() => import("./nhip-pho"));
@@ -2423,6 +2423,7 @@ export default function Workspace() {
                                               ) : null}
                                               {a ? (
                                                 <form
+                                                  className="duty-shift-note-form"
                                                   onSubmit={(e) =>
                                                     act(
                                                       "shift",
@@ -3734,8 +3735,8 @@ export default function Workspace() {
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở trò chơi</p>}>
                   <PartyGamePage key={me.id + activeTab} game={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
-              ) : activeTab === "xo" ? (
-                <GamesPage key={me.id} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
+              ) : activeTab === "xo" || activeTab === "wheel" ? (
+                <GamesPage key={`${me.id}:${activeTab}`} tab={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />
               ) : activeTab === "co-vua" ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở Cờ vua</p>}>
                   <CoVua key={`${me.id}:${focusGameRoom ?? ""}`} memberId={me.id} focusRoomId={focusGameRoom} />
@@ -3757,7 +3758,7 @@ export default function Workspace() {
                   <CoCaNgua key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "mystery-box" ? (
-                <Suspense fallback={<p className="games-loading" role="status">Đang mở Hộp bí ẩn 3D</p>}>
+                <Suspense fallback={<p className="games-loading" role="status">Đang mở {MYSTERY_BOX_GAME_TITLE}</p>}>
                   <MysteryBox key={me.id} memberId={me.id} focusRoomId={focusGameRoom} />
                 </Suspense>
               ) : activeTab === "exchange" ? (

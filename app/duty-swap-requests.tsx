@@ -87,7 +87,7 @@ export function DutySwapForm({ shift, published, onCancel, onSend }: {
     </div>
     <fieldset className="duty-transfer-picker" disabled={busy}>
       <legend>Người nhận kíp</legend>
-      {!candidates && !error && <p className="hint" role="status">Đang tải danh sách thành viên…</p>}
+      {!candidates && !error && <p className="hint" role="status">Đang tải danh sách thành viên rảnh…</p>}
       {!!candidates?.length && <>
         <Field label="Tìm thành viên">
           <span className="duty-transfer-search">
@@ -112,7 +112,7 @@ export function DutySwapForm({ shift, published, onCancel, onSend }: {
           })}
         </div> : <p className="hint" role="status">Không tìm thấy thành viên.</p>}
       </>}
-      {candidates?.length === 0 && <p className="hint">Chưa có thành viên để gửi yêu cầu.</p>}
+      {candidates?.length === 0 && <p className="hint" role="status">Chưa có thành viên rảnh vào giờ của kíp này.</p>}
     </fieldset>
     {selected && <p className="duty-transfer-selected">Người nhận đã chọn <MemberName memberId={selected.memberId} as="strong" /></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -167,7 +167,7 @@ export default function DutySwapRequests({ club, memberId, isAdmin, week, busy, 
               onClick={() => void onDecide(request, canReview ? "rejected" : "declined")}>Từ chối</Button>}
             {(canReview || canReply) && <Button disabled={busy}
               onClick={() => void onDecide(request, canReview ? "approved" : "accepted")}>
-              {canReview ? "Duyệt đổi người" : "Nhận trực thay"}
+              {canReview ? "Xác nhận" : "Nhận trực thay"}
             </Button>}
             {canWithdraw && <Button variant="secondary" disabled={busy}
               onClick={() => void onDecide(request, incoming ? "declined" : "withdrawn")}>

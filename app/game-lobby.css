@@ -847,6 +847,27 @@
   transform: scale(1.06);
 }
 
+.wheel-tile-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 35%, #fff8dc, #f7bb9b);
+}
+.wheel-tile-cover > span {
+  box-sizing: border-box;
+  width: 52%;
+  aspect-ratio: 1;
+  border: 5px solid #fff5d9;
+  border-radius: 50%;
+  transform: rotate(-14deg);
+  background: radial-gradient(circle, #fff6d2 0 12%, #d88a37 13% 16%, transparent 17%),
+    conic-gradient(#ee9a89 0 9.09%, #f5a7bf 0 18.18%, #f9bf68 0 27.27%, #fae39b 0 36.36%,
+      #a2dbb9 0 45.45%, #86c9a4 0 54.55%, #8ac5e7 0 63.64%, #aeafea 0 72.73%,
+      #e4b8e2 0 81.82%, #efa9a4 0 90.91%, #ffa84d 0);
+  box-shadow: 0 5px 0 #ca7f48, 0 12px 20px #94411a4a;
+}
+
 /* Soft subtle bottom scrim only behind bottom pill so artwork stays bright and vibrant */
 .game-tile-media::after {
   content: "";

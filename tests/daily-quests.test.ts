@@ -182,6 +182,15 @@ test("The catalog change replaces unfinished tasks in retired games and preserve
   assert.ok(!dailyQuestsForDay("2026-12-10", stored).some(quest => quest.game === "nhip-pho"));
 });
 
+test("Restoring the wheel leaves existing quest days intact and includes the wheel in future rotations", () => {
+  for (let day = 9; day <= 22; day++) {
+    assert.ok(dailyQuestsForDay(`2026-12-${day.toString().padStart(2, "0")}`).every(quest => quest.game !== "wheel"));
+  }
+  const future = Array.from({ length: 7 }, (_, i) => dailyQuestsForDay(`2026-12-${i + 23}`));
+  assert.ok(future.some(quests => quests.some(quest => quest.game === "wheel")));
+  assert.ok(future.every(quests => quests.length === 5));
+});
+
 test("Five daily quests can earn 2,000 credits and top up rewards already claimed today", () => {
   const { club, alice } = questFixture();
   const now = Date.parse("2026-12-08T10:00:00+07:00");

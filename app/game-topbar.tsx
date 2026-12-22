@@ -8,6 +8,7 @@ import {
   CookingPot,
   Dices,
   Disc3,
+  Gift,
   Grid3X3,
   Landmark,
   Leaf,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { forestPairsInfo } from "../lib/forest-pairs";
+import { MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { partyGameIds, partyGameInfo, type PartyGame } from "../lib/party-game-info";
 import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
@@ -36,6 +38,7 @@ export type GameNavTab =
   | "nhip-pho"
   | "co-ca-ngua"
   | "mystery-box"
+  | "wheel"
   | "xo"
   | "co-vua"
   | "noi-cap"
@@ -53,7 +56,8 @@ const playItems: readonly NavItem[] = [
   { id: "tien-len", label: "Tiến lên", icon: Spade },
   { id: "nhip-pho", label: "Phố Mèo", icon: Building2 },
   { id: "co-ca-ngua", label: "Cá ngựa", icon: Dices },
-  { id: "mystery-box", label: "Hộp bí ẩn 3D", icon: Disc3 },
+  { id: "mystery-box", label: MYSTERY_BOX_GAME_TITLE, icon: Gift },
+  { id: "wheel", label: WHEEL_GAME_TITLE, icon: Disc3 },
   { id: "xo", label: "Cờ caro", icon: Grid3X3 },
   { id: "co-vua", label: "Cờ vua", icon: ChessKnight },
   { id: "noi-cap", label: forestPairsInfo.title, icon: Leaf },
