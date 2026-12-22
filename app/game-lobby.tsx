@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowRightLeft,
   Coins,
+  Hammer,
   Landmark,
   Moon,
   Shield,
@@ -14,8 +15,8 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { GameLobbyRoom, GameLobbyView } from "../lib/game-lobby";
+import { useEffect, useRef, useState } from "react";
+import type { GameLobbyRoom, GameLobbySurprise, GameLobbyView } from "../lib/game-lobby";
 import { forestPairsInfo } from "../lib/forest-pairs";
 import { formatCredits } from "../lib/games";
 import { isRetiredGame, MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
@@ -24,7 +25,7 @@ import { PenguinAndSquirrelDuo, PenguinMascot, SquirrelMascot } from "./animal-h
 import DailyQuestsPanel from "./daily-quests";
 import { useGameSound } from "./game-sound";
 import { useGameTheme } from "./game-theme";
-import { Button } from "./ui";
+import { Button, Dialog } from "./ui";
 
 export const gameWorldName = "Bé Cánh Cụt và Chị Sóc Nâu";
 
@@ -243,7 +244,8 @@ function GameTiles({ items, rooms, onOpen }: {
 
 const numberFormat = new Intl.NumberFormat("vi-VN");
 
-export default function GameLobby({ isAdmin, onOpen }: {
+export default function GameLobby({ memberId, isAdmin, onOpen }: {
+  memberId: string;
   isAdmin: boolean;
   onOpen: (destination: GameLobbyDestination, roomId?: string) => void;
 }) {
@@ -255,6 +257,10 @@ export default function GameLobby({ isAdmin, onOpen }: {
   const [gameFilter, setGameFilter] = useState<Game | "all">("all");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [surprise, setSurprise] = useState<GameLobbySurprise>();
+  const seenSurprise = useRef<string>(undefined);
+  const surpriseDay = view?.surprise?.day;
+  const surpriseInitial = view?.surprise?.initial;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -285,6 +291,22 @@ export default function GameLobby({ isAdmin, onOpen }: {
       window.removeEventListener("focus", refresh);
     };
   }, [retry]);
+
+  useEffect(() => {
+    if (!surpriseDay || !surpriseInitial || seenSurprise.current === surpriseDay) return;
+    const key = `nhip:game-surprise:${memberId}`;
+    const timer = window.setInterval(() => {
+      if (document.hidden || document.querySelector('.dialog[aria-modal="true"], dialog[open]')) return;
+      window.clearInterval(timer);
+      seenSurprise.current = surpriseDay;
+      try {
+        if (localStorage.getItem(key) === surpriseDay) return;
+        localStorage.setItem(key, surpriseDay);
+      } catch { /* Use the in-memory marker when storage is disabled. */ }
+      setSurprise({ day: surpriseDay, initial: surpriseInitial });
+    }, 12_000);
+    return () => window.clearInterval(timer);
+  }, [memberId, surpriseDay, surpriseInitial]);
 
   const allRooms = view?.rooms ?? [];
   const myActiveRooms = allRooms.filter(room => room.member);
@@ -524,5 +546,13 @@ export default function GameLobby({ isAdmin, onOpen }: {
 
       <GameTiles items={catalog} rooms={allRooms} onOpen={onOpen} />
     </section>
+    {surprise && <Dialog className="game-surprise-dialog" onClose={() => setSurprise(undefined)}
+      title={<>Tài khoản của bạn vừa bị <strong>{surprise.initial}.</strong> đập!</>}
+      description="Hiệu ứng ngẫu nhiên của hệ thống">
+      <div className="game-surprise-content">
+        <span className="game-surprise-icon"><Hammer size={38} aria-hidden="true" /></span>
+        <Button onClick={() => setSurprise(undefined)}>Tiếp tục chơi</Button>
+      </div>
+    </Dialog>}
   </div>;
 }

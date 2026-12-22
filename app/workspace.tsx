@@ -3730,7 +3730,7 @@ export default function Workspace() {
                 <GameTopBar activeTab={activeTab as GameNavTab} isAdmin={isAdmin} onSelect={go} />
               )}
               {activeTab === "games" ? (
-                <GameLobby key={me.id} isAdmin={isAdmin} onOpen={go} />
+                <GameLobby key={me.id} memberId={me.id} isAdmin={isAdmin} onOpen={go} />
               ) : isPartyGame(activeTab) ? (
                 <Suspense fallback={<p className="games-loading" role="status">Đang mở trò chơi</p>}>
                   <PartyGamePage key={me.id + activeTab} game={activeTab} memberId={me.id} focusRoomId={focusGameRoom} />

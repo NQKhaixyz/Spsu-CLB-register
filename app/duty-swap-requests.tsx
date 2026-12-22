@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CalendarDays, Search } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, History, Search } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { personKey } from "../lib/availability";
 import { dateLabel, weekId, type Club, type Shift } from "../lib/club";
@@ -86,7 +86,7 @@ export function DutySwapForm({ shift, published, onCancel, onSend }: {
         : "Kíp được chuyển khi người nhận đồng ý."}</p>
     </div>
     <fieldset className="duty-transfer-picker" disabled={busy}>
-      <legend>Người nhận kíp</legend>
+      <legend>Người nhận kíp{!!candidates?.length && <small> · {candidates.length} người rảnh</small>}</legend>
       {!candidates && !error && <p className="hint" role="status">Đang tải danh sách thành viên rảnh…</p>}
       {!!candidates?.length && <>
         <Field label="Tìm thành viên">
@@ -120,6 +120,44 @@ export function DutySwapForm({ shift, published, onCancel, onSend }: {
   </form>;
 }
 
+function DutySwapHistory({ requests, shifts, title }: {
+  requests: DutySwapRequest[]; shifts: ReadonlyMap<string, Shift>; title: string;
+}) {
+  if (!requests.length) return null;
+  return <details className="duty-transfer-history">
+    <summary>
+      <History size={17} aria-hidden="true" />
+      <span id="duty-transfer-history-heading">{title}</span>
+      <span className="duty-transfer-history-count" aria-label={`${requests.length} yêu cầu`}>{requests.length}</span>
+      <ChevronDown size={16} className="duty-transfer-history-chevron" aria-hidden="true" />
+    </summary>
+    <ul className="duty-transfer-history-list">
+      {requests.map(request => <li key={request.id}>
+        <div className="duty-transfer-history-row">
+          <div className="duty-transfer-history-people">
+            <MemberName memberId={request.fromMemberId} as="strong" />
+            <ArrowRight size={14} aria-label="chuyển cho" />
+            <MemberName memberId={request.toMemberId} as="strong" />
+          </div>
+          <Badge status={request.status === "accepted" ? "attending" : "neutral"}>
+            {request.toShiftId && request.status === "accepted" ? "Đã đổi hai kíp" : statusLabels[request.status]}
+          </Badge>
+        </div>
+        {[request.fromShiftId, request.toShiftId].map(id => {
+          if (!id) return null;
+          const shift = shifts.get(id);
+          if (!shift) return <small key={id}>Kíp đã thay đổi</small>;
+          const hours = [shift.startTime, shift.endTime].filter(Boolean).join("–");
+          return <small className="duty-transfer-history-shift" key={id}>
+            <CalendarDays size={14} aria-hidden="true" />
+            <span>{dutyShiftLabel(shift)} · <time dateTime={shift.date}>{dateLabel(shift.date, true)}</time>{hours && ` · ${hours}`}</span>
+          </small>;
+        })}
+      </li>)}
+    </ul>
+  </details>;
+}
+
 export default function DutySwapRequests({ club, memberId, isAdmin, week, busy, onDecide }: {
   club: Club; memberId: string; isAdmin: boolean; week: string; busy: boolean;
   onDecide: (request: DutySwapRequest, decision: DutySwapDecision) => Promise<boolean>;
@@ -133,19 +171,25 @@ export default function DutySwapRequests({ club, memberId, isAdmin, week, busy, 
       .some(shift => shift && weekId(shift.date) === week);
   });
   if (!requests.length) return null;
-  const forReview = requests.filter(request => request.status === "awaitingAdmin" && !request.toShiftId).length;
+  const pending = requests.filter(dutySwapPending);
+  const processed = requests.filter(request => !dutySwapPending(request));
+  if (!pending.length) return <section className="panel activity-panel duty-transfer-panel duty-transfer-history-only"
+    aria-labelledby="duty-transfer-history-heading">
+    <DutySwapHistory key={week} requests={processed} shifts={shifts} title="Lịch sử đổi người trực" />
+  </section>;
+  const forReview = pending.filter(request => request.status === "awaitingAdmin" && !request.toShiftId).length;
   return <section className="panel activity-panel duty-transfer-panel" aria-labelledby="duty-transfer-heading">
     <div className="activity-panel-title">
       <h2 id="duty-transfer-heading">Yêu cầu đổi người trực</h2>
       {isAdmin && forReview > 0 && <Badge status="pending">{forReview} chờ duyệt</Badge>}
     </div>
     <ul className="duty-transfer-list">
-      {requests.map(request => {
+      {pending.map(request => {
         const incoming = request.toMemberId === memberId;
         const oldExchange = !!request.toShiftId;
         const canReview = isAdmin && request.status === "awaitingAdmin";
         const canReply = !isAdmin && incoming && request.status === "pending";
-        const canWithdraw = !isAdmin && dutySwapPending(request) && (!incoming || request.status === "awaitingAdmin");
+        const canWithdraw = !isAdmin && (!incoming || request.status === "awaitingAdmin");
         return <li key={request.id} className="duty-transfer-card">
           <div className="duty-transfer-card-head">
             <div className="duty-transfer-participants">
@@ -153,15 +197,12 @@ export default function DutySwapRequests({ club, memberId, isAdmin, week, busy, 
               <ArrowRight size={16} aria-hidden="true" />
               <span><small>Người nhận</small><MemberName memberId={request.toMemberId} as="strong" /></span>
             </div>
-            <Badge status={dutySwapPending(request) ? "pending" : request.status === "accepted" ? "attending" : "neutral"}>
-              {oldExchange && request.status === "accepted" ? "Đã đổi hai kíp" : statusLabels[request.status]}
-            </Badge>
+            <Badge status="pending">{statusLabels[request.status]}</Badge>
           </div>
           <div className="duty-transfer-shifts">
             <TransferShift shift={shifts.get(request.fromShiftId)} />
             {request.toShiftId && <TransferShift shift={shifts.get(request.toShiftId)} />}
           </div>
-          {oldExchange && request.status === "expired" && <p className="hint">Yêu cầu đổi hai kíp đã hết hiệu lực.</p>}
           {!oldExchange && (canReview || canReply || canWithdraw) && <div className="duty-transfer-actions">
             {(canReview || canReply) && <Button variant="secondary" disabled={busy}
               onClick={() => void onDecide(request, canReview ? "rejected" : "declined")}>Từ chối</Button>}
@@ -177,5 +218,6 @@ export default function DutySwapRequests({ club, memberId, isAdmin, week, busy, 
         </li>;
       })}
     </ul>
+    <DutySwapHistory key={week} requests={processed} shifts={shifts} title="Đã xử lý" />
   </section>;
 }

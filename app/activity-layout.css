@@ -137,6 +137,55 @@
   padding: var(--activity-padding);
   margin-block-end: 16px;
 }
+.duty-transfer-history-only { padding: 0; }
+.duty-transfer-history { min-width: 0; }
+.duty-transfer-history > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--green-dark);
+  font-size: .9rem;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.duty-transfer-history-only summary { border: 0; padding-inline: var(--activity-padding); }
+.duty-transfer-history > summary::-webkit-details-marker { display: none; }
+.duty-transfer-history > summary:hover { background: color-mix(in srgb, var(--green) 5%, var(--surface-warm)); }
+.duty-transfer-history > summary:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.duty-transfer-history > summary > svg { flex: none; }
+.duty-transfer-history-count {
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 10%, var(--surface-warm));
+  font-size: .8rem;
+}
+.duty-transfer-history[open] .duty-transfer-history-chevron { transform: rotate(180deg); }
+.duty-transfer-history-list { margin: 0 10px; padding: 0; list-style: none; }
+.duty-transfer-history-only .duty-transfer-history-list { margin-inline: var(--activity-padding); }
+.duty-transfer-history-list > li {
+  display: grid;
+  gap: 5px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.duty-transfer-history-row, .duty-transfer-history-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.duty-transfer-history-row { justify-content: space-between; }
+.duty-transfer-history-people { font-size: .875rem; overflow-wrap: anywhere; }
+.duty-transfer-history-people svg, .duty-transfer-history-shift svg { flex: none; color: var(--muted); }
+.duty-transfer-history-shift { display: flex; align-items: baseline; gap: 6px; }
+.duty-transfer-history-shift svg { align-self: center; }
 .duty-transfer-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));

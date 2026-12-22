@@ -1,4 +1,5 @@
-import type { Club } from "./club";
+import { isRosterMember, type Club } from "./club";
+import { vietnamDayKey } from "./daily-quests";
 import { gamesView, xoSize } from "./games";
 import { MYSTERY_ROOM_CAPACITY, mysteryView } from "./mystery-box";
 import { ludoView } from "./co-ca-ngua";
@@ -20,7 +21,25 @@ export type GameLobbyRoom = {
   meta?: string;
 };
 
-export type GameLobbyView = { balanceCents: number; rooms: GameLobbyRoom[] };
+export type GameLobbySurprise = { day: string; initial: string };
+export type GameLobbyView = { balanceCents: number; rooms: GameLobbyRoom[]; surprise?: GameLobbySurprise };
+
+export async function gameLobbySurprise(club: Club, memberId: string, now: number): Promise<GameLobbySurprise | undefined> {
+  const players = club.members.filter(member => member.active && member.userId && isRosterMember(member) &&
+    !(club.testAccountsDisabled && member.userId === "native:test-member"))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (players.length < 2 || !players.some(player => player.id === memberId)) return;
+  const day = vietnamDayKey(now);
+  const seed = new TextEncoder().encode(`${club.ownerId}:lobby-surprise:${day}`);
+  const draw = new DataView(await crypto.subtle.digest("SHA-256", seed));
+  const target = draw.getUint32(0) % players.length;
+  if (players[target].id !== memberId) return;
+  const hint = (target + 1 + draw.getUint32(4) % (players.length - 1)) % players.length;
+  const names = players[hint].name.trim().normalize("NFC").split(/\s+/);
+  const name = draw.getUint8(8) % 2 === 0 ? names[0] : names.at(-1);
+  const letter = name?.match(/\p{L}/u)?.[0];
+  if (letter) return { day, initial: [...letter.toLocaleUpperCase("vi")][0] };
+}
 
 export function gameLobbyView(club: Club, memberId: string, revision: number, now = Date.now()): GameLobbyView {
   const games = gamesView(club, memberId, revision, false, now);

@@ -1,10 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub } from "../lib/club";
-import { gameLobbyView } from "../lib/game-lobby";
+import { gameLobbySurprise, gameLobbyView } from "../lib/game-lobby";
 import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import { applyMysteryCommand, type MysteryRoom } from "../lib/mystery-box";
 import type { CityRoom } from "../lib/nhip-pho";
+
+test("The lobby surprise shows a single name initial to one member for the day", async () => {
+  const club = createClub("surprise-owner");
+  const people = [
+    { id: "first", name: "Đỗ Minh Nguyên", active: true, userId: "account-first" },
+    { id: "last", name: "Lê Thu Quỳnh", active: true, userId: "account-last" },
+    { id: "paused", name: "Phạm Bảo Vy", active: false, userId: "account-paused" },
+    { id: "unregistered", name: "Hồ Bá Khoa", active: true },
+    { id: "test", name: "Tester", active: true, userId: "native:test-member" },
+  ];
+  club.members = people.map(person => ({ ...person, studentId: person.id, role: "member", joined: "2026-12-01",
+    extraDuties: false, availability: [] }));
+  club.testAccountsDisabled = true;
+  const now = Date.parse("2026-12-22T00:10:00+07:00");
+  const before = JSON.stringify(club);
+  const notices = await Promise.all(people.map(({ id }) => gameLobbySurprise(club, id, now)));
+  assert.equal(notices.filter(Boolean).length, 1);
+  const target = notices.findIndex(Boolean);
+  const initial = notices[target]?.initial;
+  assert.ok(initial && (target === 0 ? ["L", "Q"] : ["Đ", "N"]).includes(initial));
+  assert.deepEqual(notices[target], { day: "2026-12-22", initial });
+  assert.deepEqual(await gameLobbySurprise(club, people[target].id, now + 5_000), notices[target]);
+  assert.equal(JSON.stringify(club), before);
+});
 
 test("Game lobby shows only joinable, visible live and still-open tables with the viewer's balance", () => {
   const club = createClub("owner-lobby");
