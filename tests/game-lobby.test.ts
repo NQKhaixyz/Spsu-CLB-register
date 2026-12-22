@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub } from "../lib/club";
-import { gameLobbySurprise, gameLobbyView } from "../lib/game-lobby";
+import { drawGameLobbyHammer, gameLobbySurprise, gameLobbyView } from "../lib/game-lobby";
+import { applyLobbyHammer } from "../lib/games";
 import { WAITING_ROOM_TIMEOUT_MS } from "../lib/game-room-timeout";
 import { applyMysteryCommand, type MysteryRoom } from "../lib/mystery-box";
 import type { CityRoom } from "../lib/nhip-pho";
@@ -28,6 +29,13 @@ test("The lobby surprise shows a single name initial to one member for the day",
   assert.deepEqual(notices[target], { day: "2026-12-22", initial });
   assert.deepEqual(await gameLobbySurprise(club, people[target].id, now + 5_000), notices[target]);
   assert.equal(JSON.stringify(club), before);
+  const draw = await drawGameLobbyHammer(club, people[target].id, now);
+  assert.equal(draw?.actorId, people[target === 0 ? 1 : 0].id);
+  assert.ok(draw);
+  const settled = applyLobbyHammer(club, draw, now, 25);
+  assert.ok(settled?.takenCents);
+  assert.deepEqual(await gameLobbySurprise(club, draw.targetId, now), settled);
+  assert.equal(await gameLobbySurprise(club, draw.actorId, now), undefined);
 });
 
 test("Game lobby shows only joinable, visible live and still-open tables with the viewer's balance", () => {

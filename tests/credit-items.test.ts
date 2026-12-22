@@ -4,7 +4,7 @@ import { createClub, type Member } from "../lib/club";
 import { pendingCreditEntries } from "../lib/credit-history";
 import { creditItemReceiptView, savedCreditItemView } from "../lib/credit-item-receipts";
 import {
-  adjustGameCredits, applyCreditItemCommand, applyCreditLoanCommand, creditItemsView, creditLoanInterestCents,
+  adjustGameCredits, applyCreditItemCommand, applyCreditLoanCommand, applyLobbyHammer, creditItemsView, creditLoanInterestCents,
   creditLoanView, creditsRanking, drawHammerPercent, gamesView, HAMMER_PRICE_CENTS, parseCreditItemCommand, SHIELD_DURATION_MS,
 } from "../lib/games";
 import { activateCreditSharing, applySharingAction } from "../lib/sharing";
@@ -77,6 +77,30 @@ test("A shielded strike and an ordinary 0% strike return the same receipt, inclu
   assert.deepEqual(creditItemReceiptView(club, id, ordinary, b.id), expected);
   assert.deepEqual(creditItemReceiptView(club, id, blocked, b.id), expected);
   assert.deepEqual(savedCreditItemView(club, { id, targetId: b.id, result: JSON.stringify(blocked) }), expected);
+});
+
+test("A lobby hammer transfers credits once per day without a purchase and respects shields and shared wallets", () => {
+  const { club, a, b, c, d, set, shield, view, pair } = fixture();
+  set(a, 0);
+  set(b, 700_003);
+  const strikeAt = at + SHIELD_DURATION_MS;
+  const day = "2026-11-29";
+  const draw = { day, actorId: a.id, targetId: b.id, initial: "A" };
+  pair(c, d);
+  assert.equal(applyLobbyHammer(club, { ...draw, actorId: c.id, targetId: d.id }, at, 50), undefined);
+  const bought = shield(b);
+  assert.equal(applyLobbyHammer(club, draw, strikeAt - 1, 50), undefined);
+  assert.equal(view(a).balanceCents, "0");
+  const protectedBalance = 700_003 - bought.costCents;
+  assert.equal(view(b).balanceCents, String(protectedBalance));
+  const takenCents = Math.floor(protectedBalance / 2);
+  assert.deepEqual(applyLobbyHammer(club, draw, strikeAt, 50), { day, initial: "A", takenCents });
+  assert.equal(applyLobbyHammer(club, draw, strikeAt + 1, 50), undefined);
+  assert.equal(view(a).balanceCents, String(takenCents));
+  assert.equal(view(b).balanceCents, String(protectedBalance - takenCents));
+  assert.equal(view(a).hammersPurchased, 0);
+  assert.deepEqual(pendingCreditEntries(club.games)?.filter(entry => entry.kind.startsWith("hammer")).map(({ kind }) => kind),
+    ["hammerLoss", "hammerIncome"]);
 });
 
 test("A hammer charges for zero, floors a half-credit result and accepts only eligible wallets with sufficient funds", () => {

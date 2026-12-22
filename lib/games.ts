@@ -142,6 +142,8 @@ export type CreditItemCommand = { operationId: string; walletVersion: number } &
   | { kind: "shield"; quotedCostCents: number }
   | { kind: "hammer"; targetMemberId: string }
 );
+export type LobbyHammerDraw = { day: string; actorId: string; targetId: string; initial: string };
+type LobbyHammerResult = { day: string; notice?: { targetId: string; initial: string; takenCents: number } };
 type CreditItemPurchase = { at: number; costCents: number };
 type HammerPurchase = { kind: "hammer"; takenCents: number; repaidCents: number };
 type DisplayedCreditItemResult = CreditItemPurchase & (
@@ -312,6 +314,7 @@ export type GamesState = {
   chat?: StoredGameChatMessage[];
   chatLastMessageAt?: number;
   dailyQuests?: Record<string, StoredDailyQuestState>;
+  lobbyHammer?: LobbyHammerResult;
   gameTitles?: Record<string, GameTitleProgress>;
   gameTitleHistoryRecovered?: true;
   baccaratShoe?: BaccaratShoeState;
@@ -1528,6 +1531,50 @@ function shieldPrice(balance: bigint) {
   return Number((balance + BigInt(4)) / BigInt(5));
 }
 
+function hammerTargetWallet(club: Club, targetId: string, at: number) {
+  const pair = creditPair(club, targetId);
+  return {
+    balance: sharedWalletBalance(club, targetId, pair),
+    blocked: ((pair?.period ?? walletFor(club.games, targetId)).creditShieldExpiresAt ?? 0) > at,
+  };
+}
+
+function hammerTakenCents(balance: bigint, percent: number) {
+  return Number(balance * BigInt(percent) / BigInt(100));
+}
+
+function moveHammerCredits(club: Club, actorId: string, targetId: string, takenCents: number, costCents: number, at: number) {
+  updateBalance(club, targetId, at, [{ kind: "hammerLoss", label: "Credits bị lấy bằng búa", changeCents: -takenCents }]);
+  return updateCreditIncome(club, actorId, at,
+    [{ kind: "hammerIncome", label: "Credits nhận từ búa", changeCents: takenCents }], takenCents - costCents).repaidCents;
+}
+
+function lobbyHammerBalance(club: Club, actorId: string, targetId: string, at: number) {
+  const actor = club.members.find(member => member.id === actorId);
+  const target = club.members.find(member => member.id === targetId);
+  if (!actor || !target || !canReceiveCredits(club, actor) || !canReceiveCredits(club, target) ||
+      actorId === targetId || creditPair(club, actorId)?.partnerId === targetId) return zero;
+  const wallet = hammerTargetWallet(club, targetId, at);
+  return wallet.blocked || wallet.balance / two > creditHeadroom(club, actorId) ? zero : wallet.balance;
+}
+
+export function canStrikeWithLobbyHammer(club: Club, actorId: string, targetId: string, at: number) {
+  return lobbyHammerBalance(club, actorId, targetId, at) >= two;
+}
+
+export function applyLobbyHammer(club: Club, draw: LobbyHammerDraw, at: number, percent: number) {
+  const { day, actorId, targetId, initial } = draw;
+  const last = club.games?.lobbyHammer;
+  if (last && last.day >= day) return;
+  if (!integerBetween(percent, 1, hammerMaxPercent)) throw new RangeError("Tỷ lệ búa ngoài dải");
+  const takenCents = hammerTakenCents(lobbyHammerBalance(club, actorId, targetId, at), percent);
+  if (!takenCents) return;
+  const games = club.games ??= { wallets: Object.create(null) as GamesState["wallets"], rooms: [] };
+  moveHammerCredits(club, actorId, targetId, takenCents, 0, at);
+  games.lobbyHammer = { day, notice: { targetId, initial, takenCents } };
+  return { day, initial, takenCents };
+}
+
 export function creditItemsView(club: Club, memberId: string, revision: number, now: number): CreditItemsView {
   const wallet = walletFor(club.games, memberId);
   const pair = creditPair(club, memberId);
@@ -1574,22 +1621,17 @@ export function applyCreditItemCommand(club: Club, memberId: string, command: Cr
   if (balance < BigInt(HAMMER_PRICE_CENTS)) throw new GameRuleError("Ví cần đủ 1.500 hạt dẻ để mua búa", 409);
   if (!integerBetween(percent, 0, hammerMaxPercent)) throw new RangeError("Tỷ lệ búa ngoài dải");
 
-  const targetPair = creditPair(club, targetId);
-  const targetBalance = sharedWalletBalance(club, targetId, targetPair);
+  const { balance: targetBalance, blocked } = hammerTargetWallet(club, targetId, at);
   if (targetBalance / two > creditHeadroom(club, memberId) + BigInt(HAMMER_PRICE_CENTS))
     throw new GameRuleError("Ví không đủ chỗ để nhận toàn bộ kết quả có thể xảy ra", 409);
-  const targetWallet = walletFor(games, targetId);
-  const blocked = ((targetPair?.period ?? targetWallet).creditShieldExpiresAt ?? 0) > at;
-  const takenCents = blocked ? 0 : Number(targetBalance * BigInt(percent) / BigInt(100));
+  const takenCents = blocked ? 0 : hammerTakenCents(targetBalance, percent);
   const charged = updateBalance(club, memberId, at, [{ kind: "hammerFee", label: "Mua búa", changeCents: -HAMMER_PRICE_CENTS }]);
   charged.hammersPurchased = (wallet.hammersPurchased ?? 0) + 1;
   const applied = { kind: "hammer" as const, at, costCents: HAMMER_PRICE_CENTS, takenCents };
   if (blocked) return { ...applied, outcome: "blocked", repaidCents: 0 };
   if (!takenCents) return { ...applied, outcome: "empty", percent, repaidCents: 0 };
 
-  updateBalance(club, targetId, at, [{ kind: "hammerLoss", label: "Credits bị lấy bằng búa", changeCents: -takenCents }]);
-  const { repaidCents } = updateCreditIncome(club, memberId, at,
-    [{ kind: "hammerIncome", label: "Credits nhận từ búa", changeCents: takenCents }], takenCents - HAMMER_PRICE_CENTS);
+  const repaidCents = moveHammerCredits(club, memberId, targetId, takenCents, HAMMER_PRICE_CENTS, at);
   return { ...applied, outcome: "hit", percent, repaidCents };
 }
 
@@ -2149,8 +2191,8 @@ export function drawWheelFactor(): WheelFactor {
   return wheelFactorForRoll(secureGameIndex(WHEEL_FACTORS.length));
 }
 
-export function drawHammerPercent() {
-  return secureGameIndex(hammerMaxPercent + 1);
+export function drawHammerPercent(minimum: 0 | 1 = 0) {
+  return minimum + secureGameIndex(hammerMaxPercent - minimum + 1);
 }
 
 export function drawBlackjackDeck(decks = 1) {
@@ -2818,6 +2860,7 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
   trimBlackjackRooms(games);
   if (erase) {
     const memberName = club.members.find(member => member.id === memberId)?.name;
+    if (games.lobbyHammer?.notice?.targetId === memberId) delete games.lobbyHammer.notice;
     delete games.wallets[memberId];
     games.rooms = games.rooms.filter(room => !isPlayer(room, memberId));
     if (games.offGameRooms) games.offGameRooms = games.offGameRooms.filter(room => !room.memberIds.includes(memberId));

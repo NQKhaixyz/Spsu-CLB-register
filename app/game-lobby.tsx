@@ -260,7 +260,6 @@ export default function GameLobby({ memberId, isAdmin, onOpen }: {
   const [surprise, setSurprise] = useState<GameLobbySurprise>();
   const seenSurprise = useRef<string>(undefined);
   const surpriseDay = view?.surprise?.day;
-  const surpriseInitial = view?.surprise?.initial;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -293,20 +292,40 @@ export default function GameLobby({ memberId, isAdmin, onOpen }: {
   }, [retry]);
 
   useEffect(() => {
-    if (!surpriseDay || !surpriseInitial || seenSurprise.current === surpriseDay) return;
-    const key = `nhip:game-surprise:${memberId}`;
-    const timer = window.setInterval(() => {
-      if (document.hidden || document.querySelector('.dialog[aria-modal="true"], dialog[open]')) return;
-      window.clearInterval(timer);
-      seenSurprise.current = surpriseDay;
+    if (!surpriseDay || seenSurprise.current === surpriseDay) return;
+    const key = `nhip:lobby-hammer:${memberId}`;
+    const controller = new AbortController();
+    let pending = false;
+    const check = async () => {
+      if (pending || document.hidden || document.querySelector('.dialog[aria-modal="true"], dialog[open]')) return;
       try {
-        if (localStorage.getItem(key) === surpriseDay) return;
-        localStorage.setItem(key, surpriseDay);
-      } catch { /* Use the in-memory marker when storage is disabled. */ }
-      setSurprise({ day: surpriseDay, initial: surpriseInitial });
-    }, 12_000);
-    return () => window.clearInterval(timer);
-  }, [memberId, surpriseDay, surpriseInitial]);
+        if (localStorage.getItem(key) === surpriseDay) {
+          window.clearInterval(timer);
+          return;
+        }
+      } catch { /* The in-memory marker also works without browser storage. */ }
+      pending = true;
+      try {
+        const query = new URLSearchParams({ surprise: surpriseDay });
+        const response = await fetch(`/api/games/lobby?${query}`, { method: "POST", signal: controller.signal });
+        if (!response.ok) {
+          if (response.status < 500) window.clearInterval(timer);
+          return;
+        }
+        const received = await response.json() as GameLobbyView;
+        if (controller.signal.aborted || document.hidden || document.querySelector('.dialog[aria-modal="true"], dialog[open]')) return;
+        window.clearInterval(timer);
+        setView(received);
+        if (!received.surprise?.takenCents) return;
+        seenSurprise.current = surpriseDay;
+        try { localStorage.setItem(key, surpriseDay); } catch { /* The in-memory marker covers this visit. */ }
+        setSurprise(received.surprise);
+      } catch { /* A later check can retry the same day. */ }
+      finally { pending = false; }
+    };
+    const timer = window.setInterval(() => void check(), 12_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [memberId, surpriseDay]);
 
   const allRooms = view?.rooms ?? [];
   const myActiveRooms = allRooms.filter(room => room.member);
@@ -548,7 +567,7 @@ export default function GameLobby({ memberId, isAdmin, onOpen }: {
     </section>
     {surprise && <Dialog className="game-surprise-dialog" onClose={() => setSurprise(undefined)}
       title={<>Tài khoản của bạn vừa bị <strong>{surprise.initial}.</strong> đập!</>}
-      description="Hiệu ứng ngẫu nhiên của hệ thống">
+      description={`Ví mất ${formatCredits(surprise.takenCents ?? 0)} hạt dẻ`}>
       <div className="game-surprise-content">
         <span className="game-surprise-icon"><Hammer size={38} aria-hidden="true" /></span>
         <Button onClick={() => setSurprise(undefined)}>Tiếp tục chơi</Button>
