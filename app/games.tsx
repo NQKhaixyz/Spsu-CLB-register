@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { blackjackFrames, blackjackPosition, type BlackjackFrame } from "../lib/blackjack-presentation";
 import {
   COIN_SIDES, COIN_WIN_PAYOUT_CENTS, formatCredits, GAME_RULES_VERSION,
-  isLiveRoom, markOnTurn, WHEEL_FACTORS, WHEEL_REFUND_EVERY, WHEEL_REFUND_PERCENT,
+  isLiveRoom, markOnTurn, WHEEL_FACTORS,
   xoBoard, xoPrizeCents, xoSize, xoWinLength, xoWinningLine, XO_BOARD_SIZE,
   type CoinFlipCommand, type CoinSide, type GameCommand, type GamesCommand, type GamesResponse, type GamesView, type OpenXoRoom,
   type WheelFactor, type WheelSpin, type XoRoom,
@@ -31,7 +31,7 @@ const gameEyebrows = {
   coinflip: "Tung xu 3D · Cánh cụt & Sóc nâu",
   blackjack: "Sóc Nâu chia bài · Trả lãi 3:2",
   xo: "Đấu trí 2 người · THƯỞNG ×1,95",
-  wheel: "Vòng quay cầu vồng · Hoàn cược 19%",
+  wheel: "Vòng quay cầu vồng",
 } as const;
 const coinFaces = {
   one: { label: "Mặt 1 · Cánh Cụt", src: "/games/coinflip/mat-1.webp" },
@@ -655,7 +655,6 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
   const [wager, setWager] = useState("10");
   const [auto, setAuto] = useState(false);
   const { maxWheelStake, version } = view.wallet;
-  const { spins, pendingRefundCents } = view.wheelProgress;
   const stake = checkedStake(wager, maxWheelStake);
   const latest = view.spins[0];
   const activeMotion = motion && (motion.moving || motion.spin.id === latest?.id) ? motion : undefined;
@@ -822,7 +821,6 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
         {rotating ? <span className="wheel-spinning-copy">Vòng quay đang chạy…</span> : display ? <>
           <strong data-jackpot={display.factor === 6 || undefined}>{factorLabel(display.factor)}</strong>
           <span data-result={Math.sign(display.netCents)}>{signedCredits(display.netCents)} hạt dẻ</span>
-          {!!display.refundCents && <small className="game-wheel-refund">Hoàn cược {signedCredits(display.refundCents)} hạt dẻ</small>}
           {!!display.loanRepaymentCents && <small>Đã trả nợ {formatCredits(display.loanRepaymentCents)} hạt dẻ</small>}
           {display.walletChangeCents !== undefined && <small>Ví của bạn {signedCredits(display.walletChangeCents)} hạt dẻ</small>}
         </> : <span>Đặt cược và bấm Quay để thử vận may</span>}
@@ -863,22 +861,10 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
               : "Bạn cần ít nhất 5 hạt dẻ để quay với mức cược 1"}
           </small>
         </form>
-        <div className="game-wheel-progress">
-          <div className="game-wheel-progress-head">
-            <strong>Hoàn cược {WHEEL_REFUND_PERCENT}%</strong>
-            <span>{spins}/{WHEEL_REFUND_EVERY} lượt quay tay</span>
-          </div>
-          <div className="game-wheel-segments" aria-hidden="true">
-            {Array.from({ length: WHEEL_REFUND_EVERY }, (_, i) => (
-              <i key={i} data-filled={i < spins || undefined} />
-            ))}
-          </div>
-          {pendingRefundCents > 0 && <small>Dự kiến hoàn {formatCredits(pendingRefundCents)} hạt dẻ khi đủ chu kỳ</small>}
-        </div>
         <details className="game-wheel-rules">
-          <summary>Cách tính kết quả & hoàn cược</summary>
+          <summary>Cách tính kết quả</summary>
           <p>Cả {wheelSectorCount} ô có xác suất bằng nhau, 1/{wheelSectorCount} (~{wheelProbability}) mỗi ô.</p>
-          <p>Biến động ví = mức cược × hệ số − mức cược. Sau mỗi {WHEEL_REFUND_EVERY} lượt quay tay, hoàn {WHEEL_REFUND_PERCENT}% phần lỗ ròng của các lượt đó.</p>
+          <p>Biến động ví = mức cược × hệ số − mức cược.</p>
           <ul>
             <li><ArrowDownRight size={16} aria-hidden="true" /> Cược 1 gặp ×−4: giảm 5 hạt dẻ</li>
             <li><ArrowUpRight size={16} aria-hidden="true" /> Cược 1 gặp ×6: tăng 5 hạt dẻ</li>
@@ -889,9 +875,7 @@ function WheelGame({ view, motion, disabled, failed, onSubmit }: {
         <summary>Lượt quay gần đây ({view.spins.length})</summary>
         <ul>{view.spins.map(item => <li key={item.id}>
           <span>{factorLabel(item.factor)} · cược {creditNumber.format(item.stake)}{item.auto && " · Tự quay"}</span>
-          <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}
-            {!!item.refundCents && <small className="game-wheel-history-refund">Hoàn {signedCredits(item.refundCents)}</small>}
-          </strong>
+          <strong data-result={Math.sign(item.netCents)}>{signedCredits(item.netCents)}</strong>
         </li>)}</ul>
       </details>}
     </div>

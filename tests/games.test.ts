@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyAction, type Identity } from "../lib/actions";
 import { createClub, syncWeeks, type Member } from "../lib/club";
+import { pendingCreditEntries } from "../lib/credit-history";
 import {
   adjustGameCredits, applyCoinFlip, applyGameCommand, creditRecipients, creditsRanking, drawWheelFactor, formatCredits, gamesView, parseCreditAdjustment,
-  clearLegacyInactivity, equipGameTitle, parseCreditAmount, parseGameCommand,
-  wheelFactorForRoll, WHEEL_FACTORS, WHEEL_REFUND_EVERY, wheelNetCents, xoBoard, xoWinningLine, XO_BOARD_SIZE,
+  clearLegacyInactivity, equipGameTitle, initializeCreditHistory, parseCreditAmount, parseGameCommand,
+  wheelFactorForRoll, WHEEL_FACTORS, wheelNetCents, xoBoard, xoWinningLine, XO_BOARD_SIZE,
   type CoinFlipCommand, type GameCommand, type Mark, type WheelFactor,
 } from "../lib/games";
 import { newGameTitleProgress } from "../lib/game-titles";
@@ -68,7 +69,6 @@ test("Coinflip uses the game wallet, returns 1.9 times the stake on wins and set
   assert.deepEqual(view(host.id).flips, [lost, won]);
   assert.deepEqual(view(guest.id).flips, []);
   assert.equal(view(guest.id).wallet.balanceCents, 1_000_000);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
   run(host.id, { kind: "spin", id: spinId, stake: 1, walletVersion: 2 }, 1);
   assert.throws(() => applyCoinFlip(club, host.id, { ...next, id: crypto.randomUUID(), walletVersion: 2 }, "two", 15), /Số dư đã thay đổi/);
   assert.throws(() => applyCoinFlip(club, host.id, { ...next, id: crypto.randomUUID(), walletVersion: 3, stake: 10_000 }, "two", 16), /vượt số hạt dẻ/);
@@ -166,7 +166,7 @@ test("Issuer wallet adjustments are idempotent and preserve rewards, exact credi
   assert.equal(grant.result.receipt.beforeCents, original);
   assert.equal(grant.result.balanceCents, original + 700_000);
   assert.equal(creditsRanking(club, 1).rows[0].memberId, host.id);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 1, pendingRefundCents: 95 });
+  assert.equal(view(host.id).spins[0]?.id, spinId);
   assert.deepEqual(adjustGameCredits(club, command, "issuer", 102), { changed: false, result: grant.result });
   assert.throws(() => adjustGameCredits(club, { ...command, memberId: guest.id }, "issuer", 103), /đã được sử dụng/);
   assert.throws(() => adjustGameCredits(club, { ...command, amountCents: 100 }, "issuer", 103), /đã được sử dụng/);
@@ -182,7 +182,7 @@ test("Issuer wallet adjustments are idempotent and preserve rewards, exact credi
     ...command, operationId: crypto.randomUUID(), mode: "set", amountCents: 0, walletVersion: reduced.result.walletVersion,
   }), "issuer", 106);
   assert.equal(cleared.result.balanceCents, 0);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 1, pendingRefundCents: 95 });
+  assert.equal(view(host.id).spins[0]?.id, spinId);
   assert.equal(parseCreditAmount("25,01"), 2501);
   assert.equal(parseCreditAmount("0.95"), 95);
   assert.equal(parseCreditAmount("1.005"), undefined);
@@ -294,7 +294,7 @@ test("Wheel rejects a possible overdraft and protects old retries after recent r
     run(host.id, { kind: "spin", id: crypto.randomUUID(), stake: 1, walletVersion: view(host.id).wallet.version }, 1);
   assert.equal(view(host.id).spins.length, 10);
   assert.throws(() => run(host.id, allRemaining, 6), /Số dư đã thay đổi/);
-  assert.equal(view(host.id).wallet.balanceCents, 999_595);
+  assert.equal(view(host.id).wallet.balanceCents, 999_500);
 });
 
 test("Game commands require an integer wager, a current cursor, and a valid board position", () => {
@@ -350,57 +350,29 @@ test("Each wheel factor gets one equal roll and the biased random tail is reject
   assert.equal(random.mock.callCount(), 2);
 });
 
-test("Every ten wheel turns settle 19 percent of the net loss once and profitable groups refund zero", () => {
-  const { host, guest, view, run } = fixture();
-  assert.equal(WHEEL_REFUND_EVERY, 10);
-  const play = (stake: number, factor: WheelFactor, id: string = crypto.randomUUID()) => {
-    const command = { kind: "spin", id, stake, walletVersion: view(host.id).wallet.version } as const;
-    return { command, spin: run(host.id, command, factor) };
-  };
-  play(1, -4);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 1, pendingRefundCents: 95 });
-  play(1, 6);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 2, pendingRefundCents: 0 });
-  play(2, -1);
-  for (let turn = 3; turn < 9; turn++) assert.equal(play(1, 1).spin?.refundCents, undefined);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 9, pendingRefundCents: 76 });
-  assert.equal(view(host.id).wallet.balanceCents, 999_600);
-  const { command, spin } = play(1, 0, spinId);
-  assert.equal(spin?.netCents, -100);
-  assert.equal(spin?.refundCents, 95);
-  assert.equal(view(host.id).wallet.balanceCents, 999_595);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
-  assert.deepEqual(run(host.id, command, -4), spin);
-  assert.equal(view(host.id).wallet.balanceCents, 999_595);
-  play(3, 0);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 1, pendingRefundCents: 57 });
-  assert.deepEqual(view(guest.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
-  play(1, 6);
-  play(1, 2);
-  for (let turn = 3; turn < 9; turn++) play(1, 1);
-  const profitable = play(1, 1).spin;
-  assert.equal(profitable?.refundCents, undefined);
-  assert.equal(view(host.id).wallet.balanceCents, 999_895);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
-  for (const factor of [0, 2, 1, 1, 1, 1, 1, 1, 1, 1] as const) assert.equal(play(1, factor).spin?.refundCents, undefined);
-  assert.equal(view(host.id).wallet.balanceCents, 999_895);
+test("Manual wheel spins charge only their outcomes through and after the old ten-spin boundary", () => {
+  const { club, host, view, run } = fixture();
+  const startingBalance = view(host.id).wallet.balanceCents;
+  for (let turn = 1; turn <= 12; turn++) {
+    const command = { kind: "spin", id: crypto.randomUUID(), stake: 1, walletVersion: view(host.id).wallet.version } as const;
+    const spin = run(host.id, command, -4);
+    assert.equal(spin?.netCents, -500);
+    assert.equal(spin?.refundCents, undefined);
+    assert.equal(view(host.id).wallet.balanceCents, startingBalance - turn * 500);
+    if (turn === 10) assert.deepEqual(run(host.id, command, 6), spin);
+  }
+  assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.kind === "refund").length, 0);
 });
 
-test("Auto spins settle in the wallet and leave the ten-turn manual refund unchanged", () => {
+test("Auto spins settle in the wallet and repeat requests preserve the original result", () => {
   const { host, view, run } = fixture();
-  const play = (kind: "spin" | "autoSpin", stake: number, factor: WheelFactor) => {
-    const command = { kind, id: crypto.randomUUID(), stake, walletVersion: view(host.id).wallet.version };
+  const play = (stake: number, factor: WheelFactor) => {
+    const command = { kind: "autoSpin", id: crypto.randomUUID(), stake, walletVersion: view(host.id).wallet.version } as const;
     return { command, spin: run(host.id, command, factor) };
   };
-  play("spin", 1, -4);
-  for (let turn = 1; turn < 9; turn++) play("spin", 1, 1);
-  const progress = { spins: 9, pendingRefundCents: 95 };
-  assert.deepEqual(view(host.id).wheelProgress, progress);
-
-  const loss = play("autoSpin", 3, -4);
-  const win = play("autoSpin", 2, 6);
+  const loss = play(3, -4);
+  const win = play(2, 6);
   assert.deepEqual(parseGameCommand(loss.command), loss.command);
-  assert.deepEqual(view(host.id).wheelProgress, progress);
   assert.equal(loss.spin?.netCents, -1_500);
   assert.equal(win.spin?.netCents, 1_000);
   assert.equal(loss.spin?.refundCents, undefined);
@@ -409,27 +381,32 @@ test("Auto spins settle in the wallet and leave the ten-turn manual refund uncha
   assert.deepEqual(view(host.id).spins.slice(0, 2), [win.spin, loss.spin]);
   assert.deepEqual(run(host.id, loss.command, 6), loss.spin);
   assert.throws(() => run(host.id, { ...loss.command, kind: "spin" }, 6), /chế độ khác/);
-  assert.equal(view(host.id).wallet.balanceCents, 999_000);
-
-  const tenth = play("spin", 1, 0).spin;
-  assert.equal(tenth?.refundCents, 114);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
-  assert.equal(view(host.id).wallet.balanceCents, 999_014);
+  assert.equal(view(host.id).wallet.balanceCents, 999_500);
 });
 
-test("Incomplete five-turn groups keep their accrued loss and continue to the tenth spin", () => {
+test("Stored wheel refund receipts remain in history while old progress neither pays out nor reserves wallet headroom", () => {
   const { club, host, guest, view, run } = fixture();
+  const past = { id: spinId, at: Date.now() - 120_000, stake: 1, factor: -4, netCents: -500,
+    balanceCents: 999_595, refundCents: 95 } as const;
+  const oldProgress = { spins: 9, netCredits: -45 };
+  const guestBalance = Number.MAX_SAFE_INTEGER - 500;
   club.games = { rooms: [], wallets: {
-    [host.id]: { balanceCents: 999_500, version: 4, spins: [], wheelProgress: { spins: 4, netCredits: -5 } },
-    [guest.id]: { balanceCents: 999_500, version: 9, spins: [], wheelProgress: { spins: 9, netCredits: -5 } },
+    [host.id]: { balanceCents: past.balanceCents, version: 19, spins: [past], wheelProgress: oldProgress },
+    [guest.id]: { balanceCents: guestBalance, version: 9, spins: [], wheelProgress: oldProgress },
   } };
-  assert.deepEqual(view(guest.id).wheelProgress, { spins: 9, pendingRefundCents: 95 });
-  const spin = (id: string) =>
-    run(id, { kind: "spin", id: crypto.randomUUID(), stake: 1, walletVersion: view(id).wallet.version }, 1);
-  assert.equal(spin(host.id)?.refundCents, undefined);
-  assert.deepEqual(view(host.id).wheelProgress, { spins: 5, pendingRefundCents: 95 });
-  assert.equal(spin(guest.id)?.refundCents, 95);
-  assert.deepEqual(view(guest.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
-  spin(guest.id);
-  assert.equal(view(guest.id).wheelProgress.spins, 1);
+  assert.equal(initializeCreditHistory(club, Date.now()), true);
+  assert.deepEqual(view(host.id).wheelProgress, { spins: 0, pendingRefundCents: 0 });
+  const retry = { kind: "spin", id: past.id, stake: past.stake, walletVersion: 18 } as const;
+  assert.deepEqual(run(host.id, retry, 6), past);
+  assert.equal(view(host.id).wallet.balanceCents, past.balanceCents);
+
+  const hostSpin = run(host.id, { kind: "spin", id: crypto.randomUUID(), stake: 1, walletVersion: 19 }, -4);
+  assert.equal(hostSpin?.balanceCents, past.balanceCents - 500);
+  assert.equal(hostSpin?.refundCents, undefined);
+  assert.equal(club.games.wallets[host.id].wheelProgress, undefined);
+  assert.equal(view(guest.id).wallet.maxWheelStake, 1);
+  const guestSpin = run(guest.id, { kind: "autoSpin", id: crypto.randomUUID(), stake: 1, walletVersion: 9 }, 6);
+  assert.equal(guestSpin?.balanceCents, Number.MAX_SAFE_INTEGER);
+  const refunds = pendingCreditEntries(club.games)?.filter(entry => entry.kind === "refund") ?? [];
+  assert.deepEqual(refunds.map(entry => [entry.memberId, entry.changeCents]), [[host.id, past.refundCents]]);
 });

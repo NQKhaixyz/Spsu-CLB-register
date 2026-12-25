@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) => Response.json(data, {
   status, headers: { "Cache-Control": "private, no-store" },
 });
-const supportsLargeBoard = (rules: string | null) => rules !== null && ["2", "3", "4", "5", "6", GAME_RULES_VERSION].includes(rules);
+const supportsLargeBoard = (rules: string | null) => rules !== null && ["2", "3", "4", "5", "6", "7", GAME_RULES_VERSION].includes(rules);
 
 export async function GET(request: Request) {
   try {
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     const largeBoard = supportsLargeBoard(rules);
     const spinsWheel = command.kind === "spin" || command.kind === "autoSpin";
     if (spinsWheel && rules !== GAME_RULES_VERSION)
-      throw new GameRuleError("Tải lại trang để áp dụng cách hoàn cược mới", 409);
+      throw new GameRuleError("Tải lại trang để áp dụng luật vòng quay mới", 409);
     if (command.kind === "create" && !largeBoard)
       throw new GameRuleError("Tải bản mới của Nhịp Đội để tạo phòng XO 20 × 20", 409);
     const factor = spinsWheel ? drawWheelFactor() : undefined;

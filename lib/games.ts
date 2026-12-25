@@ -69,9 +69,7 @@ export const COIN_WIN_PAYOUT_CENTS = 190;
 export type Mark = "X" | "O";
 export type XoSize = 3 | 20;
 export const XO_BOARD_SIZE = 20;
-export const GAME_RULES_VERSION = "7";
-export const WHEEL_REFUND_EVERY = 10;
-export const WHEEL_REFUND_PERCENT = 19;
+export const GAME_RULES_VERSION = "8";
 
 const startingBalance = 1_000_000;
 const creditCents = 100;
@@ -92,8 +90,6 @@ const requestIdFormat = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-
 const creditNumber = new Intl.NumberFormat("vi-VN");
 const rankNames = new Intl.Collator("vi-VN", { numeric: true });
 
-type WheelProgress = { spins: number; netCredits: number };
-const emptyWheelProgress: WheelProgress = { spins: 0, netCredits: 0 };
 type PlinkoRefundProgress = { manualDrops: number; netCents: string };
 type Wallet = {
   balanceCents: number;
@@ -110,7 +106,7 @@ type Wallet = {
     active?: BlackjackRound;
     recent: (BlackjackResult & { moves: BlackjackMove[] })[];
   };
-  wheelProgress?: WheelProgress;
+  wheelProgress?: { spins: number; netCredits: number };
   operatorGrants?: CreditAdjustmentReceipt[];
 };
 export type CreditAdjustmentMode = "add" | "subtract" | "set";
@@ -914,10 +910,6 @@ function liveRoomFor(games: GamesState | undefined, memberId: string) {
   return games?.rooms.find(room => isLiveRoom(room) && isPlayer(room, memberId));
 }
 
-function wheelRefundCents(netCredits = 0) {
-  return Math.max(0, -netCredits) * (creditCents * WHEEL_REFUND_PERCENT / 100);
-}
-
 function plinkoRefundCents(net: string | bigint = zero) {
   const netCents = BigInt(net);
   return netCents < zero
@@ -1013,7 +1005,7 @@ function reservedCredits(club: Club, memberId: string) {
   const roomPayout = Math.max((roomSeat?.stake ?? 0) * blackjackNaturalCents,
     roomSeat?.player ? blackjackTotalStake(roomSeat.player) * blackjackWinCents : 0);
   return BigInt(prize) + BigInt(blackjackPayout) + BigInt(roomPayout) +
-    BigInt(wheelRefundCents(wallet.wheelProgress?.netCredits)) + plinkoRefundCents(wallet.plinkoRefund?.netCents) +
+    plinkoRefundCents(wallet.plinkoRefund?.netCents) +
     reservedMysteryCredits(games, memberId) + reservedCityCredits(club.cityGame, memberId) +
     reservedLudoCredits(games, memberId) + reservedTienLenCredits(games, memberId) +
     reservedBaccaratCredits(games, memberId) + reservedOffGameCredits(games, memberId) +
@@ -2895,7 +2887,7 @@ export function dropMemberFromGames(club: Club, memberId: string, erase = false,
 export function gamesView(club: Club, memberId: string, revision: number, legacyOnly = false, now = Date.now()): GamesView {
   const games = club.games;
   const wallet = walletFor(games, memberId);
-  const { balanceCents, version, spins, wheelProgress } = wallet;
+  const { balanceCents, version, spins } = wallet;
   const activeMembers = new Set(club.members.filter(member => member.active).map(member => member.id));
   const rooms = (games?.rooms ?? []).filter(room => (!legacyOnly || xoSize(room) === 3) &&
     (room.status !== "waiting" || !waitingRoomExpired(room, now)));
@@ -2914,7 +2906,8 @@ export function gamesView(club: Club, memberId: string, revision: number, legacy
     blackjack: blackjackView(club, memberId),
     blackjackRooms: blackjackRoomsView(club, memberId, now),
     cupidPartnerId: cupidCreditPartnerId(club, memberId),
-    wheelProgress: { spins: wheelProgress?.spins ?? 0, pendingRefundCents: wheelRefundCents(wheelProgress?.netCredits) },
+    // Older open tabs expect this field until they reload.
+    wheelProgress: { spins: 0, pendingRefundCents: 0 },
   };
 }
 
@@ -2950,22 +2943,13 @@ export function applyGameCommand(club: Club, memberId: string, command: GameComm
       throw new GameRuleError("Bạn không đủ hạt dẻ cho mức cược này");
     if (wheelFactor === undefined) throw new Error("Máy chủ chưa chọn hệ số");
     const netCents = wheelNetCents(command.stake, wheelFactor);
-    const progress = wallet.wheelProgress ?? emptyWheelProgress;
-    const nextProgress = auto ? progress : {
-      spins: progress.spins + 1,
-      netCredits: progress.netCredits + netCents / creditCents,
-    };
-    const settleRefund = !auto && nextProgress.spins >= WHEEL_REFUND_EVERY;
-    const refundCents = settleRefund ? wheelRefundCents(nextProgress.netCredits) : 0;
     const { wallet: next, repaidCents } = updateCreditIncome(club, memberId, at, [
       { kind: "wheel", label: `Vòng quay ×${wheelFactor}`, changeCents: netCents },
-      { kind: "refund", label: "Hoàn cược vòng quay", changeCents: refundCents },
     ], netCents);
-    if (!auto) next.wheelProgress = settleRefund ? emptyWheelProgress : nextProgress;
+    delete next.wheelProgress;
     const spin: WheelSpin = {
       id: command.id, at, stake: command.stake, factor: wheelFactor, netCents, balanceCents: next.balanceCents,
       ...(auto ? { auto: true as const } : {}),
-      ...(refundCents ? { refundCents } : {}),
       ...(repaidCents ? { loanRepaymentCents: repaidCents } : {}),
       ...(repaidCents || creditPair(club, memberId) ? { walletChangeCents: next.balanceCents - wallet.balanceCents } : {}),
     };

@@ -2031,64 +2031,6 @@
   font-weight: 800;
 }
 
-.game-wheel-refund {
-  flex-basis: 100%;
-  color: var(--casino-win);
-  font-weight: 800;
-}
-
-.game-wheel-history-refund {
-  display: block;
-  text-align: end;
-  color: var(--casino-win);
-}
-
-.game-wheel-progress {
-  display: grid;
-  gap: 8px;
-  padding: 13px 14px;
-  border: 2px solid #f2dfd0;
-  border-radius: 18px;
-  background: #fff9f2;
-  font-size: 0.82rem;
-}
-
-.game-wheel-progress-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: #5c3824;
-  font-weight: 850;
-}
-
-.game-wheel-progress-head span {
-  font-variant-numeric: tabular-nums;
-  color: #c26f16;
-}
-
-.game-wheel-segments {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.game-wheel-segments i {
-  height: 8px;
-  border-radius: 999px;
-  background: #f0dfd1;
-}
-
-.game-wheel-segments i[data-filled="true"] {
-  background: linear-gradient(90deg, #ff96b2, #ffc94d);
-}
-
-.game-wheel-progress small {
-  color: #15804f;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
 .games-page [data-result="-1"] { color: var(--casino-loss); }
 .games-page [data-result="1"] { color: var(--casino-win); }
 
