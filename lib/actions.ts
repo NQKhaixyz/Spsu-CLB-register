@@ -90,7 +90,7 @@ import { clearDutySignupDayOverrides, dutyStaffingOptions, ensureDutySignupSlots
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
-import { addDutySupportCategory, saveDutySupport } from "./duty-support";
+import { addDutySupportCategory, removeDutySupportCategory, saveDutySupport } from "./duty-support";
 import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { dutyCheckInGraceMinutes } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
@@ -535,6 +535,11 @@ function applyClubAction(
   check(admin, "Chỉ BĐH được thực hiện thao tác này.");
   if (action === "addDutySupportCategory") {
     note(`Thêm loại ca hỗ trợ ${addDutySupportCategory(club, data.label)}`);
+    return;
+  }
+  if (action === "removeDutySupportCategory") {
+    const label = removeDutySupportCategory(club, data.id);
+    if (label) note(`Xóa loại ca hỗ trợ ${label}`);
     return;
   }
   if (action === "reconcileMonthlyScores") {

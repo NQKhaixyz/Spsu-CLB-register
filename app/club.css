@@ -2409,6 +2409,17 @@ tbody tr:hover {
 .form-option-edit > input:not([type="checkbox"], [type="radio"]) { flex: 1; min-width: 0; }
 .form-question-hint { margin: 0; }
 .form-required { color: var(--accent, var(--green)); }
+.form-editor-section { display: grid; gap: .75rem; min-width: 0; }
+.form-section-editor, .form-section-heading {
+  display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .65rem;
+  background: color-mix(in srgb, var(--green) 5%, var(--surface-warm)); overflow-wrap: anywhere;
+}
+.form-section-editor { border-inline-start: 3px solid var(--green); }
+.form-section-editor > .field, .form-section-heading :is(h3, p) { margin: 0; }
+.form-section-editor > .btn, .form-section-actions > .btn { justify-self: start; max-width: 100%; white-space: normal; }
+.form-section-heading p { white-space: pre-wrap; }
+.form-section-heading [tabindex] { scroll-margin-top: 5rem; }
+.form-answer-page:not([hidden]) { display: grid; gap: .35rem; min-width: 0; }
 .form-section-title {
   font-size: 1.1rem;
   margin: 12px 0 4px;

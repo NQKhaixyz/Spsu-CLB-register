@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClub, type Member, type Shift } from "../lib/club";
-import { addDutySupportCategory, dutyDailyMessage, saveDutySupport } from "../lib/duty-support";
+import { addDutySupportCategory, dutyDailyMessage, dutySupportCategories, removeDutySupportCategory, saveDutySupport } from "../lib/duty-support";
 
 function fixture() {
   const club = createClub("duty-support-owner");
@@ -49,4 +49,17 @@ test("Only an assigned member within the recap window can save a kíp total, and
   assert.throws(() => save(second, "afternoon", { intake: 2 }), /vừa thay đổi/);
   assert.ok(save(second, "afternoon", {}, 1));
   assert.match(dutyDailyMessage(club, "2026-12-21"), /Không có ca hỗ trợ/);
+});
+
+test("Removing a support type clears it from entry and preserves its reported count through subsequent saves", () => {
+  const { club, person, save } = fixture();
+  save(person, "morning", { intake: 2, screening: 2 });
+  assert.equal(removeDutySupportCategory(club, "intake"), "Tiếp nhận");
+  assert.equal(removeDutySupportCategory(club, "intake"), undefined);
+  assert.equal(dutySupportCategories(club).some(category => category.id === "intake"), false);
+  assert.throws(() => save(person, "morning", { intake: 4, screening: 2 }, 1), /vừa thay đổi/);
+  save(person, "morning", { screening: 3 }, 1);
+  assert.match(dutyDailyMessage(club, "2026-12-21"), /Tiếp nhận \(2 ca\), Sàng lọc \(3 ca\)/);
+  assert.equal(addDutySupportCategory(club, "tiếp nhận"), "Tiếp nhận");
+  assert.equal(dutySupportCategories(club).find(category => category.label === "Tiếp nhận")?.id, "intake");
 });

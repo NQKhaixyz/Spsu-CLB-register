@@ -1,4 +1,4 @@
-import { formText, questionPoints, requireForm, type FormQuestion } from "./form-questions";
+import { formQuestionSections, formText, questionPoints, requireForm, type FormQuestion } from "./form-questions";
 
 export const formMethods = ["highest", "first", "last", "average"] as const;
 export type FormMethod = typeof formMethods[number];
@@ -95,4 +95,19 @@ export function shuffledIndices(length: number, seed: string, locked?: { from: n
   }
   move.forEach((position, index) => { slots[position] = random[index]; });
   return slots;
+}
+
+export function formQuestionPages(questions: readonly FormQuestion[], settings?: AdvancedFormSettings, attempt?: string) {
+  const sections = formQuestionSections(questions);
+  return sections.map(section => {
+    const { start, end } = section;
+    const length = end - start;
+    const lockFrom = Math.max(1, (settings?.lockFrom ?? 1) - start);
+    const lockTo = Math.min(length, (settings?.lockTo ?? 1) - start);
+    const locked = settings?.shuffle === "locked" && lockFrom <= lockTo ? { from: lockFrom, to: lockTo } : undefined;
+    const order = settings?.shuffle && attempt
+      ? shuffledIndices(length, sections.length === 1 ? attempt : `${attempt}/part/${start}`, locked)
+      : Array.from({ length }, (_, index) => index);
+    return { ...section, indices: order.map(index => start + index) };
+  });
 }

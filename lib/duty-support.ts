@@ -6,6 +6,7 @@ import { canChangeScoreThrough } from "./score-deadlines";
 export type DutySupportCategory = { id: string; label: string };
 export type DutySupportCounts = Record<string, number>;
 export type DutySupport = { version: number; counts: DutySupportCounts };
+type DutySupportCatalog = Pick<Club, "dutySupportCategories" | "archivedDutySupportCategoryIds">;
 
 const defaultCategories: readonly DutySupportCategory[] = [
   { id: "intake", label: "Tiếp nhận" },
@@ -19,8 +20,11 @@ const defaultCategories: readonly DutySupportCategory[] = [
 export const dutySupportLabelLimit = 80;
 export const dutySupportCountLimit = 9999;
 
-export function dutySupportCategories(club: Pick<Club, "dutySupportCategories">) {
-  return [...defaultCategories, ...(club.dutySupportCategories ?? [])];
+export function dutySupportCategories(club: DutySupportCatalog, includeArchived = false) {
+  const categories = [...defaultCategories, ...(club.dutySupportCategories ?? [])];
+  if (includeArchived || !club.archivedDutySupportCategoryIds?.length) return categories;
+  const archived = new Set(club.archivedDutySupportCategoryIds);
+  return categories.filter(category => !archived.has(category.id));
 }
 
 export function addDutySupportCategory(club: Club, raw: unknown) {
@@ -28,11 +32,26 @@ export function addDutySupportCategory(club: Club, raw: unknown) {
   if (!label || label.length > dutySupportLabelLimit || /[\u0000-\u001f\u007f]/u.test(label))
     throw new AuthError("Nhập tên loại ca hỗ trợ hợp lệ.");
   const categories = dutySupportCategories(club);
-  if (categories.some(category => category.label.localeCompare(label, "vi", { sensitivity: "accent" }) === 0))
+  const existing = dutySupportCategories(club, true).find(category =>
+    category.label.localeCompare(label, "vi", { sensitivity: "accent" }) === 0);
+  if (existing && !club.archivedDutySupportCategoryIds?.includes(existing.id))
     throw new AuthError("Loại ca hỗ trợ này đã có.", 409);
   if (categories.length >= 50) throw new AuthError("Danh sách đã có tối đa 50 loại ca hỗ trợ.");
+  if (existing) {
+    club.archivedDutySupportCategoryIds = club.archivedDutySupportCategoryIds!.filter(id => id !== existing.id);
+    return existing.label;
+  }
   (club.dutySupportCategories ??= []).push({ id: crypto.randomUUID(), label });
   return label;
+}
+
+export function removeDutySupportCategory(club: Club, id: unknown) {
+  const category = dutySupportCategories(club, true).find(item => item.id === id);
+  if (!category) throw new AuthError("Không tìm thấy loại ca hỗ trợ.", 404);
+  const archived = club.archivedDutySupportCategoryIds ??= [];
+  if (archived.includes(category.id)) return;
+  archived.push(category.id);
+  return category.label;
 }
 
 export function canEditDutySupport(schedule: Schedule, shift: Shift, member: Member | null | undefined, admin: boolean, now: Date) {
@@ -50,14 +69,21 @@ export function saveDutySupport(club: Club, member: Member | undefined, admin: b
 
   const { counts: raw } = data;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new AuthError("Số ca hỗ trợ không hợp lệ.");
+  const current = shift.support;
   const categories = new Set(dutySupportCategories(club).map(category => category.id));
-  const counts: DutySupportCounts = {};
+  const archived = new Set(club.archivedDutySupportCategoryIds);
+  const counts: DutySupportCounts = Object.fromEntries(Object.entries(current?.counts ?? {})
+    .filter(([id]) => archived.has(id)));
   for (const [id, count] of Object.entries(raw)) {
+    if (archived.has(id)) {
+      if (count !== (current?.counts[id] ?? 0))
+        throw new AuthError("Loại ca hỗ trợ vừa thay đổi. Mở lại kíp để nhập theo danh sách mới.", 409);
+      continue;
+    }
     if (!categories.has(id) || typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > dutySupportCountLimit)
       throw new AuthError("Số ca của mỗi loại phải là số nguyên hợp lệ.");
     if (count > 0) counts[id] = count;
   }
-  const current = shift.support;
   if (current && Object.keys(current.counts).length === Object.keys(counts).length &&
       Object.entries(counts).every(([id, count]) => current.counts[id] === count)) return;
   if (data.expectedVersion !== (current?.version ?? 0))
@@ -66,7 +92,7 @@ export function saveDutySupport(club: Club, member: Member | undefined, admin: b
   return shift;
 }
 
-export function dutyDailyMessage(club: Pick<Club, "members" | "schedules" | "dutySupportCategories">, date: string) {
+export function dutyDailyMessage(club: Pick<Club, "members" | "schedules"> & DutySupportCatalog, date: string) {
   const shifts = club.schedules.flatMap(schedule => schedule.shifts.filter(shift =>
     shift.date === date && !shift.cancelled && isShiftPublished(schedule, shift)))
     .sort((a, b) => dutyShiftStart(a) - dutyShiftStart(b));
@@ -74,7 +100,7 @@ export function dutyDailyMessage(club: Pick<Club, "members" | "schedules" | "dut
   const members = new Map(club.members.map(member => [member.id, member.name]));
   const ids = new Set(shifts.flatMap(shift => shift.assignments.map(assignment => assignment.memberId)));
   const names = [...ids].map(id => members.get(id)?.trim().split(/\s+/u).slice(-2).join(" ")).filter(Boolean);
-  const totals = dutySupportCategories(club).flatMap(category => {
+  const totals = dutySupportCategories(club, true).flatMap(category => {
     const count = shifts.reduce((total, shift) => total + (shift.support?.counts[category.id] ?? 0), 0);
     return count ? [`${category.label} (${count} ca)`] : [];
   });

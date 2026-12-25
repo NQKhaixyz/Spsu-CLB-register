@@ -13,6 +13,8 @@ export const GAME_CHAT_GAMES = [
   "baccarat",
   "blackjack",
   "mystery-box",
+  "meo-no",
+  "dau-thu",
   "meo-xi-khoi",
   "xo",
   "co-vua",

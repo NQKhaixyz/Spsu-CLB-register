@@ -213,8 +213,10 @@ function GameTiles({ items, rooms, onOpen }: {
             {item.cover ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={item.cover} alt="" loading="lazy" />
-            ) : item.id === "meo-xi-khoi" ? (
-              <div className="party-smoke-cover" aria-hidden="true" />
+            ) : item.id === "dau-thu" ? (
+              <div className="animal-duel-cover" aria-hidden="true"><span>🐱</span></div>
+            ) : item.id === "meo-no" ? (
+              <div className="meo-no-cover" aria-hidden="true"><span>🐱</span><span>🍿</span></div>
             ) : isPartyGame(item.id) ? (
               <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: partyGameInfo[item.id].cover }} />
             ) : item.id === "wheel" ? (

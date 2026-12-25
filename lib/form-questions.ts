@@ -22,6 +22,7 @@ export type FormQuestion = {
   options: string[];
   required?: boolean;
   section?: string;
+  sectionDescription?: string;
   longAnswer?: boolean;
   scale?: number;
   score?: "auto" | "manual";
@@ -56,6 +57,18 @@ export const questionScore = (q: FormQuestion) => q.score ?? (q.type === undefin
 export const questionPoints = (q: FormQuestion) => questionScore(q) ? q.points ?? 1 : 0;
 export const autoQuestionCount = (questions: readonly FormQuestion[]) => questions.filter(q => questionScore(q) === "auto").length;
 export const hasOptions = (type: FormQuestionType) => type === "choice" || type === "multiple" || type === "ranking" || type === "likert";
+
+export function formQuestionSections(questions: readonly FormQuestion[]) {
+  const sections: { start: number; end: number; title?: string; description?: string }[] = [];
+  for (const [index, question] of questions.entries()) {
+    if (index !== 0 && question.section === undefined) continue;
+    const previous = sections.at(-1);
+    if (previous) previous.end = index;
+    sections.push({ start: index, end: questions.length, title: question.section, description: question.sectionDescription });
+  }
+  return sections;
+}
+
 const optionNumber = (value: unknown, count: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < count;
 const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
@@ -78,7 +91,11 @@ export function parseFormQuestions(input: unknown, mode: FormMode, images: Reado
     const emphasis = parseWorkEmphasis(raw.prompt, raw.promptEmphasis);
     if (emphasis) question.promptEmphasis = emphasis;
     const section = formText(raw.section, formLimits.section, label + " có tiêu đề phần quá dài.", false);
-    if (section) question.section = section;
+    if (section) {
+      question.section = section;
+      const description = formText(raw.sectionDescription, formLimits.description, label + " có mô tả phần quá dài.", false);
+      if (description) question.sectionDescription = description;
+    }
     if (hasOptions(type)) {
       requireForm(Array.isArray(raw.options) && raw.options.length >= 2 && raw.options.length <= formLimits.options,
         label + " cần ít nhất 2 phương án.");

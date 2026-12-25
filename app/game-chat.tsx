@@ -46,6 +46,8 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   baccarat: { label: "Baccarat", tone: "sky" },
   blackjack: { label: "Xì Dách", tone: "amber" },
   "mystery-box": { label: MYSTERY_BOX_GAME_TITLE, tone: "lavender" },
+  "meo-no": { label: "Mèo Nổ", tone: "peach" },
+  "dau-thu": { label: "Đấu thú", tone: "amber" },
   "meo-xi-khoi": { label: "Mèo Xì Khói", tone: "peach" },
   xo: { label: "Cờ XO", tone: "wood" },
   "co-vua": { label: "Cờ vua", tone: "wood" },

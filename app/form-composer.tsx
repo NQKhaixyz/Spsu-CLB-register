@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Copy, Eye, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Copy, Eye, ListPlus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { addDays, meetingSlipPolicyApplies, uid, type Member, type Week } from "../lib/club";
 import { type ClubFormView, type FormAudience } from "../lib/club-forms";
@@ -8,7 +8,7 @@ import type { SavedFormTemplate } from "../lib/form-templates";
 import type { CommitteeKind } from "../lib/committees";
 import { canReceiveWork, defaultsToMeetingAttendance, isMeetingAudience, meetingWorkRecipients } from "../lib/work-audience";
 import {
-  autoQuestionCount, formLimits, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
+  autoQuestionCount, formLimits, formQuestionSections, formQuestionTypes, hasOptions, parseFormQuestions, questionScore, questionType,
   formTypeLabel, type FormKind, type FormMode, type FormQuestion, type FormQuestionType,
 } from "../lib/form-questions";
 import { canChangeScoreThrough } from "../lib/score-deadlines";
@@ -34,6 +34,9 @@ const newQuestion = (type: FormQuestionType, mode: FormMode): Draft => ({
   score: mode === "quiz" ? type === "choice" || type === "multiple" ? "auto" : type === "text" || type === "upload" ? "manual" : undefined : undefined,
   ...(type === "likert" ? { statements: [""] } : {}),
   points: 1,
+});
+const withSection = (question: Draft, heading?: Draft): Draft => ({
+  ...question, section: heading?.section, sectionDescription: heading?.sectionDescription,
 });
 const vnTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
 const localTime = (value?: number) => value === undefined ? "" : vnTime.format(value).replace(" ", "T");
@@ -94,13 +97,26 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   function move(index: number, direction: number) {
     setQuestions(items => {
       const moved = [...items];
-      [moved[index], moved[index + direction]] = [moved[index + direction], moved[index]];
+      const other = index + direction;
+      moved[index] = withSection(items[other], items[index]);
+      moved[other] = withSection(items[index], items[other]);
       return moved;
     });
   }
+  function removeQuestion(index: number) {
+    setQuestions(items => {
+      const next = items.filter((_, position) => position !== index);
+      if (items[index].section !== undefined && next[index] && next[index].section === undefined)
+        next[index] = withSection(next[index], items[index]);
+      return next;
+    });
+  }
+  const sections = formQuestionSections(questions);
+  const showSections = sections.length > 1 || questions[0]?.section !== undefined;
   const count = mode === "quiz" ? autoQuestionCount(questions) : 0;
-  const questionPayload = () => questions.map(({ newImage: _file, ...q }) => ({
+  const questionPayload = () => questions.map(({ newImage: _file, ...q }, index) => ({
     ...q, imageId: q.image?.id, acceptedAnswers: q.answerLines?.split("\n").map(value => value.trim()).filter(Boolean),
+    section: q.section === undefined ? undefined : q.section.trim() || `Phần ${sections.findIndex(section => section.start === index) + 1}`,
   }));
   const validated = () => parseFormQuestions(questionPayload(), mode,
     new Map(questions.flatMap(q => q.image ? [[q.image.id, q.image] as const] : [])));
@@ -196,11 +212,43 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
           <Field label="Tiêu đề"><input value={title} onChange={event => setTitle(event.target.value)} maxLength={formLimits.title} required /></Field>
           <WorkTextField label="Mô tả" value={description} onChange={setDescription} limit={formLimits.description} busy={busy} />
           {locked && <p className="hint">Đã có người làm bài. Bạn có thể sửa câu chữ và hạn nộp. Đáp án đúng, mức điểm và số câu đã khóa.</p>}
-          {questions.map((q, index) => <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length} busy={busy}
-            locked={locked} onChange={values => change(q.id, values)}
-            onMove={direction => move(index, direction)}
-            onCopy={() => setQuestions(items => [...items.slice(0, index + 1), { ...q, id: uid() }, ...items.slice(index + 1)])}
-            onRemove={() => setQuestions(items => items.filter(item => item.id !== q.id))} />)}
+          {sections.map(({ start, end, title: sectionTitle, description: sectionDescription }, part) => {
+            const first = questions[start];
+            const label = `Phần ${part + 1}`;
+            return <section className="form-editor-section" key={first.id} aria-label={sectionTitle || label}>
+              {showSections && (locked ? <header className="form-section-heading">
+                <h3>{sectionTitle || label}</h3>{sectionDescription && <p>{sectionDescription}</p>}
+              </header> : <div className="form-section-editor">
+                <Field label="Tên phần">
+                  <input value={sectionTitle ?? ""} placeholder={label} maxLength={formLimits.section} disabled={busy}
+                    onChange={event => change(first.id, { section: event.target.value })} />
+                </Field>
+                <Field label="Mô tả phần">
+                  <textarea rows={2} value={sectionDescription ?? ""} maxLength={formLimits.description} disabled={busy}
+                    onChange={event => change(first.id, { section: sectionTitle ?? label, sectionDescription: event.target.value })} />
+                </Field>
+                {sectionTitle !== undefined && <Button variant="secondary" disabled={busy}
+                  onClick={() => change(first.id, { section: undefined, sectionDescription: undefined })}>
+                  {part ? "Gộp vào phần trước" : "Bỏ tiêu đề phần"}
+                </Button>}
+              </div>)}
+              {questions.slice(start, end).map((q, position) => {
+                const index = start + position;
+                return <QuestionEditor key={q.id} q={q} index={index} mode={mode} total={questions.length} busy={busy}
+                  locked={locked} onChange={values => change(q.id, values)} onMove={direction => move(index, direction)}
+                  onCopy={() => setQuestions(items => [...items.slice(0, index + 1), withSection({ ...q, id: uid() }), ...items.slice(index + 1)])}
+                  onRemove={() => removeQuestion(index)}
+                  onSplit={q.section === undefined && (index > 0 || !showSections)
+                    ? () => change(q.id, { section: `Phần ${index ? part + 2 : 1}` }) : undefined} />;
+              })}
+              {!locked && end < questions.length && questions.length < formLimits.questions &&
+                <div className="form-section-actions">
+                  <Button variant="secondary" disabled={busy} onClick={() => setQuestions(items => [
+                    ...items.slice(0, end), newQuestion(kind, mode), ...items.slice(end),
+                  ])}><Plus size={16} aria-hidden="true" /> Thêm câu vào phần</Button>
+                </div>}
+            </section>;
+          })}
           {!locked && questions.length < formLimits.questions && <div className="form-add-question">
             <Field label="Loại câu muốn thêm"><select value={kind} onChange={event => setKind(event.target.value as FormQuestionType)}>
               {formQuestionTypes.map(type => <option key={type} value={type}>{typeLabels[type]}</option>)}
@@ -208,6 +256,9 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
             <Button variant="secondary" onClick={() => setQuestions(items => [...items, newQuestion(kind, mode)])}>
               <Plus size={16} aria-hidden="true" /> Thêm câu hỏi
             </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setQuestions(items => [
+              ...items, { ...newQuestion(kind, mode), section: `Phần ${sections.length + 1}` },
+            ])}><ListPlus size={16} aria-hidden="true" /> Thêm phần</Button>
           </div>}
         </div>
         <div className="work-editor-fields work-editor-settings">
@@ -254,7 +305,7 @@ export function FormComposer({ members, weeks, selectedWeek, busy, existing, tem
   </section>;
 }
 
-function QuestionEditor({ q, index, mode, total, busy, locked, onChange, onRemove, onCopy, onMove }: {
+function QuestionEditor({ q, index, mode, total, busy, locked, onChange, onRemove, onCopy, onMove, onSplit }: {
   q: Draft;
   index: number;
   mode: FormMode;
@@ -265,6 +316,7 @@ function QuestionEditor({ q, index, mode, total, busy, locked, onChange, onRemov
   onRemove: () => void;
   onCopy: () => void;
   onMove: (direction: number) => void;
+  onSplit?: () => void;
 }) {
   const type = questionType(q);
   const auto = mode === "quiz" && q.score === "auto";
@@ -371,11 +423,8 @@ function QuestionEditor({ q, index, mode, total, busy, locked, onChange, onRemov
             onChange={event => onChange({ [key]: event.target.value })} /></Field>)}
       </details>}
     </>}
-    <details className="form-answer-key" open={q.section ? true : undefined}>
-      <summary>Tiêu đề phần</summary>
-      <Field label="Bắt đầu phần mới tại câu này">
-        <input value={q.section ?? ""} maxLength={formLimits.section} onChange={event => onChange({ section: event.target.value })} />
-      </Field>
-    </details>
+    {onSplit && <div className="form-section-actions">
+      <Button variant="secondary" disabled={busy} onClick={onSplit}><ListPlus size={16} aria-hidden="true" /> Bắt đầu phần ở câu này</Button>
+    </div>}
   </fieldset>;
 }

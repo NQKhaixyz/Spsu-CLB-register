@@ -205,6 +205,7 @@ export type Club = {
   dutyTimes?: Record<string, DutyWeekTimes>;
   dutyCheckInGraceMinutes?: number;
   dutySupportCategories?: DutySupportCategory[];
+  archivedDutySupportCategoryIds?: string[];
   dutyCancellations?: { dates: string[]; weeks: string[] };
   dutyTimeInheritanceSince?: string;
   historicalDutyMorningCorrection?: HistoricalDutyMorningCorrection;

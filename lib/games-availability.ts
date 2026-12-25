@@ -2,7 +2,7 @@ export const gameplayEnabled = true;
 export const WHEEL_GAME_TITLE = "Vòng quay may mắn";
 export const MYSTERY_BOX_GAME_TITLE = "Cò quay Nga";
 
-const retiredGames = ["meo-san-ca", "coinflip", "plinko", "off", "blackjack", "baccarat"] as const;
+const retiredGames = ["meo-san-ca", "meo-xi-khoi", "coinflip", "plinko", "off", "blackjack", "baccarat"] as const;
 type RetiredGame = (typeof retiredGames)[number];
 const retiredGameIds: ReadonlySet<string> = new Set(retiredGames);
 

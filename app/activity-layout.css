@@ -43,7 +43,16 @@
 .duty-support-settings form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
 .duty-support-settings form .field { flex: 1 1 14rem; margin: 0; }
 .duty-support-categories { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 1rem 0 0; list-style: none; }
-.duty-support-categories li { padding: 0.35rem 0.65rem; border: 1px solid var(--line); border-radius: 0.6rem; overflow-wrap: anywhere; }
+.duty-support-categories li { display: flex; align-items: center; gap: .45rem; max-width: 100%; padding: .16rem .22rem .16rem .65rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; }
+.duty-support-categories .btn { flex: none; min-width: 2rem; min-height: 2rem; padding: .35rem; }
+.duty-daily-messages { display: grid; gap: .75rem; }
+.duty-daily-messages > .field, .duty-daily-messages > p { margin: 0; }
+.duty-daily-days { min-width: 0; border: 0; margin: 0; padding: 0; }
+.duty-daily-days legend { margin-block-end: .5rem; font-weight: 700; }
+.duty-daily-day-picker { display: flex; flex-wrap: wrap; gap: .45rem; }
+.duty-daily-day-picker label { display: flex; align-items: center; gap: .45rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .55rem; cursor: pointer; }
+.duty-daily-day-picker label:has(input:checked) { background: color-mix(in srgb, var(--green) 12%, var(--surface-warm)); }
+.duty-daily-days > .btn { margin-top: .5rem; }
 
 .duty-schedule-header .duty-week-select {
   width: auto;

@@ -16,8 +16,8 @@ async function handle(request: Request, update: boolean) {
   try {
     const query = new URL(request.url).searchParams;
     const game = query.get("game");
-    if (!isPartyGame(game)) return json({ error: "Không tìm thấy trò chơi." }, 404);
     if (isRetiredGame(game)) return retiredGameResponse();
+    if (!isPartyGame(game)) return json({ error: "Không tìm thấy trò chơi." }, 404);
     const user = await getNativeUserWithClub(request);
     if (!user) return json({ error: "Vui lòng đăng nhập để chơi." }, 401);
     if (!update) return json(partyView(user.club, game, user.member.id, user.revision, Date.now(), query.get("room") ?? undefined));

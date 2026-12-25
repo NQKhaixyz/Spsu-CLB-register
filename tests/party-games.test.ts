@@ -45,22 +45,76 @@ test("Party lobby enforces host permissions, exclusive membership, handoff and e
   assert.throws(() => parsePartyCommand({ action: "draw", roomId, step: 0 }), /không hợp lệ/);
 });
 
-test("Mèo Xì Khói shares box risk and awards a win after collecting two sets", () => {
-  const { room, start, move } = fixture("meo-xi-khoi", 2);
+test("Đấu thú keeps selections private and resolves every toy shot on the same round", () => {
+  const { room, start, move, view, ids } = fixture("dau-thu", 3);
   start();
   const round = room.round;
-  assert.ok(round?.kind === "meo-xi-khoi");
-  const [first, second] = round.scores;
-  assert.throws(() => move(second.memberId, "openBox", "star"), /Chưa đến lượt bạn/);
-  for (const symbol of ["star", "moon", "bell", "star", "moon", "bell"]) {
-    move(first.memberId, "openBox", symbol);
-    if (!room.result) {
-      move(second.memberId, "openBox", symbol);
-      assert.equal(round.last?.outcome, "smoke");
-    }
-  }
-  assert.equal(first.sets, 2);
-  assert.deepEqual(room.result?.winners, [first.memberId]);
+  assert.ok(round?.kind === "dau-thu");
+  const [a, b, c] = ids;
+  const fighter = (id: string) => round.fighters.find(row => row.memberId === id)!;
+  const play = (attacks: string[]) => attacks.forEach((attack, index) => move(ids[index], "duel", attack));
+  assert.throws(() => move(a, "duel", `shoot:${b}`), /chưa dùng được/);
+  move(a, "duel", "charge");
+  const visible = view(b).room?.round;
+  assert.ok(visible?.kind === "dau-thu");
+  assert.deepEqual(visible.ready, [a]);
+  assert.equal(visible.ownMove, undefined);
+  assert.equal(Object.hasOwn(visible, "choices"), false);
+  assert.throws(() => move(a, "duel", "guard"), /đã chọn thẻ/);
+  move(b, "duel", "charge");
+  move(c, "duel", "charge");
+  assert.equal(round.number, 2);
+
+  play(["charge", `shoot:${a}`, "charge"]);
+  play(["charge", "charge", `shoot:${b}`]);
+  play(["burst", "guard", `shoot:${a}`]);
+  assert.deepEqual([a, b, c].map(id => fighter(id).lives), [1, 1, 1]);
+  assert.equal(round.previous?.moves.find(row => row.memberId === b)?.blocked, 1);
+  assert.equal(fighter(a).ammo, 0);
+  play(["charge", "charge", "charge"]);
+  play([`shoot:${b}`, `shoot:${a}`, "guard"]);
+  assert.deepEqual(room.result?.winners, [c]);
+});
+
+test("Đấu thú practice reveals the bot's card and the round timer can fill in missing choices", () => {
+  const { club, roomId, ids, act } = fixture("dau-thu", 1);
+  act(ids[0], { action: "leave", roomId });
+  const id = act(ids[0], { action: "create", practice: true })!;
+  const room = club.games!.partyRooms![0];
+  act(ids[0], { action: "duel", roomId: id, step: room.step, value: "charge" });
+  const round = room.round;
+  assert.ok(round?.kind === "dau-thu");
+  assert.equal(round.previous?.moves.find(row => row.memberId === partyBotId)?.move.action, "charge");
+  assert.equal(settlePartyRooms(club, room.deadline!, () => 0), true);
+  assert.equal(round.previous?.moves.find(row => row.memberId === ids[0])?.move.action, "wait");
+});
+
+test("Mèo Nổ hides the deck and a burst clears the drawer and the indicated neighbor's open baskets", () => {
+  const { room, start, move, view } = fixture("meo-no", 3);
+  start();
+  const round = room.round;
+  assert.ok(round?.kind === "meo-no");
+  const [first, second, third] = round.scores;
+  round.deck = ["corn", "left", "butter"];
+  second.basket = 1;
+  third.basket = 5;
+  const publicRound = view(first.memberId).room?.round;
+  assert.ok(publicRound?.kind === "meo-no");
+  assert.equal(Object.hasOwn(publicRound, "deck"), false);
+  assert.equal(publicRound.bursts, 1);
+  assert.throws(() => move(second.memberId, "draw"), /Chưa đến lượt bạn/);
+  assert.throws(() => move(first.memberId, "bank"), /Giỏ đang trống/);
+
+  move(first.memberId, "draw");
+  assert.equal(first.basket, 3);
+  move(second.memberId, "draw");
+  assert.equal(round.last?.card, "left");
+  assert.deepEqual([first.basket, second.basket, third.basket], [0, 0, 5]);
+  move(third.memberId, "bank");
+  assert.equal(third.basket, 0);
+  assert.equal(third.saved, 5);
+  move(first.memberId, "draw");
+  assert.deepEqual(room.result?.winners, [third.memberId]);
 });
 
 test("Mèo săn cá practice rooms stay private and run the bot turn without another account", () => {

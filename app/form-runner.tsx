@@ -268,7 +268,7 @@ export default function FormRunner({ id, publicPage = false, onSubmitted }: { id
       {remaining !== undefined && <p className="notice form-countdown" aria-label="Thời gian còn lại">
         Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
       </p>}
-      <FormAnswerFields key={`${session.id}/${revision}`} formId={id} attempt={session.id} questions={view.questions} settings={settings}
+      <FormAnswerFields key={session.id} inputVersion={revision} formId={id} attempt={session.id} questions={view.questions} settings={settings}
         initial={session.answers} busy={busy || remaining === 0 || view.closed} onAnswer={input => send("submit", input)} onDraft={input => send("save", input)}
         onChange={changed} />
     </>}

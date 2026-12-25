@@ -6,6 +6,7 @@ import {
   Building2,
   ChessKnight,
   CookingPot,
+  Crosshair,
   Dices,
   Disc3,
   Gift,
@@ -14,8 +15,8 @@ import {
   Leaf,
   Link2,
   Moon,
-  PackageOpen,
   PawPrint,
+  Popcorn,
   Search,
   Shield,
   Spade,
@@ -52,7 +53,7 @@ export type GameNavTab =
 type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIcon };
 
 const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish,
-  "bep-meo": CookingPot, "meo-xi-khoi": PackageOpen };
+  "bep-meo": CookingPot, "dau-thu": Crosshair, "meo-no": Popcorn };
 const playItems: readonly NavItem[] = [
   ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
   { id: "tien-len", label: "Tiến lên", icon: Spade },

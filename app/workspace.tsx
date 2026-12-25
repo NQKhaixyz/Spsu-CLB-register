@@ -48,7 +48,7 @@ import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel } from "../lib/
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings, { DutyCancellationSettings, DutyCheckInSettings, DutySlotTimeSettings, DutyStaffingSettings } from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
-import { DutyDailyMessageDialog, DutySupportDialog, DutySupportSettings } from "./duty-support";
+import { DutyDailyMessages, DutySupportDialog, DutySupportSettings } from "./duty-support";
 import { canEditDutySupport } from "../lib/duty-support";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
@@ -302,9 +302,8 @@ export default function Workspace() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
   const [dutySignup, setDutySignup] = useState<{ initialChoice?: DutySignupFocus }>();
-  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel" | "signup" | "support">();
+  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel" | "signup" | "support" | "daily">();
   const [dutySupportShiftId, setDutySupportShiftId] = useState<string>();
-  const [dailyDutyMessage, setDailyDutyMessage] = useState(false);
   const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -399,18 +398,18 @@ export default function Workspace() {
     const id = query.get("tin");
     const requestedGame = query.get("game");
     const retiredLink = isRetiredGame(requestedGame);
-    const oldCardLink = requestedGame === "bai-tay";
-    const game = retiredLink ? "games" : oldCardLink ? "tien-len" : gameTabs.find(item => item === requestedGame);
+    const replacement = requestedGame === "meo-xi-khoi" ? "meo-no" : requestedGame === "bai-tay" ? "tien-len" : undefined;
+    const game = replacement ?? (retiredLink ? "games" : gameTabs.find(item => item === requestedGame));
     if (isBulletinId(id)) {
       setLinkedBulletin(id);
       setTab("bulletin");
     } else if (game && (gameplayEnabled || game === "creditLoans")) {
       setTab(game);
-      if (gameplayEnabled && !retiredLink && !oldCardLink) setFocusGameRoom(query.get("room") ?? undefined);
+      if (gameplayEnabled && !retiredLink && !replacement) setFocusGameRoom(query.get("room") ?? undefined);
     }
-    if (requestedGame && (!gameplayEnabled || retiredLink || oldCardLink)) {
+    if (requestedGame && (!gameplayEnabled || retiredLink || replacement)) {
       const url = new URL(window.location.href);
-      if (gameplayEnabled) url.searchParams.set("game", oldCardLink ? "tien-len" : "games");
+      if (gameplayEnabled) url.searchParams.set("game", game ?? "games");
       else url.searchParams.delete("game");
       for (const key of ["room", "phong"]) url.searchParams.delete(key);
       window.history.replaceState(window.history.state, "", url);
@@ -1974,12 +1973,13 @@ export default function Workspace() {
     const distribution = isAdmin && <DutyDistribution key={dutyWeek} club={club} members={dutyMembers} week={dutyWeek} />;
     const settingsTabs = [
       { id: "time", label: "Giờ trực", available: true },
+      { id: "daily", label: "Tổng kết ngày", available: true },
+      { id: "support", label: "Ca hỗ trợ", available: true },
       { id: "slotTimes", label: "Giờ từng kíp", available: registrationWeek || visibleShifts.length > 0 },
       { id: "staffing", label: "Số người theo kíp", available: registrationWeek },
       { id: "signup", label: "Đăng ký", available: registrationWeek },
       { id: "location", label: "Địa điểm", available: true },
       { id: "checkIn", label: "Minh chứng", available: true },
-      { id: "support", label: "Ca hỗ trợ", available: true },
       { id: "cancel", label: "Hủy lịch", available: true },
     ] as const;
     return (
@@ -1988,20 +1988,18 @@ export default function Workspace() {
           <div className="activity-panel-title">
             <div className="duty-heading-title">
               <h1 id="duty-schedule-title">Lịch trực</h1>
-              {isAdmin && <button type="button" className="btn secondary duty-setting-icon" aria-label="Cài đặt lịch trực"
+              <button type="button" className="btn secondary duty-setting-icon" aria-label="Cài đặt lịch trực"
                 title="Cài đặt lịch trực" aria-haspopup="dialog" onClick={() => {
                   setDutyTimeFocus(undefined);
-                  setDutySettings("time");
+                  setDutySettings(isAdmin ? "time" : "daily");
                 }}>
                 <Settings2 size={18} aria-hidden="true" />
-              </button>}
+              </button>
             </div>
             <div className="heading-actions">
               <select className="week-select duty-week-select" aria-label="Chọn tuần trực" value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
                 {weeks.map(start => <option key={start} value={start}>{weekLabel(start)} · {numberedWeek(start, "Tuần")}</option>)}
               </select>
-              {publishedCount > 0 && <Button variant="secondary" aria-haspopup="dialog"
-                onClick={() => setDailyDutyMessage(true)}>Tổng kết ngày</Button>}
               {isAdmin && draftEntries.length > 0 && <Button disabled={busy || !canPublish} aria-haspopup="dialog"
                 onClick={() => setModal({
                   title: "Công bố tuần trực",
@@ -2101,7 +2099,6 @@ export default function Workspace() {
               </div>}
           </div>}
         </section>
-        {dailyDutyMessage && <DutyDailyMessageDialog key={dutyWeek} club={club} week={dutyWeek} onClose={() => setDailyDutyMessage(false)} />}
         {dutySupportEntry && <DutySupportDialog key={dutySupportEntry.shift.id} club={club} shift={dutySupportEntry.shift} busy={busy}
           onClose={() => setDutySupportShiftId(undefined)}
           onSave={(counts, expectedVersion, onError) => act("saveDutySupport", {
@@ -2118,14 +2115,15 @@ export default function Workspace() {
             if (!success) void load();
             return success;
           }} />}
-        {isAdmin && dutySettings && <Dialog title="Cài đặt lịch trực"
-          description={`Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
+        {dutySettings && (isAdmin || dutySettings === "daily") && <Dialog title="Cài đặt lịch trực"
+          description={dutySettings === "daily" ? undefined : `Tuần ${weekLabel(dutyWeek)}`} className="duty-settings-dialog" wide focusDialog busy={busy}
           onClose={() => setDutySettings(undefined)}>
           <div className="duty-time-modes" role="group" aria-label="Cài đặt kíp trực">
-            {settingsTabs.filter(option => option.available).map(({ id, label }) => <Button key={id}
+            {settingsTabs.filter(option => option.available && (isAdmin || option.id === "daily")).map(({ id, label }) => <Button key={id}
               variant={dutySettings === id ? "primary" : "secondary"} aria-pressed={dutySettings === id}
               disabled={busy} onClick={() => setDutySettings(id)}>{label}</Button>)}
           </div>
+          {dutySettings === "daily" && <DutyDailyMessages key={dutyWeek} club={club} week={dutyWeek} />}
           {dutySettings === "location" && <DutyLocationSettings key={dutyWeek} week={dutyWeek} value={club.dutyLocations?.[dutyWeek]}
             inherited={inheritedLocation} busy={busy}
             onSaveWeek={(location, expectedLocation, onError) => act("setDutyWeekLocation",
@@ -2141,7 +2139,8 @@ export default function Workspace() {
             onSave={(minutes, expectedMinutes, onError) => act("setDutyCheckInGrace",
               { minutes, expectedMinutes }, "Đã lưu mốc đi muộn", false, onError)} />}
           {dutySettings === "support" && <DutySupportSettings club={club} busy={busy}
-            onAdd={(label, onError) => act("addDutySupportCategory", { label }, "Đã thêm loại ca hỗ trợ", false, onError)} />}
+            onAdd={(label, onError) => act("addDutySupportCategory", { label }, "Đã thêm loại ca hỗ trợ", false, onError)}
+            onRemove={(id, onError) => act("removeDutySupportCategory", { id }, "Đã xóa loại ca hỗ trợ", false, onError)} />}
           {dutySettings === "signup" && <DutySignupSettings key={dutyWeek} club={club} week={dutyWeek} now={now}
             published={publishedCount > 0} busy={busy}
             onSave={(date, mode, onError) => act("setDutySignupOverride", { week: dutyWeek, date, mode },

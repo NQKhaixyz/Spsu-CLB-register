@@ -1,6 +1,7 @@
 import { isRetiredGame } from "./games-availability";
 import { kitchenCards, kitchenCoolAmount, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps } from "./cat-kitchen";
-import { smokeMaxLaps, smokeSetsToWin } from "./cat-smoke";
+import { animalDuelBurstDamage, animalDuelCapacity, animalDuelLives, animalDuelMaxRounds, animalDuelRoundMs } from "./animal-duel";
+import { meoNoGoal, meoNoLaps, meoNoTurnMs } from "./meo-no";
 
 export const partyGameInfo = {
   "ma-soi": {
@@ -44,15 +45,25 @@ export const partyGameInfo = {
       `Bày món để ghi điểm và hạ 1 nhiệt. Bếp tự bày sau thẻ thứ ${kitchenDrawLimit} hoặc khi hết giờ. Qua ${kitchenLaps} vòng, ai bày nhiều phần nhất sẽ thắng.`,
     ],
   },
-  "meo-xi-khoi": {
-    title: "Mèo Xì Khói", min: 2, max: 5, accent: "peach", cover: "50% 50%", symbol: "🐈",
-    genre: "Mở hộp", detail: "Ghép bộ bí mật",
-    description: "Chọn hộp Sao, Trăng hoặc Chuông. Gom đủ bộ trước khi hộp xì khói.",
+  "meo-no": {
+    title: "Mèo Nổ", min: 2, max: 5, accent: "honey", cover: "50% 50%", symbol: "🍿",
+    genre: "Rút thẻ", detail: "Chốt giỏ trước khi nổ lan",
+    description: "Rút bài lấy bắp hoặc chốt giỏ để giữ điểm. Rút trúng thẻ Nổ là giỏ của hai người cùng mất bắp!",
     rules: [
-      `Mỗi lượt mở một hộp. Ghép một mảnh Sao, một mảnh Trăng và một mảnh Chuông thành một bộ. Ai ghép ${smokeSetsToWin} bộ trước sẽ thắng.`,
-      "Hộp mở thành công sẽ tích thêm khói. Mỗi vạch khói tăng 25% nguy cơ hộp xì khói. Hộp ba vạch cho hai mảnh nếu mở thành công.",
-      "Khi hộp xì khói, bạn mất một mảnh cùng loại nếu đang có. Mỗi người có một quạt giấy để xả khói trước khi mở hộp.",
-      `Sau ${smokeMaxLaps} vòng, ai có nhiều bộ nhất thắng. Nếu bằng bộ, so số mảnh còn lại.`,
+      `Mỗi lượt có ${meoNoTurnMs / 1000} giây để rút một thẻ hoặc chốt giỏ. Bắp vàng thêm 2 bắp, bắp bơ thêm 3, mưa bắp thêm 1 vào giỏ của mỗi người.`,
+      "Nổ lan trái hoặc phải làm mất bắp trong giỏ mở của bạn và người ngồi ngay phía đó. Bắp đã chốt được tính vào điểm.",
+      `Ai chốt được ${meoNoGoal} bắp trước thì thắng. Hết bài hoặc hết ${meoNoLaps} vòng, so số bắp đã chốt.`,
+    ],
+  },
+  "dau-thu": {
+    title: "Đấu thú", min: 2, max: 5, accent: "peach", cover: "50% 50%", symbol: "🐱",
+    genre: "Đấu thẻ", detail: "Nạp hạt và chọn đòn",
+    description: "Chọn thẻ nạp hạt, chắn hoặc bắn hạt. Cả bàn cùng lật thẻ vào cuối vòng.",
+    rules: [
+      `Mỗi con thú có ${animalDuelLives} tim. Bạn có ${animalDuelRoundMs / 1000} giây để chọn một thẻ. Lựa chọn được giữ kín đến khi mọi người đã chọn hoặc hết giờ.`,
+      "Nạp thêm một hạt, dùng một hạt để bắn vào một đối thủ, hoặc chắn để đỡ một điểm mất tim trong vòng này.",
+      `Khi đủ ${animalDuelCapacity} hạt, dùng Bắn dồn để tiêu hết hạt và làm mỗi đối thủ mất tối đa ${animalDuelBurstDamage} tim. Các thẻ có hiệu lực đồng thời.`,
+      `Con thú trụ cuối thắng. Nếu hết ${animalDuelMaxRounds} vòng, so số tim còn lại rồi đến số hạt.`,
     ],
   },
   "meo-san-ca": {
@@ -71,7 +82,7 @@ export type PartyGame = keyof typeof partyGameInfo;
 export const NOI_TU_MAX_STAKE = Math.floor(Number.MAX_SAFE_INTEGER / (100 * partyGameInfo["noi-tu"].max));
 export const partyBotId = "bot:party-practice";
 export const supportsPartyBot = (game: PartyGame) =>
-  game === "noi-tu" || game === "bep-meo" || game === "meo-xi-khoi" || game === "meo-san-ca";
+  game === "noi-tu" || game === "bep-meo" || game === "meo-no" || game === "dau-thu" || game === "meo-san-ca";
 export const partyGameIds = (Object.keys(partyGameInfo) as PartyGame[]).filter(game => !isRetiredGame(game));
 export const isPartyGame = (value: unknown): value is PartyGame =>
   typeof value === "string" && Object.hasOwn(partyGameInfo, value);

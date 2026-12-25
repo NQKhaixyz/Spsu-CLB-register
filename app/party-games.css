@@ -5,51 +5,96 @@
 }
 
 .game-tile-media > .party-cover { position: absolute; inset: 0; }
-.party-smoke-cover {
+.animal-duel-cover {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   place-items: center;
   min-height: 7rem;
-  background: radial-gradient(circle at 58% 28%, #fff9d2 0 13%, transparent 14%),
-    radial-gradient(ellipse at 28% 65%, #f5beb4 0 19%, transparent 20%),
-    linear-gradient(155deg, #ffd8a8, #dbbff0 92%);
+  gap: clamp(3px, 1.1vw, 12px);
+  padding: clamp(8px, 2vw, 23px);
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 44%, #fff1a4 0 22%, transparent 23%),
+    repeating-conic-gradient(from 5deg at 52% 54%, #ffce7499 0 9deg, transparent 9deg 24deg),
+    linear-gradient(150deg, #faad83 15%, #e86570 95%);
 }
-.party-smoke-cover::after {
-  content: "🐈";
+.animal-duel-cover::before, .animal-duel-cover::after, .animal-duel-cover > span {
   display: grid;
   place-items: center;
-  width: clamp(3rem, 35%, 8rem);
+  width: min(100%, 7rem);
   aspect-ratio: 1;
-  border: 4px solid #fff0d3;
-  border-radius: 22%;
-  background: #ffe2ab;
-  font-size: clamp(1.7rem, 6vw, 4rem);
-  transform: rotate(-9deg);
-  box-shadow: 0 6px 0 #b86f5e70, 0 12px 24px #88566655;
+  border: 3px solid #fff7dc;
+  border-radius: 23%;
+  background: #fef1bf;
+  font-size: clamp(1.5rem, 5vw, 3.4rem);
+  box-shadow: 0 5px 0 #8237566b, 0 10px 18px #64264145;
 }
-.game-tile-media > .party-smoke-cover { position: absolute; inset: 0; }
-.smoke-boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(5px, 1.5vw, 12px); }
-.smoke-box {
+.animal-duel-cover::before { content: "🦊"; background: #e9dafd; rotate: -11deg; }
+.animal-duel-cover::after { content: "🐰"; background: #cef1de; rotate: 11deg; }
+.animal-duel-cover > span { translate: 0 -10%; rotate: -5deg; }
+.game-tile-media > .animal-duel-cover { position: absolute; inset: 0; }
+.animal-duel-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.1rem), 1fr)); gap: .5rem; }
+.animal-duel-card {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 5px;
-  min-height: 100px;
+  gap: .3rem;
+  min-height: 6.1rem;
   min-width: 0;
-  padding: 8px 3px;
-  border: 1px solid #af7b58;
-  border-radius: 13px;
-  background: #ffebc2;
-  color: #462e28;
+  padding: .55rem .25rem;
+  border: 1px solid #a67647;
+  border-radius: .8rem;
+  background: #fff0c2;
+  color: #392718;
   overflow-wrap: anywhere;
 }
-.smoke-box[data-symbol="moon"] { background: #e9defc; border-color: #917bad; }
-.smoke-box[data-symbol="bell"] { background: #d6f0e6; border-color: #70a396; }
-.smoke-box:not(:disabled):hover { border-color: #462e28; box-shadow: inset 0 -4px 0 #462e2820; }
-.smoke-box:focus-visible { outline: 2px solid var(--party-accent); outline-offset: 2px; }
-.smoke-fan, .smoke-pieces, .smoke-pieces span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.smoke-fan { min-height: 44px; gap: 8px; }
-.smoke-pieces { font-size: .82rem; }
-.smoke-standings li { flex-wrap: wrap; }
+.animal-duel-card[data-action="guard"] { background: #def3e8; border-color: #52816a; }
+.animal-duel-card[data-action="shoot"] { background: #ebe3ff; border-color: #82689d; }
+.animal-duel-card[data-action="burst"] { background: #ffd6d9; border-color: #ae6467; }
+.animal-duel-card:not(:disabled):hover { box-shadow: inset 0 -4px 0 #462e2830; }
+.animal-duel-card:focus-visible { outline: 2px solid var(--party-accent); outline-offset: 2px; }
+.animal-duel-card:disabled { opacity: .67; }
+.animal-duel-players, .animal-duel-reveal ul { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.animal-duel-players > li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .55rem;
+  padding: .45rem .6rem; background: var(--party-tint); border-radius: .65rem;
+}
+.animal-duel-animal { display: grid; flex: none; place-items: center; width: 2.25rem; aspect-ratio: 1; border-radius: .55rem; background: var(--party-panel); font-size: 1.35rem; }
+.animal-duel-player { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.animal-duel-players > li small { color: var(--party-muted); }
+.animal-duel-players > li[data-out="true"] .animal-duel-animal { filter: grayscale(1); }
+.animal-duel-stats, .animal-duel-stats span { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.animal-duel-stats span { gap: .25rem; font-size: .8rem; color: var(--party-muted); }
+.animal-duel-reveal { padding: .65rem; border: 1px solid var(--party-line); border-radius: .65rem; }
+.animal-duel-reveal summary { cursor: pointer; font-weight: 680; }
+.animal-duel-reveal ul { margin-top: .5rem; }
+.animal-duel-reveal li { display: flex; flex-wrap: wrap; gap: .2rem .6rem; font-size: .85rem; overflow-wrap: anywhere; }
+
+.meo-no-cover {
+  display: flex; align-items: center; justify-content: center; gap: clamp(.1rem, 1vw, .8rem); min-height: 7rem;
+  padding: .7rem; overflow: hidden;
+  background: radial-gradient(circle at 68% 42%, #ffefad 0 24%, transparent 25%),
+    repeating-linear-gradient(-34deg, #ffcd93 0 10%, #ffc583 10% 20%);
+}
+.meo-no-cover span {
+  display: grid; place-items: center; width: min(37%, 8rem); aspect-ratio: 4 / 5;
+  border: 4px double #fdf4d8; border-radius: 1rem; color: #3d253b;
+  background: #6b3a71; font-size: clamp(1.5rem, 5vw, 4rem);
+  rotate: -12deg; box-shadow: 0 7px 15px #8a413752;
+}
+.meo-no-cover span + span { rotate: 10deg; background: #a63c51; translate: -.3rem .25rem; }
+.game-tile-media > .meo-no-cover { position: absolute; inset: 0; }
+.meo-no-deck, .meo-no-reveal, .meo-no-scores li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.meo-no-deck, .meo-no-reveal { padding: .6rem .75rem; border: 1px solid var(--party-line); border-radius: .7rem; background: var(--party-tint); }
+.meo-no-deck span { color: var(--party-muted); }
+.meo-no-reveal[data-burst="true"] { border-color: #a25e73; background: color-mix(in srgb, var(--party-panel) 85%, #ef6481); }
+.meo-no-reveal > span { font-size: 1.65rem; }
+.meo-no-reveal :is(p, ul) { margin: .15rem 0 0; }
+.meo-no-reveal ul { padding-inline-start: 1.25rem; }
+.meo-no-scores { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.meo-no-scores li { padding: .5rem .65rem; border: 1px solid var(--party-line); border-radius: .6rem; overflow-wrap: anywhere; }
+.meo-no-scores li[data-turn="true"] { background: var(--party-tint); }
+.meo-no-scores li > div { display: flex; flex: 1 1 8rem; min-width: 0; gap: .4rem; align-items: baseline; }
+.meo-no-scores li > span, .meo-no-scores li small { color: var(--party-muted); font-size: .84rem; }
 
 .party-game-page {
   --party-accent: #537a71;
@@ -67,6 +112,8 @@
 .party-game-page[data-party-game="gian-diep"] { --party-accent: #326b80; --party-tint: #e5f1f6; }
 .party-game-page[data-party-game="meo-san-ca"] { --party-accent: #99601f; --party-tint: #fff0d8; }
 .party-game-page[data-party-game="bep-meo"] { --party-accent: #9b431f; --party-tint: #f9e8d2; }
+.party-game-page[data-party-game="dau-thu"] { --party-accent: #8d3b45; --party-tint: #ffe7df; }
+.party-game-page[data-party-game="meo-no"] { --party-accent: #7b3b69; --party-tint: #fff0db; }
 
 [data-game-theme="dark"] .party-game-page {
   --party-panel: #19253a;
@@ -106,7 +153,7 @@
   color: var(--party-accent);
   font-weight: 700;
 }
-.party-hero > .party-cover { min-height: 12rem; aspect-ratio: 3 / 2; width: 100%; }
+.party-hero > :is(.party-cover, .animal-duel-cover, .meo-no-cover) { min-height: 12rem; aspect-ratio: 3 / 2; width: 100%; }
 
 .party-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); gap: 16px; align-items: start; }
 .party-panel {
@@ -276,7 +323,7 @@
 }
 @media (max-width: 460px) {
   .party-hero { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
-  .party-hero > .party-cover { grid-row: 1; min-height: 0; aspect-ratio: 3 / 1.75; }
+  .party-hero > :is(.party-cover, .animal-duel-cover, .meo-no-cover) { grid-row: 1; min-height: 0; aspect-ratio: 3 / 1.75; }
   .party-hero-text { gap: 6px; padding: 13px 15px; }
   .party-hero h1 { font-size: 1.55rem; }
   .party-panel { border-radius: 14px; }

@@ -9,7 +9,7 @@ import { classifyFirstAttendanceSlip, clubFormsFor, closeClubForm, deleteClubFor
 import { assignClubWork } from "../lib/club-assignments";
 import { regulationFormTemplate } from "./fixtures/regulation-form";
 import { checkFormProgress, guestFormMember, saveFormProgress, settleExpiredFormAttempts, startFormAttempt } from "../lib/form-attempts";
-import { shuffledIndices } from "../lib/form-settings";
+import { formQuestionPages, shuffledIndices } from "../lib/form-settings";
 import { formEntryView } from "../lib/form-entry";
 import { resetDecemberCredits } from "../lib/december-credit-reset";
 import { makeReport } from "../lib/excel";
@@ -47,6 +47,33 @@ function fixture() {
   };
   return { club, admin, present, excused, absent, none, week, at, draft };
 }
+
+test("Form sections survive templates and publication, shuffle within each part, and retain original answer order", () => {
+  const { club, admin, present, at, draft } = fixture();
+  const options = ["Một", "Hai"];
+  const settings = { shuffle: "locked", lockFrom: 2, lockTo: 3 };
+  const questions = [
+    { prompt: "Câu A", options, correct: 0, section: "Phần A", sectionDescription: "Đọc tình huống trước." },
+    { prompt: "Câu B", options, correct: 1 },
+    { prompt: "Câu C", options, correct: 0, section: "Phần B" },
+    { prompt: "Câu D", options, correct: 1 },
+    { prompt: "Câu E", options, correct: 0 },
+  ];
+  const template = formTemplateContent(club, admin, { title: "Form theo phần", mode: "quiz", questions, settings });
+  publishClubForm(club, admin, { ...draft, ...template, audience: "members", recipients: [present.id], threshold: undefined }, at);
+  const form = club.forms![0];
+  const entry = formEntryView(club, form, present, at);
+  const pages = formQuestionPages(entry.questions, entry.settings, "attempt-sections");
+  assert.deepEqual(pages.map(({ title, description }) => [title, description]), [
+    ["Phần A", "Đọc tình huống trước."], ["Phần B", undefined],
+  ]);
+  assert.deepEqual(pages[0].indices, [0, 1]);
+  assert.equal(pages[1].indices[0], 2);
+  assert.deepEqual([...pages[1].indices].sort(), [2, 3, 4]);
+  assert.equal(entry.questions[0].correct, undefined);
+  submitClubForm(club, present, { id: form.id, answers: [0, 1, 0, 1, 0] }, at + 1);
+  assert.equal(form.responses[0].correct, 5);
+});
 
 test("New attendance slips require a pass for registered attendees and excused absences", async () => {
   const { club, admin, present, excused, absent, none, week, draft } = fixture();

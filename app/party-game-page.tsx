@@ -1,14 +1,15 @@
 "use client";
 
-import { Bell, CookingPot, Copy, Fish, Flame, LockKeyhole, Moon, Play, Snowflake, Star, Users } from "lucide-react";
+import { CirclePlus, CookingPot, Copy, Crosshair, Fish, Flame, Heart, Layers, LockKeyhole, Play, Popcorn, Shield, Snowflake, Sparkles, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { kitchenCards, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps } from "../lib/cat-kitchen";
-import { compareSmokeScores, smokeLabels, smokeMaxLaps, smokeSetsToWin, smokeSymbols, type SmokeRound, type SmokeScore } from "../lib/cat-smoke";
+import { animalDuelCanPlay, animalDuelCapacity, animalDuelLabels, animalDuelLives, animalDuelMaxRounds, type AnimalDuelMove } from "../lib/animal-duel";
+import { meoNoCards, meoNoGoal, meoNoLaps } from "../lib/meo-no";
 import { NOI_TU_MAX_STAKE, partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
 import type { PartyCommand, PartyView } from "../lib/party-games";
 import { displayMessage } from "../lib/display-message";
 import { useGameRoomFocus } from "./game-room-focus";
-import { MemberName as ClubMemberName } from "./member-identity";
+import { MemberName as ClubMemberName, useMemberIdentity } from "./member-identity";
 import { Button, Field } from "./ui";
 
 type Room = NonNullable<PartyView["room"]>;
@@ -230,52 +231,128 @@ function RoundBoard({ room, memberId, busy, move }: { room: Room; memberId: stri
     memberId={memberId} busy={busy} move={move} />;
   if (round.kind === "noi-tu") return <WordPlay round={round} step={room.step} memberId={memberId} busy={busy} move={move} />;
   if (round.kind === "bep-meo") return <KitchenPlay round={round} memberId={memberId} busy={busy} move={move} />;
-  if (round.kind === "meo-xi-khoi") return <SmokePlay round={round} memberId={memberId} busy={busy} move={move} />;
+  if (round.kind === "dau-thu") return <AnimalDuelPlay round={round} memberId={memberId} busy={busy} move={move} />;
+  if (round.kind === "meo-no") return <MeoNoPlay round={round} memberId={memberId} busy={busy} move={move} />;
   return <FishingPlay round={round} memberId={memberId} busy={busy} move={move} />;
 }
 
-const smokeIcons = { star: Star, moon: Moon, bell: Bell };
+type DuelView = Extract<Round, { kind: "dau-thu" }>;
+const duelCards = [
+  { action: "charge", icon: CirclePlus, description: "+1 hạt" },
+  { action: "guard", icon: Shield, description: "Đỡ 1 điểm mất tim" },
+  { action: "shoot", icon: Crosshair, description: "Dùng 1 hạt" },
+  { action: "burst", icon: Sparkles, description: `Dùng ${animalDuelCapacity} hạt` },
+] as const;
 
-function SmokeScores({ scores }: { scores: SmokeScore[] }) {
-  return <ul className="party-standings smoke-standings" aria-label="Bộ và mảnh đã thu thập">
-    {scores.map(score => <li key={score.memberId}>
-      <MemberName memberId={score.memberId} />
-      <div className="smoke-pieces">
-        {smokeSymbols.map(symbol => {
-          const Icon = smokeIcons[symbol];
-          return <span key={symbol} aria-label={`${score.pieces[symbol]} mảnh ${smokeLabels[symbol]}`}>
-            <Icon size={15} aria-hidden="true" /> {score.pieces[symbol]}
-          </span>;
-        })}
-        <strong>{score.sets}/{smokeSetsToWin} bộ</strong>
+function AnimalDuelPlayers({ round, complete = false }: { round: DuelView; complete?: boolean }) {
+  return <ul className="animal-duel-players" aria-label="Thú trong bàn">
+    {round.fighters.map(fighter => <li key={fighter.memberId} data-out={fighter.left || !fighter.lives}>
+      <span className="animal-duel-animal" aria-hidden="true">{fighter.animal}</span>
+      <div className="animal-duel-player">
+        <strong><MemberName memberId={fighter.memberId} /></strong>
+        <div className="animal-duel-stats">
+          <span><Heart size={14} aria-hidden="true" /> {fighter.lives}/{animalDuelLives} tim</span>
+          <span>{fighter.ammo}/{animalDuelCapacity} hạt</span>
+        </div>
       </div>
+      {(fighter.left || !fighter.lives || !complete && round.ready.includes(fighter.memberId)) &&
+        <small>{fighter.left ? "Đã rời bàn" : !fighter.lives ? "Hết tim" : "Đã chọn"}</small>}
     </li>)}
   </ul>;
 }
 
-function SmokePlay({ round, memberId, busy, move }: { round: SmokeRound; memberId: string; busy: boolean; move: SendMove }) {
-  const [fan, setFan] = useState(false);
-  const mine = round.turn === memberId;
-  const canFan = !!round.scores.find(score => score.memberId === memberId)?.fan;
-  const useFan = fan && canFan && mine;
+function AnimalDuelReveal({ previous }: { previous?: DuelView["previous"] }) {
+  if (!previous) return null;
+  return <details className="animal-duel-reveal" key={previous.number}>
+    <summary>Thẻ đã lật ở vòng {previous.number}</summary>
+    <ul aria-label={`Kết quả vòng ${previous.number}`}>
+      {previous.moves.map(({ memberId, move, damage, blocked }) => <li key={memberId}>
+        <MemberName memberId={memberId} />
+        <span>{animalDuelLabels[move.action]}{move.action === "shoot" && <> → <MemberName memberId={move.target} /></>}
+          {blocked > 0 && " · Đã đỡ 1"}{damage > 0 && ` · Mất ${damage} tim`}</span>
+      </li>)}
+    </ul>
+  </details>;
+}
+
+function AnimalDuelPlay({ round, memberId, busy, move }: { round: DuelView; memberId: string; busy: boolean; move: SendMove }) {
+  const [target, setTarget] = useState("");
+  const members = useMemberIdentity()?.members;
+  const active = round.fighters.filter(fighter => !fighter.left && fighter.lives > 0);
+  const mine = active.find(fighter => fighter.memberId === memberId);
+  const rivals = active.filter(fighter => fighter.memberId !== memberId);
+  const currentTarget = rivals.find(fighter => fighter.memberId === target) ?? rivals[0];
   return <div className="party-play">
-    <h3>Vòng {round.lap}/{smokeMaxLaps} · {mine ? "Đến lượt bạn" : <MemberName memberId={round.turn} />}</h3>
-    <div className="smoke-boxes" role="group" aria-label="Hộp sưu tập">
-      {smokeSymbols.map(symbol => {
-        const Icon = smokeIcons[symbol];
-        const risk = useFan ? 0 : round.boxes[symbol] * 25;
-        return <button key={symbol} type="button" className="smoke-box" data-symbol={symbol}
-          disabled={busy || !mine} aria-label={`Mở hộp ${smokeLabels[symbol]} · ${risk}% xì khói`}
-          onClick={() => { void move("openBox", `${symbol}${useFan ? ":fan" : ""}`).then(ok => { if (ok) setFan(false); }); }}>
-          <Icon size={28} aria-hidden="true" />
-          <strong>{smokeLabels[symbol]}</strong>
-          <small>{risk}% xì khói</small>
-        </button>;
-      })}
+    <h3>Vòng {round.number}/{animalDuelMaxRounds}</h3>
+    <AnimalDuelPlayers round={round} />
+    {mine && !round.ownMove && <>
+      {mine.ammo > 0 && rivals.length > 1 && <Field label="Mục tiêu bắn hạt">
+        <select value={currentTarget?.memberId ?? ""} onChange={event => setTarget(event.target.value)} disabled={busy}>
+          {rivals.map(rival => <option key={rival.memberId} value={rival.memberId}>
+            {rival.animal} {rival.memberId === partyBotId ? "Bot" : members?.get(rival.memberId)?.name ?? "Thành viên"}
+          </option>)}
+        </select>
+      </Field>}
+      <div className="animal-duel-cards" role="group" aria-label="Chọn thẻ đấu">
+        {duelCards.map(({ action, icon: Icon, description }) => {
+          const card: AnimalDuelMove = action === "shoot" ? { action, target: currentTarget?.memberId ?? "" } : { action };
+          return <button key={action} type="button" className="animal-duel-card" data-action={action}
+            aria-label={animalDuelLabels[action]} disabled={busy || !animalDuelCanPlay(card, mine, active)}
+            onClick={() => { void move("duel", card.action === "shoot" ? `shoot:${card.target}` : card.action); }}>
+            <Icon size={23} aria-hidden="true" />
+            <strong>{animalDuelLabels[action]}</strong>
+            <small>{description}</small>
+          </button>;
+        })}
+      </div>
+    </>}
+    {!mine && <p className="party-note">Bạn đã hết tim. Có thể xem đến khi ván kết thúc.</p>}
+    {round.ownMove && <p className="party-note" role="status">Đã chọn {animalDuelLabels[round.ownMove.action]}. Đang chờ lật thẻ.</p>}
+    <AnimalDuelReveal previous={round.previous} />
+  </div>;
+}
+
+type MeoNoView = Extract<Round, { kind: "meo-no" }>;
+
+function MeoNoScores({ scores, turn }: { scores: MeoNoView["scores"]; turn?: string }) {
+  return <ul className="meo-no-scores" aria-label="Giỏ bắp của người chơi">
+    {scores.map(score => <li key={score.memberId} data-turn={score.memberId === turn}>
+      <div><MemberName memberId={score.memberId} />{score.left && <small>Đã rời bàn</small>}</div>
+      <span>{score.basket} trong giỏ</span>
+      <strong>{score.saved}/{meoNoGoal} đã chốt</strong>
+    </li>)}
+  </ul>;
+}
+
+function MeoNoLastCard({ last }: { last: MeoNoView["last"] }) {
+  if (!last) return null;
+  const card = meoNoCards[last.card];
+  return <div className="meo-no-reveal" data-burst={last.card === "left" || last.card === "right"}>
+    <span aria-hidden="true">{card.icon}</span>
+    <div>
+      <strong>Lá vừa rút · {card.label}</strong>
+      <p><MemberName memberId={last.memberId} />{card.points > 0 && ` · +${card.points} bắp${last.card === "rain" ? " mỗi giỏ" : ""}`}</p>
+      {last.lost.length > 0 && <ul aria-label="Giỏ mất bắp">{last.lost.map(({ memberId, amount }) =>
+        <li key={memberId}><MemberName memberId={memberId} /> · Mất {amount} bắp</li>)}</ul>}
     </div>
-    {mine && canFan && <label className="smoke-fan"><input type="checkbox" checked={useFan} disabled={busy}
-      onChange={event => setFan(event.target.checked)} /> Dùng quạt giấy cho lần mở này</label>}
-    <SmokeScores scores={round.scores} />
+  </div>;
+}
+
+function MeoNoPlay({ round, memberId, busy, move }: { round: MeoNoView; memberId: string; busy: boolean; move: SendMove }) {
+  const mine = round.turn === memberId;
+  const basket = round.scores.find(score => score.memberId === memberId)?.basket ?? 0;
+  return <div className="party-play">
+    <h3>Vòng {round.lap}/{meoNoLaps} · {mine ? "Đến lượt bạn" : <MemberName memberId={round.turn} />}</h3>
+    <div className="meo-no-deck"><Layers size={20} aria-hidden="true" /> <strong>Còn {round.remaining} lá</strong>
+      <span>{round.bursts} lá nổ</span></div>
+    <MeoNoLastCard last={round.last} />
+    {mine && <div className="party-actions" role="group" aria-label="Chọn rút thẻ hoặc chốt giỏ">
+      <Button disabled={busy} onClick={() => { void move("draw"); }}><Layers size={17} aria-hidden="true" /> Rút thẻ</Button>
+      <Button variant="secondary" disabled={busy || !basket} onClick={() => { void move("bank"); }}>
+        <Popcorn size={17} aria-hidden="true" /> Chốt giỏ
+      </Button>
+    </div>}
+    <MeoNoScores scores={round.scores} turn={round.turn} />
   </div>;
 }
 
@@ -297,7 +374,14 @@ function GameResult({ room }: { room: Room }) {
       {scores?.map(row => <li key={row.memberId}><MemberName memberId={row.memberId} /><strong>{row.fish} cá</strong></li>)}
     </ul>}
     {room.round?.kind === "bep-meo" && <KitchenScores scores={[...room.round.scores].sort((a, b) => b.served - a.served)} />}
-    {room.round?.kind === "meo-xi-khoi" && <SmokeScores scores={[...room.round.scores].sort(compareSmokeScores)} />}
+    {room.round?.kind === "dau-thu" && <>
+      <AnimalDuelPlayers round={room.round} complete />
+      <AnimalDuelReveal previous={room.round.previous} />
+    </>}
+    {room.round?.kind === "meo-no" && <>
+      <MeoNoLastCard last={room.round.last} />
+      <MeoNoScores scores={[...room.round.scores].sort((a, b) => b.saved - a.saved)} />
+    </>}
   </div>;
 }
 
@@ -396,7 +480,8 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         <p>{info.description}</p>
         <span><Users size={17} aria-hidden="true" /> {info.min}–{info.max} người</span>
       </div>
-      {game === "meo-xi-khoi" ? <div className="party-smoke-cover" aria-hidden="true" /> :
+      {game === "dau-thu" ? <div className="animal-duel-cover" aria-hidden="true"><span>🐱</span></div> :
+        game === "meo-no" ? <div className="meo-no-cover" aria-hidden="true"><span>🐱</span><span>🍿</span></div> :
         <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: info.cover,
           ...("image" in info ? { backgroundImage: `url(${info.image})`, backgroundSize: "cover" } : {}) }} />}
     </header>
