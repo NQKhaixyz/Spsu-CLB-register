@@ -27,7 +27,7 @@ function fixture(game: PartyGame, count: number, stake = 0) {
   return { club, roomId, room, ids, act, view, start, move };
 }
 
-test("Party lobby enforces host permissions, exclusive room membership, handoff and 12-hour expiry", () => {
+test("Party lobby enforces host permissions, exclusive membership, handoff and expiry after the last guest leaves", () => {
   const { club, roomId, room, ids, act, view } = fixture("ma-soi", 2);
   assert.throws(() => act(ids[0], { action: "start", roomId }), /ít nhất 4/);
   assert.throws(() => act(ids[1], { action: "start", roomId }), /Chủ phòng/);
@@ -43,6 +43,24 @@ test("Party lobby enforces host permissions, exclusive room membership, handoff 
   assert.deepEqual(view(ids[1]).open, []);
   assert.throws(() => act(ids[4], { action: "join", roomId }, expiry), /đã đóng/);
   assert.throws(() => parsePartyCommand({ action: "draw", roomId, step: 0 }), /không hợp lệ/);
+});
+
+test("Mèo Xì Khói shares box risk and awards a win after collecting two sets", () => {
+  const { room, start, move } = fixture("meo-xi-khoi", 2);
+  start();
+  const round = room.round;
+  assert.ok(round?.kind === "meo-xi-khoi");
+  const [first, second] = round.scores;
+  assert.throws(() => move(second.memberId, "openBox", "star"), /Chưa đến lượt bạn/);
+  for (const symbol of ["star", "moon", "bell", "star", "moon", "bell"]) {
+    move(first.memberId, "openBox", symbol);
+    if (!room.result) {
+      move(second.memberId, "openBox", symbol);
+      assert.equal(round.last?.outcome, "smoke");
+    }
+  }
+  assert.equal(first.sets, 2);
+  assert.deepEqual(room.result?.winners, [first.memberId]);
 });
 
 test("Mèo săn cá practice rooms stay private and run the bot turn without another account", () => {

@@ -103,6 +103,14 @@
 }
 
 .gc-header-copy h2 { margin: 0; font-size: 1rem; }
+.gc-voice { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.gc-voice-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.gc-voice-bar strong { display: inline-flex; align-items: center; flex: 1; gap: 7px; font-size: .825rem; }
+.gc-voice .btn { min-height: 32px; padding: 4px 8px; font-size: .78rem; }
+.gc-voice-members { display: grid; gap: 4px; list-style: none; padding: 5px 1px 0; margin: 0; max-height: min(88px, 18dvh); overflow: auto; }
+.gc-voice-members li { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .8rem; }
+.gc-voice-members li span { overflow-wrap: anywhere; }
+.gc-voice-members li small { flex: none; }
 .gc-root small, .gc-time { color: var(--muted); font-size: .75rem; }
 .gc-close-btn { width: 38px; min-height: 38px; border-radius: 8px; flex: none; }
 .gc-presence { flex: none; border-bottom: 1px solid var(--line); }

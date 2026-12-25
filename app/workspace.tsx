@@ -48,6 +48,8 @@ import { dutyAutofillTime, dutyRegistrationStart, dutyShiftLabel } from "../lib/
 import DutyLocationSettings from "./duty-location-settings";
 import DutyTimeSettings, { DutyCancellationSettings, DutyCheckInSettings, DutySlotTimeSettings, DutyStaffingSettings } from "./duty-time-settings";
 import DutyRecap, { DutyRecapSchedules, type SaveDutyRecap } from "./duty-recap";
+import { DutyDailyMessageDialog, DutySupportDialog, DutySupportSettings } from "./duty-support";
+import { canEditDutySupport } from "../lib/duty-support";
 import SharedLinks from "./shared-links";
 import BulletinBoard from "./bulletin-board";
 import ClubAssignments from "./club-assignments";
@@ -300,7 +302,9 @@ export default function Workspace() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [dutyWeek, setDutyWeek] = useState(weekId);
   const [dutySignup, setDutySignup] = useState<{ initialChoice?: DutySignupFocus }>();
-  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel" | "signup">();
+  const [dutySettings, setDutySettings] = useState<"location" | "time" | "slotTimes" | "staffing" | "checkIn" | "cancel" | "signup" | "support">();
+  const [dutySupportShiftId, setDutySupportShiftId] = useState<string>();
+  const [dailyDutyMessage, setDailyDutyMessage] = useState(false);
   const [dutyTimeFocus, setDutyTimeFocus] = useState<string>();
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -1924,6 +1928,7 @@ export default function Workspace() {
       .map(schedule => ({ ...schedule, shifts: schedule.shifts.filter(shift => shift.date >= dutyWeek && shift.date <= dutyWeekEnd) }))
       .filter(schedule => schedule.shifts.length);
     const entries = weeklySchedules.flatMap(schedule => schedule.shifts.map(shift => ({ schedule, shift })));
+    const dutySupportEntry = dutySupportShiftId ? entries.find(({ shift }) => shift.id === dutySupportShiftId) : undefined;
     const visibleShifts = entries.map(({ shift }) => shift);
     const draftEntries = entries.filter(({ schedule, shift }) => !isShiftPublished(schedule, shift));
     const publishedCount = entries.length - draftEntries.length;
@@ -1974,6 +1979,7 @@ export default function Workspace() {
       { id: "signup", label: "Đăng ký", available: registrationWeek },
       { id: "location", label: "Địa điểm", available: true },
       { id: "checkIn", label: "Minh chứng", available: true },
+      { id: "support", label: "Ca hỗ trợ", available: true },
       { id: "cancel", label: "Hủy lịch", available: true },
     ] as const;
     return (
@@ -1994,6 +2000,8 @@ export default function Workspace() {
               <select className="week-select duty-week-select" aria-label="Chọn tuần trực" value={dutyWeek} onChange={e => setDutyWeek(e.target.value)}>
                 {weeks.map(start => <option key={start} value={start}>{weekLabel(start)} · {numberedWeek(start, "Tuần")}</option>)}
               </select>
+              {publishedCount > 0 && <Button variant="secondary" aria-haspopup="dialog"
+                onClick={() => setDailyDutyMessage(true)}>Tổng kết ngày</Button>}
               {isAdmin && draftEntries.length > 0 && <Button disabled={busy || !canPublish} aria-haspopup="dialog"
                 onClick={() => setModal({
                   title: "Công bố tuần trực",
@@ -2093,6 +2101,12 @@ export default function Workspace() {
               </div>}
           </div>}
         </section>
+        {dailyDutyMessage && <DutyDailyMessageDialog key={dutyWeek} club={club} week={dutyWeek} onClose={() => setDailyDutyMessage(false)} />}
+        {dutySupportEntry && <DutySupportDialog key={dutySupportEntry.shift.id} club={club} shift={dutySupportEntry.shift} busy={busy}
+          onClose={() => setDutySupportShiftId(undefined)}
+          onSave={(counts, expectedVersion, onError) => act("saveDutySupport", {
+            month: dutySupportEntry.schedule.month, shiftId: dutySupportEntry.shift.id, counts, expectedVersion,
+          }, "Đã lưu số ca hỗ trợ", false, onError)} />}
         {!isAdmin && dutySignup && <DutySignup key={dutyWeek} club={club} member={me!} week={dutyWeek} initialChoice={dutySignup.initialChoice}
           title={`${canBookThisWeek ? "Đăng ký" : "Xem kíp"} ${numberedWeek(dutyWeek)}`}
           description={`${weekLabel(dutyWeek)} · ${canBookThisWeek ? (daySignup || signupOverride === "open" || customSignup
@@ -2126,6 +2140,8 @@ export default function Workspace() {
             minutes={club.dutyCheckInGraceMinutes ?? dutyCheckInGraceMinutes} busy={busy}
             onSave={(minutes, expectedMinutes, onError) => act("setDutyCheckInGrace",
               { minutes, expectedMinutes }, "Đã lưu mốc đi muộn", false, onError)} />}
+          {dutySettings === "support" && <DutySupportSettings club={club} busy={busy}
+            onAdd={(label, onError) => act("addDutySupportCategory", { label }, "Đã thêm loại ca hỗ trợ", false, onError)} />}
           {dutySettings === "signup" && <DutySignupSettings key={dutyWeek} club={club} week={dutyWeek} now={now}
             published={publishedCount > 0} busy={busy}
             onSave={(date, mode, onError) => act("setDutySignupOverride", { week: dutyWeek, date, mode },
@@ -2158,7 +2174,7 @@ export default function Workspace() {
           }} />
         {!isAdmin && (publishedCount > 0 || visibleShifts.some(shift => shift.assignments.some(row => row.memberId === me!.id))) &&
             <DutyWeekActions key={dutyWeek} week={dutyWeek} entries={entries} club={club} me={me!}
-            focusShift={dutyFocus} saveRecap={saveDutyRecap} onSwap={requestDutySwap} />}
+            focusShift={dutyFocus} saveRecap={saveDutyRecap} onSupport={setDutySupportShiftId} onSwap={requestDutySwap} />}
         {visibleShifts.length ? (
           <>
             <div className="schedule-summary">
@@ -2231,6 +2247,11 @@ export default function Workspace() {
                                 className: showAddMember ? "duty-shift-dialog" : undefined,
                                 content: (<>
                                   <div className="shift-detail">
+                                    {canEditDutySupport(schedule, shift, me, isAdmin, new Date()) &&
+                                      <Button variant="secondary" aria-haspopup="dialog" onClick={() => {
+                                        closeModal();
+                                        setDutySupportShiftId(shift.id);
+                                      }}>{shift.support ? "Sửa số ca hỗ trợ" : "Nhập số ca hỗ trợ"}</Button>}
                                     {isAdmin && !shift.cancelled && canEditDutyResults &&
                                       <Button variant="secondary" onClick={() => {
                                         closeModal();

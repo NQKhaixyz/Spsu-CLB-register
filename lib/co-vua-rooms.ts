@@ -55,7 +55,16 @@ function isPlayer(room: ChessRoom, memberId: string) {
 function retainedChessRooms(rooms: readonly ChessRoom[], now: number) {
   return rooms.filter(room => room.guestId || room.result
     ? now < room.updatedAt + chessRoomLifetimeMs
-    : !waitingRoomExpired(room.updatedAt, now));
+    : !waitingRoomExpired(room, now));
+}
+
+export function closeExpiredChessWaitingRooms(club: Club, now: number) {
+  const rooms = club.games?.chessRooms;
+  if (!rooms?.length) return false;
+  const kept = rooms.filter(room => room.guestId || room.result || !waitingRoomExpired(room, now));
+  if (kept.length === rooms.length) return false;
+  club.games!.chessRooms = kept;
+  return true;
 }
 
 function roomList(club: Club, memberId: string, now: number) {

@@ -24,9 +24,22 @@ import { pruneExpiredGameChat } from "./game-chat";
 import { applyCurrentCbhtRule, applyDecemberAssignmentRates, removeDeletedAssignmentScores } from "./club-assignments";
 import { initializeGameTitleHistory } from "./game-title-history";
 import { settlePartyRooms } from "./party-games";
+import { closeExpiredChessWaitingRooms } from "./co-vua-rooms";
 import { settleDutySchedule } from "./duty-scheduling";
 import { settleDutySwapRequests } from "./duty-registration";
 import { clearRequestedDutyDraft, dutyDraftClearanceId, type DutyDraftClearance } from "./duty-draft-clearance";
+
+function settleTimedGameRooms(club: Club, now: number) {
+  return gameplayEnabled && [
+    settleExpiredWaitingBets(club, now),
+    settleExpiredMysteryTurns(club, now),
+    settlePartyRooms(club, now),
+    settleExpiredCityRooms(club, now),
+    settleExpiredLudoRooms(club, now),
+    settleExpiredTienLenRooms(club, now),
+    closeExpiredChessWaitingRooms(club, now),
+  ].some(Boolean);
+}
 
 async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const now = Date.now();
@@ -60,12 +73,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const changedSharing = retireSharingRoles(club, now);
   const closedOffRooms = closeOffGameRooms(club, now, "all");
   const closedCardTables = closeRetiredCardTables(club, now);
-  const closedWaitingBets = gameplayEnabled && settleExpiredWaitingBets(club, now);
-  const advancedMystery = gameplayEnabled && settleExpiredMysteryTurns(club, now);
-  const advancedParty = gameplayEnabled && settlePartyRooms(club, now);
-  const advancedCity = gameplayEnabled && settleExpiredCityRooms(club, now);
-  const advancedLudo = gameplayEnabled && settleExpiredLudoRooms(club, now);
-  const advancedTienLen = gameplayEnabled && settleExpiredTienLenRooms(club, now);
+  const advancedGames = settleTimedGameRooms(club, now);
   const settledForms = await settleExpiredFormAttempts(db, club, now);
   const clearedChat = pruneExpiredGameChat(club, now);
   const removedAssignmentScores = removeDeletedAssignmentScores(club);
@@ -73,7 +81,7 @@ async function updateTimedRules(db: D1Database, club: Club, revision: number) {
   const updatedAssignmentRates = applyDecemberAssignmentRates(club, now);
   return updatedMeetingSetup || restoredPeerSupport || closedMeetings || classifiedAttendanceSlip || updatedFormRecipients || closedBulletinMonth || changedHistoricalHours || inheritedHours || migratePhotoTimestamps || absentDuties || settledEvents || publishedQuestEvent ||
     removedInactiveDuties || allocatedDuties || resolvedDutySwaps || changedDutyNotices || removedWithdrawals || initializedHistory || clearedInactivity || changedRounds || changedSharing ||
-    closedOffRooms || closedCardTables || closedWaitingBets || advancedMystery || advancedParty || advancedCity || advancedLudo || advancedTienLen ||
+    closedOffRooms || closedCardTables || advancedGames ||
     initializedDebt || settledForms || clearedChat || removedAssignmentScores || configuredCbht || updatedAssignmentRates || recoveredTitles;
 }
 
@@ -175,6 +183,14 @@ export async function mutate<T>(
   }
   throw new Error("Có người đang cập nhật cùng lúc. Vui lòng thử lại.");
 }
+export async function synchronizeGameRooms(now: number) {
+  if (!gameplayEnabled || !env.DB) return false;
+  const row = await env.DB.prepare("SELECT payload,revision FROM club_state WHERE id='main'").first<ClubStateRow>();
+  if (!row) return false;
+  const club = withClubAccountAccess(JSON.parse(row.payload) as Club);
+  return settleTimedGameRooms(club, now) && writeState(club, row.revision);
+}
+
 export async function synchronize() {
   const db = env.DB;
   if (!db) return false;

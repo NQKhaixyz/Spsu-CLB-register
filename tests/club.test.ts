@@ -30,6 +30,7 @@ import "./credit-exchange.test";
 import "./credit-loans.test";
 import "./credit-items.test";
 import "./monthly-import-recap.test";
+import "./duty-support.test";
 import "./nhip-pho.test";
 import "./nhip-pho-credits.test";
 import "./nhip-pho-motion.test";

@@ -6,11 +6,12 @@ import { addDays, today, weekId } from "../lib/club";
 import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
-import { readState, synchronize } from "../lib/store";
+import { readState, synchronize, synchronizeGameRooms } from "../lib/store";
 import { dutyAllocationWeek, dutyAutofillAt, dutyRegistrationWeek, dutySignupUntilPublished, openDutySignupWeeks } from "../lib/duty-scheduling";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
 import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
+import { pruneVoiceChat } from "../lib/voice-chat-storage";
 
 let nextPhotoCleanup = 0;
 let eventPhotosCompleteUntil = 0;
@@ -43,10 +44,9 @@ const worker = {
     if (!env.DB) return;
     const at = event.scheduledTime;
     const sinceDutyDeadline = at - dutyAutofillAt(dutyAllocationWeek(at));
-    await Promise.all([
-      deleteExpiredChatMessages(env.DB),
-      ...(sinceDutyDeadline >= 0 && sinceDutyDeadline < 30 * 60_000 ? [synchronize()] : []),
-    ]);
+    await Promise.all([deleteExpiredChatMessages(env.DB, at), pruneVoiceChat(env.DB, at)]);
+    if (sinceDutyDeadline >= 0 && sinceDutyDeadline < 30 * 60_000) await synchronize();
+    else await synchronizeGameRooms(at);
     console.info("chat-retention:scheduled");
   },
 

@@ -14,6 +14,7 @@ import {
   Leaf,
   Link2,
   Moon,
+  PackageOpen,
   PawPrint,
   Search,
   Shield,
@@ -50,7 +51,8 @@ export type GameNavTab =
 
 type NavItem = { id: Exclude<GameNavTab, "games">; label: string; icon: LucideIcon };
 
-const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish, "bep-meo": CookingPot };
+const partyIcons = { "ma-soi": PawPrint, "gian-diep": Search, "noi-tu": Link2, "meo-san-ca": Fish,
+  "bep-meo": CookingPot, "meo-xi-khoi": PackageOpen };
 const playItems: readonly NavItem[] = [
   ...partyGameIds.map(id => ({ id, label: partyGameInfo[id].title, icon: partyIcons[id] })),
   { id: "tien-len", label: "Tiến lên", icon: Spade },

@@ -1,8 +1,9 @@
 "use client";
 
-import { CookingPot, Copy, Fish, Flame, LockKeyhole, Play, Snowflake, Users } from "lucide-react";
+import { Bell, CookingPot, Copy, Fish, Flame, LockKeyhole, Moon, Play, Snowflake, Star, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { kitchenCards, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps } from "../lib/cat-kitchen";
+import { compareSmokeScores, smokeLabels, smokeMaxLaps, smokeSetsToWin, smokeSymbols, type SmokeRound, type SmokeScore } from "../lib/cat-smoke";
 import { NOI_TU_MAX_STAKE, partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "../lib/party-game-info";
 import type { PartyCommand, PartyView } from "../lib/party-games";
 import { displayMessage } from "../lib/display-message";
@@ -229,7 +230,53 @@ function RoundBoard({ room, memberId, busy, move }: { room: Room; memberId: stri
     memberId={memberId} busy={busy} move={move} />;
   if (round.kind === "noi-tu") return <WordPlay round={round} step={room.step} memberId={memberId} busy={busy} move={move} />;
   if (round.kind === "bep-meo") return <KitchenPlay round={round} memberId={memberId} busy={busy} move={move} />;
+  if (round.kind === "meo-xi-khoi") return <SmokePlay round={round} memberId={memberId} busy={busy} move={move} />;
   return <FishingPlay round={round} memberId={memberId} busy={busy} move={move} />;
+}
+
+const smokeIcons = { star: Star, moon: Moon, bell: Bell };
+
+function SmokeScores({ scores }: { scores: SmokeScore[] }) {
+  return <ul className="party-standings smoke-standings" aria-label="Bộ và mảnh đã thu thập">
+    {scores.map(score => <li key={score.memberId}>
+      <MemberName memberId={score.memberId} />
+      <div className="smoke-pieces">
+        {smokeSymbols.map(symbol => {
+          const Icon = smokeIcons[symbol];
+          return <span key={symbol} aria-label={`${score.pieces[symbol]} mảnh ${smokeLabels[symbol]}`}>
+            <Icon size={15} aria-hidden="true" /> {score.pieces[symbol]}
+          </span>;
+        })}
+        <strong>{score.sets}/{smokeSetsToWin} bộ</strong>
+      </div>
+    </li>)}
+  </ul>;
+}
+
+function SmokePlay({ round, memberId, busy, move }: { round: SmokeRound; memberId: string; busy: boolean; move: SendMove }) {
+  const [fan, setFan] = useState(false);
+  const mine = round.turn === memberId;
+  const canFan = !!round.scores.find(score => score.memberId === memberId)?.fan;
+  const useFan = fan && canFan && mine;
+  return <div className="party-play">
+    <h3>Vòng {round.lap}/{smokeMaxLaps} · {mine ? "Đến lượt bạn" : <MemberName memberId={round.turn} />}</h3>
+    <div className="smoke-boxes" role="group" aria-label="Hộp sưu tập">
+      {smokeSymbols.map(symbol => {
+        const Icon = smokeIcons[symbol];
+        const risk = useFan ? 0 : round.boxes[symbol] * 25;
+        return <button key={symbol} type="button" className="smoke-box" data-symbol={symbol}
+          disabled={busy || !mine} aria-label={`Mở hộp ${smokeLabels[symbol]} · ${risk}% xì khói`}
+          onClick={() => { void move("openBox", `${symbol}${useFan ? ":fan" : ""}`).then(ok => { if (ok) setFan(false); }); }}>
+          <Icon size={28} aria-hidden="true" />
+          <strong>{smokeLabels[symbol]}</strong>
+          <small>{risk}% xì khói</small>
+        </button>;
+      })}
+    </div>
+    {mine && canFan && <label className="smoke-fan"><input type="checkbox" checked={useFan} disabled={busy}
+      onChange={event => setFan(event.target.checked)} /> Dùng quạt giấy cho lần mở này</label>}
+    <SmokeScores scores={round.scores} />
+  </div>;
 }
 
 function GameResult({ room }: { room: Room }) {
@@ -250,6 +297,7 @@ function GameResult({ room }: { room: Room }) {
       {scores?.map(row => <li key={row.memberId}><MemberName memberId={row.memberId} /><strong>{row.fish} cá</strong></li>)}
     </ul>}
     {room.round?.kind === "bep-meo" && <KitchenScores scores={[...room.round.scores].sort((a, b) => b.served - a.served)} />}
+    {room.round?.kind === "meo-xi-khoi" && <SmokeScores scores={[...room.round.scores].sort(compareSmokeScores)} />}
   </div>;
 }
 
@@ -348,8 +396,9 @@ export default function PartyGamePage({ game, memberId, focusRoomId }: {
         <p>{info.description}</p>
         <span><Users size={17} aria-hidden="true" /> {info.min}–{info.max} người</span>
       </div>
-      <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: info.cover,
-        ...("image" in info ? { backgroundImage: `url(${info.image})`, backgroundSize: "cover" } : {}) }} />
+      {game === "meo-xi-khoi" ? <div className="party-smoke-cover" aria-hidden="true" /> :
+        <div className="party-cover" aria-hidden="true" style={{ backgroundPosition: info.cover,
+          ...("image" in info ? { backgroundImage: `url(${info.image})`, backgroundSize: "cover" } : {}) }} />}
     </header>
 
     <div className="party-layout">

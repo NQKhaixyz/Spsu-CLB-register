@@ -5,6 +5,51 @@
 }
 
 .game-tile-media > .party-cover { position: absolute; inset: 0; }
+.party-smoke-cover {
+  display: grid;
+  place-items: center;
+  min-height: 7rem;
+  background: radial-gradient(circle at 58% 28%, #fff9d2 0 13%, transparent 14%),
+    radial-gradient(ellipse at 28% 65%, #f5beb4 0 19%, transparent 20%),
+    linear-gradient(155deg, #ffd8a8, #dbbff0 92%);
+}
+.party-smoke-cover::after {
+  content: "🐈";
+  display: grid;
+  place-items: center;
+  width: clamp(3rem, 35%, 8rem);
+  aspect-ratio: 1;
+  border: 4px solid #fff0d3;
+  border-radius: 22%;
+  background: #ffe2ab;
+  font-size: clamp(1.7rem, 6vw, 4rem);
+  transform: rotate(-9deg);
+  box-shadow: 0 6px 0 #b86f5e70, 0 12px 24px #88566655;
+}
+.game-tile-media > .party-smoke-cover { position: absolute; inset: 0; }
+.smoke-boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(5px, 1.5vw, 12px); }
+.smoke-box {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-height: 100px;
+  min-width: 0;
+  padding: 8px 3px;
+  border: 1px solid #af7b58;
+  border-radius: 13px;
+  background: #ffebc2;
+  color: #462e28;
+  overflow-wrap: anywhere;
+}
+.smoke-box[data-symbol="moon"] { background: #e9defc; border-color: #917bad; }
+.smoke-box[data-symbol="bell"] { background: #d6f0e6; border-color: #70a396; }
+.smoke-box:not(:disabled):hover { border-color: #462e28; box-shadow: inset 0 -4px 0 #462e2820; }
+.smoke-box:focus-visible { outline: 2px solid var(--party-accent); outline-offset: 2px; }
+.smoke-fan, .smoke-pieces, .smoke-pieces span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.smoke-fan { min-height: 44px; gap: 8px; }
+.smoke-pieces { font-size: .82rem; }
+.smoke-standings li { flex-wrap: wrap; }
 
 .party-game-page {
   --party-accent: #537a71;

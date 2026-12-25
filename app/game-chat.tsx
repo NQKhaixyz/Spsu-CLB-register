@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ChevronDown, LoaderCircle, MessageCircle, Send, X } from "lucide-react";
+import { ArrowDown, ChevronDown, LoaderCircle, MessageCircle, Mic, MicOff, Send, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   GAME_CHAT_MAX_LENGTH,
@@ -14,6 +14,7 @@ import {
 import type { Member } from "../lib/club";
 import { MYSTERY_BOX_GAME_TITLE, WHEEL_GAME_TITLE } from "../lib/games-availability";
 import { useGameSound } from "./game-sound";
+import { GameVoicePanel, useGameVoice } from "./game-voice";
 import { MemberName } from "./member-identity";
 import { Avatar } from "./ui";
 
@@ -45,6 +46,7 @@ const gameBadgeMeta: Record<string, { label: string; tone: string }> = {
   baccarat: { label: "Baccarat", tone: "sky" },
   blackjack: { label: "Xì Dách", tone: "amber" },
   "mystery-box": { label: MYSTERY_BOX_GAME_TITLE, tone: "lavender" },
+  "meo-xi-khoi": { label: "Mèo Xì Khói", tone: "peach" },
   xo: { label: "Cờ XO", tone: "wood" },
   "co-vua": { label: "Cờ vua", tone: "wood" },
   coinflip: { label: "Tung Xu", tone: "gold" },
@@ -85,6 +87,7 @@ export default function GameChat({
   currentGame?: string;
 }) {
   const { enabled: soundEnabled, play: playSound, unlock: unlockSound } = useGameSound();
+  const voice = useGameVoice();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<GameChatMessage[]>([]);
   const [onlineMembers, setOnlineMembers] = useState<OnlineMember[]>();
@@ -477,6 +480,8 @@ export default function GameChat({
             </button>
           </header>
 
+          <GameVoicePanel voice={voice} members={members} />
+
           <details className="gc-presence">
             <summary>
               <span className="gc-presence-dot" data-online={!!onlineMembers?.length} aria-hidden="true" />
@@ -660,7 +665,9 @@ export default function GameChat({
           }
           onClick={toggleOpen}
         >
-          <MessageCircle size={18} aria-hidden="true" />
+          {voice.status === "joined" && !open
+            ? (voice.muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />)
+            : <MessageCircle size={18} aria-hidden="true" />}
           <span className="gc-launcher-text">Chat</span>
           {unreadCount > 0 && !open && (
             <span className="gc-unread-badge" aria-hidden="true">

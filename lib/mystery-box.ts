@@ -1,4 +1,4 @@
-import { waitingRoomExpired } from "./game-room-timeout";
+import { updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "./game-room-timeout";
 import { secureGameIndex as secureDraw } from "./game-random";
 
 export const MYSTERY_TILE_COUNT = 12;
@@ -40,7 +40,7 @@ type Receipt = { requestId: string; memberId: string; payload: string };
 type RoomStatus = "waiting" | "playing" | "finished" | "cancelled";
 type FinishReason = "normal" | "no-winner" | "host-cancelled" | "expired";
 
-export type MysteryRoom = {
+export type MysteryRoom = WaitingRoomClock & {
   id: string;
   hostId: string;
   traps: number;
@@ -146,7 +146,8 @@ function shuffleBoard(room: MysteryRoom, random: MysteryDraw) {
 }
 
 const isActiveRoom = (room: MysteryRoom) => room.status === "waiting" || room.status === "playing";
-const isWaitingExpired = (room: MysteryRoom, now: number) => waitingRoomExpired(room.updatedAt, now);
+const mysteryHasGuest = (room: MysteryRoom) => room.seats.filter(seat => !seat.bot && !seat.departed).length > 1;
+const isWaitingExpired = (room: MysteryRoom, now: number) => waitingRoomExpired(room, now, mysteryHasGuest(room));
 const isRecapExpired = (room: MysteryRoom, now: number) => now - room.updatedAt >= recapLifetimeMs;
 const seatIn = (room: MysteryRoom, memberId: string) =>
   room.seats.find(seat => seat.memberId === memberId && !seat.departed);
@@ -161,6 +162,7 @@ function trimRecaps(rooms: MysteryRoom[]) {
 }
 
 function touchRoom(room: MysteryRoom, now: number) {
+  if (room.status === "waiting") updateWaitingRoomOccupancy(room, mysteryHasGuest(room), now);
   room.updatedAt = now;
   room.version++;
 }
@@ -420,7 +422,7 @@ function makeRoom(rooms: MysteryRoom[], memberId: string, command: Extract<Myste
   for (let index = 0; index < bots; index++) seats.push(nextBotSeat(seats));
   rooms.unshift({ id: command.requestId, hostId: memberId, traps: command.traps, stake: command.stake,
     version: 0, status: "waiting", seats,
-    updatedAt: now, board: 0, trapTiles: [], revealed: [], receipts: [] });
+    updatedAt: now, waitingAloneSince: now, board: 0, trapTiles: [], revealed: [], receipts: [] });
 }
 
 export function applyMysteryCommand(rooms: MysteryRoom[], memberId: string, command: MysteryCommand, options: MysteryOptions) {

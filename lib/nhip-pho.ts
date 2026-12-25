@@ -2,7 +2,7 @@ import {
   cityBoard, cityCards, cityIsProperty, cityRounds, citySalary, cityStartingCash, cityUpgradeCap,
   type CityDeck, type CityProperty,
 } from "./nhip-pho-board";
-import { waitingRoomExpired } from "./game-room-timeout";
+import { updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "./game-room-timeout";
 import { secureGameIndex } from "./game-random";
 
 export class CityError extends Error {
@@ -43,7 +43,7 @@ export type CityFunds = {
   finish(room: CityRoom, winnerId: string | undefined): CitySettlement | void;
 };
 
-export type CityRoom = {
+export type CityRoom = WaitingRoomClock & {
   id: string;
   host: string;
   seats: number;
@@ -123,7 +123,8 @@ const current = (room: CityRoom) => room.players[room.turn];
 const addLog = (room: CityRoom, message: string) => { room.log = [message, ...room.log].slice(0, 22); };
 const makePlayer = (member: CityIdentity): CityPlayer => ({ id: member.id, name: member.name, cash: cityStartingCash, position: 0 });
 const isRunning = (room: CityRoom) => room.phase.kind !== "waiting" && room.phase.kind !== "finished";
-const waitingExpired = (room: CityRoom, now: number) => room.phase.kind === "waiting" && waitingRoomExpired(room.updatedAt, now);
+const cityHasGuest = (room: CityRoom) => room.players.filter(player => !player.bot && !player.out).length > 1;
+const waitingExpired = (room: CityRoom, now: number) => room.phase.kind === "waiting" && waitingRoomExpired(room, now, cityHasGuest(room));
 const fresh = (room: CityRoom, now: number) => !waitingExpired(room, now) &&
   room.updatedAt + (room.phase.kind === "finished" ? finishedExpiry : idleExpiry) > now;
 export const cityOwned = (room: Pick<CityRoom, "holdings">, id: string) => Object.entries(room.holdings)
@@ -157,6 +158,7 @@ export function cityRank(room: Pick<CityRoom, "holdings" | "players">) {
 }
 
 function mark(room: CityRoom, now: number) {
+  if (room.phase.kind === "waiting") updateWaitingRoomOccupancy(room, cityHasGuest(room), now);
   room.version++;
   room.updatedAt = now;
   const phase = room.phase;

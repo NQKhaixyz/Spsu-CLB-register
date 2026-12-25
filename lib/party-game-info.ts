@@ -1,5 +1,6 @@
 import { isRetiredGame } from "./games-availability";
 import { kitchenCards, kitchenCoolAmount, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps } from "./cat-kitchen";
+import { smokeMaxLaps, smokeSetsToWin } from "./cat-smoke";
 
 export const partyGameInfo = {
   "ma-soi": {
@@ -43,6 +44,17 @@ export const partyGameInfo = {
       `Bày món để ghi điểm và hạ 1 nhiệt. Bếp tự bày sau thẻ thứ ${kitchenDrawLimit} hoặc khi hết giờ. Qua ${kitchenLaps} vòng, ai bày nhiều phần nhất sẽ thắng.`,
     ],
   },
+  "meo-xi-khoi": {
+    title: "Mèo Xì Khói", min: 2, max: 5, accent: "peach", cover: "50% 50%", symbol: "🐈",
+    genre: "Mở hộp", detail: "Ghép bộ bí mật",
+    description: "Chọn hộp Sao, Trăng hoặc Chuông. Gom đủ bộ trước khi hộp xì khói.",
+    rules: [
+      `Mỗi lượt mở một hộp. Ghép một mảnh Sao, một mảnh Trăng và một mảnh Chuông thành một bộ. Ai ghép ${smokeSetsToWin} bộ trước sẽ thắng.`,
+      "Hộp mở thành công sẽ tích thêm khói. Mỗi vạch khói tăng 25% nguy cơ hộp xì khói. Hộp ba vạch cho hai mảnh nếu mở thành công.",
+      "Khi hộp xì khói, bạn mất một mảnh cùng loại nếu đang có. Mỗi người có một quạt giấy để xả khói trước khi mở hộp.",
+      `Sau ${smokeMaxLaps} vòng, ai có nhiều bộ nhất thắng. Nếu bằng bộ, so số mảnh còn lại.`,
+    ],
+  },
   "meo-san-ca": {
     title: "Mèo săn cá", min: 2, max: 5, accent: "honey", cover: "100% 100%", symbol: "🐟",
     genre: "Rút bài", detail: "Cất cá hoặc rút tiếp",
@@ -58,7 +70,8 @@ export const partyGameInfo = {
 export type PartyGame = keyof typeof partyGameInfo;
 export const NOI_TU_MAX_STAKE = Math.floor(Number.MAX_SAFE_INTEGER / (100 * partyGameInfo["noi-tu"].max));
 export const partyBotId = "bot:party-practice";
-export const supportsPartyBot = (game: PartyGame) => game === "noi-tu" || game === "bep-meo" || game === "meo-san-ca";
+export const supportsPartyBot = (game: PartyGame) =>
+  game === "noi-tu" || game === "bep-meo" || game === "meo-xi-khoi" || game === "meo-san-ca";
 export const partyGameIds = (Object.keys(partyGameInfo) as PartyGame[]).filter(game => !isRetiredGame(game));
 export const isPartyGame = (value: unknown): value is PartyGame =>
   typeof value === "string" && Object.hasOwn(partyGameInfo, value);

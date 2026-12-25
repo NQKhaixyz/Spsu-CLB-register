@@ -2323,7 +2323,7 @@ export function applyBlackjackCommand(club: Club, memberId: string, command: Bla
 }
 
 const blackjackRoomExpired = (room: BlackjackRoom, at: number) =>
-  room.state !== "playing" && waitingRoomExpired(room.updatedAt, at);
+  room.state !== "playing" && waitingRoomExpired(room, at, room.state === "finished" || room.seats.filter(seat => !seat.left).length > 1);
 
 function blackjackRoomsView(club: Club, memberId: string, now: number): BlackjackRoomView {
   const rooms = (club.games?.blackjackRooms ?? []).filter(room => !blackjackRoomExpired(room, now));
@@ -2685,7 +2685,7 @@ function finishRoom(club: Club, room: XoRoom, at: number,
 }
 
 function closeExpiredXoRooms(club: Club, at: number) {
-  const expired = (club.games?.rooms ?? []).filter(room => room.status === "waiting" && waitingRoomExpired(room.updatedAt, at));
+  const expired = (club.games?.rooms ?? []).filter(room => room.status === "waiting" && waitingRoomExpired(room, at));
   for (const room of expired) finishRoom(club, room, at, "cancelled", undefined, "expired");
   return expired.length > 0;
 }
@@ -2726,7 +2726,7 @@ function cancelOffGameRoom(club: Club, room: OffGameRoom, at: number) {
 export function closeOffGameRooms(club: Club, at: number, scope: "expired" | "all" = "expired") {
   let changed = false;
   for (const room of club.games?.offGameRooms ?? []) {
-    if (room.status !== "open" || (scope === "expired" && !waitingRoomExpired(room.updatedAt, at))) continue;
+    if (room.status !== "open" || (scope === "expired" && !waitingRoomExpired(room, at, room.memberIds.length > 1))) continue;
     cancelOffGameRoom(club, room, at);
     changed = true;
   }
@@ -2898,7 +2898,7 @@ export function gamesView(club: Club, memberId: string, revision: number, legacy
   const { balanceCents, version, spins, wheelProgress } = wallet;
   const activeMembers = new Set(club.members.filter(member => member.active).map(member => member.id));
   const rooms = (games?.rooms ?? []).filter(room => (!legacyOnly || xoSize(room) === 3) &&
-    (room.status !== "waiting" || !waitingRoomExpired(room.updatedAt, now)));
+    (room.status !== "waiting" || !waitingRoomExpired(room, now)));
   return {
     revision,
     wallet: { balanceCents, version, maxWheelStake: maxWheelStake(club, memberId),

@@ -39,6 +39,11 @@
 
 .page-header-panel .heading-actions,
 .duty-schedule-header .heading-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
+.duty-support-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.75rem; }
+.duty-support-settings form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+.duty-support-settings form .field { flex: 1 1 14rem; margin: 0; }
+.duty-support-categories { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 1rem 0 0; list-style: none; }
+.duty-support-categories li { padding: 0.35rem 0.65rem; border: 1px solid var(--line); border-radius: 0.6rem; overflow-wrap: anywhere; }
 
 .duty-schedule-header .duty-week-select {
   width: auto;

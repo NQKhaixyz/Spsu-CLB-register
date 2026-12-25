@@ -20,6 +20,7 @@ const workspaceCreditPaths = new Set([
   "/api/games/history",
   "/api/games/chat",
   "/api/games/chat/presence",
+  "/api/games/chat/voice",
 ]);
 
 export function isHiddenGameRequest(path: string, enabled: boolean = gameplayEnabled) {

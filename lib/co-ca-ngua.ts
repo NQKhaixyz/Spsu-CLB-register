@@ -1,4 +1,4 @@
-import { waitingRoomExpired } from "./game-room-timeout";
+import { updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "./game-room-timeout";
 import { secureGameIndex } from "./game-random";
 
 export class LudoError extends Error {
@@ -164,7 +164,7 @@ export type LudoSettlement = {
   walletChanges: Record<string, number>;
 };
 
-export type LudoRoom = {
+export type LudoRoom = WaitingRoomClock & {
   id: string;
   host: string;
   seats: number;
@@ -671,9 +671,11 @@ function generateRoomId(rooms: LudoRoom[], draw: (max: number) => number) {
 
 function freshRoom(room: LudoRoom, now: number) {
   if (room.status === "finished") return room.updatedAt + finishedExpiry > now;
-  if (room.status === "waiting") return !waitingRoomExpired(room.updatedAt, now);
+  if (room.status === "waiting") return !waitingRoomExpired(room, now, ludoHasGuest(room));
   return room.updatedAt + idleExpiry > now;
 }
+
+function ludoHasGuest(room: LudoRoom) { return room.players.filter(player => !player.bot).length > 1; }
 
 export function ludoRoomFor(rooms: LudoRoom[] | undefined, memberId: string, now: number): LudoRoom | null {
   if (!rooms?.length) return null;
@@ -806,6 +808,7 @@ export function applyLudoCommand(
       version: 1,
       createdAt: now,
       updatedAt: now,
+      waitingAloneSince: now,
     };
     if (existing) existing.dismissedBy = [...(existing.dismissedBy ?? []), member.id];
     rooms.push(room);
@@ -833,6 +836,7 @@ export function applyLudoCommand(
     const seat = firstFreeSeat(room.seats, room.players);
     if (existing) existing.dismissedBy = [...(existing.dismissedBy ?? []), member.id];
     room.players.push(makePlayer(member.id, member.name, seat));
+    updateWaitingRoomOccupancy(room, ludoHasGuest(room), now);
     room.version += 1;
     room.updatedAt = now;
     addLog(room, `${member.name} (${LUDO_TEAMS[seat].short}) đã vào chuồng!`);
@@ -850,6 +854,7 @@ export function applyLudoCommand(
     requireLudo(room.players.length < room.seats, "Phòng đã đủ chỗ");
     const bot = nextBotPlayer(room.seats, room.players);
     room.players.push(bot);
+    updateWaitingRoomOccupancy(room, ludoHasGuest(room), room.updatedAt);
     room.version += 1;
     room.updatedAt = now;
     addLog(room, `${bot.name} (${LUDO_TEAMS[bot.seat].short} · Máy) đã vào bàn.`);
@@ -868,6 +873,7 @@ export function applyLudoCommand(
     }
     requireLudo(lastBotIdx >= 0, "Hiện chưa có máy nào trong phòng");
     const [removed] = room.players.splice(lastBotIdx, 1);
+    updateWaitingRoomOccupancy(room, ludoHasGuest(room), room.updatedAt);
     room.version += 1;
     room.updatedAt = now;
     addLog(room, `${removed.name} (Máy) đã rời bàn.`);
@@ -883,6 +889,7 @@ export function applyLudoCommand(
     }
     if (room.status === "waiting") {
       room.players.splice(playerIndex, 1);
+      updateWaitingRoomOccupancy(room, ludoHasGuest(room), now);
       const nextHuman = room.players.find(p => !p.bot);
       if (!nextHuman) {
         rooms.splice(roomIndex, 1);
@@ -955,6 +962,7 @@ export function applyLudoCommand(
       version: 1,
       createdAt: now,
       updatedAt: now,
+      waitingAloneSince: now,
     };
     room.dismissedBy = [...(room.dismissedBy ?? []), member.id];
     rooms.push(fresh);
@@ -1022,6 +1030,7 @@ export function removeLudoMember(
         continue;
       }
       if (room.host === memberId) room.host = nextHuman.id;
+      updateWaitingRoomOccupancy(room, ludoHasGuest(room), now);
       changed = true;
     }
     if (room.status === "playing" && !leaver.out) {

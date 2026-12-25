@@ -1,4 +1,4 @@
-import { waitingRoomExpired } from "./game-room-timeout";
+import { updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "./game-room-timeout";
 import { secureGameIndex } from "./game-random";
 
 export class TienLenError extends Error {
@@ -62,7 +62,7 @@ export type TienLenSettlement = {
   walletChanges: Record<string, number>;
 };
 
-export type TienLenRoom = {
+export type TienLenRoom = WaitingRoomClock & {
   id: string;
   host: string;
   seats: number;
@@ -680,9 +680,11 @@ function makeStartingPlayers(member: TienLenIdentity, bots: number) {
 }
 
 function freshRoom(room: TienLenRoom, now: number) {
-  if (room.status === "waiting") return !waitingRoomExpired(room.updatedAt, now);
+  if (room.status === "waiting") return !waitingRoomExpired(room, now, tienLenHasGuest(room));
   return room.updatedAt + (room.status === "finished" ? finishedExpiry : idleExpiry) > now;
 }
+
+function tienLenHasGuest(room: TienLenRoom) { return room.players.filter(player => !player.bot).length > 1; }
 
 function generateRoomId(rooms: readonly TienLenRoom[], draw = tienLenRandom): string {
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -1084,6 +1086,7 @@ export function applyTienLenCommand(
       version: 1,
       createdAt: now,
       updatedAt: now,
+      waitingAloneSince: now,
     };
     if (existing) existing.dismissedBy = [...(existing.dismissedBy ?? []), member.id];
     rooms.push(room);
@@ -1109,6 +1112,7 @@ export function applyTienLenCommand(
 
     if (existing) existing.dismissedBy = [...(existing.dismissedBy ?? []), member.id];
     room.players.push(makePlayer(member.id, member.name, room.players.length as TienLenSeat));
+    updateWaitingRoomOccupancy(room, tienLenHasGuest(room), now);
     room.version += 1;
     room.updatedAt = now;
     addLog(room, `${member.name} đã ngồi vào bàn!`);
@@ -1129,6 +1133,7 @@ export function applyTienLenCommand(
     }
     if (room.status === "waiting") {
       room.players.splice(playerIndex, 1);
+      updateWaitingRoomOccupancy(room, tienLenHasGuest(room), now);
       if (!room.players.some(p => !p.bot)) {
         rooms.splice(roomIndex, 1);
         return room;
@@ -1208,6 +1213,7 @@ export function applyTienLenCommand(
       version: 1,
       createdAt: now,
       updatedAt: now,
+      waitingAloneSince: now,
     };
     room.dismissedBy = [...(room.dismissedBy ?? []), member.id];
     rooms.push(fresh);
@@ -1271,6 +1277,7 @@ export function removeTienLenMember(
       }
       room.players.forEach((p, idx) => { p.seat = idx as TienLenSeat; });
       if (room.host === memberId) room.host = room.players.find(p => !p.bot)!.id;
+      updateWaitingRoomOccupancy(room, tienLenHasGuest(room), now);
       changed = true;
     }
     if (room.status === "playing" && !leaver.out) {

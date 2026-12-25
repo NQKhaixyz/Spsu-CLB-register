@@ -3,6 +3,7 @@ import test from "node:test";
 import { createClub, type Member } from "../lib/club";
 import { pendingCreditEntries } from "../lib/credit-history";
 import { gameLobbyView } from "../lib/game-lobby";
+import { OCCUPIED_WAITING_ROOM_TIMEOUT_MS, WAITING_ROOM_TIMEOUT_MS, updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "../lib/game-room-timeout";
 import {
   applyBlackjackRoomCommand, applyCityCreditsCommand, applyGameCommand, applyLudoCreditsCommand,
   applyMysteryBoxCommand, applyOffGameCommand, applyTienLenCreditsCommand, closeOffGameRooms, creditWalletBalance,
@@ -11,8 +12,7 @@ import {
 } from "../lib/games";
 
 const openedAt = 1_800_000_000_000;
-const twelveHoursMs = 12 * 60 * 60_000;
-const closesAt = openedAt + twelveHoursMs;
+const closesAt = openedAt + WAITING_ROOM_TIMEOUT_MS;
 const openingBalance = 1_000_000;
 
 function fixture() {
@@ -63,14 +63,18 @@ test("Idle wagered rooms close and return held stakes once, keeping a playing ma
   assert.equal(settleExpiredWaitingBets(club, closesAt), true);
   assert.equal(club.games!.rooms.find(room => room.id === xoId)?.finishReason, "expired");
   assert.equal(club.games!.rooms.find(room => room.id === playingXoId)?.status, "playing");
-  assert.deepEqual(club.games!.blackjackRooms, []);
-  assert.equal(wallet(host.id).balanceCents, openingBalance - 10_000);
-  assert.equal(wallet(guest.id).balanceCents, openingBalance - 13_000);
+  assert.deepEqual(club.games!.blackjackRooms?.map(room => room.id), [blackjackId, betweenRoundsId]);
+  assert.equal(wallet(host.id).balanceCents, openingBalance - 20_000);
+  assert.equal(wallet(guest.id).balanceCents, openingBalance - 33_000);
   assert.throws(() => applyGameCommand(club, viewer.id, {
     kind: "join", id: xoId, stake: 20, walletVersion: wallet(viewer.id).version,
   }, closesAt), /đã đóng/i);
 
-  const offClosesAt = lastJoinAt + twelveHoursMs;
+  assert.equal(settleExpiredWaitingBets(club, openedAt + OCCUPIED_WAITING_ROOM_TIMEOUT_MS), true);
+  assert.deepEqual(club.games!.blackjackRooms, []);
+  assert.equal(wallet(host.id).balanceCents, openingBalance - 10_000);
+  assert.equal(wallet(guest.id).balanceCents, openingBalance - 13_000);
+  const offClosesAt = lastJoinAt + OCCUPIED_WAITING_ROOM_TIMEOUT_MS;
   assert.equal(settleExpiredWaitingBets(club, offClosesAt - 1), false);
   assert.equal(settleExpiredWaitingBets(club, offClosesAt), true);
   assert.equal(club.games!.offGameRooms![0].status, "cancelled");
@@ -79,6 +83,23 @@ test("Idle wagered rooms close and return held stakes once, keeping a playing ma
   assert.equal(wallet(guest.id).balanceCents, openingBalance - 3_000);
   assert.equal(wallet(viewer.id).balanceCents, openingBalance - 3_000);
   assert.equal(pendingCreditEntries(club.games)?.filter(entry => entry.changeCents > 0).length, 5);
+});
+
+test("The 30-minute clock continues through lobby edits and restarts after the last guest leaves", () => {
+  const room: WaitingRoomClock = { updatedAt: openedAt, waitingAloneSince: openedAt };
+  room.updatedAt = openedAt + 10_000;
+  updateWaitingRoomOccupancy(room, false, room.updatedAt);
+  assert.equal(waitingRoomExpired(room, closesAt), true);
+
+  const joinedAt = closesAt - 1_000;
+  room.updatedAt = joinedAt;
+  updateWaitingRoomOccupancy(room, true, joinedAt);
+  assert.equal(waitingRoomExpired(room, closesAt, true), false);
+  const leftAt = closesAt + 20_000;
+  room.updatedAt = leftAt;
+  updateWaitingRoomOccupancy(room, false, leftAt);
+  assert.equal(waitingRoomExpired(room, leftAt + WAITING_ROOM_TIMEOUT_MS - 1), false);
+  assert.equal(waitingRoomExpired(room, leftAt + WAITING_ROOM_TIMEOUT_MS), true);
 });
 
 test("Retiring Off Game refunds each open stake once and preserves settled results", () => {

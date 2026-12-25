@@ -8,6 +8,7 @@ import { evidenceExpiry, evidenceSubmissionOpen, type DutyEvidenceSummary } from
 import { missedDutySubmissionLabels } from "../lib/duty-submissions";
 import { canSwapDutyAssignment, dutySwapPending } from "../lib/duty-registration";
 import { dutyShiftLabel } from "../lib/duty-slots";
+import { canEditDutySupport } from "../lib/duty-support";
 import DutyEvidenceAction, { EvidenceSubmittedTime } from "./duty-evidence";
 import DutyRecap, { type SaveDutyRecap } from "./duty-recap";
 import { Badge, Button } from "./ui";
@@ -21,10 +22,11 @@ function shiftTime(shift: Shift) {
   return `${period} · ${shift.startTime}${shift.endTime ? ` – ${shift.endTime}` : ""}`;
 }
 
-export default function DutyWeekActions({ week, entries, club, me, focusShift, saveRecap, onSwap }: {
+export default function DutyWeekActions({ week, entries, club, me, focusShift, saveRecap, onSupport, onSwap }: {
   week: string; entries: DutyEntry[]; club: Club; me: Member;
   focusShift?: { id: string };
   saveRecap: SaveDutyRecap;
+  onSupport: (shiftId: string) => void;
   onSwap: (shift: Shift, published: boolean) => void;
 }) {
   const [result, setResult] = useState<DutyEvidenceResult>();
@@ -137,6 +139,8 @@ export default function DutyWeekActions({ week, entries, club, me, focusShift, s
             {!cancelled && published && assignment && <DutyRecap month={schedule.month} shift={shift} recap={assignment.recap} memberId={me.id}
               description={`${dateLabel(shift.date, true)} · ${shiftTime(shift)} · ${location}`}
               save={saveRecap} />}
+            {canEditDutySupport(schedule, shift, me, false, now) && <Button variant="secondary" aria-haspopup="dialog"
+              onClick={() => onSupport(shift.id)}>{shift.support ? "Sửa số ca hỗ trợ" : "Nhập số ca hỗ trợ"}</Button>}
             {!evidence && assignment && !pendingTransfers.has(shift.id) && canSwapDutyAssignment(shift, assignment, now) &&
               <Button variant="secondary" onClick={() => onSwap(shift, published)}>Đổi người trực</Button>}
           </div>

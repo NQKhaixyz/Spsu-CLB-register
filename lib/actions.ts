@@ -90,6 +90,7 @@ import { clearDutySignupDayOverrides, dutyStaffingOptions, ensureDutySignupSlots
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
+import { addDutySupportCategory, saveDutySupport } from "./duty-support";
 import { canSplitDutyTimes, dutySplitTimes, dutyWeekTimesFor, parseDutySlotTimes, parseDutyTimes, refreshDutyTimes, sameDutyTimes } from "./duty-times";
 import { dutyCheckInGraceMinutes } from "./duty-evidence";
 import { captureWorkspaceNotifications } from "./activity-notifications";
@@ -525,8 +526,17 @@ function applyClubAction(
     return;
   }
   if (action === "saveDutyRecap") return saveDutyRecap(club, me, data, data.recapImages);
+  if (action === "saveDutySupport") {
+    const shift = saveDutySupport(club, me, admin, data);
+    if (shift) note(`Cập nhật số ca hỗ trợ ngày ${dateLabel(shift.date, true)}`);
+    return;
+  }
   if (applyDutyRegistrationAction(club, me, action, data, note) || applyActivityAction(club, me, action, data, note)) return;
   check(admin, "Chỉ BĐH được thực hiện thao tác này.");
+  if (action === "addDutySupportCategory") {
+    note(`Thêm loại ca hỗ trợ ${addDutySupportCategory(club, data.label)}`);
+    return;
+  }
   if (action === "reconcileMonthlyScores") {
     const count = saveMonthlyScoreImport(club, data.month, data.rows);
     if (count) note(`Đối chiếu bảng điểm tháng ${data.month} cho ${count} thành viên`);

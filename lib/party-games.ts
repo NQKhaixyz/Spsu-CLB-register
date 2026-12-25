@@ -1,9 +1,11 @@
 import type { Club } from "./club";
 import { kitchenCards, kitchenCoolAmount, kitchenDrawLimit, kitchenHeatLimit, kitchenLaps, type KitchenCard } from "./cat-kitchen";
+import { compareSmokeScores, openSmokeBox, smokeMaxLaps, smokeSetsToWin, smokeSymbols, startSmokeRound,
+  type SmokeRound } from "./cat-smoke";
 import { secureGameIndex } from "./game-random";
 import { wordChainFunds } from "./games";
 import { isRetiredGame } from "./games-availability";
-import { waitingRoomExpired } from "./game-room-timeout";
+import { OCCUPIED_WAITING_ROOM_TIMEOUT_MS, updateWaitingRoomOccupancy, waitingRoomExpired, type WaitingRoomClock } from "./game-room-timeout";
 import { isPartyGame, NOI_TU_MAX_STAKE, partyBotId, partyGameInfo, supportsPartyBot, type PartyGame } from "./party-game-info";
 import { normalizePartyWord, partyStartingWord, partyWordChoices } from "./party-words";
 
@@ -36,9 +38,9 @@ type Kitchen = {
   kind: "bep-meo"; turn: string; lap: number; portions: number; draws: number; heat: number; cooled: boolean;
   deck: KitchenCard[]; scores: { memberId: string; served: number }[]; lastCard?: KitchenCard;
 };
-type Round = Wolves | Spy | Chain | Fishing | Kitchen;
+type Round = Wolves | Spy | Chain | Fishing | Kitchen | SmokeRound;
 
-export type PartyRoom = {
+export type PartyRoom = WaitingRoomClock & {
   id: string; game: PartyGame; hostId: string; seats: Seat[];
   step: number; updatedAt: number; deadline?: number; round?: Round;
   notice?: RoundNotice; result?: RoundResult; chat: ChatLine[];
@@ -46,7 +48,7 @@ export type PartyRoom = {
   stake?: number; potCents?: number; wageredBy?: string[];
 };
 
-const moves = ["vote", "inspect", "ready", "clue", "word", "pass", "draw", "bank", "cool"] as const;
+const moves = ["vote", "inspect", "ready", "clue", "word", "pass", "draw", "bank", "cool", "openBox"] as const;
 type Move = typeof moves[number];
 export type PartyCommand =
   | { action: "create"; practice?: true; stake?: number }
@@ -103,6 +105,7 @@ const duration = { night: 55_000, day: 75_000, vote: 40_000, clue: 65_000, word:
 const maxWolfNights = 8;
 const maxChainLength = 101;
 const fishingLaps = 3;
+const smokeTurnMs = 30_000;
 const chatLimit = 32;
 const roomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const botDelay = 850;
@@ -125,6 +128,8 @@ function newFishDeck(draw: Draw) {
 }
 
 const players = (room: PartyRoom) => room.seats.filter(seat => !seat.left).map(seat => seat.memberId);
+const partyHasGuest = (room: PartyRoom) => players(room).filter(id => id !== partyBotId).length > 1;
+const partyWaitingExpired = (room: PartyRoom, now: number) => waitingRoomExpired(room, now, partyHasGuest(room));
 const playing = (room: PartyRoom) => !!room.round && !room.result;
 const living = (room: PartyRoom, out: readonly string[]) => players(room).filter(id => !out.includes(id));
 const statusOf = (room: PartyRoom) => room.result ? "finished" as const : room.round ? "playing" as const : "waiting" as const;
@@ -438,7 +443,39 @@ function moveKitchen(room: PartyRoom, round: Kitchen, id: string, action: Move, 
   }
 }
 
-function movePartyBot(room: PartyRoom, round: Chain | Fishing | Kitchen, at: number, draw: Draw) {
+function finishSmoke(room: PartyRoom, round: SmokeRound, at: number) {
+  const active = players(room);
+  const scores = round.scores.filter(score => active.includes(score.memberId)).sort(compareSmokeScores);
+  const best = scores[0];
+  const winners = best ? scores.filter(score => compareSmokeScores(score, best) === 0).map(score => score.memberId) : [];
+  finish(room, at, winners.length === 1 ? "Đã tìm được mèo thắng cuộc" : "Đồng hạng", winners);
+}
+
+function nextSmokeTurn(room: PartyRoom, round: SmokeRound, at: number) {
+  const active = players(room);
+  const next = nextSeat(room, round.turn, active);
+  if (next && room.seats.findIndex(seat => seat.memberId === next) <= room.seats.findIndex(seat => seat.memberId === round.turn))
+    round.lap++;
+  if (active.length < 2 || round.lap > smokeMaxLaps || round.scores.some(score => score.sets >= smokeSetsToWin)) {
+    round.lap = Math.min(round.lap, smokeMaxLaps);
+    finishSmoke(room, round, at);
+  } else if (next) {
+    round.turn = next;
+    advance(room, at, smokeTurnMs);
+  }
+}
+
+function moveSmoke(room: PartyRoom, round: SmokeRound, id: string, value: string | undefined, at: number, draw: Draw) {
+  const score = round.scores.find(row => row.memberId === id);
+  requireParty(score && round.turn === id, "Chưa đến lượt bạn.", 409);
+  const choice = /^(star|moon|bell)(:fan)?$/.exec(value ?? "");
+  const symbol = smokeSymbols.find(key => key === choice?.[1]);
+  requireParty(symbol && (!choice?.[2] || score.fan), "Chọn hộp và quạt giấy còn dùng được.");
+  room.notice = { memberId: id, text: openSmokeBox(round, score, symbol, !!choice?.[2], draw) };
+  nextSmokeTurn(room, round, at);
+}
+
+function movePartyBot(room: PartyRoom, round: Chain | Fishing | Kitchen | SmokeRound, at: number, draw: Draw) {
   const move = { roomId: room.id, step: room.step };
   if (round.kind === "noi-tu") {
     const used = new Set(round.chain.map(entry => normalizePartyWord(entry.phrase)));
@@ -454,6 +491,12 @@ function movePartyBot(room: PartyRoom, round: Chain | Fishing | Kitchen, at: num
     const shouldServe = round.portions >= 5 || (round.heat >= 3 && round.portions > 0);
     const action = canCool ? "cool" : shouldServe ? "bank" : "draw";
     moveKitchen(room, round, partyBotId, action, at, draw);
+  } else if (round.kind === "meo-xi-khoi") {
+    const score = round.scores.find(row => row.memberId === partyBotId)!;
+    const missing = smokeSymbols.filter(symbol => !score.pieces[symbol]);
+    const choices = (missing.length ? missing : [...smokeSymbols]).sort((a, b) => round.boxes[a] - round.boxes[b]);
+    const symbol = choices[0];
+    moveSmoke(room, round, partyBotId, symbol + (score.fan && round.boxes[symbol] >= 2 ? ":fan" : ""), at, draw);
   } else {
     const action = round.catch >= 3 || round.draws >= 2 ? "bank" : "draw";
     moveFish(room, round, partyBotId, { ...move, action }, at, draw);
@@ -502,6 +545,13 @@ function start(club: Club, room: PartyRoom, at: number, draw: Draw) {
       advance(room, at, duration.kitchen);
       break;
     }
+    case "meo-xi-khoi": {
+      const order = room.practice ? seats : shuffle(seats, draw);
+      room.seats = order.map(memberId => ({ memberId }));
+      room.round = startSmokeRound(order, order[0]);
+      advance(room, at, smokeTurnMs);
+      break;
+    }
     case "meo-san-ca": {
       room.round = { kind: room.game, turn: seats[0], lap: 1, catch: 0, draws: 0, deck: newFishDeck(draw),
         scores: seats.map(memberId => ({ memberId, fish: 0 })) };
@@ -512,7 +562,10 @@ function start(club: Club, room: PartyRoom, at: number, draw: Draw) {
 }
 
 function leave(room: PartyRoom, id: string, at: number) {
-  if (!room.round) room.seats = room.seats.filter(seat => seat.memberId !== id);
+  if (!room.round) {
+    room.seats = room.seats.filter(seat => seat.memberId !== id);
+    updateWaitingRoomOccupancy(room, partyHasGuest(room), at);
+  }
   else room.seats.find(seat => seat.memberId === id)!.left = true;
   room.updatedAt = at;
   const active = players(room);
@@ -540,6 +593,10 @@ function leave(room: PartyRoom, id: string, at: number) {
     case "meo-san-ca":
       if (round.turn === id) endFishTurn(room, round, at, true);
       else if (active.length < 2) finishFishing(room, round, at);
+      break;
+    case "meo-xi-khoi":
+      if (active.length < 2) finishSmoke(room, round, at);
+      else if (round.turn === id) nextSmokeTurn(room, round, at);
       break;
   }
 }
@@ -576,6 +633,10 @@ export function settlePartyRooms(club: Club, now: number, draw: Draw = secureGam
       else if (round.kind === "gian-diep") advanceSpy(room, round, at);
       else if (round.kind === "noi-tu") passWord(room, round, round.turn, at);
       else if (round.kind === "bep-meo") endKitchenTurn(room, round, at, true);
+      else if (round.kind === "meo-xi-khoi") {
+        room.notice = { memberId: round.turn, text: "Hết giờ mở hộp" };
+        nextSmokeTurn(room, round, at);
+      }
       else endFishTurn(room, round, at, true);
       changed = true;
     }
@@ -583,7 +644,7 @@ export function settlePartyRooms(club: Club, now: number, draw: Draw = secureGam
   }
   const recentResults = new Set(rooms.filter(room => room.result).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 60));
   const retained = rooms.filter(room => players(room).some(id => id !== partyBotId) && (playing(room) ||
-    (!waitingRoomExpired(room.updatedAt, now) && (!room.result || recentResults.has(room)))));
+    (room.result ? recentResults.has(room) && room.updatedAt + OCCUPIED_WAITING_ROOM_TIMEOUT_MS > now : !partyWaitingExpired(room, now))));
   if (retained.length === rooms.length) return changed;
   club.games!.partyRooms = retained;
   return true;
@@ -619,7 +680,8 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
     if (own) return own.id;
     requireParty(rooms.filter(room => !room.result).length < 60, "Phòng chơi đang đầy. Hãy vào phòng có sẵn.", 409);
     if (stake) wordChainFunds(club, now).checkAffordable(id, stake);
-    const room: PartyRoom = { id: roomCode(rooms, draw), hostId: id, game, seats: [{ memberId: id }], step: 0, updatedAt: now, chat: [] };
+    const room: PartyRoom = { id: roomCode(rooms, draw), hostId: id, game, seats: [{ memberId: id }],
+      step: 0, updatedAt: now, waitingAloneSince: now, chat: [] };
     if (stake) room.stake = stake;
     if (command.practice) {
       room.practice = true;
@@ -639,6 +701,7 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
     requireParty(!room.round && room.seats.length < partyGameInfo[game].max, "Phòng đã đủ người hoặc đã bắt đầu.", 409);
     if (room.stake) wordChainFunds(club, now).checkAffordable(id, room.stake);
     room.seats.push({ memberId: id });
+    updateWaitingRoomOccupancy(room, partyHasGuest(room), now);
     room.updatedAt = now;
     return room.id;
   }
@@ -662,6 +725,8 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
     delete room.round;
     delete room.result;
     delete room.notice;
+    delete room.waitingAloneSince;
+    updateWaitingRoomOccupancy(room, partyHasGuest(room), now);
     room.updatedAt = now;
     room.step++;
     if (room.practice) start(club, room, now, draw);
@@ -674,6 +739,7 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
     if (last && last.at + 1500 > now && last.text === text) return room.id;
     requireParty(!last || last.at + 700 <= now, "Chờ một chút trước khi gửi tiếp.", 429);
     room.chat = [...room.chat.slice(1 - chatLimit), { memberId: id, text, at: now }];
+    if (!room.round) updateWaitingRoomOccupancy(room, partyHasGuest(room), room.updatedAt);
     room.updatedAt = now;
     return room.id;
   }
@@ -684,6 +750,10 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
   else if (round.kind === "gian-diep") moveSpy(room, round, id, command, now);
   else if (round.kind === "noi-tu") moveWord(room, round, id, command, now);
   else if (round.kind === "bep-meo") moveKitchen(room, round, id, command.action, now, draw);
+  else if (round.kind === "meo-xi-khoi") {
+    requireParty(command.action === "openBox", "Chọn một hộp để mở.");
+    moveSmoke(room, round, id, command.value, now, draw);
+  }
   else moveFish(room, round, id, command, now, draw);
   settleWordChainWager(club, room);
   return room.id;
@@ -692,6 +762,7 @@ export function applyPartyCommand(club: Club, game: PartyGame, id: string, comma
 function roundView(room: PartyRoom, memberId: string) {
   const round = room.round;
   if (!round) return;
+  if (round.kind === "meo-xi-khoi") return round;
   if (round.kind === "ma-soi") {
     const role = roleOf(round, memberId);
     const alive = living(room, round.out);
@@ -727,7 +798,7 @@ export function partyLobbyRooms(rooms: PartyRoom[] | undefined, memberId: string
     const status = statusOf(room);
     const ids = players(room);
     const member = ids.includes(memberId);
-    if (room.practice || status === "finished" || !ids.length || (status === "playing" ? !member : waitingRoomExpired(room.updatedAt, now))) return [];
+    if (room.practice || status === "finished" || !ids.length || (status === "playing" ? !member : partyWaitingExpired(room, now))) return [];
     return [{ id: room.id, game: room.game, hostId: room.hostId, count: ids.length,
       capacity: partyGameInfo[room.game].max, status, member, meta: "Mã " + room.id, stake: room.stake }];
   });
@@ -735,7 +806,7 @@ export function partyLobbyRooms(rooms: PartyRoom[] | undefined, memberId: string
 
 export function partyView(club: Club, game: PartyGame, memberId: string, revision: number, now: number, preferredId?: string) {
   const rooms = (club.games?.partyRooms ?? []).filter(room => room.game === game &&
-    (playing(room) || !waitingRoomExpired(room.updatedAt, now)));
+    (playing(room) || (room.result ? room.updatedAt + OCCUPIED_WAITING_ROOM_TIMEOUT_MS > now : !partyWaitingExpired(room, now))));
   const mine = rooms.filter(room => players(room).includes(memberId));
   const room = mine.find(item => !item.result) ?? mine.find(item => item.id === preferredId) ?? mine.at(-1);
   const open = partyLobbyRooms(rooms, memberId, now).filter(item => item.status === "waiting" && item.id !== room?.id);

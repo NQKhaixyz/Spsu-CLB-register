@@ -22,6 +22,7 @@ import type { MemberPosition } from "./member-positions";
 import type { HustAcademicUnit } from "./hust-academic-units";
 import { dutyRegistrationStart, dutyShiftsOverlap, dutySlots, type DutySlot } from "./duty-slots";
 import type { DutySwapRequest } from "./duty-registration";
+import type { DutySupport, DutySupportCategory } from "./duty-support";
 import { applyDutyTimes, historicalDutyMorningCutoff, initializeDutyTimeInheritance, type DutyWeekTimes, type HistoricalDutyMorningCorrection } from "./duty-times";
 import type { FeedbackResetReceipt, FeedbackView, StoredFeedback } from "./feedback";
 import type { ScoreStanding } from "./score-ranks";
@@ -119,6 +120,7 @@ export type Shift = {
   assignments: Assignment[];
   capacity?: number;
   staffing?: DutyStaffing;
+  support?: DutySupport;
   draft?: boolean;
   withdrawnOn?: string;
   wasPublished?: true;
@@ -202,6 +204,7 @@ export type Club = {
   dutyLocations?: Record<string, DutyWeekLocation>;
   dutyTimes?: Record<string, DutyWeekTimes>;
   dutyCheckInGraceMinutes?: number;
+  dutySupportCategories?: DutySupportCategory[];
   dutyCancellations?: { dates: string[]; weeks: string[] };
   dutyTimeInheritanceSince?: string;
   historicalDutyMorningCorrection?: HistoricalDutyMorningCorrection;
