@@ -169,6 +169,10 @@ test("Changing the number of seats keeps reservations and leaves open seats for 
   assert.equal(other.assignments.length, 0);
   assert.equal(shiftCapacity(other), 1);
   claim(gamma, selected);
+  applyAction(club, owner, "setDutyStaffing", { date: week, slot: 1, capacity: 3, expectedStaffing: selected.staffing, fill: true });
+  assert.deepEqual(new Set(selected.assignments.map(a => a.memberId)), new Set([alfa.memberId, beta.memberId, gamma.memberId]));
+  assert.equal(adjacent.assignments.length, 1);
+  assert.equal(other.assignments.length, 0);
 
   gammaMember.availability = ordinaryAvailability;
   applyAction(club, owner, "schedule", { week });

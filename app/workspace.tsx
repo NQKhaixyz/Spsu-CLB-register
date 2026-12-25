@@ -2154,9 +2154,9 @@ export default function Workspace() {
             <section className="duty-location-scope">
               <h3>Số người theo kíp</h3>
               <DutyStaffingSettings key={dutyWeek} options={dutyStaffingOptions(club, dutyWeek, now)} busy={busy}
-                onSave={(shifts, capacity, onError) => act("setDutyStaffing", {
-                  targets: shifts.map(shift => ({ date: shift.date, slot: shift.slot, expectedStaffing: shift.staffing ?? null })), capacity,
-                }, `Đã lưu số người cho ${shifts.length} kíp trực`, false, onError)} />
+                onSave={(shifts, capacity, fill, onError) => act("setDutyStaffing", {
+                  targets: shifts.map(shift => ({ date: shift.date, slot: shift.slot, expectedStaffing: shift.staffing ?? null })), capacity, fill,
+                }, fill ? `Đã xếp nháp ${shifts.length} kíp trực` : `Đã lưu số người cho ${shifts.length} kíp trực`, false, onError)} />
             </section>
           </div>}
           {dutySettings === "cancel" && <DutyCancellationSettings key={dutyWeek} week={dutyWeek} cancellations={club.dutyCancellations}

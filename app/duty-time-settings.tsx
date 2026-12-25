@@ -8,7 +8,7 @@ import { Button, Field } from "./ui";
 import { TimeInput } from "./time-input";
 
 type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
-type SaveStaffing = (shifts: readonly Shift[], capacity: number, onError: (message: string) => void) => Promise<boolean>;
+type SaveStaffing = (shifts: readonly Shift[], capacity: number, fill: boolean, onError: (message: string) => void) => Promise<boolean>;
 type SlotTimeChange = { shift: Shift; times: DutySlotTimes };
 type SaveSlotTimes = (changes: SlotTimeChange[], onError: (message: string) => void) => Promise<boolean>;
 const fields = [
@@ -137,13 +137,14 @@ function StaffingForm({ shifts, busy, onSave }: { shifts: Shift[]; busy: boolean
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const button = (event.nativeEvent as SubmitEvent).submitter;
     const capacity = Number(new FormData(event.currentTarget).get("capacity"));
     if (!Number.isInteger(capacity) || capacity < min || capacity > 50) {
       setError(`Nhập số người trực từ ${min} đến 50.`);
       return;
     }
     setError("");
-    void onSave(shifts, capacity, setError);
+    void onSave(shifts, capacity, button instanceof HTMLButtonElement && button.value === "fill", setError);
   }
 
   return <form onSubmit={submit}>
@@ -160,6 +161,7 @@ function StaffingForm({ shifts, busy, onSave }: { shifts: Shift[]; busy: boolean
         <Button type="submit">Lưu số người
           {shifts.length > 1 && ` · ${shifts.length} kíp`}
         </Button>
+        <Button type="submit" variant="secondary" value="fill">Lưu và xếp kíp</Button>
       </div>
     </fieldset>
   </form>;

@@ -50,6 +50,7 @@ import {
   type Club,
   type DutyStaffing,
   type Member,
+  type Schedule,
   type Shift,
   type DutyResult,
   type AvailabilityDetail,
@@ -884,6 +885,7 @@ function applyClubAction(
     note(`Công bố ${count} kíp trực tuần ${week}`);
   } else if (action === "setDutyStaffing") {
     const { capacity } = data;
+    const fill = data.fill === true || data.mode === "auto";
     check(typeof capacity === "number" && Number.isInteger(capacity) && capacity >= 1 && capacity <= 50,
       "Số người trực phải là số nguyên từ 1 đến 50.");
     const targets = dutyEditTargets(data);
@@ -917,12 +919,23 @@ function applyClubAction(
       const schedule = club.schedules.find(row => row.month === item.month);
       const shift = schedule?.shifts.find(row => row.date === item.date && row.slot === item.slot);
       check(schedule && shift, "Kíp chưa có trong lịch nháp. Tải lại lịch trực để thử lại.");
-      return { ...item, shift };
+      return { ...item, schedule, shift };
     });
     for (const { shift, unchanged, label } of entries) {
       if (unchanged) continue;
       shift.staffing = { capacity };
       note(`Cập nhật số người trực ${label} · ${capacity} người`);
+    }
+    if (fill) {
+      const bySchedule = new Map<Schedule, Shift[]>();
+      for (const { schedule, shift } of entries) {
+        if (!canFillDutyDraft(schedule, shift, now)) continue;
+        const shifts = bySchedule.get(schedule) ?? [];
+        shifts.push(shift);
+        bySchedule.set(schedule, shifts);
+      }
+      for (const [schedule, shifts] of bySchedule) allocateDutyDraftShifts(club, schedule, shifts, capacity);
+      for (const { shift, label } of entries) note(`Xếp nháp ${label} · ${shift.assignments.length}/${capacity} người`);
     }
   } else if (action === "setDutyCheckInGrace") {
     const { minutes, expectedMinutes } = data;
