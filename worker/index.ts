@@ -7,7 +7,7 @@ import { purgeExpiredDutyPhotos } from "../lib/duty-photo-storage";
 import { maintainEventPhotos } from "../lib/event-photo-storage";
 import { deleteQueuedPhotos } from "../lib/photo-deletion";
 import { readState, synchronize, synchronizeGameRooms } from "../lib/store";
-import { dutyAllocationWeek, dutyAutofillAt, dutyRegistrationWeek, dutySignupUntilPublished, openDutySignupWeeks } from "../lib/duty-scheduling";
+import { openDutySignupWeeks } from "../lib/duty-scheduling";
 import { isHiddenGameRequest } from "../lib/games-availability";
 import { deliverFormEmails } from "../lib/form-email";
 import { deleteExpiredChatMessages } from "../lib/game-chat-storage";
@@ -43,10 +43,8 @@ const worker = {
   async scheduled(event: ScheduledController, env: Cloudflare.Env) {
     if (!env.DB) return;
     const at = event.scheduledTime;
-    const sinceDutyDeadline = at - dutyAutofillAt(dutyAllocationWeek(at));
     await Promise.all([deleteExpiredChatMessages(env.DB, at), pruneVoiceChat(env.DB, at)]);
-    if (sinceDutyDeadline >= 0 && sinceDutyDeadline < 30 * 60_000) await synchronize();
-    else await synchronizeGameRooms(at);
+    await synchronizeGameRooms(at);
     console.info("chat-retention:scheduled");
   },
 
@@ -63,11 +61,11 @@ const worker = {
         try {
           const { club } = await readState("", false);
           const now = Date.now();
-          const week = dutyAllocationWeek(now);
-          const nextWeek = dutyRegistrationWeek(now);
+          const week = weekId(today(new Date(now)));
+          const nextWeek = addDays(week, 7);
           return Response.json({ ok: true, week, autoFilledAt: club.dutySignupWeeks?.[week]?.autoFilledAt ?? null,
-            nextWeek, nextDeadline: dutySignupUntilPublished(nextWeek, now) ? null : new Date(dutyAutofillAt(nextWeek)).toISOString(),
-            signupWeeks: openDutySignupWeeks(club, now).map(week => ({ week, untilPublished: dutySignupUntilPublished(week, now),
+            nextWeek, nextDeadline: null,
+            signupWeeks: openDutySignupWeeks(club, now).map(week => ({ week, untilPublished: true,
               reopenedAt: club.dutySignupWeeks?.[week]?.reopenedAt ?? null })) }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {
           console.error("worker:duty-autofill", error);

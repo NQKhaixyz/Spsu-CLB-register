@@ -14,7 +14,7 @@ export function dutyPublicationChangesScore(schedule: Schedule, shift: Shift) {
 }
 
 export function canFillDutyDraft(schedule: Schedule, shift: Shift, now = new Date()) {
-  return !isShiftPublished(schedule, shift) && !shift.cancelled && shift.staffing?.mode !== "signup" &&
+  return !isShiftPublished(schedule, shift) && !shift.cancelled &&
     shift.assignments.length < (shift.slot ? shiftCapacity(shift) : 1) && isUpcomingShift(shift, now);
 }
 

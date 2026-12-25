@@ -111,7 +111,7 @@ export type Assignment = {
   note?: string;
   recap?: { text: string; submittedAt?: string; updatedAt: string; images?: WorkFile[] };
 };
-export type DutyStaffing = { capacity: number; mode: "signup" | "auto" };
+export type DutyStaffing = { capacity: number; mode?: "signup" | "auto" };
 export type Shift = {
   id: string;
   date: string;
@@ -960,8 +960,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
   const availableFor = createDutyAvailability(club);
   const adminIds = adminMemberIds(club);
   const inactive = inactiveDutyMemberIds(club);
-  const targets = shifts.filter(shift => shift.staffing?.mode !== "signup");
-  for (const shift of targets) {
+  for (const shift of shifts) {
     if (!shift.cancelled) shift.assignments = rosterAssignments(shift.assignments, adminIds)
       .filter(assignment => !inactive.has(assignment.memberId) || !isUnverifiedDutyAssignment(assignment));
   }
@@ -984,7 +983,7 @@ export function fillDutyShifts(club: Club, month: string, shifts: Shift[], fixed
     (shift.date < dutyRegistrationStart || !allShifts.some(other => other !== shift && !other.cancelled && dutyShiftsOverlap(other, shift) &&
       other.assignments.some(a => a.memberId === member.id && a.result !== "cancelled")));
   const available = (shift: Shift) => members.filter(member => canFill(member, shift));
-  const sorted = targets.sort(
+  const sorted = [...shifts].sort(
     (a, b) =>
       available(a).length - available(b).length || a.id.localeCompare(b.id),
   );

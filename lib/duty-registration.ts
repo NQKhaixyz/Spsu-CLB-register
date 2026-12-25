@@ -2,7 +2,7 @@ import { canAssignDutyMember, dateLabel, isDutyDateBlocked, isDutyReportShift, i
   type Assignment, type Club, type Member, type Schedule, type Shift } from "./club";
 import { isDesignatedAdministrator } from "./access";
 import { createDutyAvailability } from "./availability";
-import { dutyShiftSignupWindowError, dutySignupClosed, isDutySignupDraft } from "./duty-scheduling";
+import { canPreviewDutySignupWeek, dutySignupClosed, dutySignupPreviewSlots, isDutySignupDraft, prepareDutySignupWeek } from "./duty-scheduling";
 import { dutyShiftLabel, dutyShiftsOverlap } from "./duty-slots";
 import { appendActivityNotices } from "./workspace-notifications";
 
@@ -60,7 +60,6 @@ function dutySignupError(club: Club, schedule: Schedule, shift: Shift, now: Date
   const week = weekId(shift.date);
   if (dutySignupClosed(club, week)) return "Lịch tuần đã công bố và đã đóng đăng ký.";
   if (!isDutySignupDraft(club, schedule, shift)) return "Kíp này đã đóng đăng ký.";
-  return dutyShiftSignupWindowError(club, shift, now.getTime());
 }
 
 export function canRegisterForDuty(club: Club, schedule: Schedule, shift: Shift, now = new Date()) {
@@ -83,21 +82,42 @@ function dutyEntry(club: Club, id: unknown) {
 function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, note: (message: string) => void) {
   requireDuty(Array.isArray(choices) && choices.length > 0, "Chọn ít nhất một kíp cần cập nhật.");
   const seen = new Set<string>();
-  const targets = choices.map(choice => {
+  const previewByWeek = new Map<string, Shift[]>();
+  function previewShift(id: string) {
+    const date = /^(\d{4}-\d{2}-\d{2})-ca[1-4]$/.exec(id)?.[1];
+    if (!date || !Number.isFinite(Date.parse(date))) return;
+    const week = weekId(date);
+    if (!canPreviewDutySignupWeek(week, now)) return;
+    const slots = previewByWeek.get(week) ?? dutySignupPreviewSlots(club, week, now);
+    previewByWeek.set(week, slots);
+    return slots.find(shift => shift.id === id);
+  }
+  const targets = choices.map((choice: DutySignupChoice) => {
     requireDuty(choice && typeof choice.book === "boolean" && typeof choice.shiftId === "string" && !seen.has(choice.shiftId),
       "Danh sách kíp đăng ký không hợp lệ.");
     const entry = dutyEntry(club, choice.shiftId);
-    requireDuty(entry, "Kíp trực không còn tồn tại.");
+    const shift = entry?.shift ?? (choice.book ? previewShift(choice.shiftId) : undefined);
+    requireDuty(shift, "Kíp trực không còn mở đăng ký. Tải lại lịch trực để thử lại.");
     seen.add(choice.shiftId);
-    const error = dutySignupError(club, entry.schedule, entry.shift, now);
+    const error = entry && dutySignupError(club, entry.schedule, shift, now);
     requireDuty(!error, error ?? "");
-    return { shift: entry.shift, book: choice.book as boolean, assignments: [...entry.shift.assignments] };
+    return { shift, book: choice.book, assignments: [...shift.assignments], preview: !entry };
   });
   const changes = new Map(targets.map(target => [target.shift.id, target]));
   const planned = { schedules: club.schedules.map(schedule => ({ ...schedule, shifts: schedule.shifts.map(shift => {
     const target = changes.get(shift.id);
     return target ? { ...shift, assignments: target.assignments } : shift;
   }) })) };
+  for (const { shift, assignments, preview } of targets) {
+    if (!preview) continue;
+    const month = shift.date.slice(0, 7);
+    let schedule = planned.schedules.find(item => item.month === month);
+    if (!schedule) {
+      schedule = { month, published: false, shifts: [] };
+      planned.schedules.push(schedule);
+    }
+    schedule.shifts.push({ ...shift, assignments });
+  }
   const notes: string[] = [];
   for (const target of [...targets].sort((a, b) => Number(a.book) - Number(b.book))) {
     const { shift, book, assignments } = target;
@@ -119,7 +139,13 @@ function saveDutySignup(club: Club, actor: Member, choices: unknown, now: Date, 
     }
     notes.push(`${book ? "Đăng ký" : "Bỏ đăng ký"} ${dutyShiftLabel(shift).toLowerCase()} ngày ${shift.date}`);
   }
-  for (const { shift, assignments } of targets) shift.assignments = assignments;
+  const newWeeks = new Set(targets.filter(target => target.preview).map(({ shift }) => weekId(shift.date)));
+  for (const week of newWeeks) prepareDutySignupWeek(club, week, now);
+  for (const { shift, assignments, preview } of targets) {
+    const saved = preview ? dutyEntry(club, shift.id)?.shift : shift;
+    requireDuty(saved, "Kíp trực đã thay đổi. Tải lại lịch trực để thử lại.");
+    saved.assignments = assignments;
+  }
   notes.forEach(note);
 }
 

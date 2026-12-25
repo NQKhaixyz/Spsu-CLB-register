@@ -455,8 +455,10 @@
 .duty-heading-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
+.duty-heading-icons { display: flex; gap: 6px; }
 .duty-setting-icon.btn {
   justify-content: center;
   width: 44px;
@@ -467,6 +469,11 @@
 .duty-setting-icon:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .dialog.wide.duty-settings-dialog { width: min(53rem, 100%); }
 .duty-settings-dialog .dialog-heading { margin-bottom: 14px; }
+.duty-hours-grid { display: grid; gap: 12px; align-items: start; }
+.duty-hours-grid h3, .duty-rules h3 { margin: 0 0 10px; }
+@media (min-width: 760px) {
+  .duty-hours-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .duty-location-settings p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .duty-location-settings-grid { display: grid; gap: 12px; margin-top: 12px; }
 .duty-location-scope {

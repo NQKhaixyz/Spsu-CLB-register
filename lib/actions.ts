@@ -25,7 +25,6 @@ import {
   canEditDutyDraft,
   canWithdrawDutyShift,
   isDutyDateBlocked,
-  isDutyWeekBlocked,
   isDutyReportShift,
   isShiftPublished,
   isRosterMember,
@@ -51,7 +50,6 @@ import {
   type Club,
   type DutyStaffing,
   type Member,
-  type Schedule,
   type Shift,
   type DutyResult,
   type AvailabilityDetail,
@@ -86,7 +84,7 @@ import { meetingColumnOrder, parseMeetingColumnOrder } from "./meeting-columns";
 import { isScoreColumnPeriod, parseScoreColumnOrder, scoreColumnPeriodLabels } from "./score-columns";
 import { allocateDutyDraftShifts, canFillDutyDraft, dutyPublicationChangesScore, planDutyWeek } from "./duty-week-plan";
 import { applyDutyRegistrationAction, dutyPlacementError, settleDutySwapRequests } from "./duty-registration";
-import { clearDutySignupDayOverrides, dutyStaffingOptions, ensureDutySignupSlots, hasPublishedDutyWeek, prepareDutySignupWeek } from "./duty-scheduling";
+import { dutyStaffingOptions, ensureDutySignupSlots, prepareDutySignupWeek } from "./duty-scheduling";
 import { dutyEditTargets, dutyRegistrationStart, dutyShiftLabel, dutyShiftsOverlap, dutySlots } from "./duty-slots";
 import { canChangeScoreThrough } from "./score-deadlines";
 import { saveDutyRecap } from "./duty-recaps";
@@ -882,42 +880,12 @@ function applyClubAction(
     }
     check(count > 0, "Tuần này không có kíp nháp để công bố.");
     if (week >= dutyRegistrationStart) ((club.dutySignupWeeks ??= {})[week] ??= {}).published = true;
-    if (club.dutySignupOverrides) delete club.dutySignupOverrides[week];
-    clearDutySignupDayOverrides(club, week);
     settleDutySwapRequests(club);
     note(`Công bố ${count} kíp trực tuần ${week}`);
-  } else if (action === "setDutySignupOverride") {
-    const week = str(data.week, 10);
-    const date: unknown = data.date;
-    const mode: unknown = data.mode;
-    check(validDate(week) && weekId(week) === week && week >= dutyRegistrationStart, "Chọn tuần đăng ký hợp lệ.");
-    const end = addDays(week, 6);
-    check(date === undefined || (typeof date === "string" && validDate(date) && date >= week && date <= end),
-      "Chọn ngày đăng ký trong tuần đang chọn.");
-    check(mode === "open" || mode === "closed" || mode === "auto", "Chọn cách mở đăng ký hợp lệ.");
-    const current = (date === undefined ? club.dutySignupOverrides?.[week] : club.dutySignupDayOverrides?.[date]) ?? "auto";
-    const resetDays = date === undefined && Object.keys(club.dutySignupDayOverrides ?? {}).some(day => day >= week && day <= end);
-    if (mode === current && !resetDays) return;
-    if (mode === "open") {
-      check(!hasPublishedDutyWeek(club, week), "Hủy công bố tuần trước khi mở lại đăng ký.");
-      check(date === undefined ? !isDutyWeekBlocked(club, week) && today() <= end :
-        !isDutyDateBlocked(club, date) && today() <= date,
-      date === undefined ? "Tuần trực đã qua hoặc đã hủy." : "Ngày trực đã qua hoặc đã hủy.");
-      const now = new Date();
-      ensureDutySignupSlots(club, week, shift => (date === undefined || shift.date === date) && isUpcomingShift(shift, now));
-    }
-    const overrides = date === undefined ? club.dutySignupOverrides ??= {} : club.dutySignupDayOverrides ??= {};
-    const key = date ?? week;
-    if (resetDays) clearDutySignupDayOverrides(club, week);
-    if (mode === "auto") delete overrides[key];
-    else overrides[key] = mode;
-    const label = mode === "open" ? "Mở" : mode === "closed" ? "Đóng" : "Đặt lại";
-    note(`${label} đăng ký lịch trực ${date === undefined ? "tuần" : "ngày"} ${key}`);
   } else if (action === "setDutyStaffing") {
-    const { capacity, mode } = data;
+    const { capacity } = data;
     check(typeof capacity === "number" && Number.isInteger(capacity) && capacity >= 1 && capacity <= 50,
       "Số người trực phải là số nguyên từ 1 đến 50.");
-    check(mode === "signup" || mode === "auto", "Chọn cách phân công kíp trực.");
     const targets = dutyEditTargets(data);
     check(targets.length, "Chọn các kíp cần cập nhật.");
     const now = new Date();
@@ -935,8 +903,8 @@ function applyClubAction(
       selectedShifts.add(selected);
       const expected = target.expectedStaffing as DutyStaffing | null | undefined;
       const previous = selected.staffing;
-      const unchanged = previous?.capacity === capacity && previous.mode === mode;
-      check(unchanged || (previous ? expected?.capacity === previous.capacity && expected?.mode === previous.mode : expected === null),
+      const unchanged = previous?.capacity === capacity;
+      check(unchanged || (previous ? expected?.capacity === previous.capacity : expected === null),
         "Thiết lập của kíp vừa thay đổi. Tải lại lịch trực để xem bản mới.");
       const label = `${dutyShiftLabel(selected)} ngày ${dateLabel(date, true)}`;
       check(capacity >= selected.assignments.length, `${label} đã có ${selected.assignments.length} người. Hãy nhập số người từ mức này trở lên.`);
@@ -949,21 +917,12 @@ function applyClubAction(
       const schedule = club.schedules.find(row => row.month === item.month);
       const shift = schedule?.shifts.find(row => row.date === item.date && row.slot === item.slot);
       check(schedule && shift, "Kíp chưa có trong lịch nháp. Tải lại lịch trực để thử lại.");
-      return { ...item, schedule, shift, assigned: shift.assignments.length };
+      return { ...item, shift };
     });
-    const auto = new Map<Schedule, Shift[]>();
-    for (const { schedule, shift } of entries) {
-      shift.staffing = { capacity, mode };
-      if (mode !== "auto" || !canFillDutyDraft(schedule, shift, now)) continue;
-      const shifts = auto.get(schedule) ?? [];
-      shifts.push(shift);
-      auto.set(schedule, shifts);
-    }
-    for (const [schedule, shifts] of auto) allocateDutyDraftShifts(club, schedule, shifts, capacity);
-    for (const { shift, assigned, unchanged, label } of entries) {
-      if (unchanged && assigned === shift.assignments.length) continue;
-      note(mode === "signup" ? `Mở đăng ký ${label} · ${capacity} người`
-        : `Xếp nháp ${label} · ${shift.assignments.length}/${capacity} người`);
+    for (const { shift, unchanged, label } of entries) {
+      if (unchanged) continue;
+      shift.staffing = { capacity };
+      note(`Cập nhật số người trực ${label} · ${capacity} người`);
     }
   } else if (action === "setDutyCheckInGrace") {
     const { minutes, expectedMinutes } = data;

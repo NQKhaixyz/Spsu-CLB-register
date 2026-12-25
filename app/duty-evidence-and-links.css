@@ -237,26 +237,21 @@ html:has(.duty-photo-view[open]) { overflow: hidden; }
 .duty-setting-choice:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
 .duty-time-fieldset:disabled .duty-setting-choice { cursor: default; }
 .duty-time-settings p:is(.form-error, .duty-time-deadline) { margin-block-start: 7px; }
-.duty-time-modes {
+.duty-settings-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  padding: 3px 3px 5px;
   margin-block-end: 12px;
 }
-.duty-time-modes .btn {
+.duty-settings-tabs .btn {
   flex: 0 0 auto;
   min-height: 44px;
   padding-inline: 10px;
   white-space: nowrap;
 }
 .duty-shift-note-form > .btn { margin-block-start: 10px; }
-.duty-staffing-fields select { width: 100%; min-width: 0; }
-.duty-staffing-fields ~ .duty-time-controls { margin-top: 10px; }
-
+.duty-rules .duty-time-controls { margin-top: 10px; }
+.duty-cancellation-fields select { width: 100%; min-width: 0; }
 @media (max-width: 520px) {
-  .duty-staffing-fields { grid-template-columns: minmax(0, 1fr); }
+  .duty-cancellation-fields { grid-template-columns: minmax(0, 1fr); }
 }

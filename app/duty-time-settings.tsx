@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { addDays, dateLabel, shiftCapacity, today, type Club, type DutyStaffing, type Shift } from "../lib/club";
+import { addDays, dateLabel, shiftCapacity, today, type Club, type Shift } from "../lib/club";
 import { dutyRegistrationStart, dutyShiftLabel, dutySlots } from "../lib/duty-slots";
 import { dutySplitTimes, parseDutySlotTimes, parseDutyTimes, type DutySlotTimes, type DutyTimes, type DutyWeekTimes } from "../lib/duty-times";
 import { Button, Field } from "./ui";
 import { TimeInput } from "./time-input";
 
 type SaveTimes = (times: DutyTimes | null, expectedTimes: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
-type SaveStaffing = (shifts: readonly Shift[], staffing: DutyStaffing, onError: (message: string) => void) => Promise<boolean>;
+type SaveStaffing = (shifts: readonly Shift[], capacity: number, onError: (message: string) => void) => Promise<boolean>;
 type SlotTimeChange = { shift: Shift; times: DutySlotTimes };
 type SaveSlotTimes = (changes: SlotTimeChange[], onError: (message: string) => void) => Promise<boolean>;
 const fields = [
@@ -129,56 +129,35 @@ export function DutySlotTimeSettings({ shifts, focusShiftId, busy, editable, onS
   </div>;
 }
 
-function staffingStatus(shift: Shift) {
-  const assigned = shift.assignments.length;
-  const currentCapacity = shiftCapacity(shift);
-  const available = currentCapacity - assigned;
-  return shift.staffing?.mode === "auto" && available > 0
-    ? `Đã có ${assigned} người · Còn ${available} chỗ trống` : `Đã có ${assigned}/${currentCapacity} người`;
-}
-
 function StaffingForm({ shifts, busy, onSave }: { shifts: Shift[]; busy: boolean; onSave: SaveStaffing }) {
-  const modes = new Set(shifts.map(shift => shift.staffing?.mode ?? "signup"));
-  const [mode, setMode] = useState<DutyStaffing["mode"] | "">(modes.size === 1 ? modes.values().next().value ?? "" : "");
   const [error, setError] = useState("");
   const min = Math.max(1, ...shifts.map(shift => shift.assignments.length));
   const capacities = new Set(shifts.map(shiftCapacity));
   const capacityValue = capacities.size === 1 ? Math.max(min, shiftCapacity(shifts[0])) : "";
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !mode) return;
+    if (busy) return;
     const capacity = Number(new FormData(event.currentTarget).get("capacity"));
     if (!Number.isInteger(capacity) || capacity < min || capacity > 50) {
       setError(`Nhập số người trực từ ${min} đến 50.`);
       return;
     }
     setError("");
-    void onSave(shifts, { capacity, mode }, setError);
+    void onSave(shifts, capacity, setError);
   }
 
   return <form onSubmit={submit}>
     <fieldset className="duty-time-fieldset" disabled={busy}>
-      <div className="duty-time-fields duty-staffing-fields">
-        <Field label="Số người trực"><input name="capacity" type="number" min={min} max={50} step={1} required
-          defaultValue={capacityValue} /></Field>
-        <Field label="Cách phân công">
-          <select value={mode} required onChange={event => setMode(event.currentTarget.value as typeof mode)}>
-            <option value="" disabled>Chọn cách phân công</option>
-            <option value="signup">Mở cho thành viên đăng ký</option>
-            <option value="auto">Hệ thống xếp lịch</option>
-          </select>
-        </Field>
-      </div>
+      <Field label="Số người trực"><input name="capacity" type="number" min={min} max={50} step={1} required
+        defaultValue={capacityValue} /></Field>
       <div role="status">
         {shifts.map(shift => <p className="hint" key={shift.id}>
-          {shifts.length > 1 && `${dutyShiftLabel(shift)} · ${dateLabel(shift.date)} · `}{staffingStatus(shift)}
+          {shifts.length > 1 && `${dutyShiftLabel(shift)} · ${dateLabel(shift.date)} · `}Đã có {shift.assignments.length}/{shiftCapacity(shift)} người
         </p>)}
       </div>
-      {mode && <p className="hint">{mode === "signup" ? "Mở đăng ký các kíp đã chọn đến khi kíp bắt đầu hoặc BĐH công bố lịch."
-        : "Xếp chỗ trống theo lịch rảnh và giữ người đã có trong kíp."}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="duty-time-controls">
-        <Button type="submit" disabled={!mode}>{mode === "signup" ? "Lưu và mở đăng ký" : mode === "auto" ? "Lưu và xếp kíp" : "Lưu"}
+        <Button type="submit">Lưu số người
           {shifts.length > 1 && ` · ${shifts.length} kíp`}
         </Button>
       </div>
@@ -186,12 +165,12 @@ function StaffingForm({ shifts, busy, onSave }: { shifts: Shift[]; busy: boolean
   </form>;
 }
 
-export function DutyStaffingSettings({ options, focusShiftId, busy, onSave }: {
-  options: readonly Shift[]; focusShiftId?: string; busy: boolean; onSave: SaveStaffing;
+export function DutyStaffingSettings({ options, busy, onSave }: {
+  options: readonly Shift[]; busy: boolean; onSave: SaveStaffing;
 }) {
   if (!options.length) return <p className="dialog-copy">Chỉ chỉnh số người cho kíp trực trong bản nháp và chưa bắt đầu.</p>;
-  return <div className="duty-location-scope duty-time-settings">
-    <DutyShiftChoices options={options} focusShiftId={focusShiftId} disabled={busy}>
+  return <div className="duty-time-settings">
+    <DutyShiftChoices options={options} disabled={busy}>
       {shifts => <StaffingForm key={JSON.stringify(shifts.map(shift => [shift.id, shift.staffing]))} shifts={shifts} busy={busy} onSave={onSave} />}
     </DutyShiftChoices>
   </div>;
@@ -213,8 +192,8 @@ function priorTimes(shifts: readonly Shift[], date: string, fallback?: DutyTimes
   };
 }
 
-function TimesForm({ initial, label, button, reset, disabled, numbered, onSave }: {
-  initial: Partial<DutyTimes>; label: string; button: string; reset?: string; disabled: boolean; numbered: boolean;
+function TimesForm({ initial, reset, disabled, numbered, onSave }: {
+  initial: Partial<DutyTimes>; reset?: string; disabled: boolean; numbered: boolean;
   onSave: (times: DutyTimes | null, onError: (message: string) => void) => Promise<boolean>;
 }) {
   const [error, setError] = useState("");
@@ -230,15 +209,14 @@ function TimesForm({ initial, label, button, reset, disabled, numbered, onSave }
     void onSave(times, setError);
   }
   return <form onSubmit={submit}>
-    <fieldset className="duty-time-fieldset" disabled={disabled}>
-      <legend>{label}</legend>
+    <fieldset className="duty-time-fieldset" disabled={disabled} aria-label="Giờ chung của tuần">
       <div className="duty-time-fields">
         {(numbered ? numberedFields : fields).map(field => <Field key={field.key} label={field.label}>
           <TimeInput name={field.key} defaultValue={initial[field.key] ?? ""} required />
         </Field>)}
       </div>
       <div className="duty-time-controls">
-        <Button type="submit" variant="secondary">{button}</Button>
+        <Button type="submit" variant="secondary">Lưu giờ tuần</Button>
         {reset && <Button variant="secondary" onClick={() => {
           setError("");
           void onSave(null, setError);
@@ -266,11 +244,8 @@ export default function DutyTimeSettings({ week, value, inherited, shifts, fallb
     <p>Giờ chung áp dụng từ tuần này đến lần chỉnh tiếp theo. Tất cả theo giờ Việt Nam.</p>
     {inherited && <p className="hint">Đang dùng giờ chung từ tuần {dateLabel(inherited.week, true)}</p>}
     {!editable && <p className="duty-time-deadline">Đã hết hạn chỉnh giờ trực của tuần này</p>}
-    <div className="duty-location-scope">
-      <TimesForm key={JSON.stringify([weekly, weekInitial])} initial={weekInitial}
-        label="Giờ chung của tuần" button="Lưu giờ tuần" reset={weekly ? "Bỏ giờ chung" : undefined}
-        disabled={disabled} numbered={numbered} onSave={(times, onError) => onSaveWeek(times, weekly ?? null, onError)} />
-    </div>
+    <TimesForm key={JSON.stringify([weekly, weekInitial])} initial={weekInitial} reset={weekly ? "Bỏ giờ chung" : undefined}
+      disabled={disabled} numbered={numbered} onSave={(times, onError) => onSaveWeek(times, weekly ?? null, onError)} />
   </div>;
 }
 
@@ -290,7 +265,7 @@ export function DutyCheckInSettings({ minutes, busy, onSave }: {
     setError("");
     void onSave(value, minutes, setError);
   }
-  return <form className="duty-location-scope duty-time-settings" onSubmit={submit}>
+  return <form className="duty-time-settings" onSubmit={submit}>
     <fieldset className="duty-time-fieldset duty-settings-stack" disabled={busy}>
       <Field label="Tính đi muộn sau bao nhiêu phút"
         hint="Tính từ giờ bắt đầu kíp và áp dụng cho các lần check-in mới.">
@@ -332,7 +307,7 @@ export function DutyCancellationSettings({ week, cancellations, busy, onSave }: 
   }
   return <form className="duty-location-scope duty-time-settings" onSubmit={submit}>
     <fieldset className="duty-time-fieldset duty-settings-stack" disabled={busy}>
-      <div className="duty-time-fields duty-staffing-fields">
+      <div className="duty-time-fields duty-cancellation-fields">
         <Field label="Phạm vi hủy">
           <select value={scope} onChange={event => {
             setScope(event.currentTarget.value as typeof scope);
